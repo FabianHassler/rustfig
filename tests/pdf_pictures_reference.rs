@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! PDF and EPS pictures against the C fig2dev (`/opt/homebrew/bin/fig2dev`,
+//! PDF and EPS pictures against the C fig2dev (`/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev`,
 //! or `FIG2DEV_REFERENCE`), with ghostscript and its `pdftops`: both
 //! programs' PostScript, PDF and PNG are rasterised by ghostscript (the
 //! PNGs are read directly) and compared pixel by pixel. Skipped when the
@@ -16,7 +16,7 @@ fn fixtures() -> PathBuf {
 fn reference() -> Option<PathBuf> {
     let p = std::env::var_os("FIG2DEV_REFERENCE")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/opt/homebrew/bin/fig2dev"));
+        .unwrap_or_else(|| PathBuf::from("/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev"));
     p.is_file().then_some(p)
 }
 

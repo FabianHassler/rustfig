@@ -53,7 +53,9 @@ pub fn run(lang: &str, body: &str, opts: &[(char, Option<&str>)]) -> Result<(Str
     run_with(lang, format!("{HDR}{body}").as_bytes(), None, opts, false)
 }
 
-pub const FIG2DEV: &str = "/opt/homebrew/bin/fig2dev";
+/// C fig2dev 3.2.9a. Homebrew keeps it in its Cellar: `/opt/homebrew/bin/fig2dev` may be
+/// this port (RustFig installed with `--with-fig2dev` links it there).
+pub const FIG2DEV: &str = "/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev";
 
 fn old() -> PathBuf {
     sources_dir()

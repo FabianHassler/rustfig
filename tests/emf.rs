@@ -197,7 +197,7 @@ fn pictures_other_than_png_are_unsupported_and_missing_ones_reported() {
 #[test]
 #[ignore]
 fn same_as_fig2dev() {
-    let reference = "/opt/homebrew/bin/fig2dev";
+    let reference = "/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev";
     if !std::path::Path::new(reference).exists() {
         return;
     }
