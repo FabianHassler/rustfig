@@ -29,6 +29,22 @@ use support::compare;
 /// xfig's zoom for the captures (`xtask/src/features.rs`).
 const ZOOM: f64 = 3.0;
 
+/// Groups compared with C fig2dev's drawing instead of xfig's screen. xfig draws fill patterns
+/// on screen as bitmap tiles of a fixed pixel size, which differ from its own printed patterns
+/// (fig2dev's); RustFig's canvas shows them as they print, as it does line widths. Where a
+/// pattern starts is arbitrary (C anchors it on its page, the canvas on the screen), so these
+/// cells are compared at the best shift within one tile ([`PATTERN_SHIFT`] pixels).
+const AS_PRINTED: &[&str] = &["fills-patterns"];
+/// Groups whose glyphs depend on the fonts at hand (xfig's X server fonts, RustFig's own or the
+/// built-in ones in CI): compared blurred by [`TEXT_BLUR`] pixels, so the place, size, angle and
+/// justification of the text count, not the shapes of its glyphs.
+const GLYPHS: &[&str] = &["text"];
+const TEXT_BLUR: f32 = 6.0;
+
+/// Half the largest pattern tile at the captures' zoom, in pixels (tiles are up to 48 pt wide:
+/// 160 pixels at 240 per inch).
+const PATTERN_SHIFT: u32 = 80;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -48,8 +64,8 @@ fn cells(path: &Path) -> Vec<(String, [i32; 4])> {
 }
 
 /// The group drawn as the canvas draws it (screen patterns, hairlines at least a pixel), over
-/// white, in gray, at `ZOOM` × 80 px per inch.
-fn draw(fig: &Path, size: (i32, i32)) -> image::GrayImage {
+/// white, at `ZOOM` × 80 px per inch.
+fn draw(fig: &Path, size: (i32, i32)) -> image::RgbImage {
     let mut e = Engine::new();
     let data = std::fs::read_to_string(fig).unwrap();
     e.execute("file.open_data", &json!({"data": data})).unwrap();
@@ -74,13 +90,32 @@ fn draw(fig: &Path, size: (i32, i32)) -> image::GrayImage {
     };
     let pm = rustfig_render::rasterize_banded(&scene, w, h, &opts).unwrap();
     let px = pm.data();
-    image::GrayImage::from_fn(w, h, |x, y| {
+    image::RgbImage::from_fn(w, h, |x, y| {
         let i = ((y * w + x) * 4) as usize;
         // Premultiplied RGBA over white.
-        let [r, g, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]].map(u32::from);
-        let gray = (r * 299 + g * 587 + b * 114) / 1000 + (255 - a);
-        image::Luma([gray.min(255) as u8])
+        let a = 255 - u32::from(px[i + 3]);
+        image::Rgb([0, 1, 2].map(|k| (u32::from(px[i + k]) + a).min(255) as u8))
     })
+}
+
+/// The pixels differing in solid patches, the worst of the three color channels (a red and a
+/// green of one gray must not pass), with `b` shifted by up to `shift` pixels to where its gray
+/// matches best.
+fn solid(a: &image::RgbImage, b: &image::RgbImage, shift: u32, reach: u32) -> usize {
+    let channel = |img: &image::RgbImage, k: Option<usize>| {
+        image::GrayImage::from_fn(img.width(), img.height(), |x, y| {
+            let p = img.get_pixel(x, y).0;
+            image::Luma([match k {
+                Some(k) => p[k],
+                None => ((u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114) / 1000) as u8,
+            }])
+        })
+    };
+    let at = compare::best_shift(&channel(a, None), &channel(b, None), shift);
+    (0..3)
+        .map(|k| compare::solid_at(&channel(a, Some(k)), &channel(b, Some(k)), at, shift, reach))
+        .max()
+        .unwrap_or(0)
 }
 
 fn accepted(root: &Path) -> BTreeMap<String, String> {
@@ -122,6 +157,16 @@ fn feature_figures_match_xfig() {
     let (mut total, mut same) = (0, 0);
     for cells_path in &groups {
         let group = cells_path.file_stem().unwrap().to_string_lossy().into_owned();
+        // With only the built-in fonts (CI) text has other widths: the text group needs the
+        // fonts xfig's are compared with (font widths are an environment limit, not parity).
+        if GLYPHS.contains(&group.as_str()) && std::env::var_os("FIG2DEV_BUILTIN_FONTS").is_some_and(|v| !v.is_empty())
+        {
+            eprintln!("feature figures: {group} skipped (FIG2DEV_BUILTIN_FONTS: glyph widths differ)");
+            for k in accept.keys().filter(|k| k.starts_with(&format!("{group}/"))) {
+                seen.push(k.clone());
+            }
+            continue;
+        }
         let cells = cells(cells_path);
         let size = cells.iter().fold((0, 0), |a, (_, c)| (a.0.max(c[2]), a.1.max(c[3])));
         let img = draw(&cells_path.with_extension("fig"), (size.0 + 600, size.1 + 600));
@@ -131,12 +176,26 @@ fn feature_figures_match_xfig() {
                 let p = dir.join(side).join(&group).join(format!("{case}.png"));
                 let b = std::fs::read(&p)
                     .unwrap_or_else(|e| panic!("{}: {e} (run cargo xtask features capture)", p.display()));
-                compare::gray(&b).unwrap()
+                image::load_from_memory(&b).unwrap().to_rgb8()
             };
             let (xfig, c) = (load("xfig"), load("c"));
+            let printed = AS_PRINTED.contains(&group.as_str());
+            // The reference: xfig's screen, or C fig2dev's print for `AS_PRINTED` groups.
+            let (xfig, c) = if printed { (c, xfig) } else { (xfig, c) };
+            let glyphs = GLYPHS.contains(&group.as_str());
+            let soften = |img: image::RgbImage| {
+                if glyphs {
+                    image::imageops::blur(&img, TEXT_BLUR)
+                } else {
+                    img
+                }
+            };
+            let (xfig, c) = (soften(xfig), soften(c));
             let px = |v: i32| (f64::from(v) * s).round() as u32;
-            let rust = image::imageops::crop_imm(&img, px(x0), px(y0), px(x1) - px(x0), px(y1) - px(y0)).to_image();
-            let rx = compare::solid_aligned(&xfig, &rust, 2);
+            let rust =
+                soften(image::imageops::crop_imm(&img, px(x0), px(y0), px(x1) - px(x0), px(y1) - px(y0)).to_image());
+            let (shift, reach) = (if printed { PATTERN_SHIFT } else { 2 }, compare::REACH);
+            let rx = solid(&xfig, &rust, shift, reach);
             total += 1;
             let why = accept.get(&key);
             if why.is_some() {
@@ -149,7 +208,7 @@ fn feature_figures_match_xfig() {
                 }
                 continue;
             }
-            let xc = compare::solid_aligned(&xfig, &c, 4);
+            let xc = solid(&xfig, &c, shift.max(4), reach);
             let verdict = if xc <= compare::SOLID { "RustFig wrong" } else { "judge" };
             if why.is_none() {
                 failing.push(format!(

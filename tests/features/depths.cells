@@ -1,0 +1,5 @@
+# depths: case x0 y0 x1 y1 (Fig units); marks 300 300 and 4350 3150, 150 square
+front-first 600 600 2400 1800
+back-first 2400 600 4200 1800
+tie 600 1800 2400 3000
+tie-ellipse-after-box 2400 1800 4200 3000

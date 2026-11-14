@@ -1,0 +1,13 @@
+# text: case x0 y0 x1 y1 (Fig units); marks 300 300 and 6150 13350, 150 square
+times-left-a00 600 600 3300 2700
+times-left-a30 3300 600 6000 2700
+times-center-a00 600 2700 3300 4800
+times-center-a30 3300 2700 6000 4800
+times-right-a00 600 4800 3300 6900
+times-right-a30 3300 4800 6000 6900
+helvetica-left-a00 600 6900 3300 9000
+helvetica-left-a30 3300 6900 6000 9000
+helvetica-center-a00 600 9000 3300 11100
+helvetica-center-a30 3300 9000 6000 11100
+helvetica-right-a00 600 11100 3300 13200
+helvetica-right-a30 3300 11100 6000 13200

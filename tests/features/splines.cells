@@ -1,0 +1,16 @@
+# splines: case x0 y0 x1 y1 (Fig units); marks 300 300 and 6150 6000, 150 square
+open-approx-th1 600 600 2400 1650
+open-approx-th4 2400 600 4200 1650
+closed-approx-th1 4200 600 6000 1650
+closed-approx-th4 600 1650 2400 2700
+closed-approx-th1-filled 2400 1650 4200 2700
+open-interp-th1 4200 1650 6000 2700
+open-interp-th4 600 2700 2400 3750
+closed-interp-th1 2400 2700 4200 3750
+closed-interp-th4 4200 2700 6000 3750
+closed-interp-th1-filled 600 3750 2400 4800
+open-x-th1 2400 3750 4200 4800
+open-x-th4 4200 3750 6000 4800
+closed-x-th1 600 4800 2400 5850
+closed-x-th4 2400 4800 4200 5850
+closed-x-th1-filled 4200 4800 6000 5850

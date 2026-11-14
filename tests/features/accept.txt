@@ -10,7 +10,12 @@ arrows-spline/t00s1-thick xfig draws no head for a filled stick (empty placehold
 
 # Head outlines of thickness 1 are 1/160 inch as fig2dev prints them, half of xfig's screen pixel at
 # zoom 1: the narrow tips of half heads stay open where xfig's thicker outline fills them.
-arrows-polyline/t10s1-thin outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
 arrows-polyline/t11s0-thick outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
 arrows-polyline/t11s1-thick outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
 arrows-spline/t11s1-thick outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
+
+# xfig rounds every dash and gap to whole screen pixels, so its dash-dot patterns drift slowly
+# along a long line; RustFig draws them as fig2dev prints them (the same pattern, unrounded).
+line-styles/ls4-th4-sv04 xfig's dashes rounded to whole screen pixels drift along the line
+line-styles/ls5-th4-sv04 xfig's dashes rounded to whole screen pixels drift along the line
+

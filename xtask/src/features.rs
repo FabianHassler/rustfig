@@ -8,10 +8,10 @@
 //! `cargo xtask features capture` opens each group in the real xfig 3.2.9a (Homebrew's Cellar,
 //! not `/opt/homebrew/bin/xfig`, which may be RustFig's; `XFIG_BIN` overrides it) with its default
 //! options at zoom [`ZOOM`] on a hidden Xvfb display, takes the canvas from a screenshot, finds the
-//! two marks and cuts every cell into `tests/features/xfig/<group>/<case>.png` (gray). These are
+//! two marks and cuts every cell into `tests/features/xfig/<group>/<case>.png`. These are
 //! the references: the test `crates/engine/tests/feature_figures.rs` draws each group as RustFig's
 //! canvas does and compares the cells. C fig2dev 3.2.9a (Cellar; `FIG2DEV_C` overrides it) gives a
-//! second opinion: its EPS of each group, drawn by ghostscript at the same scale and cut the same
+//! second opinion: its EPS of each group, as PDF drawn by poppler at the same scale and cut the same
 //! way, in `tests/features/c/<group>/<case>.png`. `XFIG_FEATURES_FILTER=substring` captures some
 //! groups only.
 
@@ -186,11 +186,476 @@ fn mark(x: i32, y: i32) -> String {
     format!("2 2 0 0 0 0 50 -1 20 0.000 0 0 -1 0 0 5\n\t {x} {y} {a} {y} {a} {b} {x} {b} {x} {y}\n")
 }
 
+/// A group whose cases each draw themselves at a cell corner.
+type Draws = Vec<(String, Box<dyn Fn(i32, i32) -> String>)>;
+
+fn group(name: &'static str, cell: (i32, i32), cols: usize, draws: Draws) -> Group {
+    let cases = draws
+        .into_iter()
+        .enumerate()
+        .map(|(i, (name, draw))| {
+            let (x, y) = corner(i, cols, cell);
+            Case {
+                name,
+                objects: draw(x, y),
+            }
+        })
+        .collect();
+    Group {
+        name,
+        cell,
+        cols,
+        from_x: 0,
+        cases,
+    }
+}
+
+/// A Fig line object (`sub`: 1 polyline, 2 box, 3 polygon, 4 arc-box).
+#[derive(Clone, Copy)]
+struct Line {
+    sub: i32,
+    style: i32,
+    thickness: i32,
+    pen: i32,
+    fill: i32,
+    depth: i32,
+    area: i32,
+    style_val: f64,
+    join: i32,
+    cap: i32,
+    radius: i32,
+}
+
+const LINE: Line = Line {
+    sub: 1,
+    style: 0,
+    thickness: 1,
+    pen: 0,
+    fill: 7,
+    depth: 50,
+    area: -1,
+    style_val: 0.0,
+    join: 0,
+    cap: 0,
+    radius: -1,
+};
+
+impl Line {
+    fn draw(self, pts: &[(i32, i32)]) -> String {
+        let p: Vec<String> = pts.iter().map(|(x, y)| format!("{x} {y}")).collect();
+        format!(
+            "2 {} {} {} {} {} {} -1 {} {:.3} {} {} {} 0 0 {}\n\t {}\n",
+            self.sub,
+            self.style,
+            self.thickness,
+            self.pen,
+            self.fill,
+            self.depth,
+            self.area,
+            self.style_val,
+            self.join,
+            self.cap,
+            self.radius,
+            pts.len(),
+            p.join(" ")
+        )
+    }
+
+    /// A rectangle (closed: the first point again) inset `m` in a cell at (x, y) of size (w, h).
+    fn rect(self, x: i32, y: i32, (w, h): (i32, i32), m: i32) -> String {
+        let (a, b, c, d) = (x + m, y + m, x + w - m, y + h - m);
+        self.draw(&[(a, b), (c, b), (c, d), (a, d), (a, b)])
+    }
+}
+
+/// Line thickness, 0 to 15 (1/80 inch).
+fn thickness_group() -> Group {
+    let cell = (1800, 300);
+    let draws: Draws = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15]
+        .into_iter()
+        .map(|t| {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                let ym = y + cell.1 / 2;
+                Line { thickness: t, ..LINE }.draw(&[(x + 150, ym), (x + cell.0 - 150, ym)])
+            });
+            (format!("th{t:02}"), f)
+        })
+        .collect();
+    group("line-thickness", cell, 2, draws)
+}
+
+/// Line styles 0 to 5 (solid, dashed, dotted, dash-dotted, dash-double-dotted,
+/// dash-triple-dotted), thin and thick, with a short and a long dash length.
+fn style_group() -> Group {
+    let cell = (1800, 300);
+    let mut draws: Draws = Vec::new();
+    for style in 0..=5 {
+        for th in [1, 4] {
+            let vals: &[f64] = if style == 0 { &[0.0] } else { &[4.0, 10.0] };
+            for &sv in vals {
+                let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                    let ym = y + cell.1 / 2;
+                    Line {
+                        style,
+                        thickness: th,
+                        style_val: sv,
+                        ..LINE
+                    }
+                    .draw(&[(x + 150, ym), (x + cell.0 - 150, ym)])
+                });
+                draws.push((format!("ls{style}-th{th}-sv{sv:02.0}"), f));
+            }
+        }
+    }
+    group("line-styles", cell, 2, draws)
+}
+
+/// Cap styles (butt, round, projecting) times join styles (miter, round, bevel) on a thick
+/// open zigzag.
+fn caps_joins_group() -> Group {
+    let cell = (1500, 900);
+    let mut draws: Draws = Vec::new();
+    for cap in 0..=2 {
+        for join in 0..=2 {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                Line {
+                    thickness: 10,
+                    cap,
+                    join,
+                    ..LINE
+                }
+                .draw(&[(x + 300, y + 700), (x + 750, y + 200), (x + 1200, y + 700)])
+            });
+            draws.push((format!("cap{cap}-join{join}"), f));
+        }
+    }
+    group("caps-joins", cell, 3, draws)
+}
+
+/// xfig's 32 standard colors as the pen of a thick line.
+fn pen_colors_group() -> Group {
+    let cell = (900, 300);
+    let draws: Draws = (0..32)
+        .map(|c| {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                let ym = y + cell.1 / 2;
+                Line {
+                    thickness: 8,
+                    pen: c,
+                    ..LINE
+                }
+                .draw(&[(x + 150, ym), (x + cell.0 - 150, ym)])
+            });
+            (format!("pen{c:02}"), f)
+        })
+        .collect();
+    group("colors-pen", cell, 4, draws)
+}
+
+/// The 32 standard colors as the full fill of a box.
+fn fill_colors_group() -> Group {
+    let cell = (900, 600);
+    let draws: Draws = (0..32)
+        .map(|c| {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                Line {
+                    sub: 2,
+                    fill: c,
+                    area: 20,
+                    ..LINE
+                }
+                .rect(x, y, cell, 120)
+            });
+            (format!("fill{c:02}"), f)
+        })
+        .collect();
+    group("colors-fill", cell, 4, draws)
+}
+
+/// Shades (0-20) and tints (21-40) of the default color, black, white, blue and red.
+fn shades_group() -> Group {
+    let cell = (750, 600);
+    let mut draws: Draws = Vec::new();
+    for (cname, color) in [("default", -1), ("black", 0), ("white", 7), ("blue", 1), ("red", 4)] {
+        for area in [0, 5, 10, 15, 19, 20, 21, 25, 30, 35, 39, 40] {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                Line {
+                    sub: 2,
+                    fill: color,
+                    area,
+                    ..LINE
+                }
+                .rect(x, y, cell, 120)
+            });
+            draws.push((format!("{cname}-a{area:02}"), f));
+        }
+    }
+    group("fills-shades", cell, 6, draws)
+}
+
+/// The 22 patterns (41-62), black on white and blue on yellow.
+fn patterns_group() -> Group {
+    let cell = (900, 750);
+    let mut draws: Draws = Vec::new();
+    for (cname, pen, fill) in [("black", 0, 7), ("blue", 1, 6)] {
+        for area in 41..=62 {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                Line {
+                    sub: 2,
+                    pen,
+                    fill,
+                    area,
+                    ..LINE
+                }
+                .rect(x, y, cell, 120)
+            });
+            draws.push((format!("{cname}-p{area}"), f));
+        }
+    }
+    group("fills-patterns", cell, 4, draws)
+}
+
+/// Open arcs and pie wedges, both directions, thin and thick, pie wedges also filled.
+fn arcs_group() -> Group {
+    let cell = (1500, 1200);
+    let mut draws: Draws = Vec::new();
+    for (kind, sub) in [("open", 1), ("pie", 2)] {
+        for dir in [0, 1] {
+            for th in [1, 4] {
+                let fills: &[i32] = if sub == 2 { &[-1, 20] } else { &[-1] };
+                for &area in fills {
+                    let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                        let (cx, cy, r) = (x + 750, y + 700, 450);
+                        // Three points on the circle: left, top-ish, right (counterclockwise on
+                        // screen through the bottom when dir is 1).
+                        let (x1, y1) = (cx - r, cy);
+                        let (x3, y3) = (cx + r, cy);
+                        let (x2, y2) = if dir == 1 { (cx, cy + r) } else { (cx, cy - r) };
+                        format!(
+                            "5 {sub} 0 {th} 0 1 50 -1 {area} 0.000 0 {dir} 0 0 {cx}.000 {cy}.000 {x1} {y1} {x2} {y2} {x3} {y3}\n"
+                        )
+                    });
+                    let fill = if area >= 0 { "-filled" } else { "" };
+                    draws.push((format!("{kind}-dir{dir}-th{th}{fill}"), f));
+                }
+            }
+        }
+    }
+    group("arcs", cell, 3, draws)
+}
+
+/// Circles and ellipses, turned, thin and thick, empty and filled.
+fn ellipses_group() -> Group {
+    let cell = (1500, 1200);
+    let mut draws: Draws = Vec::new();
+    let shapes: [(&str, i32, f64, i32, i32); 6] = [
+        ("circle", 3, 0.0, 400, 400),
+        ("ellipse", 1, 0.0, 600, 300),
+        ("ellipse30", 1, 30.0, 600, 300),
+        ("ellipse60", 1, 60.0, 600, 300),
+        ("ellipse90", 1, 90.0, 600, 300),
+        ("flat", 1, 0.0, 600, 60),
+    ];
+    for (name, sub, deg, rx, ry) in shapes {
+        for (th, area) in [(1, -1), (4, -1), (1, 20)] {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                let (cx, cy) = (x + 750, y + 600);
+                let a = deg.to_radians();
+                format!(
+                    "1 {sub} 0 {th} 0 2 50 -1 {area} 0.000 1 {a:.4} {cx} {cy} {rx} {ry} {cx} {cy} {} {cy}\n",
+                    cx + rx
+                )
+            });
+            let fill = if area >= 0 { "-filled" } else { "" };
+            draws.push((format!("{name}-th{th}{fill}"), f));
+        }
+    }
+    group("ellipses", cell, 3, draws)
+}
+
+/// Boxes, rounded boxes and polygons.
+fn boxes_group() -> Group {
+    let cell = (1500, 1050);
+    let mut draws: Draws = Vec::new();
+    for (th, area) in [(1, -1), (4, -1), (1, 20)] {
+        let fill = if area >= 0 { "-filled" } else { "" };
+        let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+            Line {
+                sub: 2,
+                thickness: th,
+                fill: 3,
+                area,
+                ..LINE
+            }
+            .rect(x, y, cell, 150)
+        });
+        draws.push((format!("box-th{th}{fill}"), f));
+        for r in [3, 8, 20] {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                Line {
+                    sub: 4,
+                    thickness: th,
+                    fill: 3,
+                    area,
+                    radius: r,
+                    ..LINE
+                }
+                .rect(x, y, cell, 150)
+            });
+            draws.push((format!("arcbox-r{r:02}-th{th}{fill}"), f));
+        }
+        let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+            // A five-pointed star: a polygon that crosses itself.
+            let (cx, cy, r) = (f64::from(x + 750), f64::from(y + 525), 400.0);
+            let mut pts: Vec<(i32, i32)> = (0..5)
+                .map(|i| {
+                    let a = std::f64::consts::FRAC_PI_2 + f64::from(i * 2) * std::f64::consts::TAU / 5.0;
+                    ((cx + r * a.cos()).round() as i32, (cy - r * a.sin()).round() as i32)
+                })
+                .collect();
+            pts.push(pts[0]);
+            Line {
+                sub: 3,
+                thickness: th,
+                fill: 3,
+                area,
+                ..LINE
+            }
+            .draw(&pts)
+        });
+        draws.push((format!("star-th{th}{fill}"), f));
+    }
+    group("boxes", cell, 5, draws)
+}
+
+/// The six spline kinds, thin and thick, the closed ones also filled.
+fn splines_group() -> Group {
+    let cell = (1800, 1050);
+    let mut draws: Draws = Vec::new();
+    // (name, sub type, closed, shape factor)
+    let kinds: [(&str, i32, bool, f64); 6] = [
+        ("open-approx", 0, false, 1.0),
+        ("closed-approx", 1, true, 1.0),
+        ("open-interp", 2, false, -1.0),
+        ("closed-interp", 3, true, -1.0),
+        ("open-x", 4, false, 0.5),
+        ("closed-x", 5, true, -0.5),
+    ];
+    for (name, sub, closed, sf) in kinds {
+        let fills: &[(i32, i32)] = if closed {
+            &[(1, -1), (4, -1), (1, 20)]
+        } else {
+            &[(1, -1), (4, -1)]
+        };
+        for &(th, area) in fills {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                let pts = [
+                    (x + 200, y + 800),
+                    (x + 500, y + 200),
+                    (x + 900, y + 750),
+                    (x + 1300, y + 250),
+                    (x + 1600, y + 700),
+                ];
+                let p: Vec<String> = pts.iter().map(|(a, b)| format!("{a} {b}")).collect();
+                let n = pts.len();
+                let shapes: Vec<String> = (0..n)
+                    .map(|i| {
+                        let end = !closed && (i == 0 || i == n - 1);
+                        format!("{:.3}", if end { 0.0 } else { sf })
+                    })
+                    .collect();
+                format!(
+                    "3 {sub} 0 {th} 0 5 50 -1 {area} 0.000 0 0 0 {n}\n\t {}\n\t {}\n",
+                    p.join(" "),
+                    shapes.join(" ")
+                )
+            });
+            let fill = if area >= 0 { "-filled" } else { "" };
+            draws.push((format!("{name}-th{th}{fill}"), f));
+        }
+    }
+    group("splines", cell, 3, draws)
+}
+
+/// Depth order: overlapping filled boxes at different depths, at equal depths (xfig's order:
+/// file order within a kind, arcs, compounds, ellipses, lines, splines, texts), and a circle
+/// tied with a box.
+fn depths_group() -> Group {
+    let cell = (1800, 1200);
+    let square = |x: i32, y: i32, color: i32, depth: i32| {
+        Line {
+            sub: 2,
+            fill: color,
+            area: 20,
+            depth,
+            ..LINE
+        }
+        .draw(&[(x, y), (x + 700, y), (x + 700, y + 700), (x, y + 700), (x, y)])
+    };
+    let mut draws: Draws = Vec::new();
+    for (name, d1, d2) in [("front-first", 40, 60), ("back-first", 60, 40), ("tie", 50, 50)] {
+        let f: Box<dyn Fn(i32, i32) -> String> =
+            Box::new(move |x, y| format!("{}{}", square(x + 200, y + 150, 4, d1), square(x + 600, y + 400, 1, d2)));
+        draws.push((name.to_string(), f));
+    }
+    let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+        // An ellipse after a box in the file, at the same depth: xfig draws ellipses first.
+        format!(
+            "{}1 3 0 1 0 2 50 -1 20 0.000 1 0.0000 {} {} 400 400 {} {} {} {}\n",
+            square(x + 200, y + 150, 4, 50),
+            x + 1000,
+            y + 750,
+            x + 1000,
+            y + 750,
+            x + 1400,
+            y + 750
+        )
+    });
+    draws.push(("tie-ellipse-after-box".to_string(), f));
+    group("depths", cell, 2, draws)
+}
+
+/// Text: justification, angle and size in two PostScript fonts.
+fn text_group() -> Group {
+    // Tall enough that text turned by 30° stays in its cell (right-justified text reaches down).
+    let cell = (2700, 2100);
+    let mut draws: Draws = Vec::new();
+    for (fname, font) in [("times", 0), ("helvetica", 16)] {
+        for (jname, just) in [("left", 0), ("center", 1), ("right", 2)] {
+            for deg in [0, 30] {
+                let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                    let a = f64::from(deg).to_radians();
+                    let tx = x + [300, 1350, 2400][just as usize];
+                    format!(
+                        "4 {just} 0 50 -1 {font} 20 {a:.4} 4 240 1500 {tx} {} Fig text 123\\001\n",
+                        y + 1000
+                    )
+                });
+                draws.push((format!("{fname}-{jname}-a{deg:02}"), f));
+            }
+        }
+    }
+    group("text", cell, 2, draws)
+}
+
 fn groups() -> Vec<Group> {
     vec![
         arrow_group("arrows-polyline", polyline_arrow),
         arrow_group("arrows-arc", arc_arrow),
         arrow_group("arrows-spline", spline_arrow),
+        thickness_group(),
+        style_group(),
+        caps_joins_group(),
+        pen_colors_group(),
+        fill_colors_group(),
+        shades_group(),
+        patterns_group(),
+        arcs_group(),
+        ellipses_group(),
+        boxes_group(),
+        splines_group(),
+        depths_group(),
+        text_group(),
     ]
 }
 
@@ -284,12 +749,14 @@ fn capture(dir: &Path, groups: &[Group]) -> Result<(), String> {
             .spawn()
             .map_err(|e| format!("xfig: {e}"))?;
         // Wait until two screenshots in a row show both marks in the same place.
-        let mut last: Option<(Marks, image::GrayImage)> = None;
+        let mut last: Option<(Marks, image::RgbImage)> = None;
         let mut found = None;
         for _ in 0..60 {
             std::thread::sleep(std::time::Duration::from_millis(400));
             let Ok(img) = shot(&path) else { continue };
-            let Some(m) = find_marks(&img) else { continue };
+            let Some(m) = find_marks(&image::DynamicImage::ImageRgb8(img.clone()).to_luma8()) else {
+                continue;
+            };
             if last.as_ref().is_some_and(|(l, _)| *l == m) {
                 found = Some((m, img));
                 break;
@@ -306,7 +773,7 @@ fn capture(dir: &Path, groups: &[Group]) -> Result<(), String> {
 }
 
 /// Every case's cell of `img` (where `marks` are) as `<out>/<case>.png`.
-fn cut(out: &Path, g: &Group, marks: Marks, img: &image::GrayImage) -> Result<(), String> {
+fn cut(out: &Path, g: &Group, marks: Marks, img: &image::RgbImage) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(out);
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let map = marks.mapping(g);
@@ -321,8 +788,8 @@ fn cut(out: &Path, g: &Group, marks: Marks, img: &image::GrayImage) -> Result<()
     Ok(())
 }
 
-/// The second opinion: C fig2dev 3.2.9a's EPS of each group, drawn by ghostscript at the
-/// captures' scale and cut the same way into `tests/features/c/<group>/<case>.png`.
+/// The second opinion: C fig2dev 3.2.9a's EPS of each group, turned into PDF and drawn by poppler
+/// at the captures' scale, cut the same way into `tests/features/c/<group>/<case>.png`.
 fn capture_c(dir: &Path, groups: &[Group]) -> Result<(), String> {
     let c = std::env::var_os("FIG2DEV_C").map_or_else(
         || PathBuf::from("/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev"),
@@ -335,7 +802,7 @@ fn capture_c(dir: &Path, groups: &[Group]) -> Result<(), String> {
     let _ = std::fs::create_dir_all(&tmp);
     for g in groups {
         let eps = tmp.join(format!("{}.eps", g.name));
-        let pgm = tmp.join(format!("{}.pgm", g.name));
+        let pgm = tmp.join(format!("{}.ppm", g.name));
         let ok = Command::new(&c)
             .args(["-L", "eps"])
             .arg(dir.join(format!("{}.fig", g.name)))
@@ -345,30 +812,49 @@ fn capture_c(dir: &Path, groups: &[Group]) -> Result<(), String> {
         if !ok {
             return Err(format!("{}: C fig2dev failed", g.name));
         }
-        let dpi = ZOOM * 80;
+        // EPS to PDF (ghostscript keeps patterns as patterns there), drawn by poppler: it draws
+        // what the PostScript defines, where ghostscript's own bitmaps widen pattern lines.
+        let pdf = tmp.join(format!("{}.pdf", g.name));
         let ok = Command::new("gs")
-            .args(["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pgmraw", "-dEPSCrop"])
-            .args(["-dTextAlphaBits=4", "-dGraphicsAlphaBits=4"])
-            .arg(format!("-r{dpi}"))
-            .arg(format!("-sOutputFile={}", pgm.display()))
+            .args([
+                "-q",
+                "-dSAFER",
+                "-dBATCH",
+                "-dNOPAUSE",
+                "-sDEVICE=pdfwrite",
+                "-dEPSCrop",
+            ])
+            .arg(format!("-sOutputFile={}", pdf.display()))
             .arg(&eps)
             .status()
             .is_ok_and(|s| s.success());
         if !ok {
             return Err(format!("{}: ghostscript failed", g.name));
         }
+        let dpi = ZOOM * 80;
+        let root = pgm.with_extension("");
+        let ok = Command::new("pdftoppm")
+            .args(["-r", &dpi.to_string(), "-singlefile"])
+            .arg(&pdf)
+            .arg(&root)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            return Err(format!("{}: pdftoppm failed", g.name));
+        }
         let img = image::open(&pgm)
             .map_err(|e| format!("{}: {e}", pgm.display()))?
-            .to_luma8();
-        let marks = find_marks_in(&img, false).ok_or_else(|| format!("{}: no marks in C's drawing", g.name))?;
+            .to_rgb8();
+        let gray = image::DynamicImage::ImageRgb8(img.clone()).to_luma8();
+        let marks = find_marks_in(&gray, false).ok_or_else(|| format!("{}: no marks in C's drawing", g.name))?;
         cut(&dir.join("c").join(g.name), g, marks, &img)?;
         println!("features: {}: {} cells from C fig2dev", g.name, g.cases.len());
     }
     Ok(())
 }
 
-/// The whole screen, in gray.
-fn shot(path: &str) -> Result<image::GrayImage, String> {
+/// The whole screen.
+fn shot(path: &str) -> Result<image::RgbImage, String> {
     let out = Command::new("sh")
         .arg("-c")
         .arg(format!("xwd -root -display {DISPLAY} | xwdtopnm 2>/dev/null"))
@@ -380,7 +866,7 @@ fn shot(path: &str) -> Result<image::GrayImage, String> {
         return Err("no screenshot".into());
     }
     image::load_from_memory(&out.stdout)
-        .map(|i| i.to_luma8())
+        .map(|i| i.to_rgb8())
         .map_err(|e| e.to_string())
 }
 

@@ -110,48 +110,76 @@ pub fn solid(cmp: &Comparison) -> usize {
 }
 
 /// How far (pixels) [`solid_aligned`] looks for a matching pixel in the other drawing.
-const REACH: i64 = 2;
+pub const REACH: u32 = 2;
 
-/// Two drawings at the same scale (cells of one figure): the pixels whose 3×3 neighborhood all
-/// differs strongly once both are blurred a little, with `b` shifted by up to `shift` pixels
-/// either way to where it matches `a` best (two programs may place a drawing a pixel apart).
-pub fn solid_aligned(a: &GrayImage, b: &GrayImage, shift: u32) -> usize {
-    let a = image::imageops::blur(a, 1.0);
-    let b = image::imageops::blur(b, 1.0);
-    let s = shift as i64;
+fn px(img: &GrayImage, x: i64, y: i64) -> i32 {
+    i32::from(img.get_pixel(x as u32, y as u32).0[0])
+}
+
+/// The shift of `b` (up to `shift` pixels either way) where it matches `a` best: the least summed
+/// difference. A wide search runs on quarter-size images first and is refined around the best.
+pub fn best_shift(a: &GrayImage, b: &GrayImage, shift: u32) -> (i64, i64) {
+    if shift > 8 {
+        let quarter = |img: &GrayImage| {
+            let (w, h) = ((img.width() / 4).max(1), (img.height() / 4).max(1));
+            image::imageops::resize(img, w, h, image::imageops::FilterType::Triangle)
+        };
+        let (cx, cy) = search(
+            &quarter(a),
+            &quarter(b),
+            i64::from(shift / 4),
+            (0, 0),
+            i64::from(shift / 4),
+        );
+        return search(a, b, 4, (cx * 4, cy * 4), i64::from(shift));
+    }
+    search(a, b, i64::from(shift), (0, 0), i64::from(shift))
+}
+
+/// The best shift within `r` of `around`, comparing the pixels at least `margin` from the edges.
+fn search(a: &GrayImage, b: &GrayImage, r: i64, around: (i64, i64), margin: i64) -> (i64, i64) {
     let w = i64::from(a.width().min(b.width()));
     let h = i64::from(a.height().min(b.height()));
-    let at = |img: &GrayImage, x: i64, y: i64| i32::from(img.get_pixel(x as u32, y as u32).0[0]);
-    let inner = |f: &mut dyn FnMut(i64, i64)| {
-        for y in (1 + s)..(h - 1 - s) {
-            for x in (1 + s)..(w - 1 - s) {
-                f(x, y);
+    let m = margin + 1;
+    let mut best = (u64::MAX, around.0, around.1);
+    for dy in (around.1 - r)..=(around.1 + r) {
+        for dx in (around.0 - r)..=(around.0 + r) {
+            if dx.abs() > margin || dy.abs() > margin {
+                continue;
             }
-        }
-    };
-    // The shift with the least difference overall, then the solid patches there.
-    let mut best = (u64::MAX, 0, 0);
-    for dy in -s..=s {
-        for dx in -s..=s {
             let mut sum = 0u64;
-            inner(&mut |x, y| sum += u64::from((at(&a, x, y) - at(&b, x + dx, y + dy)).unsigned_abs()));
+            for y in m..(h - m) {
+                for x in m..(w - m) {
+                    sum += u64::from((px(a, x, y) - px(b, x + dx, y + dy)).unsigned_abs());
+                }
+            }
             if sum < best.0 {
                 best = (sum, dx, dy);
             }
         }
     }
-    let (_, dx, dy) = best;
-    // A pixel differs when nothing like it lies within `REACH` pixels in the other drawing, either
-    // way: lines drawn up to that much wider or apart (xfig's screen widths, rounding) pass.
-    let r = REACH.min(s.max(1));
+    (best.1, best.2)
+}
+
+/// The pixels whose 3×3 neighborhood all differs strongly, with `b` shifted by (dx, dy), both
+/// blurred a little. A pixel differs when nothing like it lies within `reach` pixels in the other
+/// drawing, either way: lines drawn up to that much wider or apart pass. `margin` pixels at the
+/// edges are left out (as far as the shift may reach).
+pub fn solid_at(a: &GrayImage, b: &GrayImage, (dx, dy): (i64, i64), margin: u32, reach: u32) -> usize {
+    let r = i64::from(reach);
+    let a = image::imageops::blur(a, 1.0);
+    let b = image::imageops::blur(b, 1.0);
+    let m = i64::from(margin);
+    let w = i64::from(a.width().min(b.width()));
+    let h = i64::from(a.height().min(b.height()));
     let near = |p: &GrayImage, q: &GrayImage, x: i64, y: i64, ox: i64, oy: i64| {
-        let v = at(p, x, y);
+        let v = px(p, x, y);
         let mut best = u32::MAX;
         for j in -r..=r {
             for i in -r..=r {
                 let (qx, qy) = (x + ox + i, y + oy + j);
                 if qx >= 0 && qy >= 0 && qx < i64::from(q.width()) && qy < i64::from(q.height()) {
-                    best = best.min((v - at(q, qx, qy)).unsigned_abs());
+                    best = best.min((v - px(q, qx, qy)).unsigned_abs());
                 }
             }
         }
@@ -161,12 +189,20 @@ pub fn solid_aligned(a: &GrayImage, b: &GrayImage, shift: u32) -> usize {
         near(&a, &b, x, y, dx, dy) > u32::from(STRONG) || near(&b, &a, x + dx, y + dy, -dx, -dy) > u32::from(STRONG)
     };
     let mut n = 0;
-    inner(&mut |x, y| {
-        if (0..9).all(|k| strong(x + k % 3 - 1, y + k / 3 - 1)) {
-            n += 1;
+    for y in (1 + m)..(h - 1 - m) {
+        for x in (1 + m)..(w - 1 - m) {
+            if (0..9).all(|k| strong(x + k % 3 - 1, y + k / 3 - 1)) {
+                n += 1;
+            }
         }
-    });
+    }
     n
+}
+
+/// Two drawings at the same scale (cells of one figure): [`solid_at`] where `b` matches best,
+/// shifted by up to `shift` pixels (two programs may place a drawing a pixel apart).
+pub fn solid_aligned(a: &GrayImage, b: &GrayImage, shift: u32) -> usize {
+    solid_at(a, b, best_shift(a, b, shift), shift, REACH)
 }
 
 /// Decodes a PNG (or any format the `image` crate reads) to gray over white.

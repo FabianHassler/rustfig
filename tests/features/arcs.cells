@@ -1,0 +1,13 @@
+# arcs: case x0 y0 x1 y1 (Fig units); marks 300 300 and 5250 5550, 150 square
+open-dir0-th1 600 600 2100 1800
+open-dir0-th4 2100 600 3600 1800
+open-dir1-th1 3600 600 5100 1800
+open-dir1-th4 600 1800 2100 3000
+pie-dir0-th1 2100 1800 3600 3000
+pie-dir0-th1-filled 3600 1800 5100 3000
+pie-dir0-th4 600 3000 2100 4200
+pie-dir0-th4-filled 2100 3000 3600 4200
+pie-dir1-th1 3600 3000 5100 4200
+pie-dir1-th1-filled 600 4200 2100 5400
+pie-dir1-th4 2100 4200 3600 5400
+pie-dir1-th4-filled 3600 4200 5100 5400
