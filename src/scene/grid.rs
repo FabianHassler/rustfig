@@ -137,6 +137,7 @@ pub fn grid_prims(g: &GridSpec) -> Result<Option<Vec<Prim>>, String> {
                 subpaths: lines,
                 fill: None,
                 stroke: Some(stroke(w)),
+                exclude: Vec::new(),
             });
         }
     }

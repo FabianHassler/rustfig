@@ -181,11 +181,33 @@ fn sk_stroke(s: &Stroke, scale: f64, min_px: f64) -> tiny_skia::Stroke {
     }
 }
 
+/// Where a path may be drawn: everywhere but its `exclude` regions (nonzero rule each).
+fn exclusion_mask(pm: &Pixmap, exclude: &[Vec<Point>], t: &Affine, aa: bool) -> Option<Mask> {
+    if exclude.is_empty() {
+        return None;
+    }
+    let mut mask = Mask::new(pm.width(), pm.height())?;
+    for poly in exclude {
+        let sub = [SubPath {
+            pts: poly.clone(),
+            closed: true,
+            curve: None,
+        }];
+        if let Some(p) = build_path(&sub, t) {
+            mask.fill_path(&p, FillRule::Winding, aa, Transform::identity());
+        }
+    }
+    mask.invert();
+    Some(mask)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw_path(
     pm: &mut Pixmap,
     subpaths: &[SubPath],
     fill: Option<&Fill>,
     stroke: Option<&Stroke>,
+    exclude: &[Vec<Point>],
     opts: &RasterOptions,
     aa: bool,
 ) {
@@ -200,13 +222,20 @@ fn draw_path(
     let Some(path) = build_path(subpaths, t) else {
         return;
     };
+    let clip = exclusion_mask(pm, exclude, t, aa);
+    let clip = clip.as_ref();
     match fill {
-        Some(Fill::Solid(c)) => pm.fill_path(&path, &paint(*c, aa), FillRule::EvenOdd, Transform::identity(), None),
+        Some(Fill::Solid(c)) => pm.fill_path(&path, &paint(*c, aa), FillRule::EvenOdd, Transform::identity(), clip),
         Some(Fill::Pattern { kind, fg, bg, nonzero }) => {
             let rule = if *nonzero { FillRule::Winding } else { FillRule::EvenOdd };
-            pm.fill_path(&path, &paint(*bg, aa), rule, Transform::identity(), None);
+            pm.fill_path(&path, &paint(*bg, aa), rule, Transform::identity(), clip);
             if let Some(mut mask) = Mask::new(pm.width(), pm.height()) {
                 mask.fill_path(&path, rule, aa, Transform::identity());
+                if let Some(c) = clip {
+                    for (m, k) in mask.data_mut().iter_mut().zip(c.data()) {
+                        *m = ((u16::from(*m) * u16::from(*k)) / 255) as u8;
+                    }
+                }
                 if opts.pattern_k > 1 {
                     draw_pattern_at_bitmap_resolution(pm, &mask, bb, *kind, *fg, opts);
                 } else if let Some(inv) = t.invert() {
@@ -236,7 +265,7 @@ fn draw_path(
     if let Some(s) = stroke {
         let mut st = sk_stroke(s, scale, opts.min_line_px);
         st.width += f(2.0 * opts.adjust_px);
-        pm.stroke_path(&path, &paint(s.color, aa), &st, Transform::identity(), None);
+        pm.stroke_path(&path, &paint(s.color, aa), &st, Transform::identity(), clip);
     }
 }
 
@@ -551,7 +580,12 @@ pub fn rasterize_aa(scene: &Scene, pm: &mut Pixmap, opts: &RasterOptions, aa: bo
 pub fn rasterize_prims<'a>(prims: impl IntoIterator<Item = &'a Prim>, pm: &mut Pixmap, opts: &RasterOptions, aa: bool) {
     for p in prims {
         match p {
-            Prim::Path { subpaths, fill, stroke } => draw_path(pm, subpaths, fill.as_ref(), stroke.as_ref(), opts, aa),
+            Prim::Path {
+                subpaths,
+                fill,
+                stroke,
+                exclude,
+            } => draw_path(pm, subpaths, fill.as_ref(), stroke.as_ref(), exclude, opts, aa),
             Prim::Text(t) => draw_text(pm, t, opts, aa),
             Prim::PictureRef { .. } | Prim::LinkedImage { .. } => {}
             Prim::PdfPicture { corners, flipped, pdf } => draw_pdf(pm, corners, *flipped, pdf, opts),
@@ -819,6 +853,7 @@ mod tests {
             }],
             fill: Some(Fill::Solid(Rgba::opaque(rgb))),
             stroke: None,
+            exclude: Vec::new(),
         };
         let scene = Scene {
             typeset: Vec::new(),
@@ -860,6 +895,7 @@ mod tests {
                     cap: CapStyle::Butt,
                     join: JoinStyle::Miter,
                 }),
+                exclude: Vec::new(),
             }],
         };
         let area = Rect::new(Point::new(0.0, 0.0), Point::new(4000.0, 4000.0));
@@ -907,6 +943,7 @@ mod tests {
                 }],
                 fill: Some(Fill::Solid(Rgba::opaque(Rgb::new(255, 0, 0)))),
                 stroke: None,
+                exclude: Vec::new(),
             }],
         };
         let pm = render_region(
@@ -948,6 +985,7 @@ mod tests {
                     nonzero: false,
                 }),
                 stroke: None,
+                exclude: Vec::new(),
             }],
         };
         let r = Rect::from_points(corners);

@@ -817,7 +817,20 @@ pub fn to_pdf_pages(
     let mut pdfs: Vec<PendingPdf> = Vec::new();
     for p in &scene.prims {
         match p {
-            Prim::Path { subpaths, fill, stroke } => {
+            Prim::Path {
+                subpaths,
+                fill,
+                stroke,
+                exclude,
+            } => {
+                if !exclude.is_empty() {
+                    c.c.save_state();
+                    for sub in super::exclusion_paths(subpaths, exclude) {
+                        c.path(&sub);
+                        c.c.clip_even_odd();
+                        c.c.end_path();
+                    }
+                }
                 match fill {
                     Some(Fill::Solid(col)) => {
                         c.fill_rgb(*col);
@@ -869,6 +882,9 @@ pub fn to_pdf_pages(
                 if let Some(s) = stroke {
                     c.path(subpaths);
                     c.stroke(s);
+                }
+                if !exclude.is_empty() {
+                    c.c.restore_state();
                 }
             }
             Prim::Text(t) => text(&mut c, t),

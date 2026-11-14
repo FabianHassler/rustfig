@@ -359,10 +359,25 @@ pub fn to_svg_page(
     let mut pdf_id = 0;
     for p in &scene.prims {
         match p {
-            Prim::Path { subpaths, fill, stroke } => {
+            Prim::Path {
+                subpaths,
+                fill,
+                stroke,
+                exclude,
+            } => {
                 let d = path_data(subpaths);
                 if d.is_empty() {
                     continue;
+                }
+                // Drawn where the arrowheads' clip areas are not: one group per area.
+                let groups = super::exclusion_paths(subpaths, exclude);
+                for sub in &groups {
+                    clip_id += 1;
+                    let _ = writeln!(
+                        out,
+                        "<clipPath id=\"c{clip_id}\"><path d=\"{}\" clip-rule=\"evenodd\"/></clipPath><g clip-path=\"url(#c{clip_id})\">",
+                        path_data(sub)
+                    );
                 }
                 match fill {
                     Some(Fill::Solid(c)) => {
@@ -398,6 +413,9 @@ pub fn to_svg_page(
                 }
                 if let Some(s) = stroke {
                     let _ = writeln!(out, "<path d=\"{d}\" fill=\"none\"{}/>", stroke_attrs(s));
+                }
+                for _ in &groups {
+                    out.push_str("</g>\n");
                 }
             }
             Prim::Text(t) => text(&mut out, t),

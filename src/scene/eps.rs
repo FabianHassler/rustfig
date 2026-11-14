@@ -777,7 +777,20 @@ fn draw_prims(c: &mut Ctx, scene: &Scene, embeds: &std::collections::BTreeMap<St
                     skip_placeholder = true;
                 }
             }
-            Prim::Path { subpaths, fill, stroke } => {
+            Prim::Path {
+                subpaths,
+                fill,
+                stroke,
+                exclude,
+            } => {
+                if !exclude.is_empty() {
+                    // As genps.c `clip_arrows`: drawn where the arrowheads' clip areas are not.
+                    c.out.push_str("gsave\n");
+                    for sub in super::exclusion_paths(subpaths, exclude) {
+                        c.path(&sub);
+                        c.out.push_str("eoclip newpath\n");
+                    }
+                }
                 match fill {
                     Some(Fill::Solid(col)) => {
                         c.rgb(*col);
@@ -821,6 +834,9 @@ fn draw_prims(c: &mut Ctx, scene: &Scene, embeds: &std::collections::BTreeMap<St
                 if let Some(s) = stroke {
                     c.path(subpaths);
                     c.stroke(s);
+                }
+                if !exclude.is_empty() {
+                    c.out.push_str("grestore\n");
                 }
             }
             Prim::Text(t) => text(c, t),

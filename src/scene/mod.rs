@@ -108,6 +108,9 @@ pub enum Prim {
         subpaths: Vec<SubPath>,
         fill: Option<Fill>,
         stroke: Option<Stroke>,
+        /// Regions where the path is not drawn: the clip areas of its arrowheads (xfig's
+        /// `clip_arrows`), each a polygon filled with the nonzero rule. Usually empty.
+        exclude: Vec<Vec<Point>>,
     },
     Text(TextPrim),
     Image {
@@ -428,8 +431,9 @@ fn arrow_from(pts: &[Point], tip: Point, min: f64) -> Option<Point> {
     last
 }
 
-/// The arrowhead at the end of `pts`. Polylines point the head along their
-/// last segment, as fig2dev does; curves along the chord of the head's length.
+/// The arrowhead at the end of `pts`. Polylines and splines (`poly`) point the head along their
+/// last segment, as fig2dev does (for a flattened spline, its end tangent); arcs along the chord
+/// of the head's length (`compute_arcarrow_angle`).
 pub fn head_at_end(pts: &[Point], a: &ArrowSpec, line_thickness: f64, poly: bool) -> Option<ArrowShape> {
     let tip = *pts.last()?;
     let from = if poly {
@@ -461,6 +465,7 @@ fn arrow_prims(pen: Rgba, a: &ArrowSpec, shape: ArrowShape, out: &mut Vec<Prim>)
         }],
         fill,
         stroke: Some(stroke.clone()),
+        exclude: Vec::new(),
     });
     if let Some(part) = shape.pen_part {
         out.push(Prim::Path {
@@ -471,8 +476,37 @@ fn arrow_prims(pen: Rgba, a: &ArrowSpec, shape: ArrowShape, out: &mut Vec<Prim>)
             }],
             fill: Some(Fill::Solid(pen)),
             stroke: Some(stroke),
+            exclude: Vec::new(),
         });
     }
+}
+
+/// For writers that clip with the even-odd rule, one clip per region of `exclude`: a box well
+/// around the path and the region, then the region, so the clip is the box less the region (the
+/// regions are simple polygons, where even-odd and nonzero agree).
+pub fn exclusion_paths(subpaths: &[SubPath], exclude: &[Vec<Point>]) -> Vec<Vec<SubPath>> {
+    let all = subpaths
+        .iter()
+        .flat_map(|s| s.pts.iter())
+        .chain(exclude.iter().flatten());
+    let b = Rect::from_points(all.copied()).expand(10_000.0);
+    exclude
+        .iter()
+        .map(|poly| {
+            vec![
+                SubPath {
+                    pts: b.corners().to_vec(),
+                    closed: true,
+                    curve: None,
+                },
+                SubPath {
+                    pts: poly.clone(),
+                    closed: true,
+                    curve: None,
+                },
+            ]
+        })
+        .collect()
 }
 
 /// A flattened line object (polyline, box, polygon, spline, arc, ellipse)
@@ -493,7 +527,7 @@ pub struct Shape {
     pub thickness: f64,
     pub forward_arrow: Option<ArrowSpec>,
     pub backward_arrow: Option<ArrowSpec>,
-    /// A polyline: arrowheads point along the last segment.
+    /// A polyline or a spline: arrowheads point along the last (flattened) segment.
     pub poly: bool,
     /// A pie-wedge arc: its arrowheads sit on the open arc, given here
     /// (fig2dev draws them).
@@ -515,36 +549,25 @@ pub fn shape_prims(shape: Shape, out: &mut Vec<Prim>) {
         poly,
         pie_arc,
     } = shape;
-    let pie = pie_arc.is_some();
     let mut heads = Vec::new();
     if let Some((pts, closed)) = paths.first_mut() {
         let open = !*closed && pts.len() >= 2;
         let src = if open { Some(pts.clone()) } else { pie_arc };
         if let Some(src) = src.filter(|s| s.len() >= 2) {
-            if let Some(a) = fwd {
-                if let Some(sh) = head_at_end(&src, &a, thickness, poly) {
-                    if let Some(l) = pts.last_mut().filter(|_| open) {
-                        *l = sh.line_end;
-                    }
-                    heads.push((a, sh));
-                }
+            // The line is not shortened: as xfig and fig2dev, it is clipped where the heads are.
+            if let Some(sh) = fwd.and_then(|a| head_at_end(&src, &a, thickness, poly).map(|sh| (a, sh))) {
+                heads.push(sh);
             }
             if let Some(a) = back {
                 let rev: Vec<Point> = src.iter().rev().copied().collect();
                 if let Some(sh) = head_at_end(&rev, &a, thickness, poly) {
-                    if let Some(f) = pts.first_mut().filter(|_| open) {
-                        *f = sh.line_end;
-                    }
                     heads.push((a, sh));
                 }
             }
         }
     }
     let closed_any = paths.iter().any(|p| p.1);
-    // The exact outline for the vector backends, unless arrowheads
-    // shortened the line (then the flattened, shortened one is drawn).
-    let shortened = !heads.is_empty() && !pie;
-    let mut exact = if shortened { None } else { exact };
+    let mut exact = exact;
     let subpaths: Vec<SubPath> = paths
         .into_iter()
         .filter(|p| !p.0.is_empty())
@@ -578,7 +601,17 @@ pub fn shape_prims(shape: Shape, out: &mut Vec<Prim>) {
     } else {
         None
     };
-    out.push(Prim::Path { subpaths, fill, stroke });
+    let exclude = heads
+        .iter()
+        .filter(|(_, sh)| sh.clip.len() >= 3)
+        .map(|(_, sh)| sh.clip.clone())
+        .collect();
+    out.push(Prim::Path {
+        subpaths,
+        fill,
+        stroke,
+        exclude,
+    });
     for (a, sh) in heads {
         arrow_prims(pen, &a, sh, out);
     }
@@ -651,6 +684,7 @@ pub fn picture_prims_dct(
                     cap: CapStyle::Butt,
                     join: JoinStyle::Miter,
                 }),
+                exclude: Vec::new(),
             });
         }
     }
@@ -663,6 +697,7 @@ pub fn picture_prims_dct(
             }],
             fill: None,
             stroke: Some(stroke),
+            exclude: Vec::new(),
         });
     }
 }

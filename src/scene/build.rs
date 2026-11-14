@@ -571,6 +571,7 @@ impl Builder {
                     }],
                     fill: None,
                     stroke: Some(stroke),
+                    exclude: Vec::new(),
                 });
             }
             return;
@@ -670,7 +671,9 @@ impl Builder {
                 exact: None,
                 forward,
                 backward,
-                poly: false,
+                // Heads along the curve's end tangent, as genps.c (the last leg of the control
+                // polygon) and xfig (its drawn curve's last points): the last flattened segment.
+                poly: true,
                 pie_arc: None,
             },
         );
