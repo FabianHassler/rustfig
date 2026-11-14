@@ -1633,7 +1633,7 @@ fn parse_args(root: &Path) -> Result<Opts, String> {
         shots: None,
         display: ":78".into(),
         port: 7990,
-        xfig_bin: std::env::var("XFIG_BIN").unwrap_or_else(|_| "/opt/homebrew/bin/xfig".into()),
+        xfig_bin: std::env::var("XFIG_BIN").unwrap_or_else(|_| "/opt/homebrew/Cellar/xfig/3.2.9a/bin/xfig".into()),
         xfig_geom: "1322x818".into(),
         rf_geom: "1400x1000".into(),
         rf_ppp: None,

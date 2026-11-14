@@ -54,6 +54,15 @@ fn locate() -> Option<Fig2dev> {
     for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/opt/local/bin"] {
         candidates.push(Path::new(d).join(exe));
     }
+    // Homebrew keeps the C program in its Cellar when `rustfig --with-fig2dev` links
+    // RustFig's as `bin/fig2dev`.
+    for cellar in ["/opt/homebrew/Cellar/fig2dev", "/usr/local/Cellar/fig2dev"] {
+        if let Ok(dir) = std::fs::read_dir(cellar) {
+            let mut v: Vec<PathBuf> = dir.filter_map(|e| Some(e.ok()?.path().join("bin").join(exe))).collect();
+            v.sort();
+            candidates.extend(v.into_iter().rev());
+        }
+    }
     // RustFig's own fig2dev (Homebrew's `rustfig --with-fig2dev` or
     // `fig2dev-rs` link it as fig2dev) is not the reference.
     let is_port = |p: &Path| {

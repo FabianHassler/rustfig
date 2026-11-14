@@ -3,7 +3,7 @@
 //! `target/xfig-compare/index.html` (worst match first). Not part of `ci`; skips with a message
 //! when xfig, Xvfb, xdotool or the image tools are missing.
 //!
-//! xfig is run with its default options (`/opt/homebrew/bin/xfig`, `HOME` pointing at a scratch
+//! xfig is run with its default options (`/opt/homebrew/Cellar/xfig/3.2.9a/bin/xfig`; `/opt/homebrew/bin/xfig` may be RustFig; `HOME` pointing at a scratch
 //! directory so the user's recent-file list and settings do not leak in). Positions of the mode
 //! and indicator buttons come from xfig's `w_modepanel.c` / `w_indpanel.c` (button order) and from
 //! a calibration screenshot of the 1400x1000 window; RustFig is driven through its control channel.
@@ -11,7 +11,7 @@
 //! Environment: `XFIG_COMPARE_FILTER=substring[,substring...]` runs the scenarios whose id contains one;
 //! `XFIG_COMPARE_OUT=dir` (default `target/xfig-compare`; use another directory, display and port per parallel run);
 //! `XFIG_COMPARE_OUT=dir` (default `target/xfig-compare`; each parallel run needs its own directory,
-//! display and port); `XFIG_COMPARE_DISPLAY=:77`; `XFIG_COMPARE_PORT=8031`; `XFIG_BIN` (default `/opt/homebrew/bin/xfig`).
+//! display and port); `XFIG_COMPARE_DISPLAY=:77`; `XFIG_COMPARE_PORT=8031`; `XFIG_BIN` (default the Homebrew Cellar xfig 3.2.9a).
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -3228,7 +3228,7 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(8031);
-    let xfig = std::env::var("XFIG_BIN").unwrap_or_else(|_| "/opt/homebrew/bin/xfig".into());
+    let xfig = std::env::var("XFIG_BIN").unwrap_or_else(|_| "/opt/homebrew/Cellar/xfig/3.2.9a/bin/xfig".into());
     let extra = ["/opt/homebrew/bin", "/opt/X11/bin", "/usr/bin"];
     let mut missing = Vec::new();
     if !Path::new(&xfig).is_file() {
