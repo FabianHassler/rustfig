@@ -41,9 +41,14 @@ pub struct ArrowShape {
     pub fill: ArrowFill,
     /// A part filled with the pen colour on top of a white fill (types 9).
     pub pen_part: Option<Vec<Point>>,
-    /// Where the line should end so it does not poke through the head
-    /// (fig2dev clips the line instead; for a straight end this is the same).
+    /// Where the line should end so it does not poke through the head, for code that splits
+    /// lines (the drawing clips with [`ArrowShape::clip`] instead).
     pub line_end: Point,
+    /// The region where the line is not drawn (xfig's `clip_arrows`: the window minus this
+    /// polygon, nonzero rule): the head's front and a box around the line beyond its back, so a
+    /// thick line ends at the head as xfig and fig2dev draw it. Empty: no clip (xfig's reverse
+    /// triangle, whose head covers the line).
+    pub clip: Vec<Point>,
 }
 
 /// One entry of fig2dev's `arrow_shapes`: points in units of (length,
@@ -125,6 +130,36 @@ fn table(index: usize) -> Option<Shape> {
     })
 }
 
+/// How far xfig's clip box reaches beyond the line's half width (`halfthick`; xfig adds a
+/// screen pixel, fig2dev 3 units).
+const CLIP_MARGIN: f64 = 3.0;
+/// xfig's `ZOOM_FACTOR` pixel past the tip, in Fig units at 80 pixels per inch.
+const FIG_PER_PIXEL: f64 = 15.0;
+
+/// xfig's clip shape by `2 * type + style` (`u_draw.c` `arrow_shapes` and `calc_arrow`): the
+/// first three points of xfig's outline, in its order, and the tip's x; `None` where xfig needs
+/// no clip (the reverse triangle covers the line) and for the circles, made in code. The filled
+/// stick, a placeholder in xfig, takes the stick's.
+fn xfig_clip(index: usize) -> Option<([(f64, f64); 3], f64)> {
+    const STICK: [(f64, f64); 3] = [(-1.0, 0.5), (0.0, 0.0), (-1.0, -0.5)];
+    const CONCAVE: [(f64, f64); 3] = [(-1.25, 0.5), (0.0, 0.0), (-1.25, -0.5)];
+    Some(match index {
+        0..=3 => (STICK, 0.0),
+        4 | 5 | 18 | 19 => (CONCAVE, 0.0),
+        6 | 7 => ([(-0.75, 0.5), (0.0, 0.0), (-0.75, -0.5)], 0.0),
+        8 | 9 => ([(-0.5, 0.5), (0.0, 0.0), (-0.5, -0.5)], 0.0),
+        14 | 15 | 29 => ([(-1.0, 0.5), (0.0, 0.5), (0.0, -0.5)], 0.0),
+        20 | 21 => ([(-1.0, 0.5), (0.0, 0.0), (-1.0, 0.0)], 0.0),
+        22 | 23 => ([(-1.25, 0.5), (0.0, 0.0), (-1.0, 0.0)], 0.0),
+        24 | 25 => ([(-0.75, 0.5), (0.0, 0.0), (-1.0, 0.0)], 0.0),
+        26 => ([(0.0, 0.5), (-1.0, 0.0), (0.0, -0.5)], 0.0),
+        // The bar has two points; xfig reads its zeroed third.
+        27 => ([(0.0, 0.5), (0.0, -0.5), (0.0, 0.0)], 0.0),
+        28 => ([(0.0, 0.5), (-1.0, 0.5), (-1.0, -0.5)], 0.0),
+        _ => return None,
+    })
+}
+
 /// Number of arrow types (0–14).
 pub const ARROW_TYPES: i32 = 15;
 
@@ -171,12 +206,25 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
                 centre + d * (radius * t.cos()) + n * (radius * t.sin())
             })
             .collect();
+        // xfig's clip: a box from the centre forward, as wide as the circle or the line.
+        let halfthick = line_thk / 2.0 + CLIP_MARGIN;
+        let r = radius + thk / 2.0;
+        let (miny, maxy) = ((-halfthick).min(-r), halfthick.max(r));
+        let at = |x: f64, y: f64| centre + d * x + n * y;
+        let clip = vec![
+            at(0.0, -r),
+            at(0.0, miny),
+            at(r + halfthick, miny),
+            at(r + halfthick, maxy),
+            at(0.0, maxy),
+        ];
         return Some(ArrowShape {
             outline,
             closed: a.kind == 5,
             fill,
             pen_part: None,
             line_end: if a.kind == 5 { centre } else { centre - d * radius },
+            clip,
         });
     }
 
@@ -195,6 +243,23 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
     let outline: Vec<Point> = s.points.iter().map(place).collect();
     let closed = a.kind != 0 && a.kind < 13;
     let pen_part = (!s.fill.is_empty()).then(|| s.fill.iter().map(place).collect());
+    let line_end = end - d * (s.clip * len);
+    // xfig's clip region, from its own table (its point order decides the polygon).
+    let halfthick = line_thk / 2.0 + CLIP_MARGIN;
+    let ys = s.points.iter().chain(s.fill).map(|&(_, y)| y * wd - offset);
+    let miny = ys.clone().fold(-halfthick, f64::min);
+    let maxy = ys.fold(halfthick, f64::max);
+    let clip = xfig_clip(index).map_or_else(Vec::new, |(pts, tip_x)| {
+        let at_end = |x: f64, y: f64| end + d * x + n * y;
+        let at_tip = |x: f64, y: f64| tip + d * x + n * y;
+        let front = tip_x * len + halfthick + FIG_PER_PIXEL;
+        let mut v: Vec<Point> = pts.iter().map(|&(x, y)| at_end(x * len, y * wd - offset)).collect();
+        v.push(at_end(pts[2].0 * len, miny));
+        v.push(at_tip(front, miny));
+        v.push(at_tip(front, maxy));
+        v.push(at_end(pts[0].0 * len, maxy));
+        v
+    });
     let fill = match a.kind {
         0 | 13 | 14 => ArrowFill::None,
         9 => ArrowFill::White,
@@ -205,7 +270,8 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
         closed,
         fill,
         pen_part,
-        line_end: end - d * (s.clip * len),
+        line_end,
+        clip,
     })
 }
 
@@ -221,6 +287,30 @@ mod tests {
             width: 40.0,
             height: 80.0,
         }
+    }
+
+    #[test]
+    fn clip_regions_follow_xfig() {
+        let tip = Point::new(100.0, 0.0);
+        // A stick: the V's front plus a box around the line up to past the tip.
+        let a = arrowhead(tip, Point::ZERO, &spec(0, 0), 4.0).unwrap();
+        assert_eq!(a.clip.len(), 7);
+        assert_eq!(a.clip[1], tip);
+        // The line (45 wide) is wider than the head (40): the box takes its half width.
+        assert!(
+            a.clip.iter().any(|p| (p.y - (22.5 + CLIP_MARGIN)).abs() < 1e-9),
+            "{:?}",
+            a.clip
+        );
+        assert!(a
+            .clip
+            .iter()
+            .all(|p| p.x <= 100.0 + 22.5 + CLIP_MARGIN + FIG_PER_PIXEL + 1e-9));
+        // The filled stick (a placeholder in xfig) clips as the stick.
+        assert_eq!(arrowhead(tip, Point::ZERO, &spec(0, 1), 4.0).unwrap().clip, a.clip);
+        // xfig does not clip at a reverse triangle; circles get a box from the centre.
+        assert!(arrowhead(tip, Point::ZERO, &spec(8, 0), 4.0).unwrap().clip.is_empty());
+        assert_eq!(arrowhead(tip, Point::ZERO, &spec(5, 1), 4.0).unwrap().clip.len(), 5);
     }
 
     #[test]
