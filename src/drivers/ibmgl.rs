@@ -12,6 +12,7 @@
 // Ported from fig2dev dev/genibmgl.c (xfig licence, see LICENSE-xfig).
 
 use super::cgm::fma;
+use crate::bound::arc_tangent;
 use crate::gendev::{strtod_prefix, Ctx, Driver, PAPERDEF};
 use crate::object::{
     Arc, Arrow, Compound, Ellipse, Line, Spline, Text, DASH_LINE, DEFAULT, DOTTED_LINE, SOLID_LINE, T_ARC_BOX, T_BOX,
@@ -561,16 +562,6 @@ impl Default for Ibmgl {
             theta: 0.0,
             angle: 0.0,
         }
-    }
-}
-
-/// `arc_tangent`: a point on the tangent at `(x2, y2)` of the circle
-/// around `(x1, y1)`.
-fn arc_tangent(x1: f64, y1: f64, x2: f64, y2: f64, ccw: bool) -> (f64, f64) {
-    if ccw {
-        (x2 - (y2 - y1), y2 + (x2 - x1))
-    } else {
-        (x2 + (y2 - y1), y2 - (x2 - x1))
     }
 }
 

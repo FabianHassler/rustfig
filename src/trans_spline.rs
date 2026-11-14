@@ -150,87 +150,13 @@ pub fn compute_closed_spline(ctx: &mut Ctx, s: &Spline, precision: f32) -> Optio
     Some(arr.finish(ctx))
 }
 
-fn f_blend(numerator: f64, denominator: f64) -> f64 {
-    let p = 2.0 * denominator * denominator;
-    let u = numerator / denominator;
-    let u2 = u * u;
-    // clang fuses the three terms (ffp-contract=on in the reference)
-    u * u2 * (6.0 - p).mul_add(u2, (2.0 * p - 15.0).mul_add(u, 10.0 - p))
-}
-
-/// p equals 2.
-fn g_blend(u: f64, q: f64) -> f64 {
-    u * u.mul_add(
-        u.mul_add(
-            u.mul_add(
-                u.mul_add((-5.0f64).mul_add(q, 4.0), 14.0f64.mul_add(q, -11.0)),
-                (-12.0f64).mul_add(q, 8.0),
-            ),
-            2.0 * q,
-        ),
-        q,
-    )
-}
-
-fn h_blend(u: f64, q: f64) -> f64 {
-    let u2 = u * u;
-    u * u.mul_add(u2.mul_add((-2.0f64).mul_add(q, -(u * q)), 2.0 * q), q)
-}
-
-/// `(A0, A2)` for a negative `s1`.
-fn negative_s1_influence(t: f64, s1: f64) -> (f64, f64) {
-    (h_blend(-t, -s1), g_blend(t, -s1))
-}
-
-/// `(A1, A3)` for a negative `s2`.
-fn negative_s2_influence(t: f64, s2: f64) -> (f64, f64) {
-    (g_blend(1.0 - t, -s2), h_blend(t - 1.0, -s2))
-}
-
-/// `(A0, A2)` for a positive `s1`.
-fn positive_s1_influence(k: i32, t: f64, s1: f64) -> (f64, f64) {
-    let k = k as f64;
-    let tk = k + 1.0 + s1;
-    let a0 = if t + k + 1.0 < tk {
-        f_blend(t + k + 1.0 - tk, k - tk)
-    } else {
-        0.0
-    };
-    let tk = k + 1.0 - s1;
-    let a2 = f_blend(t + k + 1.0 - tk, k + 2.0 - tk);
-    (a0, a2)
-}
-
-/// `(A1, A3)` for a positive `s2`.
-fn positive_s2_influence(k: i32, t: f64, s2: f64) -> (f64, f64) {
-    let k = k as f64;
-    let tk = k + 2.0 + s2;
-    let a1 = f_blend(t + k + 1.0 - tk, k + 1.0 - tk);
-    let tk = k + 2.0 - s2;
-    let a3 = if t + k + 1.0 > tk {
-        f_blend(t + k + 1.0 - tk, k + 3.0 - tk)
-    } else {
-        0.0
-    };
-    (a1, a3)
-}
-
-/// The blending weights `[A0, A1, A2, A3]` at `t`, by the signs of the
-/// shape factors, as `spline_segment_computing` picks them.
+/// The blending weights `[A0, A1, A2, A3]` at `t`, by the signs of the shape factors, as
+/// `spline_segment_computing` picks them (figbase's, the one implementation).
 fn blend(k: i32, t: f64, s1: f64, s2: f64) -> [f64; 4] {
-    let ((a0, a2), (a1, a3)) = if s1 < 0.0 {
-        if s2 < 0.0 {
-            (negative_s1_influence(t, s1), negative_s2_influence(t, s2))
-        } else {
-            (negative_s1_influence(t, s1), positive_s2_influence(k, t, s2))
-        }
-    } else if s2 < 0.0 {
-        (positive_s1_influence(k, t, s1), negative_s2_influence(t, s2))
-    } else {
-        (positive_s1_influence(k, t, s1), positive_s2_influence(k, t, s2))
-    };
-    [a0, a1, a2, a3]
+    figbase::geom::xspline_weights(k, t, s1, s2)
 }
+
+use figbase::geom::{xspline_s1, xspline_s2};
 
 /// `point_computing`: the weighted mean of the four control points.
 fn point_computing(a: &[f64; 4], p: &[Point; 4]) -> (i32, i32) {
@@ -256,42 +182,22 @@ fn step_computing(k: i32, seg: &Segment, precision: f32) -> f32 {
     let Segment { p, s1, s2 } = *seg;
     // origin
     let (xstart, ystart) = if s1 > 0.0 {
-        let a = if s2 < 0.0 {
-            let ((a0, a2), (a1, a3)) = (positive_s1_influence(k, 0.0, s1), negative_s2_influence(0.0, s2));
-            [a0, a1, a2, a3]
-        } else {
-            let ((a0, a2), (a1, a3)) = (positive_s1_influence(k, 0.0, s1), positive_s2_influence(k, 0.0, s2));
-            [a0, a1, a2, a3]
-        };
-        point_computing(&a, &p)
+        point_computing(&blend(k, 0.0, s1, s2), &p)
     } else {
         (p[1].x, p[1].y)
     };
     // extremity
     let (xend, yend) = if s2 > 0.0 {
-        let a = if s1 < 0.0 {
-            let ((a0, a2), (a1, a3)) = (negative_s1_influence(1.0, s1), positive_s2_influence(k, 1.0, s2));
-            [a0, a1, a2, a3]
-        } else {
-            let ((a0, a2), (a1, a3)) = (positive_s1_influence(k, 1.0, s1), positive_s2_influence(k, 1.0, s2));
-            [a0, a1, a2, a3]
-        };
-        point_computing(&a, &p)
+        point_computing(&blend(k, 1.0, s1, s2), &p)
     } else {
         (p[2].x, p[2].y)
     };
-    // middle
-    let ((a0, a2), (a1, a3)) = if s2 > 0.0 {
-        if s1 < 0.0 {
-            (negative_s1_influence(0.5, s1), positive_s2_influence(k, 0.5, s2))
-        } else {
-            (positive_s1_influence(k, 0.5, s1), positive_s2_influence(k, 0.5, s2))
-        }
-    } else if s1 < 0.0 {
-        (negative_s1_influence(0.5, s1), negative_s2_influence(0.5, s2))
-    } else {
-        (positive_s1_influence(k, 0.5, s1), negative_s2_influence(0.5, s2))
-    };
+    // middle: C takes the negative formula for a factor of 0 here (`s2 > 0` decides), unlike
+    // `spline_segment_computing`
+    let neg1 = s1 < 0.0;
+    let neg2 = s2.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater);
+    let (a0, a2) = xspline_s1(k, 0.5, s1, neg1);
+    let (a1, a3) = xspline_s2(k, 0.5, s2, neg2);
     let (xmid, ymid) = point_computing(&[a0, a1, a2, a3], &p);
 
     // fig2dev computes the angle in float

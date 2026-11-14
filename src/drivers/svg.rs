@@ -17,6 +17,7 @@
 
 use crate::bound::{calc_arrow, compute_arcarrow_angle, ArrowPoints};
 use crate::drivers::dxf::fmt_g;
+use crate::gendev::RGB_COLORS;
 use crate::gendev::{Ctx, NUM_STD_COLS};
 use crate::object::{
     Arc, Arrow, Compound, Ellipse, Line, Point, Spline, Text, BLACK_COLOR, DEFAULT, NUMFILLS, NUMPATTERNS, NUMSHADES,
@@ -31,13 +32,6 @@ use figbase::text::{DINGBAT_CHAR, SYMBOL_CHAR};
 
 /// `SVG_LINEWIDTH`: where point lists break their lines.
 const SVG_LINEWIDTH: usize = 76;
-
-/// The standard colours as `rgbColorVal` has them (`rgbColors[]`).
-const RGB_COLORS: [u32; NUM_STD_COLS] = [
-    0x000000, 0x0000ff, 0x00ff00, 0x00ffff, 0xff0000, 0xff00ff, 0xffff00, 0xffffff, 0x00008f, 0x0000b0, 0x0000d1,
-    0x87cfff, 0x008f00, 0x00b000, 0x00d100, 0x008f8f, 0x00b0b0, 0x00d1d1, 0x8f0000, 0xb00000, 0xd10000, 0x8f008f,
-    0xb000b0, 0xd100d1, 0x803000, 0xa14000, 0xb46100, 0xff8080, 0xffa1a1, 0xffbfbf, 0xffe0e0, 0xffd600,
-];
 
 /// One `pattern[]` entry of `generate_tile`: size attributes and path data.
 const PATTERNS: [(&str, &str); NUMPATTERNS as usize] = [

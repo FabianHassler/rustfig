@@ -10,6 +10,7 @@
 //
 // Ported from fig2dev dev/gentk.c, dev/genptk.c and dev/tkpattern.c (xfig licence, see LICENSE-xfig).
 
+use crate::gendev::RGB_COLORS;
 use std::f64::consts::PI;
 
 use crate::drivers::latex::Cf;
@@ -33,13 +34,6 @@ const THRESHOLD: f64 = 0.05;
 /// A cap on the spline flattening's recursion (C recurses until the
 /// pieces are short; NaN coordinates would never stop it).
 const MAX_DEPTH: u32 = 48;
-
-/// The standard colours as `0xrrggbb` (`rgbColors[]`).
-const RGB_COLORS: [u32; 32] = [
-    0x000000, 0x0000ff, 0x00ff00, 0x00ffff, 0xff0000, 0xff00ff, 0xffff00, 0xffffff, 0x00008f, 0x0000b0, 0x0000d1,
-    0x87cfff, 0x008f00, 0x00b000, 0x00d100, 0x008f8f, 0x00b0b0, 0x00d1d1, 0x8f0000, 0xb00000, 0xd10000, 0x8f008f,
-    0xb000b0, 0xd100d1, 0x803000, 0xa14000, 0xb46100, 0xff8080, 0xffa1a1, 0xffbfbf, 0xffe0e0, 0xffd600,
-];
 
 /// `fontNames[]`: prefix and suffix of the X font name of each PostScript font.
 const FONT_NAMES: [(&str, &str); 36] = [

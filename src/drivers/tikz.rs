@@ -607,8 +607,8 @@ fn put_point(out: &mut Out, xs: i32, ys: i32, p: Point) {
     );
 }
 
-/// A point of an arrow outline or of a hull.
-type DP = crate::object::DPoint;
+/// A point of an arrow outline (figbase's shared arrowhead table).
+type DP = figbase::geom::Point;
 
 impl Tikz {
     fn xc(&self, x: i32) -> i32 {

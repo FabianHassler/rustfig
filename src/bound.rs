@@ -28,157 +28,9 @@ const EMPTY: Bounds = (BIG, BIG, -BIG, -BIG);
 /// of height, too slow for hostile radii).
 const MAX_ELLIPSE_ROWS: i64 = 1 << 20;
 
-/// An arrowhead shape (`struct _arrow_shape`). `points.len()` is C's
-/// `numpts`, `fillpoints.len()` its `numfillpts`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ArrowShape {
-    /// Which point is the tip.
-    pub tipno: usize,
-    /// The point at which the clip region starts.
-    pub startclip: usize,
-    /// Fill with `points` (true) or with `fillpoints`.
-    pub simplefill: bool,
-    /// Half-wide arrowhead, shifted to cover the line.
-    pub half: bool,
-    /// Acuteness of the tip (smaller angle, larger tipmv); 0 blunt,
-    /// negative: no adjustment.
-    pub tipmv: f64,
-    /// The outline, in units of (length, width); the last point is the
-    /// upper-left point of the tail.
-    pub points: &'static [DPoint],
-    /// The part to fill, if not `simplefill`.
-    pub fillpoints: &'static [DPoint],
-}
-
-const fn p(x: f64, y: f64) -> DPoint {
-    DPoint { x, y }
-}
-
-const fn shape(
-    tipno: usize,
-    startclip: usize,
-    simplefill: bool,
-    half: bool,
-    tipmv: f64,
-    points: &'static [DPoint],
-    fillpoints: &'static [DPoint],
-) -> ArrowShape {
-    ArrowShape {
-        tipno,
-        startclip,
-        simplefill,
-        half,
-        tipmv,
-        points,
-        fillpoints,
-    }
-}
-
-const STICK: &[DPoint] = &[p(-1.0, -0.5), p(0.0, 0.0), p(-1.0, 0.5)];
-const TRIANGLE: &[DPoint] = &[p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, -0.5), p(-1.0, 0.5)];
-const CONCAVE: &[DPoint] = &[p(-1.25, 0.5), p(0.0, 0.0), p(-1.25, -0.5), p(-1.0, 0.0), p(-1.25, 0.5)];
-const CONVEX: &[DPoint] = &[p(-0.75, 0.5), p(0.0, 0.0), p(-0.75, -0.5), p(-1.0, 0.0), p(-0.75, 0.5)];
-const DIAMOND: &[DPoint] = &[p(-0.5, 0.5), p(0.0, 0.0), p(-0.5, -0.5), p(-1.0, 0.0), p(-0.5, 0.5)];
-const SQUARE: &[DPoint] = &[p(-1.0, 0.5), p(0.0, 0.5), p(0.0, -0.5), p(-1.0, -0.5), p(-1.0, 0.5)];
-const REVERSE: &[DPoint] = &[p(0.0, 0.5), p(0.0, -0.5), p(-1.0, 0.0), p(0.0, 0.5)];
-const HALF_TRIANGLE: &[DPoint] = &[p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, 0.0), p(-1.0, 0.5)];
-const HALF_CONCAVE: &[DPoint] = &[p(-1.25, 0.5), p(0.0, 0.0), p(-1.0, 0.0), p(-1.25, 0.5)];
-const HALF_CONVEX: &[DPoint] = &[p(-0.75, 0.5), p(0.0, 0.0), p(-1.0, 0.0), p(-0.75, 0.5)];
-const NONE: &[DPoint] = &[];
-
-/// `arrow_shapes[]`, indexed by `2 * type + style`.
-pub const ARROW_SHAPES: [ArrowShape; crate::gendev::NUMARROWS] = [
-    // type 0
-    shape(1, 0, true, false, 2.15, STICK, NONE),
-    // placeholder for type 0 filled: a copy of type 0, since malicious
-    // files might choose it
-    shape(1, 0, true, false, 2.15, STICK, NONE),
-    // type 1a simple triangle, 1b filled
-    shape(1, 2, true, false, 2.1, TRIANGLE, NONE),
-    shape(1, 2, true, false, 2.1, TRIANGLE, NONE),
-    // type 2a concave spearhead, 2b filled
-    shape(1, 2, true, false, 2.6, CONCAVE, NONE),
-    shape(1, 2, true, false, 2.6, CONCAVE, NONE),
-    // type 3a convex spearhead, 3b filled
-    shape(1, 2, true, false, 1.5, CONVEX, NONE),
-    shape(1, 2, true, false, 1.5, CONVEX, NONE),
-    // type 4a diamond, 4b filled
-    shape(1, 2, true, false, 1.15, DIAMOND, NONE),
-    shape(1, 2, true, false, 1.15, DIAMOND, NONE),
-    // type 5a/b circle, handled in code
-    shape(0, 0, true, false, 0.0, NONE, NONE),
-    shape(0, 0, true, false, 0.0, NONE, NONE),
-    // type 6a/b half circle, handled in code
-    shape(0, 0, true, false, -1.0, NONE, NONE),
-    shape(0, 0, true, false, -1.0, NONE, NONE),
-    // type 7a square, 7b filled
-    shape(1, 3, true, false, 0.0, SQUARE, NONE),
-    shape(1, 3, true, false, 0.0, SQUARE, NONE),
-    // type 8a reverse triangle, 8b filled
-    shape(1, 1, true, false, 0.0, REVERSE, NONE),
-    shape(1, 1, true, false, 0.0, REVERSE, NONE),
-    // type 9a top-half filled concave spearhead
-    shape(
-        1,
-        2,
-        false,
-        false,
-        2.6,
-        CONCAVE,
-        &[p(-1.25, -0.5), p(0.0, 0.0), p(-1.0, 0.0)],
-    ),
-    // type 9b bottom-half filled concave spearhead
-    shape(
-        1,
-        2,
-        false,
-        false,
-        2.6,
-        CONCAVE,
-        &[p(-1.25, 0.5), p(0.0, 0.0), p(-1.0, 0.0)],
-    ),
-    // type 10o top-half simple triangle, 10f filled
-    shape(1, 2, true, true, 2.5, HALF_TRIANGLE, NONE),
-    shape(1, 2, true, true, 2.5, HALF_TRIANGLE, NONE),
-    // type 11o top-half concave spearhead, 11f filled
-    shape(1, 2, true, true, 3.5, HALF_CONCAVE, NONE),
-    shape(1, 2, true, true, 3.5, HALF_CONCAVE, NONE),
-    // type 12o top-half convex spearhead, 12f filled
-    shape(1, 2, true, true, 2.5, HALF_CONVEX, NONE),
-    shape(1, 2, true, true, 2.5, HALF_CONVEX, NONE),
-    // type 13a "wye"
-    shape(
-        0,
-        0,
-        true,
-        false,
-        -1.0,
-        &[p(0.0, -0.5), p(-1.0, 0.0), p(0.0, 0.5)],
-        NONE,
-    ),
-    // type 13b bar
-    shape(1, 0, true, false, 0.0, &[p(0.0, -0.5), p(0.0, 0.5)], NONE),
-    // type 14a two-prong fork
-    shape(
-        0,
-        0,
-        true,
-        false,
-        -1.0,
-        &[p(0.0, -0.5), p(-1.0, -0.5), p(-1.0, 0.5), p(0.0, 0.5)],
-        NONE,
-    ),
-    // type 14b backward two-prong fork
-    shape(
-        1,
-        0,
-        true,
-        false,
-        0.0,
-        &[p(-1.0, -0.5), p(0.0, -0.5), p(0.0, 0.5), p(-1.0, 0.5)],
-        NONE,
-    ),
-];
+/// The arrowhead shapes (`struct _arrow_shape`, `arrow_shapes[]`): one table in figbase, shared
+/// with the scene's arrowheads.
+pub use figbase::geom::{ArrowShapeDef as ArrowShape, ARROW_SHAPES};
 
 /// The shape of an arrowhead (`arrow_shapes[2*type + style]`); `None` for
 /// a type or style outside the table.
@@ -784,7 +636,7 @@ pub fn calc_arrow(ctx: &Ctx, x1: i32, y1: i32, x2: i32, y2: i32, linethick: i32,
         let offset = if sh.half { (line_thk - thk) / 2.0 } else { 0.0 };
         let mut miny = 100_000.0_f64;
         let mut maxy = -100_000.0_f64;
-        let mut scaled = |q: &DPoint| {
+        let mut scaled = |q: &figbase::geom::Point| {
             let x = q.x * len;
             let y = q.y * wd - offset;
             miny = fmin(y, miny);
@@ -819,10 +671,17 @@ pub fn calc_arrow(ctx: &Ctx, x1: i32, y1: i32, x2: i32, y2: i32, linethick: i32,
 /// around `(x1, y1)` at `(x2, y2)`, in the arc's direction (1:
 /// counter-clockwise).
 pub fn arc_tangent_int(x1: f64, y1: f64, x2: f64, y2: f64, direction: i32) -> (i32, i32) {
-    if direction != 0 {
-        (trunc(x2 - (y2 - y1)), trunc(y2 + (x2 - x1)))
+    let (x, y) = arc_tangent(x1, y1, x2, y2, direction != 0);
+    (trunc(x), trunc(y))
+}
+
+/// `arc_tangent` (localmath.c): a point on the tangent of the arc around `(x1, y1)` at
+/// `(x2, y2)`, counter-clockwise when `ccw`. Used by the PiCTeX, epic, TeXtyl and HP-GL drivers.
+pub fn arc_tangent(x1: f64, y1: f64, x2: f64, y2: f64, ccw: bool) -> (f64, f64) {
+    if ccw {
+        (x2 - (y2 - y1), y2 + (x2 - x1))
     } else {
-        (trunc(x2 + (y2 - y1)), trunc(y2 - (x2 - x1)))
+        (x2 + (y2 - y1), y2 - (x2 - x1))
     }
 }
 

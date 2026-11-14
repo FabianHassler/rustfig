@@ -13,6 +13,7 @@
 // Ported from fig2dev dev/genpictex.c and localmath.c (xfig licence, see
 // LICENSE-xfig).
 
+use crate::bound::arc_tangent;
 use std::f64::consts::PI;
 
 use super::latex::{default_font_option, set_default_size, Cf};
@@ -48,16 +49,6 @@ pub(super) fn rtop(x: f64, y: f64) -> (f64, f64) {
     let r = x.mul_add(x, y * y).sqrt();
     let th = (x / r).acos();
     (r, if y < 0.0 { 2.0 * PI - th } else { th })
-}
-
-/// `arc_tangent` (localmath.c): a point on the tangent of the arc at
-/// (x2, y2) around (x1, y1).
-pub(super) fn arc_tangent(x1: f64, y1: f64, x2: f64, y2: f64, direction: bool) -> (f64, f64) {
-    if direction {
-        (x2 - (y2 - y1), y2 + (x2 - x1))
-    } else {
-        (x2 + (y2 - y1), y2 - (x2 - x1))
-    }
 }
 
 /// The `pictex` driver's state (genpictex.c's statics).

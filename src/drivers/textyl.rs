@@ -14,7 +14,8 @@
 use std::f64::consts::PI;
 
 use super::latex::default_font_option;
-use super::pictex::{arc_tangent, rtop};
+use super::pictex::rtop;
+use crate::bound::arc_tangent;
 use crate::gendev::{print_comments, strtol, Ctx, DEFAULT_FONT_SIZE};
 use crate::object::{
     Arc, Compound, Ellipse, Line, Spline, Text, DASH_LINE, DEFAULT, DOTTED_LINE, SOLID_LINE, T_LEFT_JUSTIFIED,
