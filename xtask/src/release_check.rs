@@ -43,6 +43,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[path = "release_drawn.rs"]
+mod drawn;
+
 /// The steps of P10, by number; `None`: not written yet.
 const STEPS: &[(u32, &str)] = &[
     (1, "cargo xtask ci with RUSTFIG_REQUIRE_WASM=1"),
@@ -535,33 +538,62 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
     Ok(v)
 }
 
-/// The figures of step 12: the corpus sample and fig2dev's test figures, repo-relative.
+/// The figures of step 12, repo-relative: the test fixtures, fig2dev's test figures, xfig's
+/// figures (its libraries) and the bundled libraries, each content once; with
+/// `RELEASE_CHECK_SAMPLE` set, the local corpus sample and fig2dev's test figures.
 fn figures(root: &Path) -> Result<Vec<String>, String> {
-    let sample = root.join("plan/corpus-sample.txt");
-    let text = std::fs::read_to_string(&sample).map_err(|e| format!("{}: {e}", sample.display()))?;
-    let mut v: Vec<String> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(str::to_string)
-        .collect();
-    let data = root.join("old/fig2dev-3.2.9a/fig2dev/tests/data");
-    if let Ok(dir) = std::fs::read_dir(&data) {
-        let mut more: Vec<String> = dir
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "fig"))
-            .filter_map(|p| p.strip_prefix(root).ok().map(|p| p.to_string_lossy().into_owned()))
-            .collect();
-        more.sort();
+    let mut v: Vec<String> = Vec::new();
+    if std::env::var_os("RELEASE_CHECK_SAMPLE").is_some() {
+        let sample = root.join("plan/corpus-sample.txt");
+        let text = std::fs::read_to_string(&sample).map_err(|e| format!("{}: {e}", sample.display()))?;
+        v.extend(
+            text.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .map(str::to_string),
+        );
+        let mut more = Vec::new();
+        figures_in(root, &root.join("old/fig2dev-3.2.9a/fig2dev/tests/data"), &mut more);
         v.extend(more);
+    } else {
+        for dir in [
+            "crates/engine/tests/fixtures",
+            "old/fig2dev-3.2.9a/fig2dev/tests/data",
+            "old/xfig-3.2.9a",
+            "libraries",
+        ] {
+            figures_in(root, &root.join(dir), &mut v);
+        }
     }
-    v.sort();
-    v.dedup();
     if let Ok(f) = std::env::var("RELEASE_CHECK_FILTER") {
         v.retain(|p| p.contains(&f));
     }
+    // A figure twice (the bundled libraries are mostly xfig's) is compared once.
+    let mut seen = std::collections::HashSet::new();
+    v.retain(|p| std::fs::read(root.join(p)).map_or(true, |b| seen.insert(fnv(FNV, &b))));
+    v.sort();
+    v.dedup();
     Ok(v)
+}
+
+/// Every `.fig` below `dir`, repo-relative, in file-name order.
+fn figures_in(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<PathBuf> = entries.filter_map(|e| Some(e.ok()?.path())).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            figures_in(root, &p, out);
+        } else if p.extension().is_some_and(|e| e == "fig")
+            && !p
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(".release-check"))
+        {
+            if let Ok(rel) = p.strip_prefix(root) {
+                out.push(rel.to_string_lossy().into_owned());
+            }
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -579,6 +611,11 @@ enum Outcome {
     /// The first differing line (masked) of C and of RustFig, and all their lines (as they are
     /// and, where the figure has equal depths, with the depths renumbered).
     Differ(usize, String, String, Pairs),
+    /// A drawn language beyond the tolerance: the score and the images (C, RustFig, the
+    /// difference) until they are written out.
+    Drawn(usize, Vec<Vec<u8>>),
+    /// Both programs wrote an output, but one of them could not be drawn.
+    RasterFailed(String),
 }
 
 struct Run {
@@ -587,12 +624,13 @@ struct Run {
     message: String,
 }
 
-fn convert(program: &Path, pre: &[&str], lang: &str, fig: &Path, out: &Path) -> Run {
+fn convert(program: &Path, pre: &[&str], lang: &str, opts: &[&str], fig: &Path, out: &Path) -> Run {
     let _ = std::fs::remove_file(out);
     let cwd = fig.parent().unwrap_or(Path::new("."));
     let child = Command::new(program)
         .args(pre)
         .args(["-L", lang])
+        .args(opts)
         .arg(fig.file_name().unwrap_or_default())
         .arg(out)
         .current_dir(cwd)
@@ -802,6 +840,237 @@ fn untied(text: &str) -> Option<Vec<String>> {
     Some(variants)
 }
 
+/// FNV-1a, for cache keys that stay the same from run to run.
+fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+const FNV: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// C fig2dev's outputs (and their images), keyed by the C program, the language, the options,
+/// the figure's path and its bytes: only the first run pays for C and its ghostscript.
+struct Cache {
+    dir: PathBuf,
+    salt: u64,
+}
+
+impl Cache {
+    fn new(dir: PathBuf, c_bin: &Path) -> Cache {
+        let _ = std::fs::create_dir_all(&dir);
+        let meta = std::fs::metadata(c_bin).ok();
+        let stamp = meta
+            .as_ref()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        let mut salt = fnv(FNV, b"c-cache 1");
+        salt = fnv(salt, c_bin.to_string_lossy().as_bytes());
+        salt = fnv(salt, &meta.map_or(0, |m| m.len()).to_le_bytes());
+        Cache {
+            dir,
+            salt: fnv(salt, &stamp.to_le_bytes()),
+        }
+    }
+
+    fn key(&self, lang: &str, opts: &[&str], fig: &Path) -> Option<String> {
+        let bytes = std::fs::read(fig).ok()?;
+        let mut h = fnv(self.salt, lang.as_bytes());
+        for o in opts {
+            h = fnv(fnv(h, o.as_bytes()), &[0]);
+        }
+        h = fnv(fnv(h, fig.to_string_lossy().as_bytes()), &[0]);
+        Some(format!("{:016x}", fnv(h, &bytes)))
+    }
+
+    /// C fig2dev's run (cached), the folder it wrote into (masked in its output) and the key.
+    fn c_run(&self, c_bin: &Path, lang: &str, opts: &[&str], fig: &Path, out: &Path) -> (Run, String, Option<String>) {
+        let key = self.key(lang, opts, fig);
+        if let Some(k) = &key {
+            let meta = std::fs::read_to_string(self.dir.join(format!("{k}.txt")));
+            let output = std::fs::read(self.dir.join(format!("{k}.out")));
+            if let (Ok(meta), Ok(output)) = (meta, output) {
+                let mut l = meta.splitn(3, '\n');
+                let (ok, dir, message) = (l.next(), l.next(), l.next());
+                if let (Some(ok), Some(dir)) = (ok, dir) {
+                    let run = Run {
+                        ok: ok == "ok",
+                        output,
+                        message: message.unwrap_or_default().to_string(),
+                    };
+                    return (run, dir.to_string(), key);
+                }
+            }
+        }
+        let run = convert(c_bin, &[], lang, opts, fig, out);
+        let dir = out.parent().unwrap_or(Path::new("")).to_string_lossy().into_owned();
+        if let Some(k) = key.as_ref().filter(|_| run.message != "timed out") {
+            let ok = if run.ok { "ok" } else { "failed" };
+            // The meta file last: it marks the entry complete.
+            if std::fs::write(self.dir.join(format!("{k}.out")), &run.output).is_ok() {
+                let _ = std::fs::write(
+                    self.dir.join(format!("{k}.txt")),
+                    format!("{ok}\n{dir}\n{}", run.message),
+                );
+            }
+        }
+        (run, dir, key)
+    }
+
+    /// The image of C's output under `key`, made by `make` when not cached.
+    fn raster(&self, key: Option<&str>, make: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
+        let path = key.map(|k| self.dir.join(format!("{k}.raster")));
+        if let Some(b) = path.as_ref().and_then(|p| std::fs::read(p).ok()) {
+            return Ok(b);
+        }
+        let b = make()?;
+        if let Some(p) = path {
+            let _ = std::fs::write(p, &b);
+        }
+        Ok(b)
+    }
+}
+
+/// The two programs, the cache and a worker's own output folders.
+struct Worker<'a> {
+    c_bin: &'a Path,
+    r_bin: &'a Path,
+    cache: &'a Cache,
+    c_dir: PathBuf,
+    r_dir: PathBuf,
+}
+
+impl Worker<'_> {
+    /// One figure in one language; a difference is tried again without ties of depth (entry 63).
+    fn outcome(&self, lang: &str, fig: &Path) -> Outcome {
+        let mut o = self.once(lang, fig);
+        if !matches!(o, Outcome::Differ(..) | Outcome::Drawn(..)) {
+            return o;
+        }
+        // The same figure without ties of depth, next to the original (its pictures are named
+        // relative to it).
+        let text = std::fs::read(fig)
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned());
+        let Some(variants) = text.as_deref().and_then(untied) else {
+            return o;
+        };
+        // Every variant must be the same; the ones that differ are the evidence (all of them
+        // must be explained by an accept entry).
+        let mut left = Pairs::new();
+        let mut worst: Option<(usize, Vec<Vec<u8>>)> = None;
+        let mut broken = false;
+        for u in variants {
+            // Named by language and content: the same every run (C's outputs stay cached), and
+            // no two workers share one.
+            let name = format!(
+                ".release-check-{:016x}.fig",
+                fnv(fnv(FNV, lang.as_bytes()), u.as_bytes())
+            );
+            let tmp = fig.with_file_name(name);
+            if std::fs::write(&tmp, u).is_err() {
+                broken = true;
+                break;
+            }
+            match self.once(lang, &tmp) {
+                Outcome::Same => {}
+                Outcome::Differ(.., p) => left.extend(p),
+                Outcome::Drawn(s, img) => {
+                    if worst.as_ref().is_none_or(|w| s > w.0) {
+                        worst = Some((s, img));
+                    }
+                }
+                _ => broken = true,
+            }
+            let _ = std::fs::remove_file(&tmp);
+        }
+        if !broken {
+            if let Some((s, img)) = worst {
+                o = Outcome::Drawn(s, img);
+            } else if left.is_empty() {
+                o = Outcome::Reordered;
+            } else if let Some((a, b)) = left.first() {
+                let (n, x, y) = first_difference(a, b);
+                o = Outcome::Differ(n, x, y, left);
+            }
+        }
+        o
+    }
+
+    fn once(&self, lang: &str, fig: &Path) -> Outcome {
+        let decode = drawn::decoder(lang);
+        let ext = LANGUAGES
+            .iter()
+            .find(|l| l.0 == lang)
+            .map(|l| l.1)
+            .or(decode.map(|d| d.0))
+            .unwrap_or("out");
+        let (c, c_dir, key) = self
+            .cache
+            .c_run(self.c_bin, lang, &[], fig, &self.c_dir.join(format!("out.{ext}")));
+        let r = convert(
+            self.r_bin,
+            &["fig2dev"],
+            lang,
+            &[],
+            fig,
+            &self.r_dir.join(format!("out.{ext}")),
+        );
+        let Some((_, decode)) = decode else {
+            return compare(&c, &r, &c_dir, &self.r_dir.to_string_lossy());
+        };
+        match (c.ok, r.ok) {
+            (false, false) => return Outcome::BothFailed,
+            (false, true) => return Outcome::COnly(c.message),
+            (true, false) => return Outcome::RustFailed(r.message),
+            (true, true) => {}
+        }
+        let ci = self
+            .cache
+            .raster(key.as_deref(), || drawn::raster(&c.output, decode, &self.c_dir));
+        let ri = drawn::raster(&r.output, decode, &self.r_dir);
+        let (ci, ri) = match (ci, ri) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(a), Err(b)) => return Outcome::RasterFailed(format!("C: {a}; RustFig: {b}")),
+            (Err(e), _) => return Outcome::RasterFailed(format!("C: {e}")),
+            (_, Err(e)) => return Outcome::RasterFailed(format!("RustFig: {e}")),
+        };
+        match drawn::compare::compare(&ci, &ri) {
+            Ok(cmp) => {
+                let solid = drawn::solid(&cmp);
+                if solid <= drawn::SOLID {
+                    return Outcome::Same;
+                }
+                let images = [
+                    drawn::compare::png(&cmp.reference),
+                    drawn::compare::png(&cmp.candidate),
+                    drawn::compare::png(&cmp.diff),
+                ];
+                Outcome::Drawn(solid, images.into_iter().filter_map(Result::ok).collect())
+            }
+            Err(e) => Outcome::RasterFailed(e),
+        }
+    }
+}
+
+/// The file name (without side and extension) of a drawn difference's images.
+fn shot_name(lang: &str, rel: &str) -> String {
+    let fig: String = rel
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("{lang}-{fig}")
+}
+
 fn rustfig_cli(root: &Path, mut cargo: Command) -> Result<PathBuf, String> {
     println!("release-check: building rustfig-cli (release)");
     let s = cargo
@@ -831,10 +1100,19 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let figs = figures(root)?;
     let work = out.join("fig2dev");
     let _ = std::fs::remove_dir_all(&work);
+    let shots = out.join("fig2dev-drawn");
+    let _ = std::fs::remove_dir_all(&shots);
+    let _ = std::fs::create_dir_all(&shots);
+    let cache = Cache::new(out.join("c-cache"), &c_bin);
+    let langs: Vec<&str> = LANGUAGES
+        .iter()
+        .map(|l| l.0)
+        .chain(drawn::DRAWN.iter().map(|d| d.0))
+        .collect();
     let jobs: Vec<(usize, &str)> = figs
         .iter()
         .enumerate()
-        .flat_map(|(i, _)| LANGUAGES.iter().map(move |(l, _)| (i, *l)))
+        .flat_map(|(i, _)| langs.iter().map(move |l| (i, *l)))
         .collect();
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<(String, &str, Outcome)>> = Mutex::new(Vec::new());
@@ -843,56 +1121,27 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     std::thread::scope(|s| {
         for t in 0..threads {
             let (jobs, figs, next, results, done, work) = (&jobs, &figs, &next, &results, &done, &work);
-            let (c_bin, r_bin) = (&c_bin, &r_bin);
+            let (c_bin, r_bin, cache, shots) = (&c_bin, &r_bin, &cache, &shots);
             s.spawn(move || {
-                let c_dir = work.join(format!("c{t}"));
-                let r_dir = work.join(format!("r{t}"));
-                let _ = std::fs::create_dir_all(&c_dir);
-                let _ = std::fs::create_dir_all(&r_dir);
+                let w = Worker {
+                    c_bin,
+                    r_bin,
+                    cache,
+                    c_dir: work.join(format!("c{t}")),
+                    r_dir: work.join(format!("r{t}")),
+                };
+                let _ = std::fs::create_dir_all(&w.c_dir);
+                let _ = std::fs::create_dir_all(&w.r_dir);
                 loop {
                     let k = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&(i, lang)) = jobs.get(k) else { break };
                     let Some(rel) = figs.get(i) else { break };
-                    let ext = LANGUAGES.iter().find(|l| l.0 == lang).map_or("out", |l| l.1);
-                    let fig = root.join(rel);
-                    let c = convert(c_bin, &[], lang, &fig, &c_dir.join(format!("out.{ext}")));
-                    let r = convert(r_bin, &["fig2dev"], lang, &fig, &r_dir.join(format!("out.{ext}")));
-                    let mut o = compare(&c, &r, &c_dir.to_string_lossy(), &r_dir.to_string_lossy());
-                    if matches!(o, Outcome::Differ(..)) {
-                        // The same figure without ties of depth, next to the original (its
-                        // pictures are named relative to it).
-                        let text = std::fs::read(&fig)
-                            .ok()
-                            .map(|b| String::from_utf8_lossy(&b).into_owned());
-                        if let Some(variants) = text.as_deref().and_then(untied) {
-                            let tmp = fig.with_file_name(format!(".release-check-{t}.fig"));
-                            // Every variant must be the same; the ones that differ are the
-                            // evidence (all of them must be explained by an accept entry).
-                            let mut left = Pairs::new();
-                            let mut broken = false;
-                            for u in variants {
-                                if std::fs::write(&tmp, u).is_err() {
-                                    broken = true;
-                                    break;
-                                }
-                                let c = convert(c_bin, &[], lang, &tmp, &c_dir.join(format!("out.{ext}")));
-                                let r = convert(r_bin, &["fig2dev"], lang, &tmp, &r_dir.join(format!("out.{ext}")));
-                                match compare(&c, &r, &c_dir.to_string_lossy(), &r_dir.to_string_lossy()) {
-                                    Outcome::Same => {}
-                                    Outcome::Differ(.., p) => left.extend(p),
-                                    _ => broken = true,
-                                }
-                            }
-                            let _ = std::fs::remove_file(&tmp);
-                            if !broken {
-                                if left.is_empty() {
-                                    o = Outcome::Reordered;
-                                } else if let Some((a, b)) = left.first() {
-                                    let (n, x, y) = first_difference(a, b);
-                                    o = Outcome::Differ(n, x, y, left);
-                                }
-                            }
+                    let mut o = w.outcome(lang, &root.join(rel));
+                    if let Outcome::Drawn(_, images) = &mut o {
+                        for (img, side) in images.iter().zip(["c", "r", "d"]) {
+                            let _ = std::fs::write(shots.join(format!("{}-{side}.png", shot_name(lang, rel))), img);
                         }
+                        images.clear();
                     }
                     if let Ok(mut v) = results.lock() {
                         v.push((rel.clone(), lang, o));
@@ -942,6 +1191,13 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
             Outcome::COnly(m) => ("c-failed", 0, m.clone(), String::new()),
             Outcome::RustFailed(m) => ("rust-failed", 0, String::new(), m.clone()),
             Outcome::Differ(n, a, b, _) => ("differ", *n, a.clone(), b.clone()),
+            Outcome::Drawn(sc, _) => (
+                "drawn",
+                0,
+                format!("{sc} pixels differ in solid patches"),
+                shot_name(lang, fig),
+            ),
+            Outcome::RasterFailed(m) => ("raster-failed", 0, m.clone(), String::new()),
         };
         match accepted() {
             Some(a) => {
@@ -970,7 +1226,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         "<p>{} figures × {} languages; C fig2dev {}; accepted differences from {} ({} entries{}).</p>\
          <table><tr><th>language</th><th>same</th><th>order of equal depths (63)</th><th>both failed</th><th>listed</th><th>unlisted</th></tr>",
         figs.len(),
-        LANGUAGES.len(),
+        LANGUAGES.len() + drawn::DRAWN.len(),
         esc(&c_bin.to_string_lossy()),
         esc(&accepts_path.to_string_lossy()),
         accepts.len(),
@@ -997,12 +1253,18 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
             failing.len()
         );
         for (fig, lang, status, line, c, r) in failing.iter().take(500) {
+            let r = if *status == "drawn" {
+                let img =
+                    |side: &str, label: &str| format!("<a href=\"fig2dev-drawn/{}-{side}.png\">{label}</a>", esc(r));
+                format!("{} {} {}", img("c", "C"), img("r", "RustFig"), img("d", "difference"))
+            } else {
+                format!("<code>{}</code>", esc(r))
+            };
             let _ = write!(
                 h,
-                "<tr><td>{lang}</td><td>{}</td><td>{status}</td><td>{line}</td><td><code>{}</code></td><td><code>{}</code></td></tr>",
+                "<tr><td>{lang}</td><td>{}</td><td>{status}</td><td>{line}</td><td><code>{}</code></td><td>{r}</td></tr>",
                 esc(fig),
                 esc(c),
-                esc(r)
             );
         }
         h.push_str("</table>");
