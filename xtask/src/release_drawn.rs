@@ -43,7 +43,8 @@ pub const DRAWN: &[(&str, &str, Decode)] = &[
     ("ppm", "ppm", Decode::Image),
     ("gif", "gif", Decode::Image),
     ("jpeg", "jpg", Decode::Image),
-    ("tiff", "tif", Decode::Image),
+    // Palette TIFFs (C's) are beyond the `image` crate.
+    ("tiff", "tif", Decode::Netpbm("tifftopnm")),
     ("pcx", "pcx", Decode::Netpbm("pcxtoppm")),
     ("xbm", "xbm", Decode::Netpbm("xbmtopbm")),
     ("xpm", "xpm", Decode::Netpbm("xpmtoppm")),

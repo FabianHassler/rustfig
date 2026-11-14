@@ -100,6 +100,9 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("tpic", "tpic"),
 ];
 
+/// Most differences of the drawn languages whose images are written.
+const MAX_SHOTS: usize = 300;
+
 /// Longest a single conversion may take.
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -840,6 +843,21 @@ fn untied(text: &str) -> Option<Vec<String>> {
     Some(variants)
 }
 
+/// Whether C fig2dev writes an empty xbm for a figure that has a thick black line (a netpbm
+/// problem on this machine).
+fn c_xbm_is_blank(c_bin: &Path, dir: &Path) -> bool {
+    let _ = std::fs::create_dir_all(dir);
+    let fig = dir.join("probe.fig");
+    let text = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
+                2 1 0 8 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 0 0 1200 0\n";
+    if std::fs::write(&fig, text).is_err() {
+        return false;
+    }
+    let r = convert(c_bin, &[], "xbm", &[], &fig, &dir.join("probe.xbm"));
+    let body = String::from_utf8_lossy(&r.output);
+    r.ok && body.contains("0x") && body.split("0x").skip(1).all(|h| h.starts_with("00"))
+}
+
 /// FNV-1a, for cache keys that stay the same from run to run.
 fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
     for &b in bytes {
@@ -887,11 +905,26 @@ impl Cache {
     }
 
     /// C fig2dev's run (cached), the folder it wrote into (masked in its output) and the key.
-    fn c_run(&self, c_bin: &Path, lang: &str, opts: &[&str], fig: &Path, out: &Path) -> (Run, String, Option<String>) {
+    /// A drawn language (`drawn`) keeps only its image ([`Cache::raster`]), not the output itself:
+    /// a page of PostScript or a bitmap is large and only its image is compared.
+    fn c_run(
+        &self,
+        c_bin: &Path,
+        lang: &str,
+        opts: &[&str],
+        fig: &Path,
+        out: &Path,
+        drawn: bool,
+    ) -> (Run, String, Option<String>) {
         let key = self.key(lang, opts, fig);
         if let Some(k) = &key {
             let meta = std::fs::read_to_string(self.dir.join(format!("{k}.txt")));
-            let output = std::fs::read(self.dir.join(format!("{k}.out")));
+            let output = if drawn {
+                // Without the image the output is needed again: run C.
+                std::fs::metadata(self.dir.join(format!("{k}.raster"))).map(|_| Vec::new())
+            } else {
+                std::fs::read(self.dir.join(format!("{k}.out")))
+            };
             if let (Ok(meta), Ok(output)) = (meta, output) {
                 let mut l = meta.splitn(3, '\n');
                 let (ok, dir, message) = (l.next(), l.next(), l.next());
@@ -910,7 +943,7 @@ impl Cache {
         if let Some(k) = key.as_ref().filter(|_| run.message != "timed out") {
             let ok = if run.ok { "ok" } else { "failed" };
             // The meta file last: it marks the entry complete.
-            if std::fs::write(self.dir.join(format!("{k}.out")), &run.output).is_ok() {
+            if drawn || std::fs::write(self.dir.join(format!("{k}.out")), &run.output).is_ok() {
                 let _ = std::fs::write(
                     self.dir.join(format!("{k}.txt")),
                     format!("{ok}\n{dir}\n{}", run.message),
@@ -926,7 +959,9 @@ impl Cache {
         if let Some(b) = path.as_ref().and_then(|p| std::fs::read(p).ok()) {
             return Ok(b);
         }
-        let b = make()?;
+        // Kept as a gray PNG: a page at 150 dpi is megabytes as PNM, kilobytes as PNG.
+        let raw = make()?;
+        let b = drawn::compare::gray(&raw).and_then(|g| drawn::compare::png(&g))?;
         if let Some(p) = path {
             let _ = std::fs::write(p, &b);
         }
@@ -1008,9 +1043,14 @@ impl Worker<'_> {
             .map(|l| l.1)
             .or(decode.map(|d| d.0))
             .unwrap_or("out");
-        let (c, c_dir, key) = self
-            .cache
-            .c_run(self.c_bin, lang, &[], fig, &self.c_dir.join(format!("out.{ext}")));
+        let (c, c_dir, key) = self.cache.c_run(
+            self.c_bin,
+            lang,
+            &[],
+            fig,
+            &self.c_dir.join(format!("out.{ext}")),
+            decode.is_some(),
+        );
         let r = convert(
             self.r_bin,
             &["fig2dev"],
@@ -1104,10 +1144,14 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let _ = std::fs::remove_dir_all(&shots);
     let _ = std::fs::create_dir_all(&shots);
     let cache = Cache::new(out.join("c-cache"), &c_bin);
+    // C's xbm goes through netpbm's `ppmtopgm | pgmtopbm | pbmtoxbm`; some netpbm builds turn
+    // the whole picture white there (seen on macOS, 2026-11-14), which is not C's doing.
+    let xbm_blank = c_xbm_is_blank(&c_bin, &out.join("xbm-probe"));
     let langs: Vec<&str> = LANGUAGES
         .iter()
         .map(|l| l.0)
         .chain(drawn::DRAWN.iter().map(|d| d.0))
+        .filter(|l| !(xbm_blank && *l == "xbm"))
         .collect();
     let jobs: Vec<(usize, &str)> = figs
         .iter()
@@ -1115,6 +1159,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         .flat_map(|(i, _)| langs.iter().map(move |l| (i, *l)))
         .collect();
     let next = AtomicUsize::new(0);
+    let shots_written = AtomicUsize::new(0);
     let results: Mutex<Vec<(String, &str, Outcome)>> = Mutex::new(Vec::new());
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let done = AtomicUsize::new(0);
@@ -1122,6 +1167,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         for t in 0..threads {
             let (jobs, figs, next, results, done, work) = (&jobs, &figs, &next, &results, &done, &work);
             let (c_bin, r_bin, cache, shots) = (&c_bin, &r_bin, &cache, &shots);
+            let (accepts, shots_written) = (&accepts, &shots_written);
             s.spawn(move || {
                 let w = Worker {
                     c_bin,
@@ -1138,8 +1184,14 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
                     let Some(rel) = figs.get(i) else { break };
                     let mut o = w.outcome(lang, &root.join(rel));
                     if let Outcome::Drawn(_, images) = &mut o {
-                        for (img, side) in images.iter().zip(["c", "r", "d"]) {
-                            let _ = std::fs::write(shots.join(format!("{}-{side}.png", shot_name(lang, rel))), img);
+                        // Images only of differences not listed, and not too many of them.
+                        let listed = accepts
+                            .iter()
+                            .any(|a| a.matches(lang, rel) && a.explains(lang, &Pairs::new()));
+                        if !listed && shots_written.fetch_add(1, Ordering::Relaxed) < MAX_SHOTS {
+                            for (img, side) in images.iter().zip(["c", "r", "d"]) {
+                                let _ = std::fs::write(shots.join(format!("{}-{side}.png", shot_name(lang, rel))), img);
+                            }
                         }
                         images.clear();
                     }
@@ -1221,6 +1273,9 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let stale: Vec<&Accept> = accepts.iter().filter(|a| a.used.load(Ordering::Relaxed) == 0).collect();
 
     let mut h = String::new();
+    if xbm_blank {
+        h.push_str("<p class=bad>xbm not compared: C fig2dev's xbm is empty on this machine (netpbm's pgmtopbm turns the picture white).</p>");
+    }
     let _ = write!(
         h,
         "<p>{} figures × {} languages; C fig2dev {}; accepted differences from {} ({} entries{}).</p>\
