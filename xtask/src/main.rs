@@ -3,6 +3,7 @@
 mod audit;
 mod ctan;
 mod examples;
+mod features;
 mod libraries;
 mod package;
 mod release_check;
@@ -267,6 +268,18 @@ fn assets() -> Result<(), String> {
                 if !listed {
                     errors.push(format!("{rel}: no row for examples/{top}/ in ASSETS.md"));
                 }
+            }
+            continue;
+        }
+        // The one-feature figures and the cells xfig and C fig2dev drew of them (R10,
+        // `cargo xtask features`): one row for the folder.
+        if rel.starts_with("tests/features/") {
+            count += 1;
+            if !table
+                .lines()
+                .any(|l| l.trim_start().starts_with('|') && l.contains("`tests/features/`"))
+            {
+                errors.push(format!("{rel}: no row for tests/features/ in ASSETS.md"));
             }
             continue;
         }
@@ -590,6 +603,7 @@ fn main() -> ExitCode {
         "movie" => movie::run(&root()),
         "icons" => icons(),
         "xfig-compare" => xfig_compare::run(&root(), cargo()),
+        "features" => features::run(&root(), &std::env::args().skip(2).collect::<Vec<_>>()),
         #[cfg(unix)]
         "speed-compare" => speed_compare::run(&root()),
         #[cfg(not(unix))]
@@ -600,7 +614,7 @@ fn main() -> ExitCode {
         "release-check" => release_check::run(&root(), cargo()),
         "ctan" => ctan::run(&root(), &std::env::args().nth(2).unwrap_or_else(|| "HEAD".into())),
         _ => Err(
-            "usage: cargo xtask ci | layers | assets | licences | wasm | web | package | source-audit | xfig-compare | speed-compare | libraries | examples [OUTDIR] | site | icons | ctan [REF] | release-check [--steps 1,12]"
+            "usage: cargo xtask ci | layers | assets | licences | wasm | web | package | source-audit | xfig-compare | features [capture] | speed-compare | libraries | examples [OUTDIR] | site | icons | ctan [REF] | release-check [--steps 1,12]"
                 .into(),
         ),
     };

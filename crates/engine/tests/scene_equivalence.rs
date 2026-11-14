@@ -2,7 +2,8 @@
 //! objects fig2dev's reader returns) draws every object as RustFig's own
 //! builder does (`build_scene`, from the document the same objects
 //! become): the same primitives, up to the order of objects at one depth
-//! (fig2dev's `compound_dump` order against xfig's).
+//! (fig2dev's `compound_dump` order against xfig's). Checked on the test fixtures and on the
+//! one-feature figures in `tests/features`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -42,6 +43,18 @@ fn fig2devs_builder_draws_as_rustfigs() {
         }
     }
     assert!(n >= 10, "{n} fixtures");
+    // The one-feature figures (R10): every arrowhead on polylines, arcs and splines, thin and
+    // thick, and the other feature groups, so the two builders cannot drift on any of them.
+    let features = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/features");
+    let mut m = 0;
+    for e in std::fs::read_dir(&features).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "fig") {
+            check(&p.display().to_string(), &std::fs::read(&p).unwrap());
+            m += 1;
+        }
+    }
+    assert!(m >= 3, "{m} feature figures");
     // Old formats: Fig 2.1 at 80 ppi with arrows and an old spline, and a
     // Fig 1.3 spline.
     check(

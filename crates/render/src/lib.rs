@@ -482,6 +482,7 @@ fn local_text_prim(doc: &Document, t: &rustfig_model::Text, text: &str, opts: &S
         subpaths,
         fill: Some(Fill::Solid(color(doc, t.color))),
         stroke: None,
+        exclude: Vec::new(),
     })
 }
 
@@ -596,7 +597,9 @@ fn object_prims(doc: &Document, o: &Object, opts: &SceneOptions, out: &mut Vec<P
                     thickness: f64::from(style.thickness),
                     forward_arrow: fwd.as_ref().map(arrow_spec),
                     backward_arrow: back.as_ref().map(arrow_spec),
-                    poly: matches!(&o.kind, ObjectKind::Polyline(_)),
+                    // Splines aim their heads along the end tangent, as polylines along the
+                    // last segment (genps.c and xfig); arcs along a chord.
+                    poly: matches!(&o.kind, ObjectKind::Polyline(_) | ObjectKind::Spline(_)),
                     pie_arc,
                 },
                 out,
@@ -1039,7 +1042,7 @@ mod tests {
     }
 
     #[test]
-    fn arrows_shorten_line() {
+    fn arrows_clip_the_line() {
         let mut doc = Document::new();
         let mut p = Polyline::new(
             PolyKind::Polyline,
@@ -1051,9 +1054,12 @@ mod tests {
             .push(std::sync::Arc::new(Object::new(ObjectKind::Polyline(p))));
         let s = build_scene(&doc, &SceneOptions::default());
         assert_eq!(s.prims.len(), 2);
-        let Prim::Path { subpaths, .. } = &s.prims[0] else {
+        // As xfig: the line keeps its end and is not drawn in the head's clip area.
+        let Prim::Path { subpaths, exclude, .. } = &s.prims[0] else {
             panic!()
         };
-        assert!(subpaths[0].pts[1].x < 1000.0);
+        assert_eq!(subpaths[0].pts[1].x, 1000.0);
+        assert_eq!(exclude.len(), 1);
+        assert!(exclude[0].iter().any(|q| q.x > 1000.0));
     }
 }

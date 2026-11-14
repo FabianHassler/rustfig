@@ -112,7 +112,7 @@ fn bad_cap_and_arrow_style_say_what_is_allowed() {
     assert!(err.to_string().contains("hollow or filled"), "{err}");
     e.execute(
         "object.set_attributes",
-        &json!({"ids": [id], "forward_arrow": true, "arrow_style": "filled"}),
+        &json!({"ids": [id], "forward_arrow": true, "arrow_kind": "triangle", "arrow_style": "filled"}),
     )
     .unwrap();
     let r = json!({"id": id});

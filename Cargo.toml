@@ -84,3 +84,7 @@ codegen-units = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+[patch."https://github.com/FabianHassler/fig2dev"]
+figbase = { path = "../fig2dev/crates/figbase" }
+fig2dev-rs-lib = { path = "../fig2dev/crates/fig2dev" }

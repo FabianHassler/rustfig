@@ -114,6 +114,15 @@ fn arrow_types_by_name() {
     .backward_arrow
     .unwrap();
     assert_eq!(a.kind, 0);
+    // xfig has no filled stick (it would draw no head): a stick is always hollow.
+    for p in [
+        json!({"forward_arrow": true, "arrow_kind": "stick", "arrow_style": "filled"}),
+        json!({"forward_arrow": true, "arrow_kind": 0, "arrow_style": 1}),
+        json!({"forward_arrow_spec": {"kind": 0, "style": 1, "thickness": 1, "width": 60, "height": 120}}),
+    ] {
+        let a = go(&mut e, p).forward_arrow.unwrap();
+        assert_eq!((a.kind, a.style), (0, 0));
+    }
     let t = go(&mut e, json!({"forward_arrow": true}));
     assert!(t.forward_arrow.is_some());
     let err = e

@@ -207,7 +207,7 @@ pub(super) fn arrow_style_value(v: &Value, key: &str) -> Result<i32, EngineError
 /// the name, the type and the style the name implies (a name without one
 /// leaves the style to `arrow_style` and the indicator).
 pub const ARROW_NAMES: [(&str, i32, Option<i32>); 18] = [
-    ("stick", 0, None),
+    ("stick", 0, Some(0)),
     ("triangle", 1, None),
     ("concave", 2, None),
     ("convex", 3, None),
@@ -299,6 +299,18 @@ impl ArrowChanges {
         if let Some(v) = self.thickness {
             a.thickness = v;
         }
+        a.style = stick_hollow(a.kind, a.style);
+    }
+}
+
+/// xfig has no filled stick arrow: its `arrow_shapes` keeps an empty placeholder there
+/// (`u_draw.c`), so xfig would draw such an arrow without a head.
+/// A stick is always written hollow.
+fn stick_hollow(kind: i32, style: i32) -> i32 {
+    if kind == 0 {
+        0
+    } else {
+        style
     }
 }
 
@@ -338,7 +350,7 @@ pub(super) fn arrow_spec(p: &Value, key: &str) -> Result<Option<rustfig_model::A
     };
     Ok(Some(rustfig_model::Arrow {
         kind: kind.0,
-        style,
+        style: stick_hollow(kind.0, style),
         thickness: f("thickness", 0.0, 1.0e4)?,
         width: f("width", 0.0, 1.0e5)?,
         height: f("height", 0.0, 1.0e5)?,

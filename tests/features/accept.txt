@@ -1,0 +1,16 @@
+# Cells of the one-feature figures (R10) that differ from xfig 3.2.9a on purpose, with the cause.
+# One line per cell: group/case, then the reason. crates/engine/tests/feature_figures.rs fails on a
+# differing cell not listed here, and on a listed cell that no longer differs.
+
+# xfig's arrow table keeps an empty placeholder for a filled stick (u_draw.c), so xfig draws no head;
+# RustFig draws the stick, as C fig2dev does (a stick has no inside to fill) and never writes one.
+arrows-polyline/t00s1-thick xfig draws no head for a filled stick (empty placeholder in its arrow table)
+arrows-arc/t00s1-thick xfig draws no head for a filled stick (empty placeholder in its arrow table)
+arrows-spline/t00s1-thick xfig draws no head for a filled stick (empty placeholder in its arrow table)
+
+# Head outlines of thickness 1 are 1/160 inch as fig2dev prints them, half of xfig's screen pixel at
+# zoom 1: the narrow tips of half heads stay open where xfig's thicker outline fills them.
+arrows-polyline/t10s1-thin outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
+arrows-polyline/t11s0-thick outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
+arrows-polyline/t11s1-thick outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
+arrows-spline/t11s1-thick outline width at a half head's tip (fig2dev's 1/160 inch against xfig's screen pixel)
