@@ -36,5 +36,10 @@ weezl = "0.1"
 # the JPEG decoder of `image`, used directly for CMYK files without an Adobe marker
 zune-jpeg = "0.5"
 
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the local time zone of the creation date (C's `localtime`)
+time = { version = "0.3", default-features = false, features = ["std", "local-offset"] }
+
 [dev-dependencies]
 fontdb.workspace = true

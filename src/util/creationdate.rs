@@ -1,9 +1,10 @@
 //! The creation date some drivers write into their output, honouring
 //! `SOURCE_DATE_EPOCH` for reproducible builds.
 //!
-//! Differences from C: without `SOURCE_DATE_EPOCH`, C formats the current
-//! time in the local time zone; this port has no time-zone data and uses
-//! UTC. On wasm32 there is neither an environment nor a clock
+//! Without `SOURCE_DATE_EPOCH` the current time is given in the local time
+//! zone, as C's `localtime` does; where the system cannot tell the offset
+//! safely (`time` refuses on some Unix systems in a program with several
+//! threads), in UTC. On wasm32 there is neither an environment nor a clock
 //! (`SystemTime::now` panics there), so no date is given and the drivers
 //! leave it out, as C does when `strftime` fails.
 //
@@ -138,7 +139,10 @@ fn now() -> Option<DateTime> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
-    Some(DateTime::from_epoch(i64::try_from(secs).ok()?.min(MAX_EPOCH)))
+    // C's `localtime`: the local offset where the system can tell it, else UTC.
+    let offset = time::UtcOffset::current_local_offset().map_or(0, |o| i64::from(o.whole_seconds()));
+    let secs = i64::try_from(secs).ok()?.saturating_add(offset);
+    Some(DateTime::from_epoch(secs.min(MAX_EPOCH)))
 }
 
 #[cfg(target_arch = "wasm32")]
