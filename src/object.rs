@@ -91,8 +91,13 @@ pub struct Ellipse {
 
 impl Ellipse {
     /// The radii as drawn without turning: as they are for an angle of 0 or
-    /// 180°, swapped for 90° or 270°; `None` for any other angle.
+    /// 180°, swapped for 90° or 270°, and for any angle when they are equal
+    /// (a turned circle is the same circle; xfig's libraries store circles with
+    /// angles); `None` for any other angle.
     pub fn axis_radii(&self) -> Option<(i32, i32)> {
+        if self.radiuses.x == self.radiuses.y {
+            return Some((self.radiuses.x, self.radiuses.y));
+        }
         let q = self.angle / std::f64::consts::FRAC_PI_2;
         if !q.is_finite() || (q - q.round()).abs() > 1e-3 {
             return None;

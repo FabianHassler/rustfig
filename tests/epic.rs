@@ -116,6 +116,19 @@ fn fills_ellipse_and_arc() {
 }
 
 #[test]
+fn a_circle_with_an_angle_stays_a_circle() {
+    // xfig's libraries store circles with angles (simple_device nmos.fig: 5.4978); turning a
+    // circle changes nothing, so it is drawn as one (C did), while a turned ellipse is a polygon.
+    let circle = "1 3 0 1 0 -1 0 0 -1 4.000 1 5.4978 1490 890 181 181 1490 890 1490 1072\n";
+    let (out, _, _) = run("epic", circle, &[]).unwrap();
+    assert!(out.contains("\\circle{"), "{out}");
+    assert!(!out.contains("\\drawline"), "{out}");
+    let ellipse = "1 1 0 1 0 -1 0 0 -1 0.000 1 0.2618 3507 4192 110 67 3507 4192 3631 4228\n";
+    let (out, _, _) = run("epic", ellipse, &[]).unwrap();
+    assert!(out.contains("\\drawline"), "{out}");
+}
+
+#[test]
 fn dash_dot_ends_the_output() {
     let (out, msgs, exit) = run("eepic", C, &[]).unwrap();
     assert_eq!(
