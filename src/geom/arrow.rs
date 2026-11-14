@@ -1,7 +1,8 @@
 //! Arrowhead outlines, as fig2dev draws them.
 //
 // Ported from fig2dev bound.c (`arrow_shapes`, `calc_arrow`) and the arrow
-// painting in dev/genps.c (xfig licence, see LICENSE-xfig).
+// painting in dev/genps.c, and the clip area of xfig's u_draw.c (`calc_arrow`,
+// `clip_arrows`) (xfig licence, see LICENSE-xfig).
 
 use crate::geom::{stroke_width, Point};
 
@@ -51,83 +52,240 @@ pub struct ArrowShape {
     pub clip: Vec<Point>,
 }
 
-/// One entry of fig2dev's `arrow_shapes`: points in units of (length,
-/// width), the tip at (0, 0) and the line arriving along negative x.
-struct Shape {
-    /// Acuteness of the tip: how far the stroked tip pokes out (> 0), a blunt
-    /// end (0) or no correction (< 0).
-    tipmv: f64,
-    points: &'static [(f64, f64)],
-    /// The part filled with the pen colour, when not the whole outline.
-    fill: &'static [(f64, f64)],
-    /// Half-width heads are shifted to sit flush with the line.
-    half: bool,
-    /// Where the line ends, in units of the length behind the tip.
-    clip: f64,
+/// One entry of fig2dev's `arrow_shapes[]` (bound.c), indexed by `2 * type + style`: the one
+/// table of arrowhead shapes, read by fig2dev's C-exact `calc_arrow` and by [`arrowhead`].
+/// Points are in units of (length, width), the tip at (0, 0) and the line arriving along
+/// negative x.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArrowShapeDef {
+    /// Which point is the tip.
+    pub tipno: usize,
+    /// The point at which C's clip region starts.
+    pub startclip: usize,
+    /// Fill with `points` (true) or with `fillpoints`.
+    pub simplefill: bool,
+    /// Half-wide arrowhead, shifted to cover the line.
+    pub half: bool,
+    /// Acuteness of the tip (smaller angle, larger tipmv); 0 blunt, negative: no adjustment.
+    pub tipmv: f64,
+    /// The outline (C's `numpts` points); empty for the circles, made in code.
+    pub points: &'static [Point],
+    /// The part filled with the pen color, if not `simplefill`.
+    pub fillpoints: &'static [Point],
+    /// xfig's clip area (`u_draw.c` `arrow_shapes` and `calc_arrow`): the first three points of
+    /// xfig's outline, in its order (the tip's x is 0 for every head); `None` where xfig needs no
+    /// clip (the reverse triangle covers the line) and for the circles.
+    pub xfig_clip: Option<[Point; 3]>,
 }
 
-const STICK: &[(f64, f64)] = &[(-1.0, -0.5), (0.0, 0.0), (-1.0, 0.5)];
-const TRIANGLE: &[(f64, f64)] = &[(-1.0, 0.5), (0.0, 0.0), (-1.0, -0.5), (-1.0, 0.5)];
-const CONCAVE: &[(f64, f64)] = &[(-1.25, 0.5), (0.0, 0.0), (-1.25, -0.5), (-1.0, 0.0), (-1.25, 0.5)];
-const CONVEX: &[(f64, f64)] = &[(-0.75, 0.5), (0.0, 0.0), (-0.75, -0.5), (-1.0, 0.0), (-0.75, 0.5)];
-const DIAMOND: &[(f64, f64)] = &[(-0.5, 0.5), (0.0, 0.0), (-0.5, -0.5), (-1.0, 0.0), (-0.5, 0.5)];
-const SQUARE: &[(f64, f64)] = &[(-1.0, 0.5), (0.0, 0.5), (0.0, -0.5), (-1.0, -0.5), (-1.0, 0.5)];
-const REVERSE: &[(f64, f64)] = &[(0.0, 0.5), (0.0, -0.5), (-1.0, 0.0), (0.0, 0.5)];
-const HALF_TRIANGLE: &[(f64, f64)] = &[(-1.0, 0.5), (0.0, 0.0), (-1.0, 0.0), (-1.0, 0.5)];
-const HALF_CONCAVE: &[(f64, f64)] = &[(-1.25, 0.5), (0.0, 0.0), (-1.0, 0.0), (-1.25, 0.5)];
-const HALF_CONVEX: &[(f64, f64)] = &[(-0.75, 0.5), (0.0, 0.0), (-1.0, 0.0), (-0.75, 0.5)];
-const WYE: &[(f64, f64)] = &[(0.0, -0.5), (-1.0, 0.0), (0.0, 0.5)];
-const BAR: &[(f64, f64)] = &[(0.0, -0.5), (0.0, 0.5)];
-const FORK: &[(f64, f64)] = &[(0.0, -0.5), (-1.0, -0.5), (-1.0, 0.5), (0.0, 0.5)];
-const BACK_FORK: &[(f64, f64)] = &[(-1.0, -0.5), (0.0, -0.5), (0.0, 0.5), (-1.0, 0.5)];
+const fn p(x: f64, y: f64) -> Point {
+    Point::new(x, y)
+}
 
-const fn shape(tipmv: f64, points: &'static [(f64, f64)], clip: f64) -> Shape {
-    Shape {
+const fn shape(
+    tipno: usize,
+    startclip: usize,
+    half: bool,
+    tipmv: f64,
+    points: &'static [Point],
+    xfig_clip: Option<[Point; 3]>,
+) -> ArrowShapeDef {
+    ArrowShapeDef {
+        tipno,
+        startclip,
+        simplefill: true,
+        half,
         tipmv,
         points,
-        fill: &[],
-        half: false,
-        clip,
+        fillpoints: &[],
+        xfig_clip,
     }
 }
 
-/// The polygon shapes by fig2dev's index `2 * type + style` (circles,
-/// types 5 and 6, are computed).
-fn table(index: usize) -> Option<Shape> {
-    Some(match index {
-        0 | 1 => shape(2.15, STICK, 0.0),
-        2 | 3 => shape(2.1, TRIANGLE, 1.0),
-        4 | 5 => shape(2.6, CONCAVE, 1.0),
-        6 | 7 => shape(1.5, CONVEX, 1.0),
-        8 | 9 => shape(1.15, DIAMOND, 1.0),
-        14 | 15 => shape(0.0, SQUARE, 1.0),
-        16 | 17 => shape(0.0, REVERSE, 1.0),
-        18 => Shape {
-            fill: &[(-1.25, -0.5), (0.0, 0.0), (-1.0, 0.0)],
-            ..shape(2.6, CONCAVE, 1.0)
-        },
-        19 => Shape {
-            fill: &[(-1.25, 0.5), (0.0, 0.0), (-1.0, 0.0)],
-            ..shape(2.6, CONCAVE, 1.0)
-        },
-        20 | 21 => Shape {
-            half: true,
-            ..shape(2.5, HALF_TRIANGLE, 1.0)
-        },
-        22 | 23 => Shape {
-            half: true,
-            ..shape(3.5, HALF_CONCAVE, 1.0)
-        },
-        24 | 25 => Shape {
-            half: true,
-            ..shape(2.5, HALF_CONVEX, 1.0)
-        },
-        26 => shape(-1.0, WYE, 1.0),
-        27 => shape(0.0, BAR, 0.0),
-        28 => shape(-1.0, FORK, 1.0),
-        29 => shape(0.0, BACK_FORK, 1.0),
-        _ => return None,
-    })
+const STICK: &[Point] = &[p(-1.0, -0.5), p(0.0, 0.0), p(-1.0, 0.5)];
+const TRIANGLE: &[Point] = &[p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, -0.5), p(-1.0, 0.5)];
+const CONCAVE: &[Point] = &[p(-1.25, 0.5), p(0.0, 0.0), p(-1.25, -0.5), p(-1.0, 0.0), p(-1.25, 0.5)];
+const CONVEX: &[Point] = &[p(-0.75, 0.5), p(0.0, 0.0), p(-0.75, -0.5), p(-1.0, 0.0), p(-0.75, 0.5)];
+const DIAMOND: &[Point] = &[p(-0.5, 0.5), p(0.0, 0.0), p(-0.5, -0.5), p(-1.0, 0.0), p(-0.5, 0.5)];
+const SQUARE: &[Point] = &[p(-1.0, 0.5), p(0.0, 0.5), p(0.0, -0.5), p(-1.0, -0.5), p(-1.0, 0.5)];
+const REVERSE: &[Point] = &[p(0.0, 0.5), p(0.0, -0.5), p(-1.0, 0.0), p(0.0, 0.5)];
+const HALF_TRIANGLE: &[Point] = &[p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, 0.0), p(-1.0, 0.5)];
+const HALF_CONCAVE: &[Point] = &[p(-1.25, 0.5), p(0.0, 0.0), p(-1.0, 0.0), p(-1.25, 0.5)];
+const HALF_CONVEX: &[Point] = &[p(-0.75, 0.5), p(0.0, 0.0), p(-1.0, 0.0), p(-0.75, 0.5)];
+
+const X_STICK: Option<[Point; 3]> = Some([p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, -0.5)]);
+const X_CONCAVE: Option<[Point; 3]> = Some([p(-1.25, 0.5), p(0.0, 0.0), p(-1.25, -0.5)]);
+const X_SQUARE: Option<[Point; 3]> = Some([p(-1.0, 0.5), p(0.0, 0.5), p(0.0, -0.5)]);
+
+/// `arrow_shapes[]`, indexed by `2 * type + style`.
+pub const ARROW_SHAPES: [ArrowShapeDef; 30] = [
+    // type 0
+    shape(1, 0, false, 2.15, STICK, X_STICK),
+    // placeholder for type 0 filled: fig2dev repeats the stick (malicious files might choose
+    // it); xfig keeps an empty entry and draws no head
+    shape(1, 0, false, 2.15, STICK, X_STICK),
+    // type 1a simple triangle, 1b filled
+    shape(1, 2, false, 2.1, TRIANGLE, X_STICK),
+    shape(1, 2, false, 2.1, TRIANGLE, X_STICK),
+    // type 2a concave spearhead, 2b filled
+    shape(1, 2, false, 2.6, CONCAVE, X_CONCAVE),
+    shape(1, 2, false, 2.6, CONCAVE, X_CONCAVE),
+    // type 3a convex spearhead, 3b filled
+    shape(
+        1,
+        2,
+        false,
+        1.5,
+        CONVEX,
+        Some([p(-0.75, 0.5), p(0.0, 0.0), p(-0.75, -0.5)]),
+    ),
+    shape(
+        1,
+        2,
+        false,
+        1.5,
+        CONVEX,
+        Some([p(-0.75, 0.5), p(0.0, 0.0), p(-0.75, -0.5)]),
+    ),
+    // type 4a diamond, 4b filled
+    shape(
+        1,
+        2,
+        false,
+        1.15,
+        DIAMOND,
+        Some([p(-0.5, 0.5), p(0.0, 0.0), p(-0.5, -0.5)]),
+    ),
+    shape(
+        1,
+        2,
+        false,
+        1.15,
+        DIAMOND,
+        Some([p(-0.5, 0.5), p(0.0, 0.0), p(-0.5, -0.5)]),
+    ),
+    // type 5a/b circle, handled in code
+    shape(0, 0, false, 0.0, &[], None),
+    shape(0, 0, false, 0.0, &[], None),
+    // type 6a/b half circle, handled in code
+    shape(0, 0, false, -1.0, &[], None),
+    shape(0, 0, false, -1.0, &[], None),
+    // type 7a square, 7b filled
+    shape(1, 3, false, 0.0, SQUARE, X_SQUARE),
+    shape(1, 3, false, 0.0, SQUARE, X_SQUARE),
+    // type 8a reverse triangle, 8b filled
+    shape(1, 1, false, 0.0, REVERSE, None),
+    shape(1, 1, false, 0.0, REVERSE, None),
+    // type 9a top-half filled concave spearhead
+    ArrowShapeDef {
+        simplefill: false,
+        fillpoints: &[p(-1.25, -0.5), p(0.0, 0.0), p(-1.0, 0.0)],
+        ..shape(1, 2, false, 2.6, CONCAVE, X_CONCAVE)
+    },
+    // type 9b bottom-half filled concave spearhead
+    ArrowShapeDef {
+        simplefill: false,
+        fillpoints: &[p(-1.25, 0.5), p(0.0, 0.0), p(-1.0, 0.0)],
+        ..shape(1, 2, false, 2.6, CONCAVE, X_CONCAVE)
+    },
+    // type 10o top-half simple triangle, 10f filled
+    shape(
+        1,
+        2,
+        true,
+        2.5,
+        HALF_TRIANGLE,
+        Some([p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, 0.0)]),
+    ),
+    shape(
+        1,
+        2,
+        true,
+        2.5,
+        HALF_TRIANGLE,
+        Some([p(-1.0, 0.5), p(0.0, 0.0), p(-1.0, 0.0)]),
+    ),
+    // type 11o top-half concave spearhead, 11f filled
+    shape(
+        1,
+        2,
+        true,
+        3.5,
+        HALF_CONCAVE,
+        Some([p(-1.25, 0.5), p(0.0, 0.0), p(-1.0, 0.0)]),
+    ),
+    shape(
+        1,
+        2,
+        true,
+        3.5,
+        HALF_CONCAVE,
+        Some([p(-1.25, 0.5), p(0.0, 0.0), p(-1.0, 0.0)]),
+    ),
+    // type 12o top-half convex spearhead, 12f filled
+    shape(
+        1,
+        2,
+        true,
+        2.5,
+        HALF_CONVEX,
+        Some([p(-0.75, 0.5), p(0.0, 0.0), p(-1.0, 0.0)]),
+    ),
+    shape(
+        1,
+        2,
+        true,
+        2.5,
+        HALF_CONVEX,
+        Some([p(-0.75, 0.5), p(0.0, 0.0), p(-1.0, 0.0)]),
+    ),
+    // type 13a "wye"
+    shape(
+        0,
+        0,
+        false,
+        -1.0,
+        &[p(0.0, -0.5), p(-1.0, 0.0), p(0.0, 0.5)],
+        Some([p(0.0, 0.5), p(-1.0, 0.0), p(0.0, -0.5)]),
+    ),
+    // type 13b bar (xfig's two points and its zeroed third)
+    shape(
+        1,
+        0,
+        false,
+        0.0,
+        &[p(0.0, -0.5), p(0.0, 0.5)],
+        Some([p(0.0, 0.5), p(0.0, -0.5), p(0.0, 0.0)]),
+    ),
+    // type 14a two-prong fork
+    shape(
+        0,
+        0,
+        false,
+        -1.0,
+        &[p(0.0, -0.5), p(-1.0, -0.5), p(-1.0, 0.5), p(0.0, 0.5)],
+        Some([p(0.0, 0.5), p(-1.0, 0.5), p(-1.0, -0.5)]),
+    ),
+    // type 14b backward two-prong fork
+    shape(
+        1,
+        0,
+        false,
+        0.0,
+        &[p(-1.0, -0.5), p(0.0, -0.5), p(0.0, 0.5), p(-1.0, 0.5)],
+        X_SQUARE,
+    ),
+];
+
+/// Where a line ends behind a head of this index, in units of the head's length (for code
+/// that splits lines; the drawing clips): at the tip for the stick and the bar, else at the
+/// head's back.
+fn line_end_factor(index: usize) -> f64 {
+    if matches!(index, 0 | 1 | 27) {
+        0.0
+    } else {
+        1.0
+    }
 }
 
 /// How far xfig's clip box reaches beyond the line's half width (`halfthick`; xfig adds a
@@ -135,30 +293,6 @@ fn table(index: usize) -> Option<Shape> {
 const CLIP_MARGIN: f64 = 3.0;
 /// xfig's `ZOOM_FACTOR` pixel past the tip, in Fig units at 80 pixels per inch.
 const FIG_PER_PIXEL: f64 = 15.0;
-
-/// xfig's clip shape by `2 * type + style` (`u_draw.c` `arrow_shapes` and `calc_arrow`): the
-/// first three points of xfig's outline, in its order, and the tip's x; `None` where xfig needs
-/// no clip (the reverse triangle covers the line) and for the circles, made in code. The filled
-/// stick, a placeholder in xfig, takes the stick's.
-fn xfig_clip(index: usize) -> Option<([(f64, f64); 3], f64)> {
-    const STICK: [(f64, f64); 3] = [(-1.0, 0.5), (0.0, 0.0), (-1.0, -0.5)];
-    const CONCAVE: [(f64, f64); 3] = [(-1.25, 0.5), (0.0, 0.0), (-1.25, -0.5)];
-    Some(match index {
-        0..=3 => (STICK, 0.0),
-        4 | 5 | 18 | 19 => (CONCAVE, 0.0),
-        6 | 7 => ([(-0.75, 0.5), (0.0, 0.0), (-0.75, -0.5)], 0.0),
-        8 | 9 => ([(-0.5, 0.5), (0.0, 0.0), (-0.5, -0.5)], 0.0),
-        14 | 15 | 29 => ([(-1.0, 0.5), (0.0, 0.5), (0.0, -0.5)], 0.0),
-        20 | 21 => ([(-1.0, 0.5), (0.0, 0.0), (-1.0, 0.0)], 0.0),
-        22 | 23 => ([(-1.25, 0.5), (0.0, 0.0), (-1.0, 0.0)], 0.0),
-        24 | 25 => ([(-0.75, 0.5), (0.0, 0.0), (-1.0, 0.0)], 0.0),
-        26 => ([(0.0, 0.5), (-1.0, 0.0), (0.0, -0.5)], 0.0),
-        // The bar has two points; xfig reads its zeroed third.
-        27 => ([(0.0, 0.5), (0.0, -0.5), (0.0, 0.0)], 0.0),
-        28 => ([(0.0, 0.5), (-1.0, 0.5), (-1.0, -0.5)], 0.0),
-        _ => return None,
-    })
-}
 
 /// Number of arrow types (0–14).
 pub const ARROW_TYPES: i32 = 15;
@@ -228,7 +362,7 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
         });
     }
 
-    let s = table(index)?;
+    let s = ARROW_SHAPES.get(index).filter(|s| !s.points.is_empty())?;
     // How far the stroked tip pokes beyond the end of the line (miter).
     let lpt = if s.tipmv > 0.0 {
         thk * (wd * wd + s.tipmv * s.tipmv * len * len).sqrt() / 2.0 / wd.abs()
@@ -239,25 +373,26 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
     };
     let end = tip - d * lpt;
     let offset = if s.half { (line_thk - thk) / 2.0 } else { 0.0 };
-    let place = |&(x, y): &(f64, f64)| end + d * (x * len) + n * (y * wd - offset);
+    let place = |q: &Point| end + d * (q.x * len) + n * (q.y * wd - offset);
     let outline: Vec<Point> = s.points.iter().map(place).collect();
     let closed = a.kind != 0 && a.kind < 13;
-    let pen_part = (!s.fill.is_empty()).then(|| s.fill.iter().map(place).collect());
-    let line_end = end - d * (s.clip * len);
-    // xfig's clip region, from its own table (its point order decides the polygon).
+    let pen_part = (!s.simplefill).then(|| s.fillpoints.iter().map(place).collect());
+    let line_end = end - d * (line_end_factor(index) * len);
+    // xfig's clip region, from its own points (their order decides the polygon).
     let halfthick = line_thk / 2.0 + CLIP_MARGIN;
-    let ys = s.points.iter().chain(s.fill).map(|&(_, y)| y * wd - offset);
+    let ys = s.points.iter().chain(s.fillpoints).map(|q| q.y * wd - offset);
     let miny = ys.clone().fold(-halfthick, f64::min);
     let maxy = ys.fold(halfthick, f64::max);
-    let clip = xfig_clip(index).map_or_else(Vec::new, |(pts, tip_x)| {
+    let clip = s.xfig_clip.map_or_else(Vec::new, |pts| {
         let at_end = |x: f64, y: f64| end + d * x + n * y;
         let at_tip = |x: f64, y: f64| tip + d * x + n * y;
-        let front = tip_x * len + halfthick + FIG_PER_PIXEL;
-        let mut v: Vec<Point> = pts.iter().map(|&(x, y)| at_end(x * len, y * wd - offset)).collect();
-        v.push(at_end(pts[2].0 * len, miny));
+        // Every head's tip is at x 0.
+        let front = halfthick + FIG_PER_PIXEL;
+        let mut v: Vec<Point> = pts.iter().map(|q| at_end(q.x * len, q.y * wd - offset)).collect();
+        v.push(at_end(pts[2].x * len, miny));
         v.push(at_tip(front, miny));
         v.push(at_tip(front, maxy));
-        v.push(at_end(pts[0].0 * len, maxy));
+        v.push(at_end(pts[0].x * len, maxy));
         v
     });
     let fill = match a.kind {

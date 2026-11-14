@@ -8,9 +8,9 @@ mod curves;
 mod xspline;
 
 pub use arc::{arc_from_three_points, flatten_arc, flatten_ellipse, ArcGeom};
-pub use arrow::{arrowhead, ArrowFill, ArrowShape, ArrowSpec, ARROW_TYPES};
+pub use arrow::{arrowhead, ArrowFill, ArrowShape, ArrowShapeDef, ArrowSpec, ARROW_SHAPES, ARROW_TYPES};
 pub use curves::{arc_path, ellipse_path, round_rect_path, Seg};
-pub use xspline::{flatten_xspline, XSPLINE_MAX_POINTS};
+pub use xspline::{flatten_xspline, xspline_s1, xspline_s2, xspline_weights, XSPLINE_MAX_POINTS};
 
 /// Flattening tolerance in Fig units (about 1/240 inch).
 pub const FLATTEN_TOL: f64 = 5.0;

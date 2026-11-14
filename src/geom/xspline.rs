@@ -10,51 +10,92 @@ use crate::geom::Point;
 /// Upper bound on the number of points produced by one flattening.
 pub const XSPLINE_MAX_POINTS: usize = 2_000_000;
 
-/// The general blending function F(u, p) with p = 2 d^2 (paper §4).
-fn f_blend(num: f64, den: f64) -> f64 {
-    if den == 0.0 {
+// Ported from fig2dev trans_spline.c (`f_blend`, `g_blend`, `h_blend`, the influence functions
+// of `spline_segment_computing`); xfig license, see LICENSE-xfig. The one implementation of the
+// blending: fig2dev's C-exact spline conversion (`trans_spline.rs`) uses it too.
+
+/// The general blending function F(u, p) with p = 2 d^2 (paper §4); 0 for a zero denominator
+/// (never reached with shape factors in [-1, 1]).
+fn f_blend(numerator: f64, denominator: f64) -> f64 {
+    if denominator == 0.0 {
         return 0.0;
     }
-    let p = 2.0 * den * den;
-    let u = num / den;
+    let p = 2.0 * denominator * denominator;
+    let u = numerator / denominator;
     let u2 = u * u;
-    u * u2 * (10.0 - p + (2.0 * p - 15.0) * u + (6.0 - p) * u2)
+    // clang fuses the three terms (ffp-contract=on in C fig2dev)
+    u * u2 * (6.0 - p).mul_add(u2, (2.0 * p - 15.0).mul_add(u, 10.0 - p))
 }
 
 /// Interpolating blending function G (paper §5), with p = 2.
 fn g_blend(u: f64, q: f64) -> f64 {
-    let p = 2.0;
-    u * (q + u * (2.0 * q + u * (10.0 - 12.0 * q - p + u * (2.0 * p + 14.0 * q - 15.0 + u * (6.0 - 5.0 * q - p)))))
+    u * u.mul_add(
+        u.mul_add(
+            u.mul_add(
+                u.mul_add((-5.0f64).mul_add(q, 4.0), 14.0f64.mul_add(q, -11.0)),
+                (-12.0f64).mul_add(q, 8.0),
+            ),
+            2.0 * q,
+        ),
+        q,
+    )
 }
 
 /// Interpolating blending function H (paper §5).
 fn h_blend(u: f64, q: f64) -> f64 {
     let u2 = u * u;
-    u * (q + u * (2.0 * q + u2 * (-2.0 * q - u * q)))
+    u * u.mul_add(u2.mul_add((-2.0f64).mul_add(q, -(u * q)), 2.0 * q), q)
+}
+
+/// `(A0, A2)`: the first shape factor's influence at `t` (C's `negative_s1_influence` when
+/// `negative`, else `positive_s1_influence` with the segment offset `k`).
+pub fn xspline_s1(k: i32, t: f64, s1: f64, negative: bool) -> (f64, f64) {
+    if negative {
+        return (h_blend(-t, -s1), g_blend(t, -s1));
+    }
+    let kf = f64::from(k);
+    let tk = kf + 1.0 + s1;
+    let a0 = if t + kf + 1.0 < tk {
+        f_blend(t + kf + 1.0 - tk, kf - tk)
+    } else {
+        0.0
+    };
+    let tk = kf + 1.0 - s1;
+    (a0, f_blend(t + kf + 1.0 - tk, kf + 2.0 - tk))
+}
+
+/// `(A1, A3)`: the second shape factor's influence at `t` (C's `negative_s2_influence` or
+/// `positive_s2_influence`).
+pub fn xspline_s2(k: i32, t: f64, s2: f64, negative: bool) -> (f64, f64) {
+    if negative {
+        return (g_blend(1.0 - t, -s2), h_blend(t - 1.0, -s2));
+    }
+    let kf = f64::from(k);
+    let tk = kf + 2.0 + s2;
+    let a1 = f_blend(t + kf + 1.0 - tk, kf + 1.0 - tk);
+    let tk = kf + 2.0 - s2;
+    let a3 = if t + kf + 1.0 > tk {
+        f_blend(t + kf + 1.0 - tk, kf + 3.0 - tk)
+    } else {
+        0.0
+    };
+    (a1, a3)
+}
+
+/// The blending weights `[A0, A1, A2, A3]` of the segment between the second and third control
+/// point at parameter `t` in [0, 1], for their shape factors `s1`, `s2`, as fig2dev's
+/// `spline_segment_computing` picks them (the negative formulas for negative factors). `k` is the
+/// segment's offset in C's parametrization (the weights are the same for any `k` up to rounding;
+/// C passes its segment number, -1 here).
+pub fn xspline_weights(k: i32, t: f64, s1: f64, s2: f64) -> [f64; 4] {
+    let (a0, a2) = xspline_s1(k, t, s1, s1 < 0.0);
+    let (a1, a3) = xspline_s2(k, t, s2, s2 < 0.0);
+    [a0, a1, a2, a3]
 }
 
 /// Blending weights for the segment between p1 and p2 at parameter t.
 fn weights(t: f64, s1: f64, s2: f64) -> [f64; 4] {
-    let (a0, a2) = if s1 < 0.0 {
-        let q = -s1;
-        (h_blend(-t, q), g_blend(t, q))
-    } else {
-        let a0 = if t < s1 { f_blend(t - s1, -1.0 - s1) } else { 0.0 };
-        (a0, f_blend(t + s1, 1.0 + s1))
-    };
-    let (a1, a3) = if s2 < 0.0 {
-        let q = -s2;
-        (g_blend(1.0 - t, q), h_blend(t - 1.0, q))
-    } else {
-        let a1 = f_blend(t - 1.0 - s2, -1.0 - s2);
-        let a3 = if t > 1.0 - s2 {
-            f_blend(t - 1.0 + s2, 1.0 + s2)
-        } else {
-            0.0
-        };
-        (a1, a3)
-    };
-    [a0, a1, a2, a3]
+    xspline_weights(-1, t, s1, s2)
 }
 
 fn eval(p: [Point; 4], w: [f64; 4]) -> Option<Point> {
