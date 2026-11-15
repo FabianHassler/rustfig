@@ -746,9 +746,12 @@ const ISO_FONTS: [&str; 39] = [
 /// The procedure and font definitions of the prolog.
 fn prolog(out: &mut String) {
     out.push_str("/m {moveto} bind def /l {lineto} bind def /sc {scale} bind def\n");
+    // ISOLatin1Encoding has /minus at 45; a Fig text's "-" is a hyphen (as fig2dev's UTF-8
+    // table and the standard encoding have it, and xfig shows it).
     out.push_str(
         "/isofont { findfont dup length dict begin {1 index /FID ne {def} {pop pop} ifelse} forall \
-         /Encoding ISOLatin1Encoding def currentdict end definefont pop } bind def\n",
+         /Encoding ISOLatin1Encoding 256 array copy dup 45 /hyphen put def currentdict end definefont pop } \
+         bind def\n",
     );
     let mut seen = std::collections::BTreeSet::new();
     for f in ISO_FONTS {
