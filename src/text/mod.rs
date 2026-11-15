@@ -17,7 +17,7 @@ pub use fonts::{
     latex_font_name, ps_font_display_name, ps_font_name, ps_font_number, FontRequest, Generic, LATEX_FONT_COUNT,
     PS_FONT_COUNT,
 };
-pub use local::{find_local_font, parse_comment as parse_local_font_comment, LocalFont};
+pub use local::{find_local_font, local_faces, parse_comment as parse_local_font_comment, LocalFace, LocalFont};
 pub use symbols::{DINGBAT_CHAR, SYMBOL_CHAR};
 pub use sysfonts::{add_font_dirs, builtin_fonts, set_builtin_fonts};
 

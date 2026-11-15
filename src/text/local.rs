@@ -6,7 +6,7 @@
 //! can use the family looks it up here, and falls back to the Fig number
 //! when it is not installed.
 
-use super::{Builder, Metrics, PathOp, Shaped, FIG_PER_POINT, LINE_SPACING, MAX_CHARS};
+use super::{Builder, Generic, Metrics, PathOp, Shaped, FIG_PER_POINT, LINE_SPACING, MAX_CHARS};
 use fontdb::{Database, Style, Weight};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -64,6 +64,15 @@ impl LocalFont {
     /// Glyph outlines and widths, laid out as figbase lays out any font
     /// (without kerning: embedded text uses the same advances).
     pub fn shape(&self, size_pt: f64, text: &str) -> Shaped {
+        self.layout(size_pt, text, true)
+    }
+
+    /// The extent of `text`, as [`LocalFont::shape`] lays it out.
+    pub fn measure(&self, size_pt: f64, text: &str) -> Metrics {
+        self.layout(size_pt, text, false).metrics
+    }
+
+    fn layout(&self, size_pt: f64, text: &str, outlines: bool) -> Shaped {
         let size = if size_pt.is_finite() {
             size_pt.clamp(0.1, 5000.0)
         } else {
@@ -88,14 +97,16 @@ impl LocalFont {
                     break;
                 }
                 let gid = GlyphId(self.glyph(&face, ch));
-                let mut b = Builder {
-                    ops: &mut ops,
-                    scale,
-                    dx: x,
-                    dy: y,
-                    skew: 0.0,
-                };
-                let _ = face.outline_glyph(gid, &mut b);
+                if outlines {
+                    let mut b = Builder {
+                        ops: &mut ops,
+                        scale,
+                        dx: x,
+                        dy: y,
+                        skew: 0.0,
+                    };
+                    let _ = face.outline_glyph(gid, &mut b);
+                }
                 x += f64::from(face.glyph_hor_advance(gid).unwrap_or(0)) * scale;
             }
             out.line_widths.push(x);
@@ -124,6 +135,7 @@ fn cache() -> std::sync::MutexGuard<'static, Cache> {
 
 pub(crate) fn clear_cache() {
     cache().clear();
+    *faces_cache() = None;
 }
 
 fn weight_label(w: u16) -> &'static str {
@@ -140,9 +152,9 @@ fn weight_label(w: u16) -> &'static str {
     }
 }
 
-/// `Family` for the regular face, `Family Label` for the others (the name
-/// RustFig's chooser stores).
-fn face_names(info: &fontdb::FaceInfo) -> Vec<String> {
+/// The face's style words (`Semibold Condensed Italic`); empty for the
+/// regular face.
+fn style_label(info: &fontdb::FaceInfo) -> String {
     let mut parts: Vec<&str> = Vec::new();
     let w = weight_label(info.weight.0);
     if !w.is_empty() {
@@ -161,16 +173,22 @@ fn face_names(info: &fontdb::FaceInfo) -> Vec<String> {
             "Italic"
         });
     }
-    info.families
-        .iter()
-        .map(|(family, _)| {
-            if parts.is_empty() {
-                family.clone()
-            } else {
-                format!("{family} {}", parts.join(" "))
-            }
-        })
-        .collect()
+    parts.join(" ")
+}
+
+/// `Family` for the regular face, `Family Label` for the others (the name
+/// RustFig's chooser stores).
+fn face_name(family: &str, label: &str) -> String {
+    if label.is_empty() {
+        family.to_string()
+    } else {
+        format!("{family} {label}")
+    }
+}
+
+fn face_names(info: &fontdb::FaceInfo) -> Vec<String> {
+    let label = style_label(info);
+    info.families.iter().map(|(family, _)| face_name(family, &label)).collect()
 }
 
 fn find_id(db: &Database, name: &str) -> Option<fontdb::ID> {
@@ -239,6 +257,149 @@ pub fn find_local_font(name: &str) -> Option<Arc<LocalFont>> {
     found
 }
 
+/// One face of an installed family, as a font chooser lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalFace {
+    pub family: String,
+    /// `Regular`, `Bold`, `Italic`, `Semibold Italic`, ...
+    pub label: String,
+    /// What a text stores and the chooser shows: the family for the regular
+    /// face, `Family Label` for the others.
+    pub name: String,
+    pub generic: Generic,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+fn faces_cache() -> std::sync::MutexGuard<'static, Option<Arc<Vec<LocalFace>>>> {
+    static C: std::sync::OnceLock<Mutex<Option<Arc<Vec<LocalFace>>>>> = std::sync::OnceLock::new();
+    C.get_or_init(|| Mutex::new(None)).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Every installed face with the Latin letters, by family (empty with the
+/// built-in fonts).
+pub fn local_faces() -> Arc<Vec<LocalFace>> {
+    if super::builtin_fonts() {
+        return Arc::new(Vec::new());
+    }
+    if let Some(v) = faces_cache().as_ref() {
+        return v.clone();
+    }
+    let list = Arc::new(super::sysfonts::with_db(describe).unwrap_or_default());
+    *faces_cache() = Some(list.clone());
+    list
+}
+
+fn is_serif_name(n: &str) -> bool {
+    let n = n.to_lowercase();
+    if [
+        "sans",
+        "gothic",
+        "grotesk",
+        "grotesque",
+        "helvet",
+        "arial",
+        "verdana",
+        "tahoma",
+        "calibri",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+    {
+        return false;
+    }
+    [
+        "serif",
+        "roman",
+        "times",
+        "georgia",
+        "garamond",
+        "palatino",
+        "book",
+        "minion",
+        "caslon",
+        "baskerville",
+        "didot",
+        "cambria",
+        "century",
+        "charter",
+        "cmu",
+        "latin modern",
+        "termes",
+        "antiqua",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+}
+
+/// macOS's private system fonts (".SF NS", ".Apple Color Emoji UI"): their
+/// names start with a dot, they are not meant for documents and can change
+/// with every system update, so the list leaves them out.
+fn is_hidden_family(family: &str) -> bool {
+    family.starts_with('.')
+}
+
+/// Whether the face has the Latin letters. Text is laid out left to right
+/// without shaping, so a font for Arabic, Hebrew or an Indic script would
+/// come out wrong; the list offers only fonts with Latin letters.
+fn has_latin(db: &Database, id: fontdb::ID) -> bool {
+    db.with_face_data(id, |data, index| {
+        let face = Face::parse(data, index).ok()?;
+        Some(
+            ('a'..='z')
+                .chain('A'..='Z')
+                .all(|c| face.glyph_index(c).is_some_and(|g| g.0 != 0)),
+        )
+    })
+    .flatten()
+    .unwrap_or(false)
+}
+
+fn describe(db: &Database) -> Vec<LocalFace> {
+    let mut out: Vec<LocalFace> = Vec::new();
+    for info in db.faces() {
+        let Some((family, _)) = info
+            .families
+            .iter()
+            .find(|(_, l)| *l == fontdb::Language::English_UnitedStates)
+            .or_else(|| info.families.first())
+        else {
+            continue;
+        };
+        if is_hidden_family(family) || !has_latin(db, info.id) {
+            continue;
+        }
+        let style = style_label(info);
+        let name = face_name(family, &style);
+        if out.iter().any(|f| f.name == name) {
+            continue;
+        }
+        let generic = if info.monospaced {
+            Generic::Mono
+        } else if is_serif_name(family) {
+            Generic::Serif
+        } else {
+            Generic::Sans
+        };
+        out.push(LocalFace {
+            family: family.clone(),
+            label: if style.is_empty() { "Regular".to_string() } else { style },
+            name,
+            generic,
+            bold: info.weight >= Weight::SEMIBOLD,
+            italic: info.style != Style::Normal,
+        });
+    }
+    out.sort_by_key(|f| {
+        (
+            f.family.to_lowercase(),
+            u8::from(f.bold) * 2 + u8::from(f.italic),
+            f.name.clone(),
+        )
+    });
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,6 +410,15 @@ mod tests {
         assert_eq!(parse_comment("rustfig-font:Foo"), Some("Foo"));
         assert_eq!(parse_comment("rustfig-font:  "), None);
         assert_eq!(parse_comment("other"), None);
+    }
+
+    #[test]
+    fn dot_families_are_hidden_and_serifs_guessed() {
+        assert!(is_hidden_family(".SF NS"));
+        assert!(is_hidden_family(".Apple Color Emoji UI"));
+        assert!(!is_hidden_family("Helvetica"));
+        assert!(is_serif_name("Minion Pro"));
+        assert!(!is_serif_name("DejaVu Sans"));
     }
 
     #[test]

@@ -89,6 +89,29 @@ pub fn round_rect_path(r: &Rect, radius: f64) -> Vec<Seg> {
     out
 }
 
+/// Points along the cubic from `p0` (not included) to `p3`, close enough that no chord strays
+/// more than `tol` from the curve (in the points' own units); at most 1000 points.
+pub fn flatten_cubic(p0: Point, p1: Point, p2: Point, p3: Point, tol: f64) -> Vec<Point> {
+    let dd = |a: Point, b: Point, c: Point| Point::new(a.x - 2.0 * b.x + c.x, a.y - 2.0 * b.y + c.y).len();
+    let d = dd(p0, p1, p2).max(dd(p1, p2, p3));
+    let n = if d.is_finite() && tol > 0.0 {
+        (0.75 * d / tol).sqrt().ceil().clamp(1.0, 1000.0) as usize
+    } else {
+        1
+    };
+    (1..=n)
+        .map(|i| {
+            let u = i as f64 / n as f64;
+            let v = 1.0 - u;
+            let (a, b, c, e) = (v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u);
+            Point::new(
+                a * p0.x + b * p1.x + c * p2.x + e * p3.x,
+                a * p0.y + b * p1.y + c * p2.y + e * p3.y,
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

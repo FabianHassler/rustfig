@@ -9,7 +9,7 @@ mod xspline;
 
 pub use arc::{arc_from_three_points, flatten_arc, flatten_ellipse, ArcGeom};
 pub use arrow::{arrowhead, ArrowFill, ArrowShape, ArrowShapeDef, ArrowSpec, ARROW_SHAPES, ARROW_TYPES};
-pub use curves::{arc_path, ellipse_path, round_rect_path, Seg};
+pub use curves::{arc_path, ellipse_path, flatten_cubic, round_rect_path, Seg};
 pub use xspline::{flatten_xspline, xspline_s1, xspline_s2, xspline_weights, XSPLINE_MAX_POINTS};
 
 /// Flattening tolerance in Fig units (about 1/240 inch).
@@ -382,6 +382,17 @@ impl Affine {
     pub fn is_mirroring(&self) -> bool {
         self.determinant() < 0.0
     }
+}
+
+/// Distance from `p` to the segment `a`–`b`.
+pub fn dist_to_segment(p: Point, a: Point, b: Point) -> f64 {
+    let ab = b - a;
+    let l2 = ab.dot(ab);
+    if l2 <= 1e-18 {
+        return p.dist(a);
+    }
+    let t = ((p - a).dot(ab) / l2).clamp(0.0, 1.0);
+    p.dist(a + ab * t)
 }
 
 /// Points of a rounded rectangle (arc-box) outline, closed implicitly.

@@ -6,6 +6,7 @@
 //! It sits below every other crate of the workspace and depends on none of
 //! them, so that `fig2dev` stays a program of its own.
 
+pub mod codec;
 pub mod color;
 pub mod geom;
 pub mod image;
