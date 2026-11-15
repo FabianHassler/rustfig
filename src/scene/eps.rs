@@ -27,6 +27,10 @@ struct Ctx {
     k: f64,
     min_x: f64,
     max_y: f64,
+    /// The Fig point at pattern space's origin: the drawing's lower-left
+    /// corner in EPS, the page's in PostScript (where fig2dev's prolog makes
+    /// its patterns, before the page is laid out).
+    pattern_origin: Point,
     /// The creation date, for the DSC header of an embedded JPEG.
     date: Option<String>,
     /// Subsets of installed TrueType fonts (Type 42), in the order of
@@ -807,7 +811,7 @@ fn draw_prims(c: &mut Ctx, scene: &Scene, embeds: &std::collections::BTreeMap<St
                         });
                         let region = Rect::from_points(subpaths.iter().flat_map(|s| s.pts.iter().copied()));
                         let frame = PatternFrame {
-                            origin: Point::new(c.min_x, c.max_y),
+                            origin: c.pattern_origin,
                             fig_per_pt: 1.0 / c.k,
                         };
                         let (lines, line_width) = coverage(*kind, &region, &frame);
@@ -876,6 +880,7 @@ pub fn to_eps(
         k,
         min_x: b.min.x,
         max_y: b.max.y,
+        pattern_origin: Point::new(b.min.x, b.max.y),
         date: meta.date.as_ref().map(|d| d.iso()),
         lf: Vec::new(),
         lf_outline: Default::default(),
@@ -939,12 +944,17 @@ pub fn to_ps(
         k,
         min_x: b.min.x,
         max_y: b.max.y,
+        pattern_origin: Point::new(b.min.x, b.max.y),
         date: meta.date.as_ref().map(|d| d.iso()),
         lf: Vec::new(),
         lf_outline: Default::default(),
         composite: meta.composite.filter(|_| needs_cmap(scene)),
     };
     (c.lf, c.lf_outline) = plan_local_fonts(scene);
+    // The body is shared by all pages; the first page places the patterns.
+    if let Some((tx, ty)) = layout.pages.first() {
+        c.pattern_origin = Point::new(b.min.x - tx / k, b.max.y + ty / k);
+    }
     draw_prims(&mut c, scene, embeds);
     let body = std::mem::take(&mut c.out);
     let lf = std::mem::take(&mut c.lf);
