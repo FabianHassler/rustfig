@@ -433,13 +433,19 @@ fn arrow_from(pts: &[Point], tip: Point, min: f64) -> Option<Point> {
 
 /// The arrowhead at the end of `pts`. Polylines and splines (`poly`) point the head along their
 /// last segment, as fig2dev does (for a flattened spline, its end tangent); arcs along the chord
-/// of the head's length (`compute_arcarrow_angle`).
+/// of the head's length plus what its outline adds beyond the line's end
+/// (`compute_arcarrow_angle`).
 pub fn head_at_end(pts: &[Point], a: &ArrowSpec, line_thickness: f64, poly: bool) -> Option<ArrowShape> {
     let tip = *pts.last()?;
     let from = if poly {
         pts.iter().rev().find(|p| p.dist(tip) > 1e-6).copied()?
     } else {
-        arrow_from(pts, tip, a.height)?
+        // C's arrow thickness is in Fig units (15 per 1/80 inch), thinned as `set_linewidth`
+        // thins lines; `lpt`, the head's reach beyond the line's end, is that × height / width.
+        let t = a.thickness * 15.0;
+        let thick = if t <= 15.0 { 0.5 * t } else { t - 15.0 };
+        let lpt = if a.width > 0.0 { thick * a.height / a.width } else { 0.0 };
+        arrow_from(pts, tip, a.height + if lpt.is_finite() { lpt } else { 0.0 })?
     };
     arrowhead(tip, from, a, line_thickness)
 }
