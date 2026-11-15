@@ -9,5 +9,6 @@
 pub mod color;
 pub mod geom;
 pub mod image;
+pub mod paper;
 pub mod style;
 pub mod text;
