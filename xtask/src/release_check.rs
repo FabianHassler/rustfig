@@ -27,7 +27,17 @@
 //! - `ltrim PREFIX AFTER`: in lines starting with PREFIX, the blanks right after the first AFTER
 //!   are removed.
 //! - `near K START END`: every run of lines from one containing START to the next ending with END
-//!   must be there on both sides, as many, with every number within K of its counterpart.
+//!   must be there on both sides, as many, with every number (decimals too) within K of its
+//!   counterpart.
+//!
+//! - `subst FROM => TO`: C's literal text FROM is read as TO (C's output only).
+//! - `tokens T…`: the number right after each token starting with T is masked on both sides.
+//! - `mask TEXT`: lines containing TEXT compare by TEXT only.
+//! - `ignore PREFIX`: lines starting with PREFIX are left out on both sides.
+//!
+//! `when=KIND,…` after the numbers limits an entry to figures with such objects (`arcbox`,
+//! `turned-ellipse`, `pattern`, …; see `WHEN_KINDS`): an effect bound to an object kind is then
+//! accepted only where that kind is.
 //!
 //! `order-only` accepts outputs that have the same lines in another order (the order of equal
 //! depths, entry 63; for figures too large to renumber their depths) after the rules.
@@ -99,6 +109,9 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("tk", "tk"),
     ("tpic", "tpic"),
 ];
+
+/// How far (pixels) two drawn images may be apart and still be aligned.
+const ALIGN: u32 = 4;
 
 /// Most differences of the drawn languages whose images are written.
 const MAX_SHOTS: usize = 300;
@@ -208,20 +221,177 @@ struct Accept {
     /// The C-bug numbers (`#N`) of the entry.
     nums: Vec<String>,
     order_only: bool,
+    /// `when=KIND,…`: the entry holds only for figures with such objects ([`fig_has`]).
+    when: Vec<String>,
     /// The rules of this entry's numbers (all languages; the compared one is chosen on use).
     rules: Vec<Rule>,
     line: usize,
     used: AtomicUsize,
 }
 
+/// The object kinds `when=` takes, and whether a Fig object line is one.
+const WHEN_KINDS: &[&str] = &[
+    "arcbox",
+    "box",
+    "polygon",
+    "polyline",
+    "picture",
+    "ellipse",
+    "turned-ellipse",
+    "arc",
+    "spline",
+    "text",
+    "compound",
+    "pattern",
+    "tint",
+    "leading-blank",
+    "turned-text",
+    "undefined-color",
+    "hollow-fork",
+    "latin1-text",
+    "arrow",
+];
+
+fn is_kind(kind: &str, line: &str) -> bool {
+    let f: Vec<&str> = line.split_whitespace().collect();
+    let (o, sub) = (f.first().copied(), f.get(1).copied());
+    match kind {
+        "arcbox" => o == Some("2") && sub == Some("4"),
+        "box" => o == Some("2") && sub == Some("2"),
+        "polygon" => o == Some("2") && sub == Some("3"),
+        "polyline" => o == Some("2") && sub == Some("1"),
+        "picture" => o == Some("2") && sub == Some("5"),
+        "ellipse" => o == Some("1"),
+        // An ellipse (not a circle) at an angle other than a multiple of a half turn.
+        "turned-ellipse" => {
+            let num = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok());
+            o == Some("1")
+                && num(14) != num(15)
+                && num(11).is_some_and(|a| (a / std::f64::consts::PI - (a / std::f64::consts::PI).round()).abs() > 1e-3)
+        }
+        "arc" => o == Some("5"),
+        "spline" => o == Some("3"),
+        "text" => o == Some("4"),
+        "compound" => o == Some("6"),
+        // An arrow line of a hollow two-prong fork (type 14, style 0; entry 73).
+        "hollow-fork" => line.starts_with('\t') && f.first() == Some(&"14") && f.get(1) == Some(&"0") && f.len() == 5,
+        // A text with a Latin-1 character: a byte of 0x80 and up, or an octal escape \200-\377
+        // (entry 74).
+        "latin1-text" => {
+            o == Some("4")
+                && (line.bytes().any(|b| b >= 0x80)
+                    || line.as_bytes().windows(4).any(|w| {
+                        w[0] == b'\\' && matches!(w[1], b'2' | b'3') && w[2].is_ascii_digit() && w[3].is_ascii_digit()
+                    }))
+        }
+        // A polyline, spline or arc with an arrowhead (its forward and backward arrow fields).
+        "arrow" => {
+            let flag = |i: usize| f.get(i).is_some_and(|v| *v == "1");
+            match (o, sub) {
+                (Some("2"), _) => flag(13) || flag(14),
+                (Some("3"), _) => flag(11) || flag(12),
+                (Some("5"), _) => flag(12) || flag(13),
+                _ => false,
+            }
+        }
+        // A text at an angle (field 8).
+        "turned-text" => o == Some("4") && f.get(7).and_then(|v| v.parse::<f64>().ok()).is_some_and(|a| a != 0.0),
+        // An area fill of 21 to 40: a tint (lighter color) or white.
+        "tint" => {
+            matches!(o, Some("1" | "2" | "3" | "5"))
+                && f.get(8)
+                    .and_then(|v| v.parse::<i32>().ok())
+                    .is_some_and(|a| (21..=40).contains(&a))
+        }
+        // A text whose string starts with a blank (C drops leading blanks, entry 62).
+        "leading-blank" => {
+            o == Some("4") && {
+                // The string follows the 13th field and one blank.
+                let mut rest = line;
+                for _ in 0..13 {
+                    rest = rest.trim_start();
+                    rest = rest.find(' ').map_or("", |i| &rest[i..]);
+                }
+                rest.strip_prefix(' ')
+                    .is_some_and(|t| t.starts_with(' ') || t.starts_with('\t'))
+            }
+        }
+        // An area fill of 41 to 62 (field 8 of lines, splines, ellipses and arcs).
+        "pattern" => {
+            matches!(o, Some("1" | "2" | "3" | "5"))
+                && f.get(8).and_then(|v| v.parse::<i32>().ok()).is_some_and(|a| a >= 41)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the figure at `path` has an object of one of `kinds` (a `when=` condition).
+fn fig_has(path: &Path, kinds: &[String]) -> bool {
+    let Ok(bytes) = std::fs::read(path) else { return false };
+    let text = String::from_utf8_lossy(&bytes);
+    if kinds.iter().any(|k| k == "undefined-color") && uses_undefined_color(&text) {
+        return true;
+    }
+    text.lines().any(|l| kinds.iter().any(|k| is_kind(k, l)))
+}
+
+/// Whether an object's pen or fill is a user color (32 and up) the figure does not define
+/// (`0 N #rrggbb` lines).
+fn uses_undefined_color(text: &str) -> bool {
+    let defined: std::collections::HashSet<i32> = text
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            (f.next() == Some("0")).then(|| f.next()?.parse().ok()).flatten()
+        })
+        .collect();
+    text.lines().any(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        // pen and fill: fields 4 and 5 of arcs, ellipses, lines and splines; 2 of texts
+        let fields: &[usize] = match f.first().copied() {
+            Some("1" | "2" | "3" | "5") => &[4, 5],
+            Some("4") => &[2],
+            _ => &[],
+        };
+        fields
+            .iter()
+            .filter_map(|&i| f.get(i).and_then(|v| v.parse::<i32>().ok()))
+            .any(|c| c >= 32 && !defined.contains(&c))
+    })
+}
+
 /// How an entry neutralizes its known effect before the outputs are compared again.
 #[derive(Clone, Debug)]
 enum RuleKind {
     Drop(String),
-    Blocks { ends: String, after: Vec<String> },
-    Near { k: i64, start: String, end: String },
-    Ids { def: String, reference: String },
-    Ltrim { prefix: String, after: String },
+    Blocks {
+        ends: String,
+        after: Vec<String>,
+    },
+    Near {
+        k: f64,
+        start: String,
+        end: String,
+    },
+    Ids {
+        def: String,
+        reference: String,
+    },
+    Ltrim {
+        prefix: String,
+        after: String,
+    },
+    /// C's text FROM read as TO (in C's output only).
+    Subst {
+        from: String,
+        to: String,
+    },
+    /// The number right after each of these tokens is masked, on both sides.
+    Tokens(Vec<String>),
+    /// Lines containing this compare by it only.
+    Mask(String),
+    /// Lines starting with this are left out on both sides.
+    Ignore(String),
 }
 
 #[derive(Clone, Debug)]
@@ -235,7 +405,7 @@ struct Rule {
 type Pairs = Vec<(Vec<String>, Vec<String>)>;
 
 /// The numbers (runs of digits, with a sign) of a line.
-fn numbers(line: &str) -> Vec<i64> {
+fn numbers(line: &str) -> Vec<f64> {
     let mut v = Vec::new();
     let b = line.as_bytes();
     let mut i = 0;
@@ -245,7 +415,14 @@ fn numbers(line: &str) -> Vec<i64> {
             while i < b.len() && b[i].is_ascii_digit() {
                 i += 1;
             }
-            v.push(line.get(s..i).and_then(|t| t.parse().ok()).unwrap_or(i64::MAX));
+            // A decimal fraction belongs to the number.
+            if b.get(i) == Some(&b'.') && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
+                i += 1;
+                while i < b.len() && b[i].is_ascii_digit() {
+                    i += 1;
+                }
+            }
+            v.push(line.get(s..i).and_then(|t| t.parse().ok()).unwrap_or(f64::MAX));
         } else {
             i += 1;
         }
@@ -268,24 +445,48 @@ fn sections(v: &[String], start: &str, end: &str) -> Vec<(usize, usize)> {
     out
 }
 
+/// `v` with the number right after each token starting with one of `tokens` replaced by `#`
+/// (`c1083162624` becomes `c#` for the token `c`).
+fn mask_tokens(v: &[String], tokens: &[String]) -> Vec<String> {
+    v.iter()
+        .map(|l| {
+            l.split(' ')
+                .map(|w| {
+                    for t in tokens {
+                        if let Some(rest) = w.strip_prefix(t.as_str()) {
+                            let digits = rest.strip_prefix('-').unwrap_or(rest);
+                            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                                return format!("{t}#");
+                            }
+                        }
+                    }
+                    w.to_string()
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
 /// `a` and `b` with each `near` section replaced by one marker line, `None` when the sections
 /// differ in number or length, in the text around the numbers, or in a number by more than `k`.
-fn strip_near(a: &[String], b: &[String], k: i64, start: &str, end: &str) -> Option<(Vec<String>, Vec<String>)> {
+fn strip_near(a: &[String], b: &[String], k: f64, start: &str, end: &str) -> Option<(Vec<String>, Vec<String>)> {
     let (sa, sb) = (sections(a, start, end), sections(b, start, end));
     if sa.len() != sb.len() {
         return None;
     }
-    let shape = |l: &str| l.chars().filter(|c| !c.is_ascii_digit()).collect::<String>();
+    let shape = |l: &str| {
+        l.chars()
+            .filter(|c| !c.is_ascii_digit() && *c != '.')
+            .collect::<String>()
+    };
     for (&(a0, a1), &(b0, b1)) in sa.iter().zip(&sb) {
         if a1 - a0 != b1 - b0 {
             return None;
         }
         for (x, y) in a.get(a0..=a1)?.iter().zip(b.get(b0..=b1)?) {
             let (nx, ny) = (numbers(x), numbers(y));
-            if shape(x) != shape(y)
-                || nx.len() != ny.len()
-                || nx.iter().zip(&ny).any(|(p, q)| p.abs_diff(*q) > k.unsigned_abs())
-            {
+            if shape(x) != shape(y) || nx.len() != ny.len() || nx.iter().zip(&ny).any(|(p, q)| (p - q).abs() > k) {
                 return None;
             }
         }
@@ -377,6 +578,10 @@ fn blocks(v: &[String], ends: &str, after: &[String]) -> Vec<String> {
 /// with `order_only`, also when they have the same lines in another order.
 fn explains(rules: &[&Rule], order_only: bool, a: &[String], b: &[String]) -> bool {
     let (mut a, mut b) = (a.to_vec(), b.to_vec());
+    // Rules that rewrite lines first, rules that compare (`near`, `drop`) after: an entry with
+    // several numbers neutralizes all its effects before any comparison.
+    let mut rules = rules.to_vec();
+    rules.sort_by_key(|r| matches!(r.kind, RuleKind::Near { .. } | RuleKind::Drop(_)));
     for r in rules {
         match &r.kind {
             RuleKind::Near { k, start, end } => match strip_near(&a, &b, *k, start, end) {
@@ -393,6 +598,31 @@ fn explains(rules: &[&Rule], order_only: bool, a: &[String], b: &[String]) -> bo
             RuleKind::Ltrim { prefix, after } => (a, b) = (ltrim(&a, prefix, after), ltrim(&b, prefix, after)),
             RuleKind::Ids { def, reference } => (a, b) = (ids(&a, def, reference), ids(&b, def, reference)),
             RuleKind::Blocks { ends, after } => (a, b) = (blocks(&a, ends, after), blocks(&b, ends, after)),
+            RuleKind::Subst { from, to } => a = a.iter().map(|l| l.replace(from.as_str(), to)).collect(),
+            RuleKind::Tokens(t) => (a, b) = (mask_tokens(&a, t), mask_tokens(&b, t)),
+            RuleKind::Mask(prefix) => {
+                let m = |v: &[String]| -> Vec<String> {
+                    v.iter()
+                        .map(|l| {
+                            if l.contains(prefix.as_str()) {
+                                prefix.clone()
+                            } else {
+                                l.clone()
+                            }
+                        })
+                        .collect()
+                };
+                (a, b) = (m(&a), m(&b));
+            }
+            RuleKind::Ignore(prefix) => {
+                let keep = |v: &[String]| -> Vec<String> {
+                    v.iter()
+                        .filter(|l| !l.trim_start().starts_with(prefix.as_str()))
+                        .cloned()
+                        .collect()
+                };
+                (a, b) = (keep(&a), keep(&b));
+            }
         }
     }
     if a == b {
@@ -414,6 +644,11 @@ impl Accept {
             return true;
         }
         pairs.iter().any(|(a, b)| explains(&rules, self.order_only, a, b))
+    }
+
+    /// Whether the entry is for `lang` and `figure` (repo-relative; `root` for `when=`).
+    fn holds(&self, root: &Path, lang: &str, figure: &str) -> bool {
+        self.matches(lang, figure) && (self.when.is_empty() || fig_has(&root.join(figure), &self.when))
     }
 
     fn matches(&self, lang: &str, figure: &str) -> bool {
@@ -468,6 +703,18 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
                         reference: reference.into(),
                     }
                 }
+                "subst" => {
+                    let Some((from, to)) = args.split_once(" => ") else {
+                        return Err(at("want subst FROM => TO"));
+                    };
+                    RuleKind::Subst {
+                        from: from.into(),
+                        to: to.into(),
+                    }
+                }
+                "tokens" if !args.is_empty() => RuleKind::Tokens(args.split_whitespace().map(str::to_string).collect()),
+                "mask" if !args.is_empty() => RuleKind::Mask(args.to_string()),
+                "ignore" if !args.is_empty() => RuleKind::Ignore(args.to_string()),
                 "ltrim" => {
                     let mut q = args.split_whitespace();
                     let (Some(prefix), Some(after)) = (q.next(), q.next()) else {
@@ -501,11 +748,22 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
         }
         let mut nums = Vec::new();
         let mut order_only = false;
+        let mut when = Vec::new();
         for w in rest.split_whitespace() {
             if w.starts_with('#') {
                 nums.push(w.to_string());
             } else if w == "order-only" && !order_only {
                 order_only = true;
+            } else if let Some(k) = w.strip_prefix("when=") {
+                for kind in k.split(',') {
+                    if !WHEN_KINDS.contains(&kind) {
+                        return Err(at(&format!(
+                            "when: no object kind {kind:?} ({})",
+                            WHEN_KINDS.join(", ")
+                        )));
+                    }
+                    when.push(kind.to_string());
+                }
             } else {
                 break;
             }
@@ -519,6 +777,7 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
             bugs: rest.trim().to_string(),
             nums,
             order_only,
+            when,
             rules: Vec::new(),
             line: i + 1,
             used: AtomicUsize::new(0),
@@ -530,9 +789,9 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
             .filter(|r| a.nums.contains(&r.num) && (a.lang == "*" || a.lang == r.lang))
             .cloned()
             .collect();
-        if (a.lang == "*" || a.figure.ends_with('*')) && a.rules.is_empty() && !a.order_only {
+        if (a.lang == "*" || a.figure.ends_with('*')) && a.rules.is_empty() && !a.order_only && a.when.is_empty() {
             return Err(format!(
-                "{}:{}: an entry for a whole language or a prefix needs a rule for its #N or order-only",
+                "{}:{}: an entry for a whole language or a prefix needs a rule for its #N, order-only or when=",
                 path.display(),
                 a.line
             ));
@@ -858,6 +1117,116 @@ fn c_xbm_is_blank(c_bin: &Path, dir: &Path) -> bool {
     r.ok && body.contains("0x") && body.split("0x").skip(1).all(|h| h.starts_with("00"))
 }
 
+/// The fixtures every option of the option matrix runs on.
+const MATRIX_FIGURES: &[&str] = &[
+    "crates/engine/tests/fixtures/lines.fig",
+    "crates/engine/tests/fixtures/arcs.fig",
+    "crates/engine/tests/fixtures/text.fig",
+];
+
+/// A sample value for an option's argument, by the name C's help gives it; `None` for an
+/// argument that needs a file or an environment (pen, pattern and font files, a directory).
+fn sample_arg(lang: &str, letter: char, name: &str) -> Option<&'static str> {
+    let tex = matches!(
+        lang,
+        "latex" | "epic" | "eepic" | "eepicemu" | "pictex" | "pict2e" | "tikz" | "pstricks" | "pstex_t" | "pdftex_t"
+    );
+    Some(match name {
+        "width" | "lwidth" | "num" | "number" | "weight" | "overlap" | "dimen" | "dmag" | "pen_mag" => "2",
+        "mag" => "2",
+        "size" | "maxdim" => "3",
+        "scale" if matches!(lang, "epic" | "eepic" | "eepicemu") && letter == 'S' => "10",
+        "scale" => "2",
+        "stretch" => "20",
+        "dummyarg" => "1",
+        "color" => "red",
+        "font" | "fontname" if tex => "bf",
+        "font" | "fontname" => "Helvetica-Bold",
+        "papersize" => "A4",
+        "offset" => "10,10",
+        "marginsize" | "position" | "top" => "10",
+        "rotate" => "90",
+        "xmax" | "xmin" | "ymin" => "5",
+        "smooth" => "4",
+        "quality" => "50",
+        "name" => "fig",
+        "lang" => "latex",
+        "speed" => "2",
+        "symbol" => "Symbol",
+        "precede" | "select" | "mode" | "ext" | "print" | "version" | "old" | "only" | "honor" | "center"
+        | "include" | "remove" | "put" => "1",
+        "xll,yll,xur,yur" => "0,0,100,100",
+        "pagemode," | "multipage," => "1",
+        _ => return None,
+    })
+}
+
+/// The option matrix: for each language, one option set per option letter C's help lists
+/// (`fig2dev -L lang -h`, the language's section), with a sample argument; and the options
+/// left out (an argument that needs a file, or one of unknown kind), as `lang -X name`.
+fn option_matrix(c_bin: &Path, langs: &[&str]) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+    let (mut matrix, mut skipped) = (Vec::new(), Vec::new());
+    for lang in langs {
+        let Ok(out) = Command::new(c_bin).args(["-L", lang, "-h"]).output() else {
+            continue;
+        };
+        let help = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+        // The language's own options follow the line of dashes after the general ones.
+        let Some((_, own)) = help.split_once("\n-----") else {
+            continue;
+        };
+        for line in own.lines() {
+            let Some(rest) = line.strip_prefix("  -") else { continue };
+            let mut chars = rest.chars();
+            let Some(letter) = chars.next().filter(char::is_ascii_alphabetic) else {
+                continue;
+            };
+            let after: String = chars.collect();
+            // "-X name   text": one blank, then the argument's name; "-X     text": none.
+            let arg = after
+                .strip_prefix(' ')
+                .filter(|a| !a.starts_with(' '))
+                .and_then(|a| a.split_whitespace().next());
+            // `cgm -a` pipes C's output through the external `ralcgm -b`; without it C writes
+            // ASCII CGM, as the port always does (it runs no external program).
+            if *lang == "cgm" && letter == 'a' {
+                skipped.push("cgm -a (C needs ralcgm, not installed; the port writes ASCII CGM as C then does)".into());
+                continue;
+            }
+            let mut opts = vec![format!("-{letter}")];
+            if let Some(name) = arg {
+                match sample_arg(lang, letter, name) {
+                    Some(v) => opts.push(v.to_string()),
+                    None => {
+                        skipped.push(format!("{lang} -{letter} {name}"));
+                        continue;
+                    }
+                }
+            }
+            if !matrix
+                .iter()
+                .any(|(l, o): &(String, Vec<String>)| l == lang && *o == opts)
+            {
+                matrix.push(((*lang).to_string(), opts));
+            }
+        }
+    }
+    (matrix, skipped)
+}
+
+/// The options of `opts` that C's EPS takes as well (the general ones and the page options the
+/// bitmaps share with PostScript), with their arguments.
+fn shared_with_eps<'a>(opts: &[&'a str]) -> Vec<&'a str> {
+    match opts
+        .first()
+        .and_then(|o| o.strip_prefix('-'))
+        .and_then(|o| o.chars().next())
+    {
+        Some('D' | 'K' | 'm' | 's' | 'Z' | 'G' | 'b' | 'g' | 'F' | 'N') => opts.to_vec(),
+        _ => Vec::new(),
+    }
+}
+
 /// FNV-1a, for cache keys that stay the same from run to run.
 fn fnv(mut h: u64, bytes: &[u8]) -> u64 {
     for &b in bytes {
@@ -905,8 +1274,8 @@ impl Cache {
     }
 
     /// C fig2dev's run (cached), the folder it wrote into (masked in its output) and the key.
-    /// A drawn language (`drawn`) keeps only its image ([`Cache::raster`]), not the output itself:
-    /// a page of PostScript or a bitmap is large and only its image is compared.
+    /// A drawn language (`drawn`) keeps only whether C succeeded, not the output: a page of
+    /// PostScript or a bitmap is large, and the image compared comes from C's EPS.
     fn c_run(
         &self,
         c_bin: &Path,
@@ -920,8 +1289,8 @@ impl Cache {
         if let Some(k) = &key {
             let meta = std::fs::read_to_string(self.dir.join(format!("{k}.txt")));
             let output = if drawn {
-                // Without the image the output is needed again: run C.
-                std::fs::metadata(self.dir.join(format!("{k}.raster"))).map(|_| Vec::new())
+                // Only whether C succeeded counts: the image comes from C's EPS.
+                Ok(Vec::new())
             } else {
                 std::fs::read(self.dir.join(format!("{k}.out")))
             };
@@ -955,7 +1324,7 @@ impl Cache {
 
     /// The image of C's output under `key`, made by `make` when not cached.
     fn raster(&self, key: Option<&str>, make: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
-        let path = key.map(|k| self.dir.join(format!("{k}.raster")));
+        let path = key.map(|k| self.dir.join(format!("{k}.poppler.png")));
         if let Some(b) = path.as_ref().and_then(|p| std::fs::read(p).ok()) {
             return Ok(b);
         }
@@ -980,8 +1349,8 @@ struct Worker<'a> {
 
 impl Worker<'_> {
     /// One figure in one language; a difference is tried again without ties of depth (entry 63).
-    fn outcome(&self, lang: &str, fig: &Path) -> Outcome {
-        let mut o = self.once(lang, fig);
+    fn outcome(&self, lang: &str, fig: &Path, opts: &[&str]) -> Outcome {
+        let mut o = self.once(lang, fig, opts);
         if !matches!(o, Outcome::Differ(..) | Outcome::Drawn(..)) {
             return o;
         }
@@ -999,18 +1368,16 @@ impl Worker<'_> {
         let mut worst: Option<(usize, Vec<Vec<u8>>)> = None;
         let mut broken = false;
         for u in variants {
-            // Named by language and content: the same every run (C's outputs stay cached), and
-            // no two workers share one.
-            let name = format!(
-                ".release-check-{:016x}.fig",
-                fnv(fnv(FNV, lang.as_bytes()), u.as_bytes())
-            );
+            // Named by language, options and content: the same every run (C's outputs stay
+            // cached), and no two jobs (a plain one and an option-matrix one) share it.
+            let tag = fnv(fnv(FNV, lang.as_bytes()), opts.join(" ").as_bytes());
+            let name = format!(".release-check-{:016x}.fig", fnv(tag, u.as_bytes()));
             let tmp = fig.with_file_name(name);
             if std::fs::write(&tmp, u).is_err() {
                 broken = true;
                 break;
             }
-            match self.once(lang, &tmp) {
+            match self.once(lang, &tmp, opts) {
                 Outcome::Same => {}
                 Outcome::Differ(.., p) => left.extend(p),
                 Outcome::Drawn(s, img) => {
@@ -1035,7 +1402,7 @@ impl Worker<'_> {
         o
     }
 
-    fn once(&self, lang: &str, fig: &Path) -> Outcome {
+    fn once(&self, lang: &str, fig: &Path, opts: &[&str]) -> Outcome {
         let decode = drawn::decoder(lang);
         let ext = LANGUAGES
             .iter()
@@ -1043,13 +1410,16 @@ impl Worker<'_> {
             .map(|l| l.1)
             .or(decode.map(|d| d.0))
             .unwrap_or("out");
+        // A bitmap language keeps only whether C succeeded (its reference is C's EPS); PDF and
+        // PostScript keep C's output, their own reference.
+        let bitmap = decode.is_some_and(|d| drawn::is_bitmap(d.1));
         let (c, c_dir, key) = self.cache.c_run(
             self.c_bin,
             lang,
-            &[],
+            opts,
             fig,
             &self.c_dir.join(format!("out.{ext}")),
-            decode.is_some(),
+            bitmap,
         );
         let r = convert(
             self.r_bin,
@@ -1068,9 +1438,28 @@ impl Worker<'_> {
             (true, false) => return Outcome::RustFailed(r.message),
             (true, true) => {}
         }
-        let ci = self
-            .cache
-            .raster(key.as_deref(), || drawn::raster(&c.output, decode, &self.c_dir));
+        // The reference, drawn by poppler as the PostScript or PDF defines it (C's own bitmaps come
+        // out of ghostscript, whose artifacts RustFig does not imitate): C's output of the same
+        // language for PDF and PostScript (pstex and pdftex leave their texts to LaTeX), C's EPS at
+        // the bitmaps' resolution for a bitmap.
+        let ci = if bitmap {
+            let eps_out = self.c_dir.join("ref.eps");
+            // Only the options EPS shares with the bitmaps (magnification, depths, border,
+            // background, …) reach the reference; a bitmap's own (-S, -q, -t) do not.
+            let eps_opts = shared_with_eps(opts);
+            let (eps, _, eps_key) = self.cache.c_run(self.c_bin, "eps", &eps_opts, fig, &eps_out, false);
+            self.cache
+                .raster(eps_key.map(|k| format!("{k}.bitmap")).as_deref(), || {
+                    if eps.ok {
+                        drawn::reference(&eps.output, true, &self.c_dir)
+                    } else {
+                        Err(format!("C's EPS: {}", eps.message))
+                    }
+                })
+        } else {
+            self.cache
+                .raster(key.as_deref(), || drawn::raster(&c.output, decode, &self.c_dir))
+        };
         let ri = drawn::raster(&r.output, decode, &self.r_dir);
         let (ci, ri) = match (ci, ri) {
             (Ok(a), Ok(b)) => (a, b),
@@ -1078,9 +1467,20 @@ impl Worker<'_> {
             (Err(e), _) => return Outcome::RasterFailed(format!("C: {e}")),
             (_, Err(e)) => return Outcome::RasterFailed(format!("RustFig: {e}")),
         };
+        // Both images have the same resolution: trimmed to their ink and aligned within a few
+        // pixels, not rescaled (rescaling turns a border a pixel wider into a shift of everything).
+        let unscaled = drawn::compare::gray(&ci).and_then(|a| Ok((a, drawn::compare::gray(&ri)?)));
+        let Ok((a, b)) = unscaled else {
+            return Outcome::RasterFailed("an image could not be read".into());
+        };
+        let (a, b) = (drawn::compare::trim(&a), drawn::compare::trim(&b));
+        let at = drawn::compare::best_shift(&a, &b, ALIGN);
+        let solid = drawn::compare::solid_at(&a, &b, at, ALIGN, drawn::compare::REACH);
+        if solid <= drawn::SOLID {
+            return Outcome::Same;
+        }
         match drawn::compare::compare(&ci, &ri) {
             Ok(cmp) => {
-                let solid = drawn::solid(&cmp);
                 if solid <= drawn::SOLID {
                     return Outcome::Same;
                 }
@@ -1153,14 +1553,30 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         .chain(drawn::DRAWN.iter().map(|d| d.0))
         .filter(|l| !(xbm_blank && *l == "xbm"))
         .collect();
-    let jobs: Vec<(usize, &str)> = figs
+    let mut jobs: Vec<(usize, &str, Vec<String>)> = figs
         .iter()
         .enumerate()
-        .flat_map(|(i, _)| langs.iter().map(move |l| (i, *l)))
+        .flat_map(|(i, _)| langs.iter().map(move |l| (i, *l, Vec::new())))
         .collect();
+    // The option matrix: every option of every language C's help lists, once, with a sample
+    // value, on a few fixtures.
+    let (matrix, skipped_options) = option_matrix(&c_bin, &langs);
+    let mut figs = figs;
+    for f in MATRIX_FIGURES {
+        let i = figs.iter().position(|g| g == f).unwrap_or_else(|| {
+            figs.push((*f).to_string());
+            figs.len() - 1
+        });
+        for (lang, opts) in &matrix {
+            if let Some(l) = langs.iter().find(|l| **l == lang.as_str()) {
+                jobs.push((i, l, opts.clone()));
+            }
+        }
+    }
+    let figs = figs;
     let next = AtomicUsize::new(0);
     let shots_written = AtomicUsize::new(0);
-    let results: Mutex<Vec<(String, &str, Outcome)>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<(String, &str, String, Outcome)>> = Mutex::new(Vec::new());
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let done = AtomicUsize::new(0);
     std::thread::scope(|s| {
@@ -1180,14 +1596,16 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
                 let _ = std::fs::create_dir_all(&w.r_dir);
                 loop {
                     let k = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(i, lang)) = jobs.get(k) else { break };
+                    let Some((i, lang, opts)) = jobs.get(k) else { break };
+                    let (i, lang) = (*i, *lang);
+                    let opts: Vec<&str> = opts.iter().map(String::as_str).collect();
                     let Some(rel) = figs.get(i) else { break };
-                    let mut o = w.outcome(lang, &root.join(rel));
+                    let mut o = w.outcome(lang, &root.join(rel), &opts);
                     if let Outcome::Drawn(_, images) = &mut o {
                         // Images only of differences not listed, and not too many of them.
                         let listed = accepts
                             .iter()
-                            .any(|a| a.matches(lang, rel) && a.explains(lang, &Pairs::new()));
+                            .any(|a| a.holds(root, lang, rel) && a.explains(lang, &Pairs::new()));
                         if !listed && shots_written.fetch_add(1, Ordering::Relaxed) < MAX_SHOTS {
                             for (img, side) in images.iter().zip(["c", "r", "d"]) {
                                 let _ = std::fs::write(shots.join(format!("{}-{side}.png", shot_name(lang, rel))), img);
@@ -1196,7 +1614,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
                         images.clear();
                     }
                     if let Ok(mut v) = results.lock() {
-                        v.push((rel.clone(), lang, o));
+                        v.push((rel.clone(), lang, opts.join(" "), o));
                     }
                     let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                     if n % 1000 == 0 {
@@ -1207,22 +1625,28 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         }
     });
     let mut results = results.into_inner().map_err(|_| "a worker panicked".to_string())?;
-    results.sort_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)));
+    results.sort_by(|a, b| (a.1, &a.0, &a.2).cmp(&(b.1, &b.0, &b.2)));
     let _ = std::fs::remove_dir_all(&work);
 
     // Count per language; unlisted differences fail.
     let mut per_lang: BTreeMap<&str, [usize; 5]> = BTreeMap::new();
     let mut failing = Vec::new();
     let mut listed = Vec::new();
-    let mut tsv = String::from("status\tlang\tfigure\tline\tC\tRustFig\n");
-    for (fig, lang, o) in &results {
+    let mut tsv = String::from("status\tlisted\tlang\tfigure\tline\tC\tRustFig\n");
+    for (fig, lang, opts, o) in &results {
+        // An option-matrix job shows its options after the figure.
+        let shown = if opts.is_empty() {
+            fig.clone()
+        } else {
+            format!("{fig} [{opts}]")
+        };
         let e = per_lang.entry(lang).or_default();
         let empty = Pairs::new();
         let accepted = || {
             let pairs = if let Outcome::Differ(.., p) = o { p } else { &empty };
             accepts
                 .iter()
-                .find(|a| a.matches(lang, fig) && a.explains(lang, pairs))
+                .find(|a| a.holds(root, lang, fig) && a.explains(lang, pairs))
                 .inspect(|a| {
                     a.used.fetch_add(1, Ordering::Relaxed);
                 })
@@ -1251,19 +1675,21 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
             ),
             Outcome::RasterFailed(m) => ("raster-failed", 0, m.clone(), String::new()),
         };
-        match accepted() {
+        let by = match accepted() {
             Some(a) => {
                 e[2] += 1;
-                listed.push((fig.clone(), *lang, status, a.bugs.clone()));
+                listed.push((shown.clone(), *lang, status, a.bugs.clone()));
+                a.bugs.clone()
             }
             None => {
                 e[3] += 1;
-                failing.push((fig.clone(), *lang, status, line, c.clone(), r.clone()));
+                failing.push((shown.clone(), *lang, status, line, c.clone(), r.clone()));
+                "-".to_string()
             }
-        }
+        };
         let _ = writeln!(
             tsv,
-            "{status}\t{lang}\t{fig}\t{line}\t{}\t{}",
+            "{status}\t{by}\t{lang}\t{shown}\t{line}\t{}\t{}",
             c.replace('\t', " "),
             r.replace('\t', " ")
         );
@@ -1273,6 +1699,13 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let stale: Vec<&Accept> = accepts.iter().filter(|a| a.used.load(Ordering::Relaxed) == 0).collect();
 
     let mut h = String::new();
+    let _ = write!(
+        h,
+        "<p>Option matrix: {} option sets on {} fixtures. Left out (an argument that needs a file, or of unknown kind): {}.</p>",
+        matrix.len(),
+        MATRIX_FIGURES.len(),
+        esc(&skipped_options.join(", "))
+    );
     if xbm_blank {
         h.push_str("<p class=bad>xbm not compared: C fig2dev's xbm is empty on this machine (netpbm's pgmtopbm turns the picture white).</p>");
     }
@@ -1448,7 +1881,7 @@ mod tests {
         assert!(!explains(&[&blocks_r], false, &c, &lines("%SF1*%\nX1Y2D02*\nX3Y5D01*")));
 
         let near = rule(RuleKind::Near {
-            k: 2,
+            k: 2.0,
             start: "table".into(),
             end: ";".into(),
         });
@@ -1456,6 +1889,26 @@ mod tests {
         assert!(explains(&[&near], false, &c, &lines("a\ntable 1\n\t0 144 254;\nb 7")));
         assert!(!explains(&[&near], false, &c, &lines("a\ntable 1\n\t0 146 255;\nb 7")));
         assert!(!explains(&[&near], false, &c, &lines("a\ntable 1\n\t0 142 255;\nb 8")));
+
+        // Decimals are numbers: C's 0.9961 against 1.0000 is within 0.005.
+        let nearf = rule(RuleKind::Near {
+            k: 0.005,
+            start: "\\newrgbcolor".into(),
+            end: "}%".into(),
+        });
+        let c = lines("\\newrgbcolor{u}{0.7500 0.7500 0.9961}%");
+        assert!(explains(
+            &[&nearf],
+            false,
+            &c,
+            &lines("\\newrgbcolor{u}{0.7529 0.7529 1.0000}%")
+        ));
+        assert!(!explains(
+            &[&nearf],
+            false,
+            &c,
+            &lines("\\newrgbcolor{u}{0.7529 0.7629 1.0000}%")
+        ));
 
         let drop = rule(RuleKind::Drop("\\thick".into()));
         let c = lines("\\thick 1\nA\n\\thick 1\nB");
@@ -1470,6 +1923,84 @@ mod tests {
     }
 
     #[test]
+    fn subst_tokens_mask_and_ignore_accept_only_their_effect() {
+        let rule = |kind| Rule {
+            lang: "x".into(),
+            num: "#1".into(),
+            kind,
+        };
+        let subst = rule(RuleKind::Subst {
+            from: "unfilledpolyline".into(),
+            to: "unfilled polyline".into(),
+        });
+        let (c, r) = (lines("a\nunfilledpolyline(true)"), lines("a\nunfilled polyline(true)"));
+        assert!(explains(&[&subst], false, &c, &r));
+        assert!(!explains(&[&subst], false, &c, &lines("a\nunfilled polyline(false)")));
+
+        let tokens = rule(RuleKind::Tokens(vec!["c".into(), "C".into()]));
+        let c = lines("p s15 y03 c1083162624 C-1074191877 (127,381) (191,445);");
+        assert!(explains(
+            &[&tokens],
+            false,
+            &c,
+            &lines("p s15 y03 c01 C02 (127,381) (191,445);")
+        ));
+        // A coordinate is not the color's number.
+        assert!(!explains(
+            &[&tokens],
+            false,
+            &c,
+            &lines("p s15 y03 c01 C02 (127,382) (191,445);")
+        ));
+
+        let inner = rule(RuleKind::Mask("ellipse(".into()));
+        assert!(explains(
+            &[&inner],
+            false,
+            &lines("  drawn ellipse((1,2),1,0.5,0);"),
+            &lines("  drawn ellipse((1,2),1,0.5,17.2);")
+        ));
+        let mask = rule(RuleKind::Mask(".tx".into()));
+        assert!(is_kind(
+            "leading-blank",
+            "4 0 0 50 -1 0 12 0.0000 4 135 450 600 600  two blanks\\001"
+        ));
+        assert!(!is_kind(
+            "leading-blank",
+            "4 0 0 50 -1 0 12 0.0000 4 135 450 600 600 none\\001"
+        ));
+        assert!(is_kind("tint", "2 2 0 1 0 4 50 -1 30 0.000 0 0 -1 0 0 5"));
+        let c = lines(".tx 16 f f 0 0\nline from 1,2 to 3,4");
+        assert!(explains(
+            &[&mask],
+            false,
+            &c,
+            &lines(".tx 16 3 3 6 6\nline from 1,2 to 3,4")
+        ));
+        assert!(!explains(
+            &[&mask],
+            false,
+            &c,
+            &lines(".tx 16 3 3 6 6\nline from 1,2 to 3,5")
+        ));
+
+        let ignore = rule(RuleKind::Ignore("\\pgfsetroundcap".into()));
+        let c = lines("\\draw (0,0);");
+        assert!(explains(
+            &[&ignore],
+            false,
+            &c,
+            &lines("\\pgfsetroundcap\n\\draw (0,0);")
+        ));
+        assert!(!explains(
+            &[&ignore],
+            false,
+            &c,
+            &lines("\\pgfsetroundcap\n\\draw (0,1);")
+        ));
+    }
+
+    #[test]
     fn accept_patterns() {
         let a = |lang: &str, figure: &str| Accept {
             lang: lang.into(),
@@ -1477,6 +2008,7 @@ mod tests {
             bugs: "#1".into(),
             nums: vec!["#1".into()],
             order_only: false,
+            when: Vec::new(),
             rules: Vec::new(),
             line: 1,
             used: AtomicUsize::new(0),

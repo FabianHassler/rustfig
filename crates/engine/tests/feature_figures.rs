@@ -85,7 +85,6 @@ fn draw(fig: &Path, size: (i32, i32)) -> image::RgbImage {
         transform: Affine::scale(s, s),
         min_line_px: 1.0,
         adjust_px: 0.0,
-        pattern_k: 1,
         pattern: rustfig_render::pattern::PatternFrame::screen(),
     };
     let pm = rustfig_render::rasterize_banded(&scene, w, h, &opts).unwrap();

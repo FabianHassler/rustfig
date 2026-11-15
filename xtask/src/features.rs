@@ -822,6 +822,8 @@ fn capture_c(dir: &Path, groups: &[Group]) -> Result<(), String> {
                 "-dBATCH",
                 "-dNOPAUSE",
                 "-sDEVICE=pdfwrite",
+                "-dPDFSETTINGS=/prepress",
+                "-dAutoRotatePages=/None",
                 "-dEPSCrop",
             ])
             .arg(format!("-sOutputFile={}", pdf.display()))

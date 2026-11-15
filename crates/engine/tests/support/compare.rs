@@ -230,7 +230,7 @@ fn decode(bytes: &[u8]) -> Result<GrayImage, String> {
 }
 
 /// Crops to the bounding box of the ink, keeping a 1-pixel image when blank.
-fn trim(img: &GrayImage) -> GrayImage {
+pub fn trim(img: &GrayImage) -> GrayImage {
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
     for (x, y, p) in img.enumerate_pixels() {
         if p.0[0] < INK {

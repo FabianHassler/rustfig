@@ -103,7 +103,6 @@ fn draw_png(input: &Path, size: u32) -> Result<Vec<u8>, String> {
         transform: Affine::translate(-r.min.x, -r.min.y).then(&Affine::scale(scale, scale)),
         min_line_px: 1.0,
         adjust_px: 0.0,
-        pattern_k: 1,
         pattern: rustfig_render::pattern::PatternFrame::screen(),
     };
     let pm = rustfig_render::rasterize_banded(&scene, w, h, &opts).ok_or("the thumbnail is too large")?;

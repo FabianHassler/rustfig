@@ -1,6 +1,7 @@
 //! Release-check step 12, the drawn languages (plan R2b): the outputs C fig2dev makes through
 //! ghostscript (PDF, PostScript, the bitmaps, AutoCAD slides). Both outputs are turned into
-//! images, PDF and PostScript by ghostscript at [`DPI`], bitmaps as they are (netpbm decodes the
+//! images, PDF and PostScript by poppler at [`DPI`] (PostScript turned into PDF by ghostscript
+//! first), bitmaps as they are (netpbm decodes the
 //! formats the `image` crate lacks), slides by [`sld`], and scored as the corpus test does (the
 //! shared `compare` module: trimmed to the ink, scaled to one size). They are the same drawing
 //! when at most [`SOLID`] pixels differ strongly together with all their neighbors ([`solid`]).
@@ -13,7 +14,7 @@ pub mod compare;
 
 /// Rasterizing resolution of PDF and PostScript, as the corpus test.
 const DPI: u32 = 150;
-pub use compare::{solid, SOLID};
+pub use compare::SOLID;
 
 /// How an output becomes an image.
 #[derive(Clone, Copy, Debug)]
@@ -61,33 +62,44 @@ pub fn raster(bytes: &[u8], decode: Decode, tmp: &Path) -> Result<Vec<u8>, Strin
     let input = tmp.join("raster.in");
     let output = tmp.join("raster.pnm");
     let _ = std::fs::remove_file(&output);
-    let gs = |eps: bool| -> Result<Vec<u8>, String> {
+    // PostScript and PDF are drawn by poppler, as PDF: ghostscript turns PostScript into PDF
+    // (patterns stay patterns) but its own bitmaps widen pattern lines and hard-edge them, which
+    // RustFig does not imitate.
+    let poppler = |pdf: bool, eps: bool| -> Result<Vec<u8>, String> {
         std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
-        let mut c = Command::new(std::env::var_os("RUSTFIG_GS").unwrap_or_else(|| "gs".into()));
-        c.args([
-            "-q",
-            "-dSAFER",
-            "-dBATCH",
-            "-dNOPAUSE",
-            "-sDEVICE=ppmraw",
-            "-dTextAlphaBits=4",
-            "-dGraphicsAlphaBits=4",
-            "-dFirstPage=1",
-            "-dLastPage=1",
-        ])
-        .arg(format!("-r{DPI}"));
-        if eps {
-            c.arg("-dEPSCrop");
+        let as_pdf = tmp.join("raster.pdf");
+        if pdf {
+            std::fs::write(&as_pdf, bytes).map_err(|e| e.to_string())?;
+        } else {
+            let mut c = Command::new(std::env::var_os("RUSTFIG_GS").unwrap_or_else(|| "gs".into()));
+            c.args([
+                "-q",
+                "-dSAFER",
+                "-dBATCH",
+                "-dNOPAUSE",
+                "-sDEVICE=pdfwrite",
+                "-dPDFSETTINGS=/prepress",
+                "-dAutoRotatePages=/None",
+            ]);
+            if eps {
+                c.arg("-dEPSCrop");
+            }
+            c.arg(format!("-sOutputFile={}", as_pdf.display()));
+            c.arg(&input);
+            run(c, None, None)?;
         }
-        c.arg(format!("-sOutputFile={}", output.display()));
-        c.arg(&input);
+        let root = tmp.join("raster");
+        let mut c = Command::new("pdftoppm");
+        c.args(["-r", &DPI.to_string(), "-gray", "-singlefile", "-f", "1", "-l", "1"])
+            .arg(&as_pdf)
+            .arg(&root);
         run(c, None, None)?;
-        std::fs::read(&output).map_err(|e| format!("ghostscript wrote no image: {e}"))
+        std::fs::read(root.with_extension("pgm")).map_err(|e| format!("pdftoppm wrote no image: {e}"))
     };
     match decode {
-        Decode::Pdf => gs(false),
-        Decode::Eps => gs(true),
-        Decode::Ps => gs(false),
+        Decode::Pdf => poppler(true, false),
+        Decode::Eps => poppler(false, true),
+        Decode::Ps => poppler(false, false),
         Decode::Image => Ok(bytes.to_vec()),
         Decode::Netpbm(program) => {
             std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
@@ -96,6 +108,48 @@ pub fn raster(bytes: &[u8], decode: Decode, tmp: &Path) -> Result<Vec<u8>, Strin
         }
         Decode::Sld => sld(bytes),
     }
+}
+
+/// fig2dev's bitmaps are drawn at 80 pixels per inch (`-m 1`).
+const BITMAP_DPI: u32 = 80;
+
+/// Whether `decode` reads a bitmap (or a slide made from one).
+pub fn is_bitmap(decode: Decode) -> bool {
+    matches!(decode, Decode::Image | Decode::Netpbm(_) | Decode::Sld)
+}
+
+/// The reference image of an EPS file for a drawn language: drawn by poppler as PDF, at the
+/// bitmaps' own resolution without smoothing for a bitmap language (it is compared with hard
+/// pixels), else at [`DPI`] smoothed.
+pub fn reference(eps: &[u8], bitmap: bool, tmp: &Path) -> Result<Vec<u8>, String> {
+    let input = tmp.join("ref.eps");
+    std::fs::write(&input, eps).map_err(|e| e.to_string())?;
+    let pdf = tmp.join("ref.pdf");
+    let mut c = Command::new(std::env::var_os("RUSTFIG_GS").unwrap_or_else(|| "gs".into()));
+    c.args([
+        "-q",
+        "-dSAFER",
+        "-dBATCH",
+        "-dNOPAUSE",
+        "-sDEVICE=pdfwrite",
+        "-dPDFSETTINGS=/prepress",
+        "-dAutoRotatePages=/None",
+        "-dEPSCrop",
+    ])
+    .arg(format!("-sOutputFile={}", pdf.display()))
+    .arg(&input);
+    run(c, None, None)?;
+    let root = tmp.join("ref");
+    let mut c = Command::new("pdftoppm");
+    c.args(["-gray", "-singlefile", "-f", "1", "-l", "1"]);
+    if bitmap {
+        c.args(["-r", &BITMAP_DPI.to_string(), "-aa", "no", "-aaVector", "no"]);
+    } else {
+        c.args(["-r", &DPI.to_string()]);
+    }
+    c.arg(&pdf).arg(&root);
+    run(c, None, None)?;
+    std::fs::read(root.with_extension("pgm")).map_err(|e| format!("pdftoppm wrote no image: {e}"))
 }
 
 /// Runs `c` (stdin from `stdin`, stdout to `stdout`), killing it after the step's timeout.
@@ -128,8 +182,8 @@ fn run(mut c: Command, stdin: Option<&Path>, stdout: Option<&Path>) -> Result<()
 }
 
 /// An AutoCAD slide as written by `ppmtoacad` (header, color changes, one horizontal vector per
-/// run, end marker) drawn as a PGM: unwritten pixels (AutoCAD color 0, black, left to the
-/// screen) are 0, color 7 (white) is 255, every other color a fixed gray of its own.
+/// run, end marker) drawn as a PGM in AutoCAD's palette (fig2dev's `ACAD_COLORS`), in gray:
+/// unwritten pixels are color 0, black, which `ppmtoacad` leaves to the screen.
 pub fn sld(b: &[u8]) -> Result<Vec<u8>, String> {
     const HEADER: usize = 31;
     if !b.starts_with(b"AutoCAD Slide\r\n\x1a\0") || b.len() < HEADER {
@@ -150,8 +204,12 @@ pub fn sld(b: &[u8]) -> Result<Vec<u8>, String> {
         match v {
             0xFC00 => break,
             v if v & 0xFF00 == 0xFF00 => {
-                let c = v & 0xFF;
-                gray = if c == 7 { 255 } else { (40 + (c * 53) % 180) as u8 };
+                let [r, g, b] = fig2dev::scene::sld::ACAD_COLORS
+                    .get(usize::from(v & 0xFF))
+                    .copied()
+                    .unwrap_or_default()
+                    .map(u32::from);
+                gray = ((r * 299 + g * 587 + b * 114) / 1000) as u8;
             }
             v if v & 0x8000 == 0 => {
                 let (y, x2, y2) = (
@@ -198,7 +256,8 @@ mod tests {
         assert!(p.starts_with(b"P5\n4 2\n255\n"));
         let px = &p[p.len() - 8..];
         // Row y = 1 is the top row; y = 0 the bottom one.
-        assert_eq!(px, [0, 255, 255, 255, 93, 0, 0, 0]);
+        // Color 7 is white, color 1 red (gray 76).
+        assert_eq!(px, [0, 255, 255, 255, 76, 0, 0, 0]);
         assert!(sld(&s[..s.len() - 2]).is_err());
         assert!(sld(b"AutoCAD Slide\r\n\x1a\0").is_err());
     }
