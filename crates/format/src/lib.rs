@@ -13,8 +13,45 @@ pub use fig_read::{read_fig, read_fig_encoded, read_fig_messages, TextEncoding, 
 pub use fig_write::write_fig;
 pub use native::{read_native, write_native, NATIVE_VERSION};
 
-use rustfig_model::Document;
+use rustfig_geom::Point;
+use rustfig_model::{Document, PolyKind};
 use std::fmt;
+
+/// The points of a line as the file stores them, whole units. A box,
+/// arc-box or picture narrower than a unit in the model keeps one unit
+/// across instead of rounding to nothing: xfig's reader deletes zero-size
+/// boxes, so the figure would lose it on reading (a duplicate moved by
+/// a fraction did).
+pub(crate) fn file_points(kind: PolyKind, pts: &[Point]) -> Vec<Point> {
+    let r = |v: f64| if v.is_finite() { v.round() } else { 0.0 };
+    let mut out: Vec<Point> = pts.iter().map(|p| Point::new(r(p.x), r(p.y))).collect();
+    if !kind.is_rect() {
+        return out;
+    }
+    let span = |f: fn(&Point) -> f64, v: &[Point]| {
+        v.iter()
+            .map(f)
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)))
+    };
+    for axis in 0..2 {
+        let get: fn(&Point) -> f64 = if axis == 0 { |p| p.x } else { |p| p.y };
+        let (lo, hi) = span(get, pts);
+        let (rlo, rhi) = span(get, &out);
+        if hi > lo && hi.is_finite() && lo.is_finite() && rlo == rhi {
+            let mid = (lo + hi) / 2.0;
+            for (p, q) in pts.iter().zip(out.iter_mut()) {
+                if get(p) > mid {
+                    if axis == 0 {
+                        q.x += 1.0;
+                    } else {
+                        q.y += 1.0;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
 
 /// Largest file accepted by [`read_any`] (bytes).
 pub const MAX_FILE_BYTES: usize = 512 << 20;

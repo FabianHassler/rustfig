@@ -452,7 +452,7 @@ fn local_text_prim(doc: &Document, t: &rustfig_model::Text, text: &str, opts: &S
                         // Elevate to a cubic.
                         let c1 = last + (q - last) * (2.0 / 3.0);
                         let c2 = e + (q - e) * (2.0 / 3.0);
-                        flatten_cubic(last, c1, c2, e, pts);
+                        pts.extend(rustfig_geom::flatten_cubic(last, c1, c2, e, 1.0));
                         curve.push(Seg::Cubic(c1, c2, e));
                         last = e;
                     }
@@ -460,7 +460,7 @@ fn local_text_prim(doc: &Document, t: &rustfig_model::Text, text: &str, opts: &S
                 PathOp::Cubic(a, b, c, d, x, y) => {
                     if let Some((pts, curve)) = cur.as_mut() {
                         let (c1, c2, e) = (map(a, b), map(c, d), map(x, y));
-                        flatten_cubic(last, c1, c2, e, pts);
+                        pts.extend(rustfig_geom::flatten_cubic(last, c1, c2, e, 1.0));
                         curve.push(Seg::Cubic(c1, c2, e));
                         last = e;
                     }
@@ -479,19 +479,6 @@ fn local_text_prim(doc: &Document, t: &rustfig_model::Text, text: &str, opts: &S
         stroke: None,
         exclude: Vec::new(),
     })
-}
-
-fn flatten_cubic(p0: Point, p1: Point, p2: Point, p3: Point, out: &mut Vec<Point>) {
-    const STEPS: usize = 8;
-    for i in 1..=STEPS {
-        let t = i as f64 / STEPS as f64;
-        let u = 1.0 - t;
-        let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-        out.push(Point::new(
-            a * p0.x + b * p1.x + c * p2.x + d * p3.x,
-            a * p0.y + b * p1.y + c * p2.y + d * p3.y,
-        ));
-    }
 }
 
 fn object_prims(

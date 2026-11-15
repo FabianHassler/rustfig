@@ -93,17 +93,21 @@ pub fn stored_picture(file: &str) -> Option<Arc<Vec<u8>>> {
 /// else a box. Exports use the files themselves.
 pub fn load_picture(path: &Path) -> Result<RasterImage, String> {
     // A file that is not on disk but was stored in memory (the browser).
-    if !path.is_file() {
-        if let Some(b) = stored_picture(&path.to_string_lossy()) {
-            return decode_picture(&b).map_err(|e| format!("{}: {e}", path.display()));
-        }
-    }
+    let stored = if path.is_file() {
+        None
+    } else {
+        stored_picture(&path.to_string_lossy())
+    };
     if let Ok(meta) = std::fs::metadata(path) {
         if meta.len() > MAX_PICTURE_BYTES {
             return Err(format!("{}: file too large", path.display()));
         }
     }
-    match crate::fig2dev::load_picture(path) {
+    let loaded = match &stored {
+        Some(b) => crate::fig2dev::load_picture_bytes(&path.to_string_lossy(), b.to_vec()),
+        None => crate::fig2dev::load_picture(path),
+    };
+    match loaded {
         Ok(crate::fig2dev::LoadedPicture::Raster(img))
         | Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: Some(img), .. }) => {
             if img.width > MAX_PICTURE_EDGE || img.height > MAX_PICTURE_EDGE {
@@ -122,7 +126,10 @@ pub fn load_picture(path: &Path) -> Result<RasterImage, String> {
         // A PDF file: its first page, rendered (exports keep it a vector).
         Ok(crate::fig2dev::LoadedPicture::Pdf(Some(pdf))) => canvas_pdf(path, &pdf),
         Ok(crate::fig2dev::LoadedPicture::Pdf(None)) => Err(format!("{}: PDF picture can't be read", path.display())),
-        Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: None, .. }) | Err(_) => load_picture_direct(path),
+        Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: None, .. }) | Err(_) => match &stored {
+            Some(b) => decode_picture(b).map_err(|e| format!("{}: {e}", path.display())),
+            None => load_picture_direct(path),
+        },
     }
 }
 
@@ -193,16 +200,7 @@ pub fn load_all_pictures(doc: &mut Document, base: Option<&Path>) -> Vec<String>
 mod tests {
     use super::*;
 
-    fn crc32(data: &[u8]) -> u32 {
-        let mut c = 0xFFFF_FFFFu32;
-        for &b in data {
-            c ^= u32::from(b);
-            for _ in 0..8 {
-                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
-            }
-        }
-        !c
-    }
+    use figbase::codec::crc32;
 
     fn encode(img: &image::RgbaImage, f: image::ImageFormat) -> Vec<u8> {
         let mut out = std::io::Cursor::new(Vec::new());

@@ -283,7 +283,7 @@ pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, odd: &Cell<bool>) 
         }
         ObjectKind::Polyline(p) => {
             let st = c.style(&p.style);
-            let mut points: Vec<f::Point> = p.points.iter().map(|&p| fpoint(p)).collect();
+            let mut points: Vec<f::Point> = crate::file_points(p.kind, &p.points).into_iter().map(fpoint).collect();
             if p.kind.is_closed() {
                 if let Some(&first) = points.first() {
                     points.push(first);

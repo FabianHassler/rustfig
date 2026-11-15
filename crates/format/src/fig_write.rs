@@ -141,7 +141,7 @@ fn object(out: &mut String, o: &Object) {
             );
         }
         ObjectKind::Polyline(p) => {
-            let mut pts = p.points.clone();
+            let mut pts = crate::file_points(p.kind, &p.points);
             if p.kind.is_closed() {
                 if let Some(first) = pts.first().copied() {
                     pts.push(first);

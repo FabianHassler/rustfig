@@ -3459,6 +3459,7 @@ version = "0.9.0-beta.11"
 dependencies = [
  "epaint_default_fonts",
  "fig2dev-rs-lib",
+ "figbase",
  "flate2",
  "hayro",
  "hayro-syntax",
@@ -3483,6 +3484,7 @@ version = "0.9.0-beta.11"
 dependencies = [
  "bzip2",
  "fig2dev-rs-lib",
+ "figbase",
  "flate2",
  "lzma-rust2",
  "proptest",
@@ -3524,6 +3526,7 @@ version = "0.9.0-beta.11"
 dependencies = [
  "ashpd",
  "block2 0.6.2",
+ "figbase",
  "js-sys",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -3560,8 +3563,6 @@ version = "0.9.0-beta.11"
 dependencies = [
  "epaint_default_fonts",
  "figbase",
- "fontdb",
- "ttf-parser",
 ]
 
 [[package]]

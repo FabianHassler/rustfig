@@ -3860,7 +3860,7 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
         .map_err(|e| e.message)
         .and_then(|v| {
             let b64 = v["base64"].as_str().ok_or("no picture")?.to_string();
-            decode_ppm(&base64_decode(&b64)).ok_or_else(|| "no picture".to_string())
+            decode_ppm(&rustfig_engine::base64_decode(&b64)).ok_or_else(|| "no picture".to_string())
         });
     let preview = &mut app.dialogs.export.preview;
     match result {
@@ -3873,29 +3873,6 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
             preview.error = Some(e);
         }
     }
-}
-
-fn base64_decode(s: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity(s.len() / 4 * 3);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in s.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => continue,
-        };
-        acc = (acc << 6) | u32::from(v);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    out
 }
 
 /// A binary PPM (P6) as an image; `None` for anything else.

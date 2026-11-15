@@ -262,7 +262,7 @@ pub fn encode_png_rgb(width: usize, height: usize, rgb: &[u8]) -> Result<Vec<u8>
         z.extend_from_slice(&(!n).to_le_bytes());
         z.extend_from_slice(b);
     }
-    z.extend_from_slice(&adler32(&raw).to_be_bytes());
+    z.extend_from_slice(&figbase::codec::adler32(&raw).to_be_bytes());
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&(width as u32).to_be_bytes());
@@ -280,45 +280,13 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     let start = out.len();
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
-    let crc = crc32(&out[start..]);
+    let crc = figbase::codec::crc32(&out[start..]);
     out.extend_from_slice(&crc.to_be_bytes());
-}
-
-#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
-fn adler32(data: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for &d in data {
-        a = (a + u32::from(d)) % 65_521;
-        b = (b + a) % 65_521;
-    }
-    (b << 16) | a
-}
-
-#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xffff_ffff_u32;
-    for &d in data {
-        crc ^= u32::from(d);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn crc_and_adler_known_values() {
-        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
-        assert_eq!(adler32(b"Wikipedia"), 0x11e6_0398);
-    }
 
     #[test]
     fn encoded_png_has_the_signature_and_chunks() {

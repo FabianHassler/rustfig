@@ -23,6 +23,9 @@ todo = "deny"
 unimplemented = "deny"
 field_reassign_with_default = "allow"
 
+[dependencies]
+figbase.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # NSColorSampler, the system color sampler (versions already in the lock through winit and rfd).
 objc2 = "0.6"

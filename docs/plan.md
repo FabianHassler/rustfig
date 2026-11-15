@@ -351,7 +351,7 @@ is an optional extra, used in two ways.
 - **Expected differences:** fonts (RustFig's fallback faces versus fig2dev's PostScript names), pattern phase, and where fig2dev's SVG driver departs from its PostScript driver, which RustFig follows (dash lengths).
 - **CI:** install fig2dev on the Linux runner (A2) so the comparison runs there; it skips elsewhere.
 
-## Deduplication with fig2dev (ids DD1–DD11; the task list is `plan/dedup.md`, where they are D1–D11)
+## Deduplication with fig2dev (ids DD1–DD12; the task list is `plan/dedup.md`, where they are D1–D12)
 
 User decision 2026-10-20: RustFig uses fig2dev for everything fig2dev can do.
 
@@ -368,6 +368,7 @@ User decision 2026-10-20: RustFig uses fig2dev for everything fig2dev can do.
 | DD4 | ✅ 2026-11-15 (asked 2026-11-14). **Canvas from fig2dev's scene builder**: `rustfig-render` builds lines, splines, arcs and ellipses through `fig2dev::scene::Builder` on the bridge's objects (`object_to_fig2dev`, `bridge::context`); its own fill, stroke and arrowhead glue (`fill_for`, `stroke_for`, `arrow_spec`, `exact_outline`) is gone (render 80 lines out, 27 in). The canvas therefore clips lines at arrowheads exactly as the exports. | `scene_equivalence` and the render tests green; R10 feature cells unchanged; perf lines unchanged. | 8 |
 | DD6 | ✅ 2026-11-15. **Paper sizes from fig2dev's table**: `PaperSize` is an index into `figbase::paper::PAPERDEF`, xfig's 29 sizes in xfig's order (B10 last); the old `Ledger` entry is gone (user, 2026-11-14: no old RustFig files to keep). Paper lists in File/Export/Print show the whole table. | `paper_sizes_are_xfigs` (names and sizes equal xfig's `paper_sizes`); bridge round trip over every size; UI smoke test. | 2 |
 | DD11 | ✅ 2026-11-15 (fig2dev repo). **fig2dev-internal duplicates**: one arrowhead table in figbase (with xfig's clip column), one x-spline weight set (C-exact), one arc tangent, one RGB name table for svg and tk. | fig2dev gates and suite (89/0/0) green; outputs unchanged on the corpus sample. | 3 |
+| DD12 | ✅ 2026-11-15 (user: "do the sweep after DD4"). **Sweep for remaining duplicates** between RustFig and fig2dev/figbase: base64, CRC-32 and Adler-32 in one `figbase::codec` (5 shipped copies: format, engine, ui-egui, os, fig2dev's SVG); `flatten_cubic` and `dist_to_segment` in figbase's geometry; the engine's LaTeX slope rule is fig2dev's LaTeX driver's `get_slope` (same table); installed fonts: the font list, names and layout are figbase's (one system font database instead of two; the canvas lays installed fonts out as the exports do, without kerning); pictures kept in memory (the browser) load through fig2dev's `readpics` as files do (`load_picture_bytes`). Kept, with reason: `arc_radius` (xfig measures from the first point, fig2dev's EMF driver averages three, each a port of its C), the PDF importer's ring helpers (other edge rules), the PDF devices (to objects vs to SVG/PS text). Found on the way: a box narrower than a Fig unit rounded to zero size and xfig's reader deleted it (command sweep); the file now keeps such a box one unit across. | CI and fig2dev's tests green; `thin_box_survives_the_file`; figbase codec tests. | 4 |
 
 ## Order and milestones
 
@@ -471,6 +472,7 @@ User decision 2026-10-20: RustFig uses fig2dev for everything fig2dev can do.
 | 2026-10-14 | A3: the web build compiles locally with rustup's toolchain; xtask uses the running toolchain's rustc. |
 | 2026-10-22 | D3 done: Chop mode (`e_chop.c`), intersections in `geom/intersect.rs`. |
 | 2026-10-22 | D15 done: Chop extended (more kinds, Trim, Split at point, Cut all, Extend). |
+| 2026-11-15 | DD12: dedup sweep (codec, fonts, curves, slopes, in-memory pictures); thin boxes survive the file. |
 | 2026-11-15 | DD4, DD6, DD11: canvas through fig2dev's scene builder, xfig's paper table, fig2dev-internal duplicates removed. |
 | 2026-10-21 | DD9: docs sweep and dead-code cleanup after the dedup series; dedup plan closed (D4, D6 only on request). |
 | 2026-10-21 | B15 added: PDF pictures as vectors (hayro-write/hayro), EPS pictures through optional ghostscript. |

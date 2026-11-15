@@ -15,6 +15,7 @@
 //! Everything read is untrusted: bounds-checked, sizes capped.
 
 use crate::FormatError;
+use figbase::codec::{base64, base64_decode, crc32};
 use std::io::{Read, Write};
 
 /// The most an embedded figure may be, uncompressed (bytes).
@@ -108,21 +109,6 @@ fn utf8(bytes: Vec<u8>) -> Result<String, FormatError> {
 }
 
 // ---------------------------------------------------------------- PNG
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for &b in data {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                0xEDB8_8320 ^ (crc >> 1)
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
-}
 
 /// One PNG chunk: its type, its data and the offset where it starts.
 struct Chunk<'a> {
@@ -291,8 +277,7 @@ fn extract_svg(src: &[u8]) -> Result<Option<String>, FormatError> {
     };
     let body = text.get(body_start..body_start + close).unwrap_or("");
     if tag.contains("encoding=\"base64\"") {
-        let bytes = unbase64(body).ok_or_else(|| FormatError::new("the embedded figure is damaged"))?;
-        return utf8(bytes).map(Some);
+        return utf8(base64_decode(body)).map(Some);
     }
     let body = body
         .strip_prefix("<![CDATA[")
@@ -337,43 +322,6 @@ fn unescape(s: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn base64(data: &[u8]) -> String {
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for c in data.chunks(3) {
-        let b = |i: usize| u32::from(c.get(i).copied().unwrap_or(0));
-        let n = (b(0) << 16) | (b(1) << 8) | b(2);
-        for i in 0..4 {
-            if i <= c.len() {
-                out.push(B64.get(((n >> (18 - 6 * i)) & 63) as usize).copied().unwrap_or(b'A') as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
-fn unbase64(s: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(s.len() / 4 * 3);
-    let (mut acc, mut bits) = (0u32, 0);
-    for b in s.bytes() {
-        if b.is_ascii_whitespace() || b == b'=' {
-            continue;
-        }
-        let v = B64.iter().position(|&c| c == b)? as u32;
-        acc = (acc << 6) | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
 }
 
 // ---------------------------------------------------------------- PDF
@@ -532,14 +480,6 @@ fn extract_pdf(src: &[u8]) -> Result<Option<String>, FormatError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base64_round_trip() {
-        for n in 0..20 {
-            let d: Vec<u8> = (0..n).map(|i| (i as u8).wrapping_mul(37)).collect();
-            assert_eq!(unbase64(&base64(&d)).unwrap(), d);
-        }
-    }
 
     #[test]
     fn svg_round_trip_with_odd_text() {

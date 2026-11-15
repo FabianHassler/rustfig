@@ -51,52 +51,6 @@ impl AngleGeom {
     }
 }
 
-/// Slopes `(x, y)` LaTeX allows for lines (`line_angles`).
-const LINE_SLOPES: [(i64, i64); 25] = [
-    (0, 1),
-    (1, 0),
-    (1, 1),
-    (1, 2),
-    (1, 3),
-    (1, 4),
-    (1, 5),
-    (1, 6),
-    (2, 1),
-    (2, 3),
-    (2, 5),
-    (3, 1),
-    (3, 2),
-    (3, 4),
-    (3, 5),
-    (4, 1),
-    (4, 3),
-    (4, 5),
-    (5, 1),
-    (5, 2),
-    (5, 3),
-    (5, 4),
-    (5, 6),
-    (6, 1),
-    (6, 5),
-];
-
-/// Slopes LaTeX allows for arrows (`arrow_angles`).
-const ARROW_SLOPES: [(i64, i64); 13] = [
-    (0, 1),
-    (1, 0),
-    (1, 1),
-    (1, 2),
-    (1, 3),
-    (1, 4),
-    (2, 1),
-    (2, 3),
-    (3, 1),
-    (3, 2),
-    (3, 4),
-    (4, 1),
-    (4, 3),
-];
-
 /// Coordinates beyond this are not constrained (they would overflow the
 /// integer arithmetic below); such points come from hostile input only.
 const MAX_COORD: f64 = 1.0e9;
@@ -208,35 +162,12 @@ fn lcm(a: i64, b: i64) -> i64 {
 }
 
 /// `get_slope`: the allowed slope nearest in angle to (`dx`, `dy`), with
-/// the signs of the vector.
+/// the signs of the vector. xfig's table and rule are fig2dev's LaTeX driver's.
 fn get_slope(dx: i64, dy: i64, arrow: bool) -> (i64, i64) {
-    if dx == 0 {
-        return (0, dy.signum());
-    }
-    let angle = (dy.abs() as f64 / dx.abs() as f64).atan().to_degrees();
-    let table: &[(i64, i64)] = if arrow { &ARROW_SLOPES } else { &LINE_SLOPES };
-    let mut best = (0, 1);
-    let mut d = 9.9e9;
-    for &(sx, sy) in table {
-        let a = if sx == 0 {
-            90.0
-        } else {
-            (sy as f64 / sx as f64).atan().to_degrees()
-        };
-        let d1 = (angle - a).abs();
-        if d1 < d {
-            best = (sx, sy);
-            d = d1;
-        }
-    }
-    let (mut sx, mut sy) = best;
-    if dx < 0 {
-        sx = -sx;
-    }
-    if dy < 0 {
-        sy = -sy;
-    }
-    (sx, sy)
+    let k = dx.saturating_abs().max(dy.saturating_abs()) / i64::from(i32::MAX) + 1;
+    let n = |v: i64| i32::try_from(v / k).unwrap_or(0);
+    let (sx, sy) = fig2dev::drivers::latex::get_slope(n(dx), n(dy), arrow);
+    (i64::from(sx), i64::from(sy))
 }
 
 /// `latex_endpoint`: the point on an allowed slope from (`x1`, `y1`) nearest

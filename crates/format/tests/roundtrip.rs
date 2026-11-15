@@ -324,3 +324,23 @@ fn text_sizes_are_written_with_two_decimals() {
     let out = write_fig(&doc);
     assert!(out.contains("4 0 0 50 -1 0 9.6 0.0000"), "{out}");
 }
+
+/// A box narrower than a Fig unit keeps one unit in the file: xfig's
+/// reader would delete it as zero-size (command sweep, a duplicate moved
+/// by a fraction).
+#[test]
+fn thin_box_survives_the_file() {
+    use rustfig_geom::Point;
+    use rustfig_model::{Document, Object, Polyline, Style};
+    let mut doc = Document::default();
+    for (a, b) in [
+        (Point::new(102.487, -242.215), Point::new(102.585, -242.313)),
+        (Point::new(10.4, 10.0), Point::new(10.6, 300.0)),
+    ] {
+        doc.objects
+            .push(Object::new(ObjectKind::Polyline(Polyline::rect(Style::default(), a, b))).into());
+    }
+    let text = write_fig(&doc);
+    let back = read_fig(text.as_bytes()).unwrap();
+    assert_eq!(back.objects.len(), 2, "{text}");
+}

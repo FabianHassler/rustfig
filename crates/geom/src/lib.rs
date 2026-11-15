@@ -10,8 +10,7 @@ mod intersect;
 
 pub use figbase::geom::*;
 pub use hit::{
-    dist_to_polyline, dist_to_segment, point_in_polygon, polygon_area, polygon_contains_rect, polyline_length,
-    segments_intersect,
+    dist_to_polyline, point_in_polygon, polygon_area, polygon_contains_rect, polyline_length, segments_intersect,
 };
 pub use intersect::{
     arc_position, circle_circle_intersections, circle_ellipse_intersections, ellipse_ellipse_intersections,

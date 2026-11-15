@@ -1,17 +1,6 @@
 //! Distances, containment and measurement.
 
-use crate::{Point, Rect};
-
-/// Distance from `p` to the segment `a`–`b`.
-pub fn dist_to_segment(p: Point, a: Point, b: Point) -> f64 {
-    let ab = b - a;
-    let l2 = ab.dot(ab);
-    if l2 <= 1e-18 {
-        return p.dist(a);
-    }
-    let t = ((p - a).dot(ab) / l2).clamp(0.0, 1.0);
-    p.dist(a + ab * t)
-}
+use crate::{dist_to_segment, Point, Rect};
 
 /// Distance from `p` to a polyline (closing it back to the start if `closed`).
 pub fn dist_to_polyline(p: Point, pts: &[Point], closed: bool) -> f64 {
