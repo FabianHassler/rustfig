@@ -390,8 +390,15 @@ fn draw_image(pm: &mut Pixmap, corners: &[Point; 4], img: &Arc<RasterImage>, fli
     let sx = ex * (1.0 / f64::from(img.width));
     let sy = ey * (1.0 / f64::from(img.height));
     let ts = Transform::from_row(f(sx.x), f(sx.y), f(sy.x), f(sy.y), f(tl.x), f(tl.y));
+    // An enlarged picture shows its pixels as squares, as xfig and C's PostScript images do; a
+    // reduced one is smoothed.
+    let enlarged = sx.len() >= 1.0 && sy.len() >= 1.0;
     let paint = PixmapPaint {
-        quality: tiny_skia::FilterQuality::Bilinear,
+        quality: if enlarged {
+            tiny_skia::FilterQuality::Nearest
+        } else {
+            tiny_skia::FilterQuality::Bilinear
+        },
         ..PixmapPaint::default()
     };
     pm.draw_pixmap(0, 0, src.as_ref(), &paint, ts, None);

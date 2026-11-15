@@ -627,6 +627,29 @@ pub fn shape_prims(shape: Shape, out: &mut Vec<Prim>) {
 /// bottom-right, bottom-left): its pixels, or a reference to the file and
 /// a crossed box when it has none; then its frame (`frame`: the picture
 /// object's own stroke).
+/// The corners of a picture's box in the order the image is laid on them (its top-left, top-right,
+/// bottom-right and bottom-left pixel), from the object's points as genps.c reads them: the turn
+/// is 0, 90, 180 or 270 degrees, from the first point to the third (`dx`, `dy`). `None` for fewer
+/// than three points or an empty box.
+pub fn picture_corners(points: &[Point]) -> Option<[Point; 4]> {
+    let (p0, p2) = (*points.first()?, *points.get(2)?);
+    let r = Rect::from_points(points.iter().copied());
+    if r.is_empty() {
+        return None;
+    }
+    let [tl, tr, br, bl] = r.corners();
+    let (dx, dy) = (p2.x - p0.x, p2.y - p0.y);
+    Some(if dx < 0.0 && dy < 0.0 {
+        [br, bl, tl, tr]
+    } else if dx < 0.0 {
+        [tr, br, bl, tl]
+    } else if dy < 0.0 {
+        [bl, tl, tr, br]
+    } else {
+        [tl, tr, br, bl]
+    })
+}
+
 pub fn picture_prims(
     corners: [Point; 4],
     image: Option<Arc<RasterImage>>,

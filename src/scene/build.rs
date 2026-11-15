@@ -14,8 +14,8 @@
 // (xfig licence, see LICENSE-xfig).
 
 use super::{
-    fill, picture_prims_dct, shape_prims, stroke, EmbeddedEps, EmbeddedJpeg, Fill, Prim, Rgba, Scene, Shape, SubPath,
-    TextPrim,
+    fill, picture_corners, picture_prims_dct, shape_prims, stroke, EmbeddedEps, EmbeddedJpeg, Fill, Prim, Rgba, Scene,
+    Shape, TextPrim,
 };
 use crate::gendev::{drawing_order, Obj, FIG_COLOR_NAMES, NUM_STD_COLS};
 use crate::object::{self as f, Compound};
@@ -52,7 +52,7 @@ pub struct TextOptions {
     /// ghostscript): hidden texts skipped, no arrowheads on lines and arcs
     /// of thickness 0 nor on pie wedges, single-point polylines as short
     /// segments, polylines with coincident ends closed, pattern fills with
-    /// the nonzero rule, pictures without a frame. Off for SVG (gensvg),
+    /// the nonzero rule. Off for SVG (gensvg),
     /// and for the comparison with RustFig's canvas.
     pub genps: bool,
     /// Link pictures as gensvg does (`<image xlink:href="file:NAME">`)
@@ -360,10 +360,15 @@ impl Builder {
                 lo = Point::new(lo.x.min(p.x), lo.y.min(p.y));
                 hi = Point::new(hi.x.max(p.x), hi.y.max(p.y));
             }
-            points = vec![lo, Point::new(hi.x, lo.y), hi, Point::new(lo.x, hi.y)];
+            let rect = vec![lo, Point::new(hi.x, lo.y), hi, Point::new(lo.x, hi.y)];
+            // A picture keeps its turn: the same rectangle from the corner the file starts at.
+            points = match (kind == f::T_PIC_BOX).then(|| picture_corners(&points)) {
+                Some(Some(c)) => c.to_vec(),
+                _ => rect,
+            };
         }
         if kind == f::T_PIC_BOX {
-            self.picture(ctx, l, &st, &points);
+            self.picture(ctx, l, &points);
             return;
         }
         let (paths, exact) = if kind == f::T_ARC_BOX {
@@ -432,7 +437,7 @@ impl Builder {
 
     /// A picture: its pixels, or (EPS, PDF, unreadable files) a reference
     /// and a crossed box; EPS files are kept for the EPS writer to embed.
-    fn picture(&mut self, ctx: &mut Ctx, l: &f::Line, st: &Style, points: &[Point]) {
+    fn picture(&mut self, ctx: &mut Ctx, l: &f::Line, points: &[Point]) {
         let r = Rect::from_points(points.iter().copied());
         if r.is_empty() {
             return;
@@ -549,40 +554,24 @@ impl Builder {
                 }
             }
         }
-        // genps strokes no frame ("pic object has no line thickness").
-        let frame = if st.thickness > 0 && !self.text.genps {
-            st.stroke(false)
-        } else {
-            None
-        };
+        // No frame around a picture, whatever its line thickness: genps ("pic object has no line
+        // thickness") and gensvg (the `<image>` alone) draw none, and xfig shows none.
         if let Some(pdf) = pdf_vector {
-            let corners = r.corners();
+            let corners = picture_corners(points).unwrap_or_else(|| r.corners());
             self.prims.push(Prim::PdfPicture {
                 corners,
                 flipped: pic.is_some_and(|p| p.flipped != 0),
                 pdf,
             });
-            if let Some(stroke) = frame {
-                self.prims.push(Prim::Path {
-                    subpaths: vec![SubPath {
-                        pts: corners.to_vec(),
-                        closed: true,
-                        curve: None,
-                    }],
-                    fill: None,
-                    stroke: Some(stroke),
-                    exclude: Vec::new(),
-                });
-            }
             return;
         }
         picture_prims_dct(
-            r.corners(),
+            picture_corners(points).unwrap_or_else(|| r.corners()),
             image,
             pic.is_some_and(|p| p.flipped != 0),
             dct,
             file,
-            frame,
+            None,
             &mut self.prims,
         );
     }
