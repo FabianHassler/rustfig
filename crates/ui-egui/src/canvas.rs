@@ -433,7 +433,6 @@ fn rasterize_scene(scene: &Scene, t: Affine, w: usize, h: usize) -> egui::ColorI
         transform: t,
         min_line_px: 1.0,
         adjust_px: 0.0,
-        pattern_k: 1,
         pattern: rustfig_render::pattern::PatternFrame::screen(),
     };
     let Some(pm) = rustfig_render::rasterize_banded(scene, w, h, &opts) else {
@@ -1693,8 +1692,8 @@ mod tests {
         doc.settings.units = rustfig_model::Units::Metric;
         let (wm, hm) = doc.page_size();
         assert!((wi / wm - 1200.0 / 1143.0).abs() < 1e-9);
-        // A4 is 21 cm wide: 21 × 450 units.
-        assert!((wm - 21.0 * 450.0).abs() < 2.0, "{wm}");
+        // A4 is 21 cm wide: 21 × 450 units (the paper table's whole points, 595, are 0.1 mm less).
+        assert!((wm - 21.0 * 450.0).abs() < 5.0, "{wm}");
         doc.settings.orientation = rustfig_model::Orientation::Landscape;
         assert_eq!(doc.page_size(), (hm, wm));
     }

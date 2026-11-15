@@ -32,90 +32,73 @@ pub enum Units {
     Metric,
 }
 
-/// Paper sizes known to the Fig format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum PaperSize {
-    #[default]
-    Letter,
-    Legal,
-    Ledger,
-    Tabloid,
-    A,
-    B,
-    C,
-    D,
-    E,
-    A4,
-    A3,
-    A2,
-    A1,
-    A0,
-    B5,
+/// A paper size of the Fig format: one of xfig's 29, from figbase's table (`PAPERDEF`, the one
+/// fig2dev uses; xfig offers the same sizes, B10 last). Saved by name; a name not in the table
+/// reads as Letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaperSize(u8);
+
+impl Default for PaperSize {
+    fn default() -> Self {
+        PaperSize::LETTER
+    }
 }
 
+/// Listed last, as xfig's paper menu has it (`resources.c`); fig2dev's table has it before B9.
+const LAST: &str = "B10";
+
 impl PaperSize {
-    pub const ALL: [PaperSize; 15] = [
-        PaperSize::Letter,
-        PaperSize::Legal,
-        PaperSize::Ledger,
-        PaperSize::Tabloid,
-        PaperSize::A,
-        PaperSize::B,
-        PaperSize::C,
-        PaperSize::D,
-        PaperSize::E,
-        PaperSize::A4,
-        PaperSize::A3,
-        PaperSize::A2,
-        PaperSize::A1,
-        PaperSize::A0,
-        PaperSize::B5,
-    ];
+    pub const LETTER: PaperSize = PaperSize(0);
+    /// ISO A4, the table's 14th size.
+    pub const A4: PaperSize = PaperSize(13);
+
+    /// xfig's sizes, in its order.
+    pub fn all() -> Vec<PaperSize> {
+        let index = |keep: &dyn Fn(&str) -> bool| -> Vec<PaperSize> {
+            figbase::paper::PAPERDEF
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| keep(p.0))
+                .filter_map(|(i, _)| u8::try_from(i).ok().map(PaperSize))
+                .collect()
+        };
+        let mut v = index(&|n| n != LAST);
+        v.extend(index(&|n| n == LAST));
+        v
+    }
+
+    fn entry(self) -> (&'static str, i32, i32) {
+        figbase::paper::PAPERDEF
+            .get(usize::from(self.0))
+            .copied()
+            .unwrap_or(("Letter", 612, 792))
+    }
 
     pub fn name(self) -> &'static str {
-        match self {
-            PaperSize::Letter => "Letter",
-            PaperSize::Legal => "Legal",
-            PaperSize::Ledger => "Ledger",
-            PaperSize::Tabloid => "Tabloid",
-            PaperSize::A => "A",
-            PaperSize::B => "B",
-            PaperSize::C => "C",
-            PaperSize::D => "D",
-            PaperSize::E => "E",
-            PaperSize::A4 => "A4",
-            PaperSize::A3 => "A3",
-            PaperSize::A2 => "A2",
-            PaperSize::A1 => "A1",
-            PaperSize::A0 => "A0",
-            PaperSize::B5 => "B5",
-        }
+        self.entry().0
     }
 
     pub fn from_name(s: &str) -> Option<PaperSize> {
-        PaperSize::ALL
-            .iter()
-            .copied()
-            .find(|p| p.name().eq_ignore_ascii_case(s))
+        PaperSize::all().into_iter().find(|p| p.name().eq_ignore_ascii_case(s))
     }
 
     /// Portrait size in inches (width, height).
     pub fn inches(self) -> (f64, f64) {
-        const MM: f64 = 1.0 / 25.4;
-        match self {
-            PaperSize::Letter | PaperSize::A => (8.5, 11.0),
-            PaperSize::Legal => (8.5, 14.0),
-            PaperSize::Ledger | PaperSize::Tabloid | PaperSize::B => (11.0, 17.0),
-            PaperSize::C => (17.0, 22.0),
-            PaperSize::D => (22.0, 34.0),
-            PaperSize::E => (34.0, 44.0),
-            PaperSize::A4 => (210.0 * MM, 297.0 * MM),
-            PaperSize::A3 => (297.0 * MM, 420.0 * MM),
-            PaperSize::A2 => (420.0 * MM, 594.0 * MM),
-            PaperSize::A1 => (594.0 * MM, 841.0 * MM),
-            PaperSize::A0 => (841.0 * MM, 1189.0 * MM),
-            PaperSize::B5 => (176.0 * MM, 250.0 * MM),
-        }
+        let (_, w, h) = self.entry();
+        (f64::from(w) / 72.0, f64::from(h) / 72.0)
+    }
+}
+
+impl Serialize for PaperSize {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for PaperSize {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        Ok(PaperSize::from_name(&name).unwrap_or_default())
     }
 }
 
@@ -140,7 +123,7 @@ impl Default for DocSettings {
             orientation: Orientation::Landscape,
             center: true,
             units: Units::Inches,
-            paper: PaperSize::Letter,
+            paper: PaperSize::LETTER,
             magnification: 100.0,
             multiple_pages: false,
             transparent_color: -2,
@@ -606,6 +589,25 @@ pub fn xfig_order<O: AsRef<Object>>(objs: &[O]) -> Vec<&Object> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn paper_sizes_are_xfigs() {
+        let all = PaperSize::all();
+        assert_eq!(all.len(), 29);
+        assert_eq!(PaperSize::A4.name(), "A4");
+        assert_eq!(PaperSize::LETTER.name(), "Letter");
+        assert!(PaperSize::from_name("Ledger").is_none());
+        assert_eq!(all.last().map(|p| p.name()), Some("B10"));
+        // xfig's B5 is JIS B5, 182 x 257 mm.
+        let (w, h) = PaperSize::from_name("b5").unwrap().inches();
+        assert!(
+            ((w * 25.4) - 182.0).abs() < 0.5 && ((h * 25.4) - 257.0).abs() < 0.5,
+            "{w} {h}"
+        );
+        let names: Vec<&str> = all.iter().map(|p| p.name()).collect();
+        assert_eq!(&names[..8], ["Letter", "Legal", "Tabloid", "A", "B", "C", "D", "E"]);
+        assert_eq!(names[names.len() - 2], "B0");
+    }
+
     use super::*;
 
     #[test]
@@ -632,7 +634,7 @@ mod tests {
 
     #[test]
     fn paper_names_roundtrip() {
-        for p in PaperSize::ALL {
+        for p in PaperSize::all() {
             assert_eq!(PaperSize::from_name(p.name()), Some(p));
         }
     }

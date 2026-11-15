@@ -569,7 +569,7 @@ mod tests {
             rustfig_geom::Point::new(12000.0, 6000.0),
         );
         // 10.5 in x 8 in usable (landscape) over 10 in x 5 in: width wins? 10.5/10 = 1.05, 7.5/5 = 1.5
-        let m = fit_page(&b, PaperSize::Letter, true, Units::Inches).unwrap_or(0.0);
+        let m = fit_page(&b, PaperSize::LETTER, true, Units::Inches).unwrap_or(0.0);
         assert!((m - 100.0 * (11.0 - 1.0) / 10.0).abs() < 1e-9, "{m}");
     }
 

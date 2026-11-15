@@ -130,3 +130,6 @@ impl Tokens {
         }
     }
 }
+
+/// Height of a paper-size list: room for all of xfig's 29 sizes.
+pub const PAPER_LIST_HEIGHT: f32 = 640.0;

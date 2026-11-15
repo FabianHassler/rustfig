@@ -209,9 +209,11 @@ fn rasterize_in_bands(
     Some(pm)
 }
 
-use fig2dev::scene::{fill, picture_prims, shape_prims, stroke, Shape};
+use fig2dev::scene::build::{Builder, TextOptions};
+use fig2dev::scene::{picture_prims, stroke};
+use rustfig_format::bridge::FigObject;
 use rustfig_geom::{ArrowSpec, Point, Rect, Seg};
-use rustfig_model::{flatten_object, Arrow, ColorRef, Document, Object, ObjectKind, PolyKind, Style};
+use rustfig_model::{Arrow, ColorRef, Document, Object, ObjectKind, PolyKind, Style};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -332,9 +334,12 @@ fn sorted_leaves<'a>(doc: &'a Document, opts: &SceneOptions) -> Vec<(&'a Object,
 /// The primitives of `leaves` in order, gray where marked.
 fn leaf_prims(doc: &Document, leaves: &[(&Object, bool)], opts: &SceneOptions) -> Vec<Prim> {
     let mut prims = Vec::with_capacity(leaves.len());
+    // fig2dev's builder draws the shapes (DD4): the figure's context, once per run of leaves.
+    let mut ctx = rustfig_format::bridge::context(doc);
+    let mut builder = Builder::new(&ctx, TextOptions::default());
     for &(o, gray) in leaves {
         let first = prims.len();
-        object_prims(doc, o, opts, &mut prims);
+        object_prims(doc, o, opts, &mut ctx, &mut builder, &mut prims);
         if gray {
             if let Some(new) = prims.get_mut(first..) {
                 new.iter_mut().for_each(Prim::gray_out);
@@ -346,16 +351,6 @@ fn leaf_prims(doc: &Document, leaves: &[(&Object, bool)], opts: &SceneOptions) -
 
 fn color(doc: &Document, c: ColorRef) -> Rgba {
     Rgba::opaque(doc.rgb(c))
-}
-
-fn fill_for(doc: &Document, s: &Style) -> Option<Fill> {
-    fill(
-        s.area_fill,
-        color(doc, s.pen_color),
-        doc.rgb(s.fill_color),
-        s.fill_color.is_default_or_black(),
-        s.fill_color == ColorRef::WHITE,
-    )
 }
 
 /// The stroke for an object's style. `round_dots`: fig2dev draws dotted
@@ -499,7 +494,14 @@ fn flatten_cubic(p0: Point, p1: Point, p2: Point, p3: Point, out: &mut Vec<Point
     }
 }
 
-fn object_prims(doc: &Document, o: &Object, opts: &SceneOptions, out: &mut Vec<Prim>) {
+fn object_prims(
+    doc: &Document,
+    o: &Object,
+    opts: &SceneOptions,
+    ctx: &mut fig2dev::Ctx,
+    builder: &mut Builder,
+    out: &mut Vec<Prim>,
+) {
     match &o.kind {
         ObjectKind::Text(t) => {
             let text = if opts.screen && t.is_hidden() {
@@ -564,69 +566,18 @@ fn object_prims(doc: &Document, o: &Object, opts: &SceneOptions, out: &mut Vec<P
         }
         ObjectKind::Compound(_) => {}
         _ => {
-            let Some(style) = o.style() else { return };
-            let round_dots = match &o.kind {
-                ObjectKind::Ellipse(_) => true,
-                ObjectKind::Spline(s) => s.closed,
-                _ => false,
-            };
-            let (fwd, back) = match &o.kind {
-                ObjectKind::Polyline(p) if p.kind == PolyKind::Polyline => (p.forward_arrow, p.backward_arrow),
-                ObjectKind::Spline(s) if !s.closed => (s.forward_arrow, s.backward_arrow),
-                ObjectKind::Arc(a) => (a.forward_arrow, a.backward_arrow),
-                _ => (None, None),
-            };
-            // Pie wedges carry their arrows on the arc (fig2dev draws them).
-            let pie_arc = match &o.kind {
-                ObjectKind::Arc(a) if a.pie && (fwd.is_some() || back.is_some()) => {
-                    let mut open = o.clone();
-                    if let ObjectKind::Arc(oa) = &mut open.kind {
-                        oa.pie = false;
-                    }
-                    flatten_object(&open).into_iter().next().map(|p| p.pts)
-                }
-                _ => None,
-            };
-            shape_prims(
-                Shape {
-                    paths: flatten_object(o).into_iter().map(|p| (p.pts, p.closed)).collect(),
-                    exact: exact_outline(o),
-                    fill: fill_for(doc, style),
-                    stroke: stroke_for(doc, style, round_dots),
-                    pen: color(doc, style.pen_color),
-                    thickness: f64::from(style.thickness),
-                    forward_arrow: fwd.as_ref().map(arrow_spec),
-                    backward_arrow: back.as_ref().map(arrow_spec),
-                    // Splines aim their heads along the end tangent, as polylines along the
-                    // last segment (genps.c and xfig); arcs along a chord.
-                    poly: matches!(&o.kind, ObjectKind::Polyline(_) | ObjectKind::Spline(_)),
-                    pie_arc,
-                },
-                out,
-            );
+            // Lines, splines, arcs and ellipses as the exports draw them: through the bridge to
+            // fig2dev's objects and its scene builder, the one implementation of arrowheads,
+            // clipping, fills, patterns and line styles.
+            match &rustfig_format::bridge::object_to_fig2dev(o, ctx) {
+                FigObject::Line(l) => builder.line(ctx, l),
+                FigObject::Spline(sp) => builder.spline(ctx, sp),
+                FigObject::Arc(a) => builder.arc(ctx, a),
+                FigObject::Ellipse(e) => builder.ellipse(ctx, e),
+                FigObject::Compound(_) | FigObject::Text(_) => {}
+            }
+            out.append(&mut builder.prims);
         }
-    }
-}
-
-/// An object's outline as lines and curves, where it has curves (ellipses,
-/// arcs, rounded boxes); others are exact as their points.
-fn exact_outline(o: &Object) -> Option<Vec<Seg>> {
-    match &o.kind {
-        ObjectKind::Ellipse(e) => Some(rustfig_geom::ellipse_path(e.center, e.radii.x, e.radii.y, e.angle)),
-        ObjectKind::Arc(a) => {
-            let g = rustfig_geom::arc_from_three_points(a.points[0], a.points[1], a.points[2])?;
-            Some(rustfig_geom::arc_path(&rustfig_model::arc_geom(a, g), a.pie))
-        }
-        // Radius 0 is a plain box: its points, so dashes start at the same
-        // corner as before (the curve path starts at another).
-        ObjectKind::Polyline(p) if p.kind == PolyKind::ArcBox && p.radius > 0 => {
-            let r = Rect::from_points(p.points.iter().copied());
-            Some(rustfig_geom::round_rect_path(
-                &r,
-                f64::from(p.radius.max(0)) * rustfig_geom::FIG_PER_STYLE_UNIT,
-            ))
-        }
-        _ => None,
     }
 }
 
@@ -719,7 +670,6 @@ mod tests {
             transform: rustfig_geom::Affine::scale(0.06, 0.06),
             min_line_px: 1.0,
             adjust_px: 0.0,
-            pattern_k: 1,
             pattern: pattern::PatternFrame::screen(),
         };
         let (w, h) = (900, 220);
@@ -760,7 +710,6 @@ mod tests {
                     transform: rustfig_geom::Affine::scale(zoom, zoom),
                     min_line_px: 1.0,
                     adjust_px: 0.0,
-                    pattern_k: 1,
                     pattern: pattern::PatternFrame::screen(),
                 };
                 let banded = rasterize_in_bands(&scene, w, h, &opts, 7, 3).unwrap();
@@ -818,7 +767,6 @@ mod tests {
             transform: rustfig_geom::Affine::scale(0.06, 0.06),
             min_line_px: 1.0,
             adjust_px: 0.0,
-            pattern_k: 1,
             pattern: pattern::PatternFrame::screen(),
         };
         let banded = rasterize_banded(&scene, 700, 500, &opts).unwrap();
@@ -849,7 +797,6 @@ mod tests {
             transform: rustfig_geom::Affine::scale(0.1, 0.1),
             min_line_px: 1.0,
             adjust_px: 0.0,
-            pattern_k: 1,
             pattern: pattern::PatternFrame::screen(),
         };
         let banded = rasterize_banded(&scene, 1000, 800, &opts).unwrap();

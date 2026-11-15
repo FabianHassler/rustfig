@@ -74,7 +74,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Set paper size",
             menu: "",
             shortcut: "",
-            params: "{\"paper\": Letter|Legal|Ledger|Tabloid|A|B|C|D|E|A4|A3|A2|A1|A0|B5}",
+            params: "{\"paper\": a paper name of xfig's list (Letter, Legal, Tabloid, ANSI A to E, the ISO A and JIS B sizes; doc.info shows the current one)}",
             mutates: true,
             enabled: always,
             run: |e, p| {

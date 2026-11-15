@@ -133,9 +133,11 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
                             ui.label("Paper size");
                             ui.horizontal(|ui| {
                                 let combo = egui::ComboBox::from_id_salt("print_paper")
+                                    // All of xfig's 29 sizes at once, as its paper menu.
+                                    .height(crate::theme::PAPER_LIST_HEIGHT)
                                     .selected_text(d.paper.name())
                                     .show_ui(ui, |ui| {
-                                        for p in PaperSize::ALL {
+                                        for p in PaperSize::all() {
                                             if ui.selectable_label(p == d.paper, p.name()).clicked() {
                                                 act.paper = Some(p);
                                             }

@@ -459,7 +459,7 @@ fn document() -> impl Strategy<Value = Document> {
         prop::collection::vec(object(2), 0..8),
         (any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>()),
         (
-            0..PaperSize::ALL.len(),
+            0..PaperSize::all().len(),
             1..40000,
             prop_oneof![Just(-2), Just(0), Just(7), Just(32), Just(40)],
         ),
@@ -475,7 +475,7 @@ fn document() -> impl Strategy<Value = Document> {
                 },
                 center,
                 units: if metric { Units::Metric } else { Units::Inches },
-                paper: PaperSize::ALL[paper],
+                paper: PaperSize::all()[paper],
                 magnification: f64::from(mag) / 100.0,
                 multiple_pages: multi,
                 transparent_color: trans,

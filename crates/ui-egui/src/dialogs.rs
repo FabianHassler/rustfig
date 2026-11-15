@@ -2065,9 +2065,11 @@ fn new_drawing_settings(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft) {
         ui.end_row();
         ui.label("Paper");
         egui::ComboBox::from_id_salt("new_drawing_paper")
+            // All of xfig's 29 sizes at once, as its paper menu.
+            .height(crate::theme::PAPER_LIST_HEIGHT)
             .selected_text(paper.name())
             .show_ui(ui, |ui| {
-                for ps in PaperSize::ALL {
+                for ps in PaperSize::all() {
                     if ui.selectable_label(ps == paper, ps.name()).clicked() {
                         set = Some(("paper_size", ps.name().to_string()));
                     }
@@ -3492,9 +3494,11 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                             ui.label("Paper size");
                             ui.add_enabled_ui(page_on, |ui| {
                                 let combo = egui::ComboBox::from_id_salt("export_paper")
+                                    // All of xfig's 29 sizes at once, as its paper menu.
+                                    .height(crate::theme::PAPER_LIST_HEIGHT)
                                     .selected_text(paper.name())
                                     .show_ui(ui, |ui| {
-                                        for p in PaperSize::ALL {
+                                        for p in PaperSize::all() {
                                             if ui.selectable_label(p == paper, p.name()).clicked() {
                                                 act.paper = Some(p);
                                             }
@@ -4167,9 +4171,11 @@ fn settings_dialog(app: &mut App, ctx: &egui::Context) {
                     .show(ui, |ui| {
                         ui.label("Paper");
                         egui::ComboBox::from_id_salt("paper")
+                            // All of xfig's 29 sizes at once, as its paper menu.
+                            .height(crate::theme::PAPER_LIST_HEIGHT)
                             .selected_text(s.paper.name())
                             .show_ui(ui, |ui| {
-                                for p in PaperSize::ALL {
+                                for p in PaperSize::all() {
                                     if ui.selectable_label(p == s.paper, p.name()).clicked() {
                                         cmds.push(("doc.set_paper", json!({"paper": p.name()})));
                                     }
