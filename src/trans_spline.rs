@@ -360,23 +360,13 @@ fn curve_slope(k: i32, seg: &Segment, t: f64) -> (f64, f64) {
     }
 }
 
-fn dist_to_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let len2 = dx * dx + dy * dy;
-    let u = if len2 > 0.0 {
-        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    (p.0 - a.0 - u * dx).hypot(p.1 - a.1 - u * dy)
-}
-
 /// The largest distance of a point of `pts` from the polyline `poly`.
 fn max_dist(pts: &[(f64, f64)], poly: &[(f64, f64)]) -> f64 {
+    let pt = |q: (f64, f64)| figbase::geom::Point::new(q.0, q.1);
     pts.iter()
         .map(|&p| {
             poly.windows(2)
-                .map(|w| dist_to_segment(p, w[0], w[1]))
+                .map(|w| figbase::geom::dist_to_segment(pt(p), pt(w[0]), pt(w[1])))
                 .fold(f64::INFINITY, f64::min)
         })
         .fold(0.0, f64::max)

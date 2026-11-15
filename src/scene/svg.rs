@@ -271,24 +271,7 @@ fn text(out: &mut String, t: &TextPrim) {
     out.push_str("</text>\n");
 }
 
-pub(crate) fn base64(data: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::with_capacity(data.len().div_ceil(3) * 4);
-    for c in data.chunks(3) {
-        let b = [
-            c.first().copied().unwrap_or(0),
-            c.get(1).copied().unwrap_or(0),
-            c.get(2).copied().unwrap_or(0),
-        ];
-        let v = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        let idx = |sh: u32| char::from(T.get(((v >> sh) & 63) as usize).copied().unwrap_or(b'A'));
-        s.push(idx(18));
-        s.push(idx(12));
-        s.push(if c.len() > 1 { idx(6) } else { '=' });
-        s.push(if c.len() > 2 { idx(0) } else { '=' });
-    }
-    s
-}
+pub(crate) use figbase::codec::base64;
 
 pub(crate) fn image_png(img: &RasterImage) -> Option<Vec<u8>> {
     // straight alpha; RGB when nothing is transparent, best compression

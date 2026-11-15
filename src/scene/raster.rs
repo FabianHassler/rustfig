@@ -3,7 +3,7 @@
 use super::pattern::{coverage, PatternFrame};
 use super::{textcache, Fill, Prim, Rgba, Scene, Stroke, SubPath, TextPrim};
 use crate::util::pdfpic::PdfPicture;
-use figbase::geom::{Affine, Point, Rect, Seg};
+use figbase::geom::{flatten_cubic, Affine, Point, Rect, Seg};
 use figbase::image::RasterImage;
 use figbase::style::{CapStyle, JoinStyle, Justify};
 use figbase::text::PathOp;
@@ -89,7 +89,8 @@ fn build_path(subpaths: &[SubPath], t: &Affine) -> Option<Path> {
                     }
                     Seg::Cubic(a, b, c) => {
                         let (a, b, c) = (t.apply(a), t.apply(b), t.apply(c));
-                        for q in flatten_cubic(at, a, b, c) {
+                        // within 0.2 device pixels
+                        for q in flatten_cubic(at, a, b, c, 0.2) {
                             pb.line_to(f(q.x), f(q.y));
                         }
                         at = c;
@@ -118,28 +119,6 @@ fn build_path(subpaths: &[SubPath], t: &Affine) -> Option<Path> {
 /// pixels, so that the chords stay within about a fifth of a pixel of the
 /// curve: few for a small circle, more for a large one (the number from the
 /// control polygon's second differences, a bound on the curvature).
-fn flatten_cubic(p0: Point, p1: Point, p2: Point, p3: Point) -> Vec<Point> {
-    const TOL: f64 = 0.2;
-    let dd = |a: Point, b: Point, c: Point| Point::new(a.x - 2.0 * b.x + c.x, a.y - 2.0 * b.y + c.y).len();
-    let d = dd(p0, p1, p2).max(dd(p1, p2, p3));
-    let n = if d.is_finite() {
-        (0.75 * d / TOL).sqrt().ceil().clamp(1.0, 1000.0) as usize
-    } else {
-        1
-    };
-    (1..=n)
-        .map(|i| {
-            let u = i as f64 / n as f64;
-            let v = 1.0 - u;
-            let (a, b, c, e) = (v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u);
-            Point::new(
-                a * p0.x + b * p1.x + c * p2.x + e * p3.x,
-                a * p0.y + b * p1.y + c * p2.y + e * p3.y,
-            )
-        })
-        .collect()
-}
-
 fn device_bbox(subpaths: &[SubPath], t: &Affine) -> Rect {
     let mut r = Rect::EMPTY;
     for s in subpaths {

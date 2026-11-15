@@ -2412,6 +2412,34 @@ fn load_picture_as(ctx: &mut Ctx, name: &str, genps: bool, keep_alpha: bool) -> 
         return Err(format!("No such picture file: {name}"));
     }
     let stream = open_stream(ctx, name)?;
+    load_stream(ctx, name, stream, genps, keep_alpha)
+}
+
+/// [`load_picture`] for a picture already in memory (a browser has no
+/// files): `data` is the file's content, gzip-compressed or not; `name`
+/// only names it in messages.
+pub fn load_picture_bytes(ctx: &mut Ctx, name: &str, data: Vec<u8>) -> Result<LoadedPicture, String> {
+    let (data, compression) = if data.starts_with(&[0x1f, 0x8b]) {
+        (gunzip(&data)?, Compression::Gzip)
+    } else {
+        (data, Compression::None)
+    };
+    let stream = PicStream {
+        name: name.to_string(),
+        path: PathBuf::from(name),
+        compression,
+        data,
+    };
+    load_stream(ctx, name, stream, false, true)
+}
+
+fn load_stream(
+    ctx: &mut Ctx,
+    name: &str,
+    stream: PicStream,
+    genps: bool,
+    keep_alpha: bool,
+) -> Result<LoadedPicture, String> {
     let Some(kind) = pic_type(&stream.data) else {
         return Err(format!("{name}: Unknown image format"));
     };
@@ -2757,29 +2785,7 @@ mod tests {
         assert!(pic.rgba.is_empty());
     }
 
-    fn crc32(data: &[u8]) -> u32 {
-        let mut crc = 0xffff_ffffu32;
-        for &b in data {
-            crc ^= u32::from(b);
-            for _ in 0..8 {
-                crc = if crc & 1 != 0 {
-                    (crc >> 1) ^ 0xedb8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-        !crc
-    }
-
-    fn adler32(data: &[u8]) -> u32 {
-        let (mut a, mut b) = (1u32, 0u32);
-        for &d in data {
-            a = (a + u32::from(d)) % 65521;
-            b = (b + a) % 65521;
-        }
-        b << 16 | a
-    }
+    use figbase::codec::{adler32, crc32};
 
     fn chunk(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
         let mut out = (body.len() as u32).to_be_bytes().to_vec();
