@@ -33,7 +33,10 @@
 //! - `subst FROM => TO`: C's literal text FROM is read as TO (C's output only).
 //! - `tokens T…`: the number right after each token starting with T is masked on both sides.
 //! - `mask TEXT`: lines containing TEXT compare by TEXT only.
-//! - `ignore PREFIX`: lines starting with PREFIX are left out on both sides.
+//! - `ignore PREFIX`: lines starting with PREFIX (after their blanks; `^PREFIX`: at column 0) are
+//!   left out on both sides.
+//! - `strip WORD`: the blank-separated WORD (and a number right after it, its value) is taken out
+//!   of every line on both sides, and blanks are collapsed.
 //!
 //! `when=KIND,…` after the numbers limits an entry to figures with such objects (`arcbox`,
 //! `turned-ellipse`, `pattern`, …; see `WHEN_KINDS`): an effect bound to an object kind is then
@@ -392,6 +395,8 @@ enum RuleKind {
     Mask(String),
     /// Lines starting with this are left out on both sides.
     Ignore(String),
+    /// This blank-separated word is taken out of every line, on both sides.
+    Strip(String),
 }
 
 #[derive(Clone, Debug)]
@@ -615,13 +620,36 @@ fn explains(rules: &[&Rule], order_only: bool, a: &[String], b: &[String]) -> bo
                 (a, b) = (m(&a), m(&b));
             }
             RuleKind::Ignore(prefix) => {
-                let keep = |v: &[String]| -> Vec<String> {
+                // `^PREFIX`: only lines that start with it, blanks included.
+                let hit = |l: &str| match prefix.strip_prefix('^') {
+                    Some(p) => l.starts_with(p),
+                    None => l.trim_start().starts_with(prefix.as_str()),
+                };
+                let keep = |v: &[String]| -> Vec<String> { v.iter().filter(|l| !hit(l)).cloned().collect() };
+                (a, b) = (keep(&a), keep(&b));
+            }
+            RuleKind::Strip(word) => {
+                let strip = |v: &[String]| -> Vec<String> {
                     v.iter()
-                        .filter(|l| !l.trim_start().starts_with(prefix.as_str()))
-                        .cloned()
+                        .map(|l| {
+                            let mut out: Vec<&str> = Vec::new();
+                            let mut after = false;
+                            for w in l.split_whitespace() {
+                                if w == word {
+                                    after = true;
+                                    continue;
+                                }
+                                // A number right after the word is its value (`shaded 0.200`).
+                                if std::mem::take(&mut after) && w.parse::<f64>().is_ok() {
+                                    continue;
+                                }
+                                out.push(w);
+                            }
+                            out.join(" ")
+                        })
                         .collect()
                 };
-                (a, b) = (keep(&a), keep(&b));
+                (a, b) = (strip(&a), strip(&b));
             }
         }
     }
@@ -715,6 +743,7 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
                 "tokens" if !args.is_empty() => RuleKind::Tokens(args.split_whitespace().map(str::to_string).collect()),
                 "mask" if !args.is_empty() => RuleKind::Mask(args.to_string()),
                 "ignore" if !args.is_empty() => RuleKind::Ignore(args.to_string()),
+                "strip" if !args.is_empty() => RuleKind::Strip(args.to_string()),
                 "ltrim" => {
                     let mut q = args.split_whitespace();
                     let (Some(prefix), Some(after)) = (q.next(), q.next()) else {
@@ -1425,7 +1454,7 @@ impl Worker<'_> {
             self.r_bin,
             &["fig2dev"],
             lang,
-            &[],
+            opts,
             fig,
             &self.r_dir.join(format!("out.{ext}")),
         );
@@ -1457,8 +1486,10 @@ impl Worker<'_> {
                     }
                 })
         } else {
-            self.cache
-                .raster(key.as_deref(), || drawn::raster(&c.output, decode, &self.c_dir))
+            // `.gs`: drawn after ghostscript's PDF rewrite (PDF too, since 2026-11-15).
+            self.cache.raster(key.map(|k| format!("{k}.gs")).as_deref(), || {
+                drawn::raster(&c.output, decode, &self.c_dir)
+            })
         };
         let ri = drawn::raster(&r.output, decode, &self.r_dir);
         let (ci, ri) = match (ci, ri) {
@@ -1998,6 +2029,27 @@ mod tests {
             &c,
             &lines("\\pgfsetroundcap\n\\draw (0,1);")
         ));
+
+        let strip = rule(RuleKind::Strip("shaded".into()));
+        let c = lines("box height 0.125  with .nw at 3,9");
+        assert!(explains(
+            &[&strip],
+            false,
+            &c,
+            &lines("box height 0.125 shaded with .nw at 3,9")
+        ));
+        assert!(!explains(
+            &[&strip],
+            false,
+            &c,
+            &lines("box height 0.25 shaded with .nw at 3,9")
+        ));
+
+        // `^`: only at column 0, so the indented header of a table stays.
+        let anchored = rule(RuleKind::Ignore("^colrtable".into()));
+        let c = lines("  colrtable 1\n\t0 0 0\ncolrtable 38 0 -710636352 0;");
+        assert!(explains(&[&anchored], false, &c, &lines("  colrtable 1\n\t0 0 0")));
+        assert!(!explains(&[&anchored], false, &c, &lines("  colrtable 2\n\t0 0 0")));
     }
 
     #[test]

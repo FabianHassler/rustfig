@@ -64,13 +64,13 @@ pub fn raster(bytes: &[u8], decode: Decode, tmp: &Path) -> Result<Vec<u8>, Strin
     let _ = std::fs::remove_file(&output);
     // PostScript and PDF are drawn by poppler, as PDF: ghostscript turns PostScript into PDF
     // (patterns stay patterns) but its own bitmaps widen pattern lines and hard-edge them, which
-    // RustFig does not imitate.
-    let poppler = |pdf: bool, eps: bool| -> Result<Vec<u8>, String> {
+    // RustFig does not imitate. A PDF passes through ghostscript too: RustFig names the standard
+    // fonts without embedding them, C's PDF (made by ghostscript) embeds ghostscript's; rewritten,
+    // both are drawn with the same fonts instead of whatever poppler finds on the machine.
+    let poppler = |eps: bool| -> Result<Vec<u8>, String> {
         std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
         let as_pdf = tmp.join("raster.pdf");
-        if pdf {
-            std::fs::write(&as_pdf, bytes).map_err(|e| e.to_string())?;
-        } else {
+        {
             let mut c = Command::new(std::env::var_os("RUSTFIG_GS").unwrap_or_else(|| "gs".into()));
             c.args([
                 "-q",
@@ -97,9 +97,8 @@ pub fn raster(bytes: &[u8], decode: Decode, tmp: &Path) -> Result<Vec<u8>, Strin
         std::fs::read(root.with_extension("pgm")).map_err(|e| format!("pdftoppm wrote no image: {e}"))
     };
     match decode {
-        Decode::Pdf => poppler(true, false),
-        Decode::Eps => poppler(false, true),
-        Decode::Ps => poppler(false, false),
+        Decode::Pdf | Decode::Ps => poppler(false),
+        Decode::Eps => poppler(true),
         Decode::Image => Ok(bytes.to_vec()),
         Decode::Netpbm(program) => {
             std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
