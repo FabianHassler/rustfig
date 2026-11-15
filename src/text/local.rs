@@ -188,7 +188,10 @@ fn face_name(family: &str, label: &str) -> String {
 
 fn face_names(info: &fontdb::FaceInfo) -> Vec<String> {
     let label = style_label(info);
-    info.families.iter().map(|(family, _)| face_name(family, &label)).collect()
+    info.families
+        .iter()
+        .map(|(family, _)| face_name(family, &label))
+        .collect()
 }
 
 fn find_id(db: &Database, name: &str) -> Option<fontdb::ID> {
@@ -273,7 +276,9 @@ pub struct LocalFace {
 
 fn faces_cache() -> std::sync::MutexGuard<'static, Option<Arc<Vec<LocalFace>>>> {
     static C: std::sync::OnceLock<Mutex<Option<Arc<Vec<LocalFace>>>>> = std::sync::OnceLock::new();
-    C.get_or_init(|| Mutex::new(None)).lock().unwrap_or_else(|e| e.into_inner())
+    C.get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 /// Every installed face with the Latin letters, by family (empty with the
