@@ -210,10 +210,10 @@ fn rasterize_in_bands(
 }
 
 use fig2dev::scene::build::{Builder, TextOptions};
-use fig2dev::scene::{picture_prims, stroke};
+use fig2dev::scene::picture_prims;
 use rustfig_format::bridge::FigObject;
 use rustfig_geom::{ArrowSpec, Point, Rect, Seg};
-use rustfig_model::{Arrow, ColorRef, Document, Object, ObjectKind, PolyKind, Style};
+use rustfig_model::{Arrow, ColorRef, Document, Object, ObjectKind, PolyKind};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -351,21 +351,6 @@ fn leaf_prims(doc: &Document, leaves: &[(&Object, bool)], opts: &SceneOptions) -
 
 fn color(doc: &Document, c: ColorRef) -> Rgba {
     Rgba::opaque(doc.rgb(c))
-}
-
-/// The stroke for an object's style. `round_dots`: fig2dev draws dotted
-/// ellipses and closed splines with round caps (dots); other objects use
-/// their cap style.
-fn stroke_for(doc: &Document, s: &Style, round_dots: bool) -> Option<Stroke> {
-    stroke(
-        s.thickness,
-        s.line,
-        s.style_val,
-        color(doc, s.pen_color),
-        s.cap,
-        s.join,
-        round_dots,
-    )
 }
 
 /// An arrowhead as the geometry draws it.
@@ -537,17 +522,13 @@ fn object_prims(
                 return;
             }
             let pic = p.picture.as_ref();
-            let frame = if p.style.thickness > 0 {
-                stroke_for(doc, &p.style, false)
-            } else {
-                None
-            };
+            // xfig shows no frame around a picture, whatever its line thickness.
             picture_prims(
-                r.corners(),
+                fig2dev::scene::picture_corners(&p.points).unwrap_or_else(|| r.corners()),
                 pic.and_then(|pic| pic.image.clone()),
                 pic.is_some_and(|pic| pic.flipped),
                 pic.map(|pic| pic.file.as_str()).unwrap_or_default(),
-                frame,
+                None,
                 out,
             );
         }

@@ -1,0 +1,14 @@
+/* XPM */
+static char *quadrants[] = {
+"8 6 5 1",
+"# c #000000",
+"r c #ff0000",
+"g c #00a000",
+"b c #0000ff",
+"y c #ffc800",
+"#rrrgggg",
+"r#rrgggg",
+"rr#rgggg",
+"bbb#yyyy",
+"bbbb#yyy",
+"bbbby#yy"};

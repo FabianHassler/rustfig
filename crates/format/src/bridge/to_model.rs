@@ -319,7 +319,13 @@ impl Conv<'_> {
                 lo = pt(lo.x.min(p.x), lo.y.min(p.y));
                 hi = pt(hi.x.max(p.x), hi.y.max(p.y));
             }
-            points = vec![lo, pt(hi.x, lo.y), hi, pt(lo.x, hi.y)];
+            let rect = vec![lo, pt(hi.x, lo.y), hi, pt(lo.x, hi.y)];
+            // A picture keeps its turn (genps.c reads it from the first and third point): the
+            // same rectangle, starting at the corner the file starts with.
+            points = match (kind == PolyKind::Picture).then(|| fig2dev::scene::picture_corners(&points)) {
+                Some(Some(c)) => c.to_vec(),
+                _ => rect,
+            };
         }
         Polyline {
             kind,

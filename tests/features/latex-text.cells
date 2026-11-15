@@ -1,0 +1,10 @@
+# latex-text: case x0 y0 x1 y1 (Fig units); marks 300 300 and 8850 5250, 150 square
+math-left 600 600 3300 2100
+math-center 3300 600 6000 2100
+math-right 6000 600 8700 2100
+command-left 600 2100 3300 3600
+command-center 3300 2100 6000 3600
+command-right 6000 2100 8700 3600
+braces-left 600 3600 3300 5100
+braces-center 3300 3600 6000 5100
+braces-right 6000 3600 8700 5100

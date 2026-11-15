@@ -638,6 +638,141 @@ fn text_group() -> Group {
     group("text", cell, 2, draws)
 }
 
+/// LaTeX text (the special flag): xfig shows the source in the text's font, as RustFig does with
+/// typesetting off; justification and angle as for any text.
+fn latex_text_group() -> Group {
+    let cell = (2700, 1500);
+    let mut draws: Draws = Vec::new();
+    for (name, src) in [
+        ("math", "$x^2+y_1$"),
+        ("command", "\\\\alpha\\\\cdot\\\\beta"),
+        ("braces", "\\\\frac{a}{b}"),
+    ] {
+        for (jname, just) in [("left", 0), ("center", 1), ("right", 2)] {
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| {
+                let tx = x + [300, 1350, 2400][just as usize];
+                format!("4 {just} 0 50 -1 0 20 0.0000 6 240 1500 {tx} {} {src}\\001\n", y + 800)
+            });
+            draws.push((format!("{name}-{jname}"), f));
+        }
+    }
+    group("latex-text", cell, 3, draws)
+}
+
+/// The picture every case of [`pictures_group`] shows: 8 × 6 pixels, four colored quadrants
+/// (red top left, green top right, blue bottom left, yellow bottom right) and a black diagonal
+/// from the top-left corner, so that a flip or a mirror shows.
+fn picture_pixel(x: u32, y: u32) -> [u8; 3] {
+    if x == y {
+        return [0, 0, 0];
+    }
+    match (x < 4, y < 3) {
+        (true, true) => [255, 0, 0],
+        (false, true) => [0, 160, 0],
+        (true, false) => [0, 0, 255],
+        (false, false) => [255, 200, 0],
+    }
+}
+
+const PICTURE_SIZE: (u32, u32) = (8, 6);
+
+/// The picture files of [`pictures_group`], in `dir/pictures/`: PNG, GIF, PPM, XPM and XBM (black
+/// where the color picture is dark: the diagonal and the blue quadrant).
+fn write_pictures(dir: &Path) -> Result<(), String> {
+    let dir = dir.join("pictures");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let (w, h) = PICTURE_SIZE;
+    let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb(picture_pixel(x, y)));
+    for (name, format) in [
+        ("quadrants.png", image::ImageFormat::Png),
+        ("quadrants.gif", image::ImageFormat::Gif),
+    ] {
+        img.save_with_format(dir.join(name), format)
+            .map_err(|e| format!("{name}: {e}"))?;
+    }
+    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+    ppm.extend_from_slice(img.as_raw());
+    std::fs::write(dir.join("quadrants.ppm"), ppm).map_err(|e| format!("quadrants.ppm: {e}"))?;
+    let colors = [
+        ([0u8, 0, 0], '#'),
+        ([255, 0, 0], 'r'),
+        ([0, 160, 0], 'g'),
+        ([0, 0, 255], 'b'),
+        ([255, 200, 0], 'y'),
+    ];
+    let mut xpm = format!(
+        "/* XPM */\nstatic char *quadrants[] = {{\n\"{w} {h} {} 1\",\n",
+        colors.len()
+    );
+    for (c, k) in colors {
+        xpm.push_str(&format!("\"{k} c #{:02x}{:02x}{:02x}\",\n", c[0], c[1], c[2]));
+    }
+    for y in 0..h {
+        let row: String = (0..w)
+            .map(|x| {
+                colors
+                    .iter()
+                    .find(|(c, _)| *c == picture_pixel(x, y))
+                    .map_or('#', |(_, k)| *k)
+            })
+            .collect();
+        xpm.push_str(&format!("\"{row}\"{}\n", if y + 1 < h { "," } else { "};" }));
+    }
+    write(&dir.join("quadrants.xpm"), &xpm)?;
+    // XBM: rows of bytes, least significant bit first; a set bit is drawn in the pen color.
+    let mut bytes = Vec::new();
+    for y in 0..h {
+        let mut b = 0u8;
+        for x in 0..w {
+            let p = picture_pixel(x, y);
+            if p == [0, 0, 0] || p == [0, 0, 255] {
+                b |= 1 << x;
+            }
+        }
+        bytes.push(format!("0x{b:02x}"));
+    }
+    let xbm = format!(
+        "#define quadrants_width {w}\n#define quadrants_height {h}\nstatic unsigned char quadrants_bits[] = {{\n   {}}};\n",
+        bytes.join(", ")
+    );
+    write(&dir.join("quadrants.xbm"), &xbm)
+}
+
+/// Pictures: each format as it is and flipped (xfig's flip flag: turned about the diagonal from
+/// the first corner), and the PNG with its corners given in other orders (mirrored, turned).
+fn pictures_group() -> Group {
+    let cell = (2100, 1800);
+    fn picture(x: i32, y: i32, file: &str, flipped: i32, order: usize) -> String {
+        let (w, h) = (1600, 1200);
+        let (a, b, c, d) = (x + 250, y + 300, x + 250 + w, y + 300 + h);
+        let corners = [(a, b), (c, b), (c, d), (a, d)];
+        let mut pts: Vec<(i32, i32)> = (0..4).map(|k| corners[(k + order) % 4]).collect();
+        if order >= 4 {
+            // Mirrored: the corners the other way round.
+            pts = vec![(c, b), (a, b), (a, d), (c, d)];
+        }
+        pts.push(pts[0]);
+        let p: Vec<String> = pts.iter().map(|(x, y)| format!("{x} {y}")).collect();
+        format!(
+            "2 5 0 1 0 -1 50 -1 -1 0.000 0 0 -1 0 0 5\n\t{flipped} pictures/{file}\n\t {}\n",
+            p.join(" ")
+        )
+    }
+    let mut draws: Draws = Vec::new();
+    for ext in ["png", "gif", "ppm", "xpm", "xbm"] {
+        for flipped in [0, 1] {
+            let file = format!("quadrants.{ext}");
+            let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| picture(x, y, &file, flipped, 0));
+            draws.push((format!("{ext}{}", if flipped == 1 { "-flipped" } else { "" }), f));
+        }
+    }
+    for (name, order) in [("png-turned", 1usize), ("png-upside-down", 2), ("png-mirrored", 4)] {
+        let f: Box<dyn Fn(i32, i32) -> String> = Box::new(move |x, y| picture(x, y, "quadrants.png", 0, order));
+        draws.push((name.to_string(), f));
+    }
+    group("pictures", cell, 3, draws)
+}
+
 fn groups() -> Vec<Group> {
     vec![
         arrow_group("arrows-polyline", polyline_arrow),
@@ -656,6 +791,8 @@ fn groups() -> Vec<Group> {
         splines_group(),
         depths_group(),
         text_group(),
+        pictures_group(),
+        latex_text_group(),
     ]
 }
 
@@ -664,6 +801,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let filter = std::env::var("XFIG_FEATURES_FILTER").unwrap_or_default();
     let groups: Vec<Group> = groups().into_iter().filter(|g| g.name.contains(&filter)).collect();
+    write_pictures(&dir)?;
     for g in &groups {
         write(&dir.join(format!("{}.fig", g.name)), &g.fig())?;
         write(&dir.join(format!("{}.cells", g.name)), &g.cells())?;
