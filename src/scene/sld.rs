@@ -19,7 +19,7 @@ use std::collections::HashMap;
 const MAXHIST: usize = 32767;
 
 /// netpbm's `autocad.h`: AutoCAD's 256 standard colours as RGB.
-const ACAD_COLORS: [[u8; 3]; 256] = [
+pub const ACAD_COLORS: [[u8; 3]; 256] = [
     [0, 0, 0],
     [255, 0, 0],
     [255, 255, 0],
