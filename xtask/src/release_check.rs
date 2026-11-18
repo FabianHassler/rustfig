@@ -40,7 +40,8 @@
 //!
 //! `when=KIND,…` after the numbers limits an entry to figures with such objects (`arcbox`,
 //! `turned-ellipse`, `pattern`, …; see `WHEN_KINDS`): an effect bound to an object kind is then
-//! accepted only where that kind is.
+//! accepted only where that kind is. `opts=-X` limits an entry to option-matrix runs whose first
+//! option is `-X` (a C bug that only that option shows).
 //!
 //! `order-only` accepts outputs that have the same lines in another order (the order of equal
 //! depths, entry 63; for figures too large to renumber their depths) after the rules.
@@ -226,6 +227,8 @@ struct Accept {
     order_only: bool,
     /// `when=KIND,…`: the entry holds only for figures with such objects ([`fig_has`]).
     when: Vec<String>,
+    /// `opts=-X`: the entry holds only for option-matrix runs whose first option is `-X`.
+    opts: Option<String>,
     /// The rules of this entry's numbers (all languages; the compared one is chosen on use).
     rules: Vec<Rule>,
     line: usize,
@@ -250,6 +253,7 @@ const WHEN_KINDS: &[&str] = &[
     "leading-blank",
     "turned-text",
     "undefined-color",
+    "renumbered-color",
     "hollow-fork",
     "latin1-text",
     "arrow",
@@ -335,7 +339,23 @@ fn fig_has(path: &Path, kinds: &[String]) -> bool {
     if kinds.iter().any(|k| k == "undefined-color") && uses_undefined_color(&text) {
         return true;
     }
+    if kinds.iter().any(|k| k == "renumbered-color") && has_renumbered_colors(&text) {
+        return true;
+    }
     text.lines().any(|l| kinds.iter().any(|k| is_kind(k, l)))
+}
+
+/// Whether the figure's user colors (`0 N #rrggbb` lines) are not numbered 32, 33, … in file
+/// order: C renumbers them so on reading, and its cgm driver then looks colors up by the
+/// renumbered index (entry 80).
+fn has_renumbered_colors(text: &str) -> bool {
+    text.lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            (f.next() == Some("0")).then(|| f.next()?.parse::<i32>().ok()).flatten()
+        })
+        .zip(32..)
+        .any(|(n, want)| n != want)
 }
 
 /// Whether an object's pen or fill is a user color (32 and up) the figure does not define
@@ -674,9 +694,15 @@ impl Accept {
         pairs.iter().any(|(a, b)| explains(&rules, self.order_only, a, b))
     }
 
-    /// Whether the entry is for `lang` and `figure` (repo-relative; `root` for `when=`).
-    fn holds(&self, root: &Path, lang: &str, figure: &str) -> bool {
-        self.matches(lang, figure) && (self.when.is_empty() || fig_has(&root.join(figure), &self.when))
+    /// Whether the entry is for `lang` and `figure` (repo-relative; `root` for `when=`) run with
+    /// `opts` (the option-matrix options, blank-separated; empty for a plain run).
+    fn holds(&self, root: &Path, lang: &str, figure: &str, opts: &str) -> bool {
+        self.matches(lang, figure)
+            && self
+                .opts
+                .as_ref()
+                .is_none_or(|o| opts.split_whitespace().next() == Some(o.as_str()))
+            && (self.when.is_empty() || fig_has(&root.join(figure), &self.when))
     }
 
     fn matches(&self, lang: &str, figure: &str) -> bool {
@@ -778,11 +804,14 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
         let mut nums = Vec::new();
         let mut order_only = false;
         let mut when = Vec::new();
+        let mut opts = None;
         for w in rest.split_whitespace() {
             if w.starts_with('#') {
                 nums.push(w.to_string());
             } else if w == "order-only" && !order_only {
                 order_only = true;
+            } else if let Some(o) = w.strip_prefix("opts=").filter(|o| o.starts_with('-') && opts.is_none()) {
+                opts = Some(o.to_string());
             } else if let Some(k) = w.strip_prefix("when=") {
                 for kind in k.split(',') {
                     if !WHEN_KINDS.contains(&kind) {
@@ -807,6 +836,7 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
             nums,
             order_only,
             when,
+            opts,
             rules: Vec::new(),
             line: i + 1,
             used: AtomicUsize::new(0),
@@ -818,9 +848,14 @@ fn read_accepts(path: &Path) -> Result<Vec<Accept>, String> {
             .filter(|r| a.nums.contains(&r.num) && (a.lang == "*" || a.lang == r.lang))
             .cloned()
             .collect();
-        if (a.lang == "*" || a.figure.ends_with('*')) && a.rules.is_empty() && !a.order_only && a.when.is_empty() {
+        if (a.lang == "*" || a.figure.ends_with('*'))
+            && a.rules.is_empty()
+            && !a.order_only
+            && a.when.is_empty()
+            && a.opts.is_none()
+        {
             return Err(format!(
-                "{}:{}: an entry for a whole language or a prefix needs a rule for its #N, order-only or when=",
+                "{}:{}: an entry for a whole language or a prefix needs a rule for its #N, order-only, when= or opts=",
                 path.display(),
                 a.line
             ));
@@ -1131,26 +1166,37 @@ fn untied(text: &str) -> Option<Vec<String>> {
     Some(variants)
 }
 
-/// Whether C fig2dev writes an empty xbm for a figure that has a thick black line (a netpbm
-/// problem on this machine).
-fn c_xbm_is_blank(c_bin: &Path, dir: &Path) -> bool {
-    let _ = std::fs::create_dir_all(dir);
-    let fig = dir.join("probe.fig");
-    let text = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
-                2 1 0 8 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 0 0 1200 0\n";
-    if std::fs::write(&fig, text).is_err() {
-        return false;
-    }
-    let r = convert(c_bin, &[], "xbm", &[], &fig, &dir.join("probe.xbm"));
-    let body = String::from_utf8_lossy(&r.output);
-    r.ok && body.contains("0x") && body.split("0x").skip(1).all(|h| h.starts_with("00"))
-}
-
 /// The fixtures every option of the option matrix runs on.
 const MATRIX_FIGURES: &[&str] = &[
     "crates/engine/tests/fixtures/lines.fig",
     "crates/engine/tests/fixtures/arcs.fig",
     "crates/engine/tests/fixtures/text.fig",
+];
+
+/// The general options (C's help, "General Options (all drivers)"), run on every language, with
+/// the man page's examples (`-D +10,40,55:70,80`, `-G .25:1cm`, `-G 1in`, `-G :1/2in`).
+const GENERAL_OPTIONS: &[&[&str]] = &[
+    &["-D", "+10,40,55:70,80"],
+    &["-D", "-50"],
+    &["-K", "-D", "+50"],
+    &["-E", "ISO-8859-1"],
+    &["-G", ".25:1cm"],
+    &["-G", "1in"],
+    &["-G", ":1/2in"],
+    &["-m", "2"],
+    &["-s", "20"],
+    &["-Z", "3"],
+    &["-Z", "3w"],
+    &["-Z", ":2"],
+];
+
+/// The man page's examples of language options, beside the sample values of [`sample_arg`].
+const MAN_EXAMPLES: &[(&str, &[&str])] = &[
+    ("pict2e", &["-C", "0"]),
+    ("pict2e", &["-i", "$HOME/Figures/"]),
+    ("pict2e", &["-R", "3"]),
+    ("gbx", &["-f", "5.3"]),
+    ("pstricks", &["-n", "3"]),
 ];
 
 /// A sample value for an option's argument, by the name C's help gives it; `None` for an
@@ -1191,7 +1237,8 @@ fn sample_arg(lang: &str, letter: char, name: &str) -> Option<&'static str> {
 }
 
 /// The option matrix: for each language, one option set per option letter C's help lists
-/// (`fig2dev -L lang -h`, the language's section), with a sample argument; and the options
+/// (`fig2dev -L lang -h`, the language's section), with a sample argument, then the general
+/// options and the man page's examples ([`GENERAL_OPTIONS`], [`MAN_EXAMPLES`]); and the options
 /// left out (an argument that needs a file, or one of unknown kind), as `lang -X name`.
 fn option_matrix(c_bin: &Path, langs: &[&str]) -> (Vec<(String, Vec<String>)>, Vec<String>) {
     let (mut matrix, mut skipped) = (Vec::new(), Vec::new());
@@ -1239,6 +1286,15 @@ fn option_matrix(c_bin: &Path, langs: &[&str]) -> (Vec<(String, Vec<String>)>, V
                 matrix.push(((*lang).to_string(), opts));
             }
         }
+        let extra = GENERAL_OPTIONS
+            .iter()
+            .chain(MAN_EXAMPLES.iter().filter(|(l, _)| l == lang).map(|(_, o)| o));
+        for o in extra {
+            let opts: Vec<String> = o.iter().map(|s| (*s).to_string()).collect();
+            if !matrix.iter().any(|(l, m)| l == lang && *m == opts) {
+                matrix.push(((*lang).to_string(), opts));
+            }
+        }
     }
     (matrix, skipped)
 }
@@ -1251,7 +1307,7 @@ fn shared_with_eps<'a>(opts: &[&'a str]) -> Vec<&'a str> {
         .and_then(|o| o.strip_prefix('-'))
         .and_then(|o| o.chars().next())
     {
-        Some('D' | 'K' | 'm' | 's' | 'Z' | 'G' | 'b' | 'g' | 'F' | 'N') => opts.to_vec(),
+        Some('D' | 'K' | 'E' | 'm' | 's' | 'Z' | 'G' | 'b' | 'g' | 'F' | 'N') => opts.to_vec(),
         _ => Vec::new(),
     }
 }
@@ -1575,14 +1631,12 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let _ = std::fs::remove_dir_all(&shots);
     let _ = std::fs::create_dir_all(&shots);
     let cache = Cache::new(out.join("c-cache"), &c_bin);
-    // C's xbm goes through netpbm's `ppmtopgm | pgmtopbm | pbmtoxbm`; some netpbm builds turn
-    // the whole picture white there (seen on macOS, 2026-11-14), which is not C's doing.
-    let xbm_blank = c_xbm_is_blank(&c_bin, &out.join("xbm-probe"));
+    // C's own bitmaps are not the reference (its EPS is), so C's xbm, which some netpbm builds
+    // turn white in `pgmtopbm` (seen on macOS, 2026-11-14), does not matter.
     let langs: Vec<&str> = LANGUAGES
         .iter()
         .map(|l| l.0)
         .chain(drawn::DRAWN.iter().map(|d| d.0))
-        .filter(|l| !(xbm_blank && *l == "xbm"))
         .collect();
     let mut jobs: Vec<(usize, &str, Vec<String>)> = figs
         .iter()
@@ -1636,7 +1690,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
                         // Images only of differences not listed, and not too many of them.
                         let listed = accepts
                             .iter()
-                            .any(|a| a.holds(root, lang, rel) && a.explains(lang, &Pairs::new()));
+                            .any(|a| a.holds(root, lang, rel, &opts.join(" ")) && a.explains(lang, &Pairs::new()));
                         if !listed && shots_written.fetch_add(1, Ordering::Relaxed) < MAX_SHOTS {
                             for (img, side) in images.iter().zip(["c", "r", "d"]) {
                                 let _ = std::fs::write(shots.join(format!("{}-{side}.png", shot_name(lang, rel))), img);
@@ -1677,7 +1731,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
             let pairs = if let Outcome::Differ(.., p) = o { p } else { &empty };
             accepts
                 .iter()
-                .find(|a| a.holds(root, lang, fig) && a.explains(lang, pairs))
+                .find(|a| a.holds(root, lang, fig, opts) && a.explains(lang, pairs))
                 .inspect(|a| {
                     a.used.fetch_add(1, Ordering::Relaxed);
                 })
@@ -1737,9 +1791,6 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         MATRIX_FIGURES.len(),
         esc(&skipped_options.join(", "))
     );
-    if xbm_blank {
-        h.push_str("<p class=bad>xbm not compared: C fig2dev's xbm is empty on this machine (netpbm's pgmtopbm turns the picture white).</p>");
-    }
     let _ = write!(
         h,
         "<p>{} figures × {} languages; C fig2dev {}; accepted differences from {} ({} entries{}).</p>\
@@ -2061,6 +2112,7 @@ mod tests {
             nums: vec!["#1".into()],
             order_only: false,
             when: Vec::new(),
+            opts: None,
             rules: Vec::new(),
             line: 1,
             used: AtomicUsize::new(0),
@@ -2069,5 +2121,21 @@ mod tests {
         assert!(!a("svg", "old/x.fig").matches("tikz", "old/x.fig"));
         assert!(a("*", "old/*").matches("tikz", "old/y.fig"));
         assert!(!a("*", "old/*").matches("tikz", "crates/y.fig"));
+
+        // User colors not numbered 32, 33, … in file order (entry 80).
+        assert!(has_renumbered_colors("0 49 #444444\n0 80 #73758c\n"));
+        assert!(has_renumbered_colors("0 33 #444444\n"));
+        assert!(!has_renumbered_colors("0 32 #444444\n0 33 #73758c\n2 1 0 1 33 7\n"));
+
+        // opts=-X: only option-matrix runs whose first option is -X.
+        let root = Path::new(".");
+        let with_g = Accept {
+            opts: Some("-g".into()),
+            ..a("tk", "old/*")
+        };
+        assert!(with_g.holds(root, "tk", "old/x.fig", "-g red"));
+        assert!(!with_g.holds(root, "tk", "old/x.fig", ""));
+        assert!(!with_g.holds(root, "tk", "old/x.fig", "-G 1in"));
+        assert!(a("tk", "old/*").holds(root, "tk", "old/x.fig", "-g red"));
     }
 }
