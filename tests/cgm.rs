@@ -175,3 +175,30 @@ fn same_as_fig2dev() {
         assert!(same * 10 >= total * 9, "{same} of {total} identical");
     }
 }
+
+#[test]
+fn shades_of_user_colors_not_starting_at_32() {
+    // C bug #80: the reader renumbers user colors 49 and 80 to 32 and 33; gencgm.c looked
+    // them up by their number in the file and wrote uninitialized RGB for their shades.
+    let fig = concat!(
+        "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n",
+        "0 49 #444444\n",
+        "0 80 #73758c\n",
+        "2 2 0 1 0 80 50 -1 10 0.000 0 0 -1 0 0 5\n",
+        "\t 0 0 1200 0 1200 1200 0 1200 0 0\n",
+    );
+    let (out, msgs, exit) = run_with("cgm", fig.as_bytes(), None, &[], false).unwrap();
+    assert!(msgs.is_empty(), "{msgs:?}");
+    assert_eq!(exit, 0);
+    let table: Vec<&str> = out.lines().filter(|l| l.starts_with("colrtable 3")).collect();
+    assert!(!table.is_empty(), "{out}");
+    for l in table {
+        let rgb: Vec<i64> = l
+            .trim_end_matches(';')
+            .split_whitespace()
+            .skip(2)
+            .map(|v| v.parse().unwrap())
+            .collect();
+        assert!(rgb.iter().all(|v| (0..=0x8c).contains(v)), "{l}");
+    }
+}

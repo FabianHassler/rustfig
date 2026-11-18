@@ -216,10 +216,11 @@ fn getrgb(ctx: &mut Ctx, color: i32) -> (i32, i32, i32) {
     if let Some(c) = STDCOLS.get(color as usize).filter(|_| color < NUM_STD_COLS as i32) {
         return (i32::from(c.r), i32::from(c.g), i32::from(c.b));
     }
-    let found = ctx
-        .user_col_indx
-        .iter()
-        .position(|&i| i == color)
+    // The reader has renumbered user colours to 32, 33, ...; C looks the renumbered colour up
+    // by its number in the file (`user_col_indx`), so in a figure whose user colours do not
+    // start at 32 its tints and shades get uninitialised values (C bug #80).
+    let found = usize::try_from(color - NUM_STD_COLS as i32)
+        .ok()
         .and_then(|i| ctx.user_colors.get(i));
     match found {
         Some(u) => (u.r, u.g, u.b),

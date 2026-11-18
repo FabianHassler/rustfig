@@ -15,7 +15,7 @@ fn svg(fig: &str) -> String {
 
 #[test]
 fn shades_and_tints_of_red() {
-    // gensvg.c let red into the blue part: a shade of red came out #7f807f.
+    // Shades and tints keep the hue (C's gensvg.c does the same: #7f0000, #ff7f7f).
     let box_with = |fill: i32| {
         format!(
             "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
