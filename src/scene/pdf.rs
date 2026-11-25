@@ -1,5 +1,8 @@
-//! PDF backend (pdf-writer). Text uses the standard 14 PDF fonts; characters
-//! beyond WinAnsi are set in Type 3 fonts built from RustFig's glyph outlines.
+//! PDF backend (pdf-writer). Text in Times, Helvetica, Courier, Symbol and
+//! ZapfDingbats uses the standard 14 PDF fonts; the other PostScript fonts
+//! embed a subset of the face figbase draws them with (as installed fonts
+//! do); characters beyond WinAnsi are set in Type 3 fonts built from
+//! RustFig's glyph outlines.
 
 use super::localfont::{subset_tag, GlyphSet};
 use super::output::{Meta, CREATOR};
@@ -339,13 +342,74 @@ fn outline_text(c: &mut Ctx, t: &TextPrim) {
     c.c.fill_nonzero();
 }
 
-/// Text in an installed font: a CID font (Identity-H) with a subset of the
+/// How a text in an embedded font is drawn: the face, and the bold or slant
+/// it lacks.
+struct Embedded<'a> {
+    font: &'a std::sync::Arc<figbase::text::LocalFont>,
+    synth_bold: bool,
+    synth_italic: bool,
+    /// Characters the face lacks are set in Type 3 fonts from figbase's
+    /// outlines (which take them from the fallback faces, as the raster
+    /// does); else they show `.notdef`.
+    t3_missing: bool,
+}
+
+/// The PostScript fonts outside the standard 14 (AvantGarde, Bookman,
+/// Helvetica Narrow, New Century Schoolbook, Palatino, Zapf Chancery): the
+/// face figbase draws them with is embedded, as C's PDF (through
+/// ghostscript) embeds the URW clones.
+fn ps_embedded(t: &TextPrim) -> Option<figbase::text::PsFace> {
+    if !t.postscript || !matches!(t.font, 4..=11 | 20..=31 | 33) {
+        return None;
+    }
+    figbase::text::ps_face(t.font).filter(|p| p.font.embeddable)
+}
+
+/// The Type 3 width of a run of codes, in text space units of size 1000.
+fn t3_advance(c: &Ctx, codes: &[(usize, u8)]) -> f64 {
+    codes
+        .iter()
+        .map(|&(fi, code)| {
+            c.t3.get(fi)
+                .and_then(|fnt| fnt.glyphs.get(usize::from(code).saturating_sub(1)))
+                .map_or(0.0, |g| g.adv)
+        })
+        .sum()
+}
+
+/// Show Type 3 codes, switching fonts between runs.
+fn show_t3(c: &mut Ctx, codes: &[(usize, u8)], size: f64) {
+    let mut k = 0;
+    while let Some(&(fi, _)) = codes.get(k) {
+        let run: Vec<u8> = codes
+            .iter()
+            .skip(k)
+            .take_while(|(g, _)| *g == fi)
+            .map(|&(_, b)| b)
+            .collect();
+        k += run.len();
+        c.c.set_font(Name(format!("T3_{fi}").as_bytes()), f(size));
+        c.c.show(Str(&run));
+    }
+}
+
+/// Text in an embedded font: a CID font (Identity-H) with a subset of the
 /// font embedded; the widths come from the font.
-fn local_text(c: &mut Ctx, t: &TextPrim, font: &std::sync::Arc<figbase::text::LocalFont>) {
+fn local_text(c: &mut Ctx, t: &TextPrim, e: &Embedded<'_>) {
+    let font = e.font;
     let size = super::font_px(t.size) * c.k;
     let (x, y) = c.p(t.origin);
     let (s, co) = t.angle.sin_cos();
+    c.c.save_state();
     c.fill_rgb(t.color);
+    if e.synth_bold {
+        // The face has no bold: fill and stroke, as the raster does.
+        let k = t.color;
+        c.c.set_stroke_rgb(f32::from(k.r) / 255.0, f32::from(k.g) / 255.0, f32::from(k.b) / 255.0);
+        c.c.set_line_width(f(size * 0.04));
+        c.c.set_line_join(LineJoinStyle::RoundJoin);
+        c.c.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::FillStroke);
+    }
     let fi = match c.lf.iter().position(|g| g.font.name == font.name) {
         Some(i) => i,
         None => {
@@ -353,10 +417,20 @@ fn local_text(c: &mut Ctx, t: &TextPrim, font: &std::sync::Arc<figbase::text::Lo
             c.lf.len() - 1
         }
     };
+    let face = font.face();
+    let skew = if e.synth_italic { 0.2 } else { 0.0 };
     for (i, line) in t.text.split('\n').enumerate() {
+        let missing = e.t3_missing
+            && face
+                .as_ref()
+                .is_some_and(|fc| line.chars().any(|ch| font.glyph(fc, ch) == 0));
         let mut bytes: Vec<u8> = Vec::new();
+        let mut codes: Vec<(usize, u8)> = Vec::new();
         let mut adv = 0.0;
-        if let Some(set) = c.lf.get_mut(fi) {
+        if missing {
+            codes = line.chars().map(|ch| c.t3_code(t, ch)).collect();
+            adv = t3_advance(c, &codes);
+        } else if let Some(set) = c.lf.get_mut(fi) {
             for ch in line.chars() {
                 // 65535 glyph ids is far beyond what a figure uses.
                 let Some((gid, a)) = set.code(ch, 60_000) else {
@@ -366,7 +440,10 @@ fn local_text(c: &mut Ctx, t: &TextPrim, font: &std::sync::Arc<figbase::text::Lo
                 adv += a;
             }
         }
-        let w = adv / 1000.0 * size;
+        let mut w = adv / 1000.0 * size;
+        if e.synth_bold && !missing {
+            w += size * 0.04;
+        }
         let dx = match t.justify {
             Justify::Left => 0.0,
             Justify::Center => -w / 2.0,
@@ -376,11 +453,20 @@ fn local_text(c: &mut Ctx, t: &TextPrim, font: &std::sync::Arc<figbase::text::Lo
         let ox = f64::from(x) + dx * co - dy * s;
         let oy = f64::from(y) + dx * s + dy * co;
         c.c.begin_text();
-        c.c.set_font(Name(format!("LF{fi}").as_bytes()), f(size));
-        c.c.set_text_matrix([f(co), f(s), f(-s), f(co), f(ox), f(oy)]);
-        c.c.show(Str(&bytes));
+        if missing {
+            // Type 3 glyphs carry figbase's own bold and slant.
+            c.c.set_text_rendering_mode(pdf_writer::types::TextRenderingMode::Fill);
+            c.c.set_text_matrix([f(co), f(s), f(-s), f(co), f(ox), f(oy)]);
+            show_t3(c, &codes, size);
+        } else {
+            // A slant: the text matrix skews before it rotates.
+            c.c.set_text_matrix([f(co), f(s), f(skew * co - s), f(skew * s + co), f(ox), f(oy)]);
+            c.c.set_font(Name(format!("LF{fi}").as_bytes()), f(size));
+            c.c.show(Str(&bytes));
+        }
         c.c.end_text();
     }
+    c.c.restore_state();
 }
 
 /// The objects of an embedded installed font: a Type0 font over a CID font
@@ -494,10 +580,26 @@ fn local_font_objects(pdf: &mut Pdf, set: &GlyphSet, ids: [Ref; 5], data: &[u8])
 fn text(c: &mut Ctx, t: &TextPrim) {
     if let Some(font) = t.local() {
         if font.embeddable {
-            local_text(c, t, &font);
+            let e = Embedded {
+                font: &font,
+                synth_bold: false,
+                synth_italic: false,
+                t3_missing: false,
+            };
+            local_text(c, t, &e);
         } else {
             outline_text(c, t);
         }
+        return;
+    }
+    if let Some(p) = ps_embedded(t) {
+        let e = Embedded {
+            font: &p.font,
+            synth_bold: p.synth_bold,
+            synth_italic: p.synth_italic,
+            t3_missing: true,
+        };
+        local_text(c, t, &e);
         return;
     }
     let idx = base14_index(t);
@@ -523,18 +625,7 @@ fn text(c: &mut Ctx, t: &TextPrim) {
         // fonts the Adobe AFM widths, which is what the viewer draws them
         // with; Symbol and ZapfDingbats RustFig's own font metrics.
         let w = match &t3_line {
-            Some(codes) => {
-                codes
-                    .iter()
-                    .map(|&(fi, code)| {
-                        c.t3.get(fi)
-                            .and_then(|fnt| fnt.glyphs.get(usize::from(code) - 1))
-                            .map_or(0.0, |g| g.adv)
-                    })
-                    .sum::<f64>()
-                    / 1000.0
-                    * size
-            }
+            Some(codes) => t3_advance(c, codes) / 1000.0 * size,
             None if idx < 12 => f64::from(super::afm::string_width(idx, &win_ansi(line))) / 1000.0 * size,
             None => {
                 shaped
@@ -556,18 +647,7 @@ fn text(c: &mut Ctx, t: &TextPrim) {
         c.c.begin_text();
         if let Some(codes) = t3_line {
             c.c.set_text_matrix([f(co), f(s), f(-s), f(co), f(ox), f(oy)]);
-            let mut k = 0;
-            while let Some(&(fi, _)) = codes.get(k) {
-                let run: Vec<u8> = codes
-                    .iter()
-                    .skip(k)
-                    .take_while(|(g, _)| *g == fi)
-                    .map(|&(_, b)| b)
-                    .collect();
-                k += run.len();
-                c.c.set_font(Name(format!("T3_{fi}").as_bytes()), f(size));
-                c.c.show(Str(&run));
-            }
+            show_t3(c, &codes, size);
         } else {
             c.c.set_font(Name(res.as_bytes()), f(size));
             c.c.set_text_matrix([f(co), f(s), f(-s), f(co), f(ox), f(oy)]);
