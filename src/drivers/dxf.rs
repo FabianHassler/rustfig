@@ -313,7 +313,7 @@ impl Driver for Dxf {
                 let dy = -dx;
                 out.puts("999\n !! found arc-box\n");
                 if q.is_none() {
-                    // fig2dev dereferences a null pointer here.
+                    // A single-point line, as fig2dev (unreachable: arc-boxes have 5 points).
                     self.point_entity(out, l, p);
                 } else {
                     line_entity(out, l, x0, y0 + dy, x0, y1 - dy);
