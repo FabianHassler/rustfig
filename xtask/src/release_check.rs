@@ -685,10 +685,17 @@ fn explains(rules: &[&Rule], order_only: bool, a: &[String], b: &[String]) -> bo
 
 impl Accept {
     /// Whether the difference (as `pairs`, the outputs as they are and with depths renumbered) is
-    /// the entry's known effect. An entry without rules and `order-only` accepts any difference.
+    /// the entry's known effect. An entry without rules and `order-only` accepts any difference,
+    /// and so does an entry for one figure naming a number without a rule in `lang` (that number's
+    /// effect was checked by hand on the figure; otherwise a broader `when=` entry would take the
+    /// figure and leave this one stale).
     fn explains(&self, lang: &str, pairs: &Pairs) -> bool {
         let rules: Vec<&Rule> = self.rules.iter().filter(|r| r.lang == lang).collect();
         if rules.is_empty() && !self.order_only {
+            return true;
+        }
+        let one_figure = self.lang != "*" && self.figure != "*" && !self.figure.ends_with('*');
+        if one_figure && self.nums.iter().any(|n| !rules.iter().any(|r| &r.num == n)) {
             return true;
         }
         pairs.iter().any(|(a, b)| explains(&rules, self.order_only, a, b))
@@ -2137,5 +2144,33 @@ mod tests {
         assert!(!with_g.holds(root, "tk", "old/x.fig", ""));
         assert!(!with_g.holds(root, "tk", "old/x.fig", "-G 1in"));
         assert!(a("tk", "old/*").holds(root, "tk", "old/x.fig", "-g red"));
+    }
+
+    #[test]
+    fn one_figure_entry_with_an_unruled_number_explains_its_figure() {
+        let rule = Rule {
+            lang: "ge".into(),
+            num: "#71".into(),
+            kind: RuleKind::Tokens(vec!["C".into()]),
+        };
+        let entry = |lang: &str, figure: &str, nums: &[&str]| Accept {
+            lang: lang.into(),
+            figure: figure.into(),
+            bugs: String::new(),
+            nums: nums.iter().map(|n| n.to_string()).collect(),
+            order_only: false,
+            when: Vec::new(),
+            opts: None,
+            rules: vec![rule.clone()],
+            line: 1,
+            used: AtomicUsize::new(0),
+        };
+        // The #71 color differs and a text keeps its leading blank (#62, no ge rule).
+        let pairs: Pairs = vec![(lines("p C1083162624\nt x"), lines("p C01\nt  x"))];
+        assert!(entry("ge", "old/greenpig.fig", &["#62", "#71"]).explains("ge", &pairs));
+        // With only ruled numbers, the rules must explain all of it.
+        assert!(!entry("ge", "old/greenpig.fig", &["#71"]).explains("ge", &pairs));
+        // A wildcard entry gains nothing from an unruled number.
+        assert!(!entry("ge", "old/*", &["#62", "#71"]).explains("ge", &pairs));
     }
 }

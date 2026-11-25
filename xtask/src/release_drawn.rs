@@ -99,6 +99,9 @@ pub fn raster(bytes: &[u8], decode: Decode, tmp: &Path) -> Result<Vec<u8>, Strin
     match decode {
         Decode::Pdf | Decode::Ps => poppler(false),
         Decode::Eps => poppler(true),
+        // A GIF's transparent color (`-t`, or the transparent color of the Fig header) is GIF's
+        // own: the reference EPS cannot show it, so the GIF is compared opaque.
+        Decode::Image if bytes.starts_with(b"GIF8") => Ok(opaque_gif(bytes)),
         Decode::Image => Ok(bytes.to_vec()),
         Decode::Netpbm(program) => {
             std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
@@ -107,6 +110,50 @@ pub fn raster(bytes: &[u8], decode: Decode, tmp: &Path) -> Result<Vec<u8>, Strin
         }
         Decode::Sld => sld(bytes),
     }
+}
+
+/// `gif` with the transparency flag of every graphic control extension cleared, so that its
+/// transparent pixels show their palette color. A malformed file is returned as it was read so far.
+fn opaque_gif(gif: &[u8]) -> Vec<u8> {
+    let mut out = gif.to_vec();
+    // Skips the data sub-blocks starting at `i`; the index after the terminator.
+    let sub_blocks = |mut i: usize| -> Option<usize> {
+        loop {
+            let n = usize::from(*gif.get(i)?);
+            i += 1 + n;
+            if n == 0 {
+                return Some(i);
+            }
+        }
+    };
+    let table = |flags: u8| if flags & 0x80 != 0 { 3 << ((flags & 7) + 1) } else { 0 };
+    let Some(&flags) = gif.get(10) else {
+        return out;
+    };
+    let mut i = 13 + table(flags);
+    while let Some(&b) = gif.get(i) {
+        match b {
+            0x21 => {
+                if gif.get(i + 1) == Some(&0xF9) && gif.get(i + 2) == Some(&4) {
+                    if let Some(f) = out.get_mut(i + 3) {
+                        *f &= !1;
+                    }
+                }
+                let Some(next) = sub_blocks(i + 2) else { break };
+                i = next;
+            }
+            0x2C => {
+                let Some(&f) = gif.get(i + 9) else { break };
+                // Descriptor, local table, LZW code size, then the image data.
+                let Some(next) = sub_blocks(i + 10 + table(f) + 1) else {
+                    break;
+                };
+                i = next;
+            }
+            _ => break,
+        }
+    }
+    out
 }
 
 /// fig2dev's bitmaps are drawn at 80 pixels per inch (`-m 1`).
@@ -239,6 +286,29 @@ pub fn sld(b: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gifs_are_compared_opaque() {
+        // Black and white pixels, black transparent (as uno_hand.fig's header asks).
+        let rgba = [0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0];
+        let mut gif = Vec::new();
+        image::codecs::gif::GifEncoder::new(&mut gif)
+            .encode(&rgba, 2, 2, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        let decode = |b: &[u8]| {
+            image::load_from_memory_with_format(b, image::ImageFormat::Gif)
+                .unwrap()
+                .to_rgba8()
+        };
+        assert_eq!(decode(&gif).get_pixel(0, 0).0[3], 0);
+        let opaque = decode(&opaque_gif(&gif));
+        assert_eq!(opaque.get_pixel(0, 0).0, [0, 0, 0, 255]);
+        assert_eq!(opaque.get_pixel(1, 0).0, [255, 255, 255, 255]);
+        // Truncated files come back unchanged and do not panic.
+        for n in 0..gif.len() {
+            assert_eq!(opaque_gif(&gif[..n]).len(), n);
+        }
+    }
 
     #[test]
     fn slides_draw_their_runs() {
