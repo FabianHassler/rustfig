@@ -280,8 +280,10 @@ fn is_kind(kind: &str, line: &str) -> bool {
         "spline" => o == Some("3"),
         "text" => o == Some("4"),
         "compound" => o == Some("6"),
-        // An arrow line of a hollow two-prong fork (type 14, style 0; entry 73).
-        "hollow-fork" => line.starts_with('\t') && f.first() == Some(&"14") && f.get(1) == Some(&"0") && f.len() == 5,
+        // An arrow line of a hollow wye, bar or two-prong fork (types 13 and 14, style 0; entry 73).
+        "hollow-fork" => {
+            line.starts_with('\t') && matches!(f.first(), Some(&"13" | &"14")) && f.get(1) == Some(&"0") && f.len() == 5
+        }
         // A text with a Latin-1 character: a byte of 0x80 and up, or an octal escape \200-\377
         // (entry 74).
         "latin1-text" => {
