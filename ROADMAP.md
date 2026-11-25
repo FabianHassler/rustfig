@@ -69,6 +69,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 4. Before 1.0: phase R in [docs/plan.md](docs/plan.md) (R1–R7), run by the release check (P10): RustFig against xfig on the whole corpus, fig2dev against C fig2dev for every language and option (differences only from the local list of C bugs, P12), xfig reading RustFig's new files, the documentation and a What's new topic brought up to date, the fig2dev differences documented on GitHub.
 5. The accepted UI proposals (W10-25 to W10-38): Global settings in tabs, Search, library browser, live value pop-ups, mode finder; each asked for separately (spell check dropped 2026-11-01).
 6. 1.0: phase R done (decided 2026-11-11; the user judges parity at 95 %); then the web version (phase C).
+7. After phase R: H1, a hand-drawn (sketch) option of the figure, saved with it and followed by the canvas and every export ([issue #1](https://github.com/FabianHassler/rustfig/issues/1)).
 
 ## Progress log
 
