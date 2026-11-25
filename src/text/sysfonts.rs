@@ -291,6 +291,8 @@ impl Resolver {
             bold,
             italic,
             system: true,
+            data: bytes,
+            index,
         })))
     }
 

@@ -135,6 +135,7 @@ fn cache() -> std::sync::MutexGuard<'static, Cache> {
 
 pub(crate) fn clear_cache() {
     cache().clear();
+    ps_cache().clear();
     *faces_cache() = None;
 }
 
@@ -208,37 +209,103 @@ fn fs_type(face: &Face<'_>) -> Option<u16> {
     Some(u16::from_be_bytes([*b.first()?, *b.get(1)?]))
 }
 
+/// A [`LocalFont`] over font data; `embeddable` from the font's tables.
+fn local_font(name: String, family: String, post_script_name: String, data: Vec<u8>, index: u32) -> Option<LocalFont> {
+    if data.len() > MAX_FONT_BYTES {
+        return None;
+    }
+    let face = Face::parse(&data, index).ok()?;
+    let tables = face.raw_face();
+    let cff = tables.table(Tag::from_bytes(b"CFF ")).is_some();
+    let cff2 = tables.table(Tag::from_bytes(b"CFF2")).is_some();
+    // fsType: 0x0002 restricted license, 0x0100 no subsetting, 0x0200 bitmaps only.
+    let permitted = fs_type(&face).is_none_or(|t| t & 0x0302 == 0);
+    let glyf = tables.table(Tag::from_bytes(b"glyf")).is_some();
+    let embeddable = permitted && !cff2 && (cff || glyf);
+    let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
+    Some(LocalFont {
+        name,
+        family,
+        post_script_name,
+        cff,
+        embeddable,
+        bold,
+        italic,
+        index,
+        data,
+    })
+}
+
 fn load(name: &str) -> Option<Arc<LocalFont>> {
     super::sysfonts::with_db(|db| {
         let id = find_id(db, name)?;
         let info = db.face(id)?;
         let (data, index) = db.with_face_data(id, |d, i| (d.to_vec(), i))?;
-        if data.len() > MAX_FONT_BYTES {
-            return None;
-        }
-        let face = Face::parse(&data, index).ok()?;
-        let tables = face.raw_face();
-        let cff = tables.table(Tag::from_bytes(b"CFF ")).is_some();
-        let cff2 = tables.table(Tag::from_bytes(b"CFF2")).is_some();
-        // fsType: 0x0002 restricted license, 0x0100 no subsetting, 0x0200 bitmaps only.
-        let permitted = fs_type(&face).is_none_or(|t| t & 0x0302 == 0);
-        let glyf = tables.table(Tag::from_bytes(b"glyf")).is_some();
-        let embeddable = permitted && !cff2 && (cff || glyf);
         let family = info.families.first().map(|(f, _)| f.clone()).unwrap_or_default();
-        let font = LocalFont {
-            name: name.trim().to_string(),
+        let mut font = local_font(
+            name.trim().to_string(),
             family,
-            post_script_name: info.post_script_name.clone(),
-            cff,
-            embeddable,
-            bold: info.weight >= Weight::SEMIBOLD,
-            italic: info.style != Style::Normal,
-            index,
+            info.post_script_name.clone(),
             data,
-        };
+            index,
+        )?;
+        font.bold = info.weight >= Weight::SEMIBOLD;
+        font.italic = info.style != Style::Normal;
         Some(Arc::new(font))
     })
     .flatten()
+}
+
+/// The face a PostScript font is drawn with, as a font a driver can embed.
+#[derive(Debug, Clone)]
+pub struct PsFace {
+    pub font: Arc<LocalFont>,
+    /// The face lacks the bold the font asks for: embolden by stroking
+    /// (0.04 em wider, as figbase lays it out).
+    pub synth_bold: bool,
+    /// The face lacks the slant: skew by 0.2.
+    pub synth_italic: bool,
+}
+
+fn ps_cache() -> std::sync::MutexGuard<'static, HashMap<usize, Arc<LocalFont>>> {
+    static C: std::sync::OnceLock<Mutex<HashMap<usize, Arc<LocalFont>>>> = std::sync::OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// A name of the face, from its `name` table.
+fn face_name_entry(face: &Face<'_>, id: u16) -> Option<String> {
+    face.names()
+        .into_iter()
+        .filter(|n| n.name_id == id && n.is_unicode())
+        .find_map(|n| n.to_string())
+        .filter(|s| !s.trim().is_empty())
+}
+
+/// The face figbase draws PostScript font `font` (0–34) with: the installed
+/// clone (TeX Gyre or another) when found, else a built-in fallback.
+pub fn ps_face(font: i32) -> Option<PsFace> {
+    let req = super::FontRequest::for_fig(font, true);
+    let (lf, synth_bold, synth_italic) = super::select(&req)?;
+    let key = std::ptr::from_ref(lf) as usize;
+    if let Some(f) = ps_cache().get(&key) {
+        return Some(PsFace {
+            font: f.clone(),
+            synth_bold,
+            synth_italic,
+        });
+    }
+    let family = face_name_entry(&lf.face, ttf_parser::name_id::FAMILY).unwrap_or_else(|| lf.key.clone());
+    let ps_name = face_name_entry(&lf.face, ttf_parser::name_id::POST_SCRIPT_NAME).unwrap_or_default();
+    let font = Arc::new(local_font(lf.key.clone(), family, ps_name, lf.data.to_vec(), lf.index)?);
+    let mut c = ps_cache();
+    c.insert(key, font.clone());
+    Some(PsFace {
+        font,
+        synth_bold,
+        synth_italic,
+    })
 }
 
 /// The installed face a `rustfig-font:` name denotes (`None` when it is not

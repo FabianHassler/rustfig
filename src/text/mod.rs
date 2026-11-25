@@ -17,7 +17,9 @@ pub use fonts::{
     latex_font_name, ps_font_display_name, ps_font_name, ps_font_number, FontRequest, Generic, LATEX_FONT_COUNT,
     PS_FONT_COUNT,
 };
-pub use local::{find_local_font, local_faces, parse_comment as parse_local_font_comment, LocalFace, LocalFont};
+pub use local::{
+    find_local_font, local_faces, parse_comment as parse_local_font_comment, ps_face, LocalFace, LocalFont, PsFace,
+};
 pub use symbols::{DINGBAT_CHAR, SYMBOL_CHAR};
 pub use sysfonts::{add_font_dirs, builtin_fonts, set_builtin_fonts};
 
@@ -75,6 +77,9 @@ pub(crate) struct LoadedFace {
     pub(crate) italic: bool,
     /// An installed font (not one of the built-in fallbacks).
     pub(crate) system: bool,
+    /// The font file (a collection for several faces) and the face's index.
+    pub(crate) data: &'static [u8],
+    pub(crate) index: u32,
 }
 
 struct Library {
@@ -99,6 +104,8 @@ fn library() -> &'static Library {
                 bold,
                 italic,
                 system: false,
+                data: bytes,
+                index: 0,
             });
         }
         Library { faces }
@@ -141,7 +148,7 @@ fn pick_builtin(req: &FontRequest) -> Option<(&'static LoadedFace, bool, bool)> 
 }
 
 /// The face for a request: an installed one when found, else built-in.
-fn select(req: &FontRequest) -> Option<(&'static LoadedFace, bool, bool)> {
+pub(crate) fn select(req: &FontRequest) -> Option<(&'static LoadedFace, bool, bool)> {
     if let Some(p) = sysfonts::pick_system(req) {
         return Some((p.face, p.synth_bold, p.synth_italic));
     }
