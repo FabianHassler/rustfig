@@ -24,7 +24,7 @@
 
 use figbase::image::RasterImage;
 use hayro::hayro_interpret::InterpreterSettings;
-use hayro::hayro_syntax::Pdf;
+use hayro::hayro_syntax::{DecryptionError, LoadPdfError, Pdf};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use hayro_write::pdf_writer::{Chunk, Ref};
 use hayro_write::{ChunkSettings, ExtractionQuery};
@@ -109,6 +109,16 @@ impl PdfPicture {
             height,
             gray: false,
         })
+    }
+
+    /// `data` is a PDF file encrypted with a user password (one that
+    /// can't be read without it; an empty password is tried).
+    pub fn needs_password(data: &[u8]) -> bool {
+        guarded(|| {
+            let err = Pdf::new(Arc::new(data.to_vec())).err()?;
+            matches!(err, LoadPdfError::Decryption(DecryptionError::PasswordProtected)).then_some(())
+        })
+        .is_some()
     }
 
     /// The same page, rendered in grey levels (`-N`).

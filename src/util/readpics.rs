@@ -2453,6 +2453,9 @@ fn load_stream(
         if let Some(p) = super::pdfpic::PdfPicture::open(stream.data.clone()) {
             return Ok(LoadedPicture::Pdf(Some(p)));
         }
+        if super::pdfpic::PdfPicture::needs_password(&stream.data) {
+            return Err(format!("{name}: the PDF needs a password to be read; it is left out"));
+        }
     }
     let (llx, lly) = read_pic(ctx, &stream, &mut pic)?;
     match kind {

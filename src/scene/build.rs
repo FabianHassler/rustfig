@@ -524,7 +524,7 @@ impl Builder {
                     Some(e) => {
                         if e.raster {
                             ctx.warn(format!(
-                                "{file}: the PDF page uses transparency or shading that PostScript can't draw; it is written as an image"
+                                "{file}: the PDF page uses transparency PostScript can't draw; it is written as an image"
                             ));
                         }
                         self.embedded_eps.insert(

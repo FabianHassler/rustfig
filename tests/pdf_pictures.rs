@@ -9,7 +9,13 @@
 //! and a shading pattern fill) and `trans.pdf` (a half-transparent fill,
 //! which PostScript can't draw) by hand; `enc.pdf` (AES-256), `enc-rc4.pdf`
 //! (RC4-128) and `locked.pdf` (user password `user`) are `rich.pdf`
-//! encrypted with qpdf.
+//! encrypted with qpdf. `tiling.pdf` (a colored tiling pattern with an
+//! inline image in its cell, as fill and stroke, and an uncolored one),
+//! `mesh.pdf` (a triangle mesh and a Coons patch mesh), `func.pdf` (a
+//! function-based shading), `alpha.pdf` (an image with a binary soft mask
+//! and a fill with opacity 0) and `cmyk.pdf` (CMYK fill and stroke) were
+//! written by hand (FD2); ghostscript draws each as it draws the EPS
+//! fig2dev makes of it.
 
 use fig2dev::util::pdfpic::PdfPicture;
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
@@ -113,6 +119,75 @@ fn transparency_still_makes_postscript_draw_the_page_as_an_image_with_a_message(
 }
 
 #[test]
+fn tiling_patterns_stay_vectors_in_postscript() {
+    let (ps, msgs) = run("eps", "tiling.pdf", 0);
+    assert!(msgs.is_empty(), "{msgs:?}");
+    let t = text(&ps);
+    // the colored pattern as fill and as stroke, the uncolored one
+    assert_eq!(t.matches("makepattern setpattern").count(), 3);
+    assert!(t.contains("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 25 25] /XStep 25 /YStep 25"));
+    // the uncolored pattern's cell drawn in its color (0 0.6 0)
+    assert!(t.contains("0 0.6 0 setrgbcolor"));
+    // the cell's inline image is a string: a PaintProc can't read the file
+    assert!(t.contains("{<\nff8000"), "{t}");
+    assert!(!t.contains("%%LanguageLevel: 3"));
+}
+
+#[test]
+fn mesh_and_function_shadings_stay_vectors_in_postscript() {
+    let (ps, msgs) = run("eps", "mesh.pdf", 0);
+    assert!(msgs.is_empty(), "{msgs:?}");
+    let t = text(&ps);
+    assert!(t.contains("%%LanguageLevel: 3"));
+    assert!(t.contains("<< /ShadingType 4 /ColorSpace /DeviceRGB\n/DataSource ["));
+    assert!(t.contains("<< /ShadingType 6 /ColorSpace /DeviceRGB\n/DataSource ["));
+    assert_eq!(t.matches("shfill").count(), 2);
+    assert!(!t.contains("colorimage"));
+    let (ps, msgs) = run("eps", "func.pdf", 0);
+    assert!(msgs.is_empty(), "{msgs:?}");
+    let t = text(&ps);
+    assert!(t.contains("<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Matrix [180 0 0 130 10 10]"));
+    assert!(t.contains("/Size [64 64]") && t.contains("shfill"));
+}
+
+#[test]
+fn binary_alpha_is_a_masked_image_and_opacity_zero_draws_nothing_in_postscript() {
+    let (ps, msgs) = run("eps", "alpha.pdf", 0);
+    assert!(msgs.is_empty(), "{msgs:?}");
+    let t = text(&ps);
+    assert!(t.contains("<< /ImageType 3 /InterleaveType 1"));
+    assert!(t.contains("%%LanguageLevel: 3"));
+    // the red fill with opacity 0 is left out
+    assert!(!t.contains("1 0 0 setrgbcolor"));
+    assert!(!t.contains("colorimage"));
+}
+
+/// The decompressed streams of a PDF file, concatenated.
+fn inflated_streams(pdf: &[u8]) -> String {
+    let mut out = String::new();
+    let mut rest = pdf;
+    while let Some(i) = rest.windows(7).position(|w| w == b"stream\n") {
+        rest = &rest[i + 7..];
+        let end = rest.windows(9).position(|w| w == b"endstream").unwrap_or(rest.len());
+        let data = rest[..end].strip_suffix(b"\n").unwrap_or(&rest[..end]);
+        match miniz_oxide::inflate::decompress_to_vec_zlib(data) {
+            Ok(d) => out.push_str(&String::from_utf8_lossy(&d)),
+            Err(_) => out.push_str(&String::from_utf8_lossy(data)),
+        }
+        rest = rest.get(end + 9..).unwrap_or_default();
+    }
+    out
+}
+
+#[test]
+fn cmyk_is_kept_in_pdf_output() {
+    let (pdf, msgs) = run("pdf", "cmyk.pdf", 0);
+    assert!(msgs.is_empty(), "{msgs:?}");
+    let t = inflated_streams(&pdf);
+    assert!(t.contains("0.1 0.2 0.9 0 k") && t.contains("0 1 0 0 K"), "{t}");
+}
+
+#[test]
 fn encrypted_pdfs_with_an_empty_user_password_are_read() {
     // AES-256 and RC4-128 (made with qpdf from rich.pdf)
     for file in ["enc.pdf", "enc-rc4.pdf"] {
@@ -135,10 +210,19 @@ fn encrypted_pdfs_with_an_empty_user_password_are_read() {
 }
 
 #[test]
-fn a_pdf_that_needs_a_password_is_left_out() {
+fn a_pdf_that_needs_a_password_is_left_out_with_a_message() {
     let data = std::fs::read(fixtures().join("locked.pdf")).unwrap();
-    assert!(PdfPicture::open(data).is_none());
-    let (pdf, _) = run("pdf", "locked.pdf", 0);
+    assert!(PdfPicture::open(data.clone()).is_none());
+    assert!(PdfPicture::needs_password(&data));
+    assert!(!PdfPicture::needs_password(
+        &std::fs::read(fixtures().join("enc.pdf")).unwrap()
+    ));
+    let (pdf, msgs) = run("pdf", "locked.pdf", 0);
+    assert_eq!(msgs.len(), 1, "{msgs:?}");
+    assert!(
+        msgs[0].contains("locked.pdf") && msgs[0].contains("password"),
+        "{msgs:?}"
+    );
     assert!(pdf.starts_with(b"%PDF-"));
     assert!(!text(&pdf).contains("/Subtype /Form"));
 }
@@ -209,7 +293,14 @@ fn a_page_that_is_not_a_pdf_leaves_the_picture_out() {
 /// bring the program down.
 #[test]
 fn mutated_pdfs_never_panic() {
-    for file in ["radial.pdf", "enc.pdf"] {
+    for file in [
+        "radial.pdf",
+        "enc.pdf",
+        "tiling.pdf",
+        "mesh.pdf",
+        "func.pdf",
+        "alpha.pdf",
+    ] {
         mutate_and_convert(&std::fs::read(fixtures().join(file)).unwrap(), 100);
     }
     let original = std::fs::read(fixtures().join("rich.pdf")).unwrap();
