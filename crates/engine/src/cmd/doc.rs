@@ -24,7 +24,7 @@ fn set_box(e: &mut Engine, b: Option<BoundingBox>) -> CmdResult {
 /// The drawing's present bounds as a bounding box (View > Bounding box > Fit
 /// to drawing; the export `crop`).
 pub(crate) fn content_box(e: &Engine) -> Result<BoundingBox, EngineError> {
-    let r = e.fit_bounds();
+    let r = e.content_bounds();
     if r.is_empty() || !(r.min.is_finite() && r.max.is_finite()) {
         return Err(EngineError::bad_params("the drawing is empty"));
     }
@@ -210,7 +210,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Fit to drawing",
             menu: "View",
             shortcut: "",
-            params: "{}  — the bounding box becomes the drawing's present bounds (as Zoom to fit sees them, typeset LaTeX texts included); it stays fixed when the drawing changes",
+            params: "{}  — the bounding box becomes the drawing's present bounds as fig2dev draws them (lines with half their width); where TeX is installed, LaTeX texts count at their typeset size, also inside compounds such as plots, as exports with typeset_latex draw them; it stays fixed when the drawing changes",
             mutates: true,
             enabled: |e| !e.doc().objects.is_empty(),
             run: |e, _| {

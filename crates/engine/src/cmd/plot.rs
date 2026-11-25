@@ -55,7 +55,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Add plot",
             menu: "",
             shortcut: "",
-            params: "{\"x\"?: 0, \"y\"?: 0, \"width\"?: 4800, \"height\"?: 3000 (the frame, Fig units), plus the plot's parameters}  — draw a plot as one compound; returns {id, curves, points, markers, bars (bars, stems and error bar lines), warnings} (a curve outside the ranges: curves 0 and a warning; a curve leaving the y range is cut at the window). Parameters: mode \"function\" (y = f(x): \"expr\"; empty: only frame, ticks and labels, with xmin..ymax given) | \"parametric\" (\"xt\", \"yt\" in t; \"tmin\", \"tmax\") | \"data\" (\"file\" and 1-based columns \"xcol\" (0: row number), \"ycol\"; \"data\": the text itself instead of the file), \"xmin\" \"xmax\" \"ymin\" \"ymax\" (null: fit), \"samples\" (400, refined where the curve bends; no line across poles), \"frame\" (true: the box), \"xticks\" and \"yticks\" ({\"ticks\": true (marks), \"numbers\": true, \"manual\", \"first\", \"step\", \"count\", \"minor\", \"length\", \"dir\": in|out|both, \"format\", \"decimals\", \"scale\": power of ten the numbers are divided by (x10^n at the axis end; not on log axes), \"comma\": decimal comma, \"labels\": [[value, \"text\"]...] (own labels and categories: the ticks stand at these values, the texts as typed), \"rotate\": degrees counterclockwise}; ticks sit on the frame's edges even when the box is off), \"axes\": \"frame\" (ticks and numbers on the box's edges) | \"origin\" (axes crossing at (0, 0) or the nearest edge of the range, arrows and axis labels at the tips, ticks and numbers on one side; no box) | \"none\" (curves only; the old false turns frame, ticks and numbers off), \"axis_arrows\" (true: arrowheads of origin axes), \"grid\" (with \"grid_minor\": lines at the minor ticks too, \"grid_style\": dotted|dashed|solid for the major lines), \"log_x\", \"log_y\", \"xlabel\", \"ylabel\", \"latex\" (the axis labels are LaTeX text with the TeX flag), \"latex_numbers\" (the tick numbers too, in math mode: $-1.5$, $10^{3}$; both for all-LaTeX text). Expressions: + - * / ^, parentheses, pi, e, sin cos tan asin acos atan sinh cosh tanh exp ln log log10 log2 sqrt abs floor ceil sign heaviside gamma lgamma erf erfc j0 j1 y0 y1 i0 i1 k0 k1, atan2 min max pow(a,b) jn(n,x) yn(n,x) in(n,x) kn(n,x); several curves: \"curves\": [{the curve's source as above: \"expr\" | \"xt\", \"yt\", \"tmin\", \"tmax\" | \"file\", \"xcol\", \"ycol\" | \"data\" (text) | \"points\": [[x, y]...]; \"mode\"? (default from the source; also \"polar\" (\"expr\" = r in t or theta, tmin/tmax), \"implicit\" (\"expr\" = f(x,y) or an equation \"x^2+y^2=1\", marching squares over the ranges, default -10..10, \"samples\" cells per axis up to 300), \"derivative\"/\"integral\" (\"of\": number from 1 of an earlier curve), \"field\" (\"xt\", \"yt\" = P and Q in x, y; \"starts\": [[x, y]...] up to 60, \"field_steps\" each way (400), \"field_step\" length (1/100 of the window diagonal); RK4, linear axes)), \"samples\", \"pen_color\", \"thickness\", \"line\" (a line style or \"none\": markers only), \"style_val\", \"marker\": none|circle|square|triangle|diamond|cross|plus (at the data points or the samples), \"marker_size\" (Fig units, 75), \"marker_fill\" (true), \"fill\": {\"curve\": n (fill between this curve and curve n, from 1) | \"y\": baseline value (default 0, {} fills to the x axis), \"color\" (default the curve's), \"density\" (0-40, 20 full color)} (a polygon without outline behind the curves), \"style\": line|bar|stem (bars and stems rise from \"baseline\" (0); \"bar_width\": fraction of the x spacing (0.8); several bar curves stand side by side), \"yerr\": [error per point, or one for all] (data curves; kept in the figure) or \"yerr_col\" (column of \"file\" or \"data\"), \"err_cap\" (cap width in Fig units, 60)}] (at most 50; the ranges fit them all; inline data and points are kept in the figure, up to 20000 points, so plot.update redraws without them; plot.update with \"curves\" replaces the list); \"depth\" (all parts), \"pen_color\", \"thickness\", \"line\", \"style_val\" (the curves' style where a curve sets none); font comes from the indicator, and so do depth and style when not given",
+            params: "{\"x\"?: 0, \"y\"?: 0, \"width\"?: 4800, \"height\"?: 3000 (the frame, Fig units), plus the plot's parameters}  — draw a plot as one compound; returns {id, curves, points, markers, bars (bars, stems and error bar lines), warnings} (a curve outside the ranges: curves 0 and a warning; a curve leaving the y range is cut at the window). Parameters: mode \"function\" (y = f(x): \"expr\"; empty: only frame, ticks and labels, with xmin..ymax given) | \"parametric\" (\"xt\", \"yt\" in t; \"tmin\", \"tmax\") | \"data\" (\"file\" and 1-based columns \"xcol\" (0: row number), \"ycol\"; \"data\": the text itself instead of the file), \"xmin\" \"xmax\" \"ymin\" \"ymax\" (null: fit), \"samples\" (400, refined where the curve bends; no line across poles), \"frame\" (true: the box), \"xticks\" and \"yticks\" ({\"ticks\": true (marks), \"numbers\": true, \"manual\", \"first\", \"step\", \"count\", \"minor\", \"length\", \"dir\": in|out|both, \"format\", \"decimals\", \"scale\": power of ten the numbers are divided by (x10^n at the axis end; not on log axes), \"comma\": decimal comma, \"labels\": [[value, \"text\"]...] (own labels and categories: the ticks stand at these values, the texts as typed), \"rotate\": degrees counterclockwise}; ticks sit on the frame's edges even when the box is off), \"axes\": \"frame\" (ticks and numbers on the box's edges) | \"origin\" (axes crossing at (0, 0) or the nearest edge of the range, arrows and axis labels at the tips, ticks and numbers on one side; no box) | \"none\" (curves only; the old false turns frame, ticks and numbers off), \"axis_arrows\" (true: arrowheads of origin axes), \"grid\" (with \"grid_minor\": lines at the minor ticks too, \"grid_style\": dotted|dashed|solid for the major lines), \"log_x\", \"log_y\", \"xlabel\", \"ylabel\", \"latex\" (the axis labels are LaTeX text with the TeX flag), \"latex_numbers\" (the tick numbers too, in math mode: $-1.5$, $10^{3}$; both for all-LaTeX text). Expressions: + - * / ^, parentheses, pi, e, sin cos tan asin acos atan sinh cosh tanh exp ln log log10 log2 sqrt abs floor ceil sign heaviside gamma lgamma erf erfc j0 j1 y0 y1 i0 i1 k0 k1, atan2 min max pow(a,b) jn(n,x) yn(n,x) in(n,x) kn(n,x); several curves: \"curves\": [{the curve's source as above: \"expr\" | \"xt\", \"yt\", \"tmin\", \"tmax\" | \"file\", \"xcol\", \"ycol\" | \"data\" (text) | \"points\": [[x, y]...]; \"mode\"? (default from the source; also \"polar\" (\"expr\" = r in t or theta, tmin/tmax), \"implicit\" (\"expr\" = f(x,y) or an equation \"x^2+y^2=1\", marching squares over the ranges, default -10..10, \"samples\" cells per axis up to 300), \"derivative\"/\"integral\" (\"of\": number from 1 of an earlier curve), \"field\" (\"xt\", \"yt\" = P and Q in x, y; \"starts\": [[x, y]...] up to 60, \"field_steps\" each way (400), \"field_step\" length (1/100 of the window diagonal); RK4, linear axes)), \"samples\", \"pen_color\", \"thickness\", \"line\" (a line style or \"none\": markers only), \"style_val\", \"marker\": none|circle|square|triangle|diamond|cross|plus (at the data points or the samples), \"marker_size\" (Fig units, 75), \"marker_fill\" (true), \"fill\": {\"curve\": n (fill between this curve and curve n, from 1) | \"y\": baseline value (default 0, {} fills to the x axis), \"color\" (default the curve's), \"density\" (0-40, 20 full color)} (a polygon without outline behind the curves), \"style\": line|bar|stem (bars and stems rise from \"baseline\" (0); \"bar_width\": fraction of the x spacing (0.8); several bar curves stand side by side), \"yerr\": [error per point, or one for all] (data curves; kept in the figure) or \"yerr_col\" (column of \"file\" or \"data\"), \"err_cap\" (cap width in Fig units, 60)}] (at most 50; the ranges fit them all; inline data and points are kept in the figure, up to 20000 points, so plot.update redraws without them); a relative \"file\" is read from the figure's folder (as pictures; from the working directory when it is not there or the figure is not saved); \"depth\" (all parts), \"pen_color\", \"thickness\", \"line\", \"style_val\" (the curves' style where a curve sets none); font comes from the indicator, and so do depth and style when not given",
             mutates: true,
             enabled: always,
             run: add,
@@ -65,7 +65,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Redraw plot",
             menu: "",
             shortcut: "",
-            params: "{\"id\"?: plot compound (default: the selected one), any of the plot parameters of plot.add to change}  — redraw the plot in its present frame (where the user moved or scaled it) with the changed parameters; returns {id, curves, points}",
+            params: "{\"id\"?: plot compound (default: the selected one), \"x\"?, \"y\"?, \"width\"?, \"height\"? or \"rect\"?: [x0, y0, x1, y1] (move or resize the frame; the tick labels keep their size), \"replace_curves\"?: bool, any of the plot parameters of plot.add to change}  — redraw the plot in its present frame (where the user moved or scaled it) with the changed parameters; what is not given stays: objects such as \"xticks\" merge key by key, \"curves\" merge by position (a curve keeps the style it does not set, and its source unless it gives a new one; the list is as long as the given one; \"replace_curves\": true takes the given list as it is); returns {id, curves, points, markers, bars, warnings}",
             mutates: true,
             enabled: always,
             run: update,
@@ -104,12 +104,21 @@ fn which(e: &Engine, p: &Value) -> Result<ObjectId, EngineError> {
     }
 }
 
+/// The folder a relative data file is read from: the figure's, as for
+/// pictures (`None` for a figure not saved yet: the working directory).
+fn data_dir(e: &Engine) -> Option<std::path::PathBuf> {
+    e.path()
+        .and_then(|p| std::path::Path::new(p).parent())
+        .map(std::path::Path::to_path_buf)
+}
+
 /// The listed curves with the text of their data files read (the file is
 /// read again at every redraw; its points are not kept in the figure).
-fn read_curve_files(spec: &mut PlotSpec) -> Result<(), EngineError> {
+fn read_curve_files(e: &Engine, spec: &mut PlotSpec) -> Result<(), EngineError> {
+    let dir = data_dir(e);
     for c in spec.curves.iter_mut() {
         if c.mode() == PlotMode::Data && c.points.is_empty() && c.data.is_empty() && !c.file.trim().is_empty() {
-            c.data = read_file(&c.file)?;
+            c.data = read_file(&c.file, dir.as_deref())?;
         }
     }
     Ok(())
@@ -117,7 +126,7 @@ fn read_curve_files(spec: &mut PlotSpec) -> Result<(), EngineError> {
 
 /// The text of the data file (data mode only): the `data` parameter, or the
 /// file, up to [`plot::MAX_DATA_BYTES`].
-fn data_text(spec: &PlotSpec, p: &Value) -> Result<Option<String>, EngineError> {
+fn data_text(e: &Engine, spec: &PlotSpec, p: &Value) -> Result<Option<String>, EngineError> {
     if spec.mode != PlotMode::Data || !spec.curves.is_empty() {
         return Ok(None);
     }
@@ -130,13 +139,22 @@ fn data_text(spec: &PlotSpec, p: &Value) -> Result<Option<String>, EngineError> 
     if spec.file.trim().is_empty() {
         return Err(EngineError::bad_params("give a data \"file\" (or the \"data\" text)"));
     }
-    read_file(&spec.file).map(Some)
+    read_file(&spec.file, data_dir(e).as_deref()).map(Some)
 }
 
+/// Data file `file`: a relative path is taken from the figure's folder
+/// `dir`, as pictures are; when it is not there, from the working
+/// directory (scripts written before plot files followed the figure).
 #[cfg(not(target_arch = "wasm32"))]
-fn read_file(path: &str) -> Result<String, EngineError> {
+fn read_file(file: &str, dir: Option<&std::path::Path>) -> Result<String, EngineError> {
     use std::io::Read;
-    let path = std::path::Path::new(path.trim());
+    let given = std::path::Path::new(file.trim());
+    let beside = crate::import::resolve(file.trim(), dir);
+    let path = if beside.exists() || !given.exists() {
+        beside.as_path()
+    } else {
+        given
+    };
     let f = std::fs::File::open(path).map_err(|e| EngineError::io(format!("{}: {e}", path.display())))?;
     let mut buf = Vec::new();
     // One byte more than the cap tells a file that is too large.
@@ -154,7 +172,7 @@ fn read_file(path: &str) -> Result<String, EngineError> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read_file(_: &str) -> Result<String, EngineError> {
+fn read_file(_: &str, _: Option<&std::path::Path>) -> Result<String, EngineError> {
     Err(EngineError::bad_params(
         "reading a data file is not available on the web: give the text as \"data\"",
     ))
@@ -180,9 +198,10 @@ fn add(e: &mut Engine, p: &Value) -> CmdResult {
     let (x, y) = (num_or(p, "x", 0.0)?, num_or(p, "y", 0.0)?);
     let (w, h) = (num_or(p, "width", DEFAULT_W)?, num_or(p, "height", DEFAULT_H)?);
     let rect = Rect::new(Point::new(x, y), Point::new(x + w, y + h));
-    read_curve_files(&mut spec)?;
-    let data = data_text(&spec, p)?;
-    let built = plot::build(&spec, rect, data.as_deref(), &look(e)).map_err(bad)?;
+    read_curve_files(e, &mut spec)?;
+    let data = data_text(e, &spec, p)?;
+    let mut built = plot::build(&spec, rect, data.as_deref(), &look(e)).map_err(bad)?;
+    built.warnings.extend(unknown_curve_keys(p));
     let id = e.add_object(built.object);
     e.set_selection(vec![id]);
     Ok(
@@ -202,19 +221,32 @@ fn update(e: &mut Engine, p: &Value) -> CmdResult {
         let frame = plot::frame_of(o, &spec).ok_or_else(|| EngineError::bad_params("the plot has lost its frame"))?;
         (spec, frame)
     };
+    let frame = moved_frame(frame, p)?;
     // The changed parameters over the kept ones.
     let mut merged = serde_json::to_value(&old).map_err(|e| EngineError::internal(e.to_string()))?;
+    let replace = super::opt_bool(p, "replace_curves")?.unwrap_or(false);
     if let (Some(m), Some(given)) = (merged.as_object_mut(), p.as_object()) {
         for (k, v) in given {
-            if k != "id" && k != "data" && k != "rect" {
-                m.insert(k.clone(), v.clone());
+            match k.as_str() {
+                "id" | "data" | "rect" | "x" | "y" | "width" | "height" | "replace_curves" => {}
+                "curves" if !replace => {
+                    let kept = m.remove("curves").unwrap_or(Value::Null);
+                    m.insert(k.clone(), merge_curves(kept, v));
+                }
+                _ => match m.get_mut(k) {
+                    Some(slot) => merge_value(slot, v),
+                    None => {
+                        m.insert(k.clone(), v.clone());
+                    }
+                },
             }
         }
     }
     let mut spec = PlotSpec::from_value(&merged).map_err(bad)?;
-    read_curve_files(&mut spec)?;
-    let data = data_text(&spec, p)?;
-    let built = plot::build(&spec, frame, data.as_deref(), &look(e)).map_err(bad)?;
+    read_curve_files(e, &mut spec)?;
+    let data = data_text(e, &spec, p)?;
+    let mut built = plot::build(&spec, frame, data.as_deref(), &look(e)).map_err(bad)?;
+    built.warnings.extend(unknown_curve_keys(p));
     let mut obj = built.object;
     let doc = e.doc_mut();
     let idx = doc
@@ -253,6 +285,110 @@ fn update(e: &mut Engine, p: &Value) -> CmdResult {
     Ok(
         json!({"id": id.0, "curves": built.curves, "points": built.points, "markers": built.markers, "bars": built.bars, "warnings": built.warnings}),
     )
+}
+
+/// The plot's frame moved or resized by `x`, `y` (the top left corner),
+/// `width`, `height` or `rect` ([x0, y0, x1, y1]); the rest stays.
+fn moved_frame(frame: Rect, p: &Value) -> Result<Rect, EngineError> {
+    let (mut x, mut y) = (frame.min.x, frame.min.y);
+    let (mut w, mut h) = (frame.max.x - frame.min.x, frame.max.y - frame.min.y);
+    if let Some(r) = super::param(p, "rect").filter(|v| !v.is_null()) {
+        let v: Vec<f64> = r
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_f64).collect())
+            .unwrap_or_default();
+        match v.as_slice() {
+            [x0, y0, x1, y1] => {
+                (x, y) = (x0.min(*x1), y0.min(*y1));
+                (w, h) = ((x1 - x0).abs(), (y1 - y0).abs());
+            }
+            _ => return Err(EngineError::bad_params("\"rect\" must be [x0, y0, x1, y1]")),
+        }
+    }
+    x = num_or(p, "x", x)?;
+    y = num_or(p, "y", y)?;
+    w = num_or(p, "width", w)?;
+    h = num_or(p, "height", h)?;
+    if ![x, y, w, h].iter().all(|v| v.is_finite() && v.abs() <= 1e7) {
+        return Err(EngineError::bad_params("the plot's frame must be finite numbers"));
+    }
+    Ok(Rect::new(Point::new(x, y), Point::new(x + w, y + h)))
+}
+
+/// `given` merged into `slot`: objects key by key (so `{"xticks":
+/// {"step": 1}}` keeps the other tick settings), anything else replaced.
+fn merge_value(slot: &mut Value, given: &Value) {
+    match (slot, given) {
+        (Value::Object(s), Value::Object(g)) => {
+            for (k, v) in g {
+                match s.get_mut(k) {
+                    Some(old) => merge_value(old, v),
+                    None => {
+                        s.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+        (slot, given) => *slot = given.clone(),
+    }
+}
+
+/// The keys that name where a curve's points come from: a curve given
+/// with one of them takes none of the kept curve's.
+const CURVE_SOURCE: &[&str] = &[
+    "mode", "expr", "xt", "yt", "tmin", "tmax", "file", "xcol", "ycol", "data", "points", "yerr", "yerr_col", "of",
+    "starts",
+];
+
+/// The given curves over the kept ones, by position: a curve keeps the
+/// style it does not change (and its source, unless a new one is given);
+/// the list is as long as the given one.
+fn merge_curves(kept: Value, given: &Value) -> Value {
+    let Value::Array(given) = given else {
+        return given.clone();
+    };
+    let kept = match kept {
+        Value::Array(k) => k,
+        _ => Vec::new(),
+    };
+    let out = given
+        .iter()
+        .enumerate()
+        .map(|(i, g)| match (kept.get(i), g) {
+            (Some(Value::Object(old)), Value::Object(new)) => {
+                let mut base = old.clone();
+                if new.keys().any(|k| CURVE_SOURCE.contains(&k.as_str())) {
+                    base.retain(|k, _| !CURVE_SOURCE.contains(&k.as_str()));
+                }
+                let mut base = Value::Object(base);
+                merge_value(&mut base, g);
+                base
+            }
+            _ => g.clone(),
+        })
+        .collect();
+    Value::Array(out)
+}
+
+/// Warnings for keys of the given curves that no curve has.
+fn unknown_curve_keys(p: &Value) -> Vec<String> {
+    let Some(Value::Array(curves)) = p.get("curves") else {
+        return Vec::new();
+    };
+    let Ok(Value::Object(known)) = serde_json::to_value(plot::CurveSpec::default()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (i, c) in curves.iter().enumerate() {
+        if let Value::Object(c) = c {
+            for k in c.keys().filter(|k| !known.contains_key(*k) && k.as_str() != "data") {
+                if out.len() < 20 {
+                    out.push(format!("curve {}: unknown parameter {k:?} ignored", i + 1));
+                }
+            }
+        }
+    }
+    out
 }
 
 fn get(e: &mut Engine, p: &Value) -> CmdResult {

@@ -1506,6 +1506,7 @@ fn write_part_of(
         args.push(('p', Some(g.clone())));
     }
     let (ts, mut msgs) = typesetter(e, part.lang, p)?;
+    let bounds = page_bounds(part.lang, bounds, num_or(p, "margin", 0.0)?, &mut msgs);
     let (bytes, more) = crate::fig2dev::export_typeset(
         doc,
         part.lang,
@@ -1532,6 +1533,31 @@ fn write_part_of(
         return Ok((bytes, msgs));
     }
     Ok((bytes, msgs))
+}
+
+/// The page box of an export in `lang`: `bounds`, widened by the export's
+/// `margin` (Fig units) on every side for a driver without fig2dev's -b
+/// (SVG), which gets no border otherwise.
+fn page_bounds(
+    lang: &str,
+    bounds: Option<rustfig_model::BoundingBox>,
+    margin: f64,
+    msgs: &mut Vec<String>,
+) -> Option<rustfig_model::BoundingBox> {
+    if !(margin.is_finite() && margin > 0.0) || takes(lang, "border", 'b') {
+        return bounds;
+    }
+    let Some(b) = bounds else {
+        msgs.push(format!("{lang}: the margin is ignored (the figure has no page box)"));
+        return None;
+    };
+    let m = margin.clamp(0.0, 1.0e7).round() as i32;
+    Some(rustfig_model::BoundingBox {
+        x1: b.x1.saturating_sub(m),
+        y1: b.y1.saturating_sub(m),
+        x2: b.x2.saturating_add(m),
+        y2: b.y2.saturating_add(m),
+    })
 }
 
 /// The export of `doc` in language `id` with the export parameters `p`
@@ -1653,6 +1679,9 @@ pub struct ExportJob {
     /// `typeset_latex` without TeX.
     no_tex: bool,
     lang: &'static str,
+    /// The export's margin in Fig units (fig2dev's -b where the driver
+    /// takes it, else a wider page).
+    margin: f64,
     /// Target file, driver, share of the export, fig2dev's options.
     parts: Vec<JobPart>,
 }
@@ -1687,15 +1716,18 @@ impl ExportJob {
             if self.no_tex && typesets && !warnings.iter().any(|w| w == NO_TEX) {
                 warnings.push(NO_TEX.to_string());
             }
+            let mut early = Vec::new();
+            let bounds = page_bounds(part.lang, self.doc.export_bounds(), self.margin, &mut early);
             let (mut bytes, mut msgs) = crate::fig2dev::export_typeset(
                 &self.doc,
                 part.lang,
                 &args,
                 self.dir.as_deref(),
                 typesetter.clone().map(|t| t as Arc<dyn rustfig_render::Typesetter>),
-                self.doc.export_bounds(),
+                bounds,
             )
             .map_err(EngineError::format)?;
+            msgs.extend(early);
             msgs.extend(typesetter.iter().flat_map(|t| t.errors()));
             msgs.retain(|m| !warnings.contains(m));
             if self.embed && matches!(part.half, Half::Whole) {
@@ -1757,6 +1789,7 @@ pub fn export_job(e: &Engine, p: &Value) -> Result<ExportJob, EngineError> {
         typesetter: if typeset { e.latex.export_typesetter() } else { None },
         no_tex,
         lang: lang.id,
+        margin: num_or(p, "margin", 0.0)?,
         parts: parts_with_args,
     })
 }

@@ -4,7 +4,7 @@
 //! `plot.update` (a plot being edited); the dialog only collects fields.
 
 use crate::App;
-use rustfig_engine::plot::{self, AxesKind, NumFormat, PlotMode, PlotSpec, TickDir, TickSpec};
+use rustfig_engine::plot::{self, AxesKind, NumFormat, PlotMode, PlotSpec, TickDir, TickSide, TickSpec};
 use serde_json::{json, Value};
 
 /// The dialog's fields as text; they stay between uses.
@@ -150,6 +150,8 @@ pub struct TickFields {
     pub minor: String,
     pub length: String,
     pub dir: TickDir,
+    /// The frame's edge the ticks and numbers stand on.
+    pub side: TickSide,
     pub format: NumFormat,
     pub decimals: String,
     pub ticks: bool,
@@ -173,6 +175,7 @@ impl TickFields {
             minor: t.minor.map(|c| c.to_string()).unwrap_or_default(),
             length: num(Some(t.length)),
             dir: t.dir,
+            side: t.side,
             format: t.format,
             decimals: t.decimals.to_string(),
             ticks: t.ticks,
@@ -231,6 +234,7 @@ impl TickFields {
             "length": PlotDialog::value(&self.length, &format!("{axis} ticks: length"))?
                 .as_f64().unwrap_or(105.0),
             "dir": self.dir,
+            "side": self.side,
             "format": self.format,
             "decimals": PlotDialog::whole(&self.decimals, &format!("{axis} ticks: decimals"))?,
             "ticks": self.ticks,
@@ -279,6 +283,19 @@ fn tick_section(ui: &mut egui::Ui, axis: &str, t: &mut TickFields) {
                         ui.radio_value(&mut t.dir, TickDir::In, "in");
                         ui.radio_value(&mut t.dir, TickDir::Out, "out");
                         ui.radio_value(&mut t.dir, TickDir::Both, "both");
+                    });
+                    ui.end_row();
+                    // Frame axes: which edge carries the ticks and numbers.
+                    ui.label("Side:");
+                    ui.horizontal(|ui| {
+                        let (normal, opposite) = if axis == "x" {
+                            ("bottom", "top")
+                        } else {
+                            ("left", "right")
+                        };
+                        ui.radio_value(&mut t.side, TickSide::Normal, normal);
+                        ui.radio_value(&mut t.side, TickSide::Opposite, opposite);
+                        ui.radio_value(&mut t.side, TickSide::Both, "both");
                     });
                     ui.end_row();
                     ui.label("Number format:");

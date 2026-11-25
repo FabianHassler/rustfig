@@ -22,7 +22,7 @@ Choose what to draw:
 - **r(t) polar**: the radius as an expression in `t` (or `theta`) and the range of t (default 0 to 2π): `1+cos(t)` is a cardioid.
 - **f(x,y) = 0**: an implicit curve, an equation such as `x^2 + y^2 = 1` (or a formula, which is compared with 0), found by marching squares on a grid of up to 300 by 300 cells over the x and y ranges (default -10 to 10 when empty; a coarser grid at the default 400 samples is capped at 300). Branches are chained into polylines.
 - **Field lines**: the components P(x,y) and Q(x,y) of a vector field and **start points** (`x, y; x, y`, up to 60). Each line is followed forward and backward from its start by Runge-Kutta (RK4) in steps of a fixed length (default 1/100 of the window's diagonal) up to the given number of steps each way, until it leaves the window or the field vanishes. Linear axes only; the total work is capped.
-- **Data file**: a CSV or whitespace separated file (comma, semicolon, tab or blanks). Give the number of the x and y columns, counting from 1; x column 0 uses the row number. Lines starting with # or % and lines that are not numbers (a header) are skipped. Files up to 16 MB are read. This works on the desktop only; on the web a script gives the text itself (see [Automation](automation.md)).
+- **Data file**: a CSV or whitespace separated file (comma, semicolon, tab or blanks). Give the number of the x and y columns, counting from 1; x column 0 uses the row number. Lines starting with # or % and lines that are not numbers (a header) are skipped. Files up to 16 MB are read. A file name without a folder is looked up next to the figure, as pictures are (for a figure not saved yet, in the folder RustFig was started from). This works on the desktop only; on the web a script gives the text itself (see [Automation](automation.md)).
 
 **Curve options** (collapsible, under Function) apply to the curve:
 
@@ -49,6 +49,7 @@ The dialog has four groups: **Function** (the mode, its fields, samples), **Rang
 
 - **Manual**: the first tick, the step (or a count of intervals); empty fields stay automatic. Without Manual the ticks are chosen for you, as in plots made earlier.
 - **Minor per major** (0 to 9) and the **length** of the ticks (Fig units, 1200 per inch; minor ticks are half as long), their **direction** (in, out or both).
+- **Side**: the edge of the frame the ticks and numbers stand on: bottom or top for x, left or right for y, or both edges (a scale on the right of a color bar, a second scale on top). The axis label and the scale factor move with the numbers when these stand on the other edge alone. Axes crossing at the origin keep their one place.
 - **Number format**: automatic, a fixed number of **decimals**, **scientific**, or **multiples of pi** (0, pi/2, pi, 3pi/2; the automatic step is then pi/2).
 - **Scale factor** (a power of ten, e.g. 3): the numbers are divided by 10^3 (2000 shows as 2) and `×10^3` stands at the axis's end (right of the x axis, above the y axis; as `$\times10^{3}$` with LaTeX numbers). Not on a logarithmic axis.
 - **Decimal comma**: 0,5 for 0.5 (in LaTeX numbers `0{,}5`, so TeX does not add a space).

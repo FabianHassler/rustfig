@@ -732,6 +732,73 @@ impl Engine {
             .fold(Rect::EMPTY, |r, (o, _, b)| r.union(&self.shown_bounds(o, b.get())))
     }
 
+    /// The drawing's bounds for a box fitted to it (View > Bounding box >
+    /// Fit to drawing, `crop`): [`Self::fit_bounds`], except that where TeX
+    /// is installed, LaTeX texts count at their typeset size, inside
+    /// compounds too (a plot's numbers and labels), as exports with
+    /// `typeset_latex` draw them; their source text is wider.
+    pub fn content_bounds(&self) -> Rect {
+        fn specials<'a>(o: &'a Object, out: &mut Vec<&'a Text>) {
+            match &o.kind {
+                ObjectKind::Text(t) if t.is_special() && !t.is_hidden() => out.push(t),
+                ObjectKind::Compound(c) => c.objects.iter().for_each(|m| specials(m, out)),
+                _ => {}
+            }
+        }
+        let boxes = self.fig_bounds();
+        let mut texts = Vec::new();
+        boxes.iter().for_each(|(o, _, _)| specials(o, &mut texts));
+        let ts = match self.latex.export_typesetter() {
+            Some(ts) if !texts.is_empty() => ts,
+            _ => {
+                drop(boxes);
+                return self.fit_bounds();
+            }
+        };
+        fn request<'a>(doc: &Document, t: &'a Text) -> render::TypesetRequest<'a> {
+            render::TypesetRequest {
+                text: &t.text,
+                font: t.font,
+                postscript: t.is_postscript(),
+                size: t.size,
+                color: render::Rgba::opaque(doc.rgb(t.color)),
+            }
+        }
+        let requests: Vec<_> = texts.iter().map(|t| request(&self.doc, t)).collect();
+        render::Typesetter::prepare(&*ts, &requests);
+        let mut ctx = rustfig_format::bridge::from_model::context(&self.doc);
+        // One object's bounds with its LaTeX texts typeset (fig2dev's for
+        // a text TeX cannot typeset).
+        fn walk(o: &Object, ctx: &mut ::fig2dev::Ctx, typeset: &dyn Fn(&Text) -> Option<Rect>, depth: usize) -> Rect {
+            match &o.kind {
+                ObjectKind::Text(t) if t.is_special() && !t.is_hidden() => {
+                    typeset(t).unwrap_or_else(|| rustfig_format::bridge::object_bounds(o, ctx))
+                }
+                ObjectKind::Compound(c) if depth < 64 => c
+                    .objects
+                    .iter()
+                    .fold(Rect::EMPTY, |r, m| r.union(&walk(m, ctx, typeset, depth + 1))),
+                _ => rustfig_format::bridge::object_bounds(o, ctx),
+            }
+        }
+        let typeset = |t: &Text| -> Option<Rect> {
+            let set = render::Typesetter::typeset(&*ts, &request(&self.doc, t))?;
+            Some(Rect::from_points(render::typeset_corners(
+                t.origin, t.angle, t.justify, &set, 0.0,
+            )))
+        };
+        boxes.iter().fold(Rect::EMPTY, |r, (o, _, b)| {
+            let mut inner = Vec::new();
+            specials(o, &mut inner);
+            let ob = if inner.is_empty() {
+                b.get().unwrap_or(Rect::EMPTY)
+            } else {
+                walk(o, &mut ctx, &typeset, 0)
+            };
+            r.union(&ob)
+        })
+    }
+
     fn shown_bounds(&self, o: &Object, fig: Option<Rect>) -> Rect {
         match self.typeset_box(o) {
             Some((c, _)) => Rect::from_points(c),

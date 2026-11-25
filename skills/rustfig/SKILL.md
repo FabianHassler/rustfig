@@ -20,7 +20,7 @@ RustFig is an xfig replacement. Its MCP server, `rustfig-cli mcp`, holds one dra
 2. If labels use LaTeX packages or macros, set the preamble first: `doc.set_latex_preamble {"preamble": "\\usepackage{amsmath}"}`. A figure's texts get no other packages.
 3. Draw with `shape.*`, `plot.add` and the other commands. Compute coordinates; don't estimate them.
 4. Check with `object.list {}` (bounds of every object) and `rustfig_render`. Read the `warnings` of every reply.
-5. **Set the bounding box: `doc.bounding_box_content {}`.** The exported page is the figure's bounding box, and its standard is the whole paper (Letter landscape): without this step a small drawing sits in a corner of an empty page, and anything off the paper is cut off. The box is saved in the .fig and stays fixed, so run it again whenever the drawing changes. The reply (and `doc.info` under `bounding_box`) gives the box as `x1, y1, x2, y2`. It is tight around the drawing; for a margin or a crop, set it yourself with `doc.set_bounding_box {"x1": …, "y1": …, "x2": …, "y2": …}` (Fig units).
+5. **Set the bounding box: `doc.bounding_box_content {}`.** The exported page is the figure's bounding box, and its standard is the whole paper (Letter landscape): without this step a small drawing sits in a corner of an empty page, and anything off the paper is cut off. The box is saved in the .fig and stays fixed, so run it again whenever the drawing changes. The reply (and `doc.info` under `bounding_box`) gives the box as `x1, y1, x2, y2`. It covers what is drawn: lines with half their width, LaTeX texts at their typeset size when TeX is installed. Exports cover the box exactly; for a border pass `margin` (Fig units) to `file.export`, and for a crop set the box yourself with `doc.set_bounding_box {"x1": …, "y1": …, "x2": …, "y2": …}` (Fig units).
 6. `file.save {"path": "/abs/path/figure.fig"}`. Nothing reaches the disk before this.
 7. `file.export {"path": "/abs/path/figure.pdf", "typeset_latex": true}`.
 
@@ -67,7 +67,9 @@ RustFig is an xfig replacement. Its MCP server, `rustfig-cli mcp`, holds one dra
 - A curve leaving `ymin`..`ymax` is cut at the window (poles too). Fill between curves in `curves`: `{"expr": "sin(x)", "fill": {"curve": 2, "color": 11, "density": 30}}, {"expr": "cos(x)"}`, or to the x axis with `"fill": {"y": 0}`.
 - Bar charts: `"curves": [{"points": [[1, 3], [2, 5]], "style": "bar", "pen_color": 4}, {"points": [[1, 2], [2, 4]], "style": "bar", "pen_color": 2}]` (several bar curves stand side by side); `"style": "stem"` for stems; error bars with `"yerr": [0.3, 0.5]` or a data file column `"yerr_col": 3`. Category names on the x axis: `"xticks": {"labels": [[1, "A"], [2, "B"]]}`.
 - More kinds (`mode` of a curve): `"polar"` (`"expr": "1+cos(t)"`), `"implicit"` (`"expr": "x^2+y^2=1"`, give the ranges), `"derivative"`/`"integral"` (`"of": 1`, an earlier curve), `"field"` (`"xt": "-y", "yt": "x", "starts": [[1, 0]]`).
-- The reply's `id` is the plot compound; change it with `plot.update`.
+- The reply's `id` is the plot compound; change it with `plot.update`. Settings you don't pass stay (`xticks` merges key by key; `curves` merge by position, so `{"curves": [{"pen_color": 4}]}` keeps the first curve's line style). Move or resize with `x`, `y`, `width`, `height` or `rect` in `plot.update`, never by scaling the compound (that scales the numbers).
+- A relative data `file` is read from the saved figure's folder.
+- Ticks and numbers on the other edge: `"yticks": {"side": "right"}`, `"xticks": {"side": "top"}`, or `"both"`.
 
 ## Exporting
 

@@ -485,6 +485,22 @@ pub enum TickDir {
     Both,
 }
 
+/// Which edge of the frame an axis's ticks and numbers stand on (frame
+/// axes; origin axes have one place).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TickSide {
+    /// Bottom (x) or left (y).
+    #[default]
+    #[serde(alias = "bottom", alias = "left")]
+    Normal,
+    /// Top (x) or right (y): a color bar's scale, a second axis.
+    #[serde(alias = "top", alias = "right")]
+    Opposite,
+    /// Both edges.
+    Both,
+}
+
 /// Where the axes stand (Q1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -540,6 +556,8 @@ pub struct TickSpec {
     /// Length of a major tick in Fig units (minor ticks are half).
     pub length: f64,
     pub dir: TickDir,
+    /// The frame's edge the ticks and numbers stand on.
+    pub side: TickSide,
     pub format: NumFormat,
     pub decimals: u8,
     /// Tick marks on this axis.
@@ -569,6 +587,7 @@ impl Default for TickSpec {
             minor: None,
             length: 105.0,
             dir: TickDir::In,
+            side: TickSide::Normal,
             format: NumFormat::Auto,
             decimals: 2,
             ticks: true,
@@ -2668,25 +2687,43 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
                 }
             }
         }
+        // The edges the ticks and numbers stand on: the axis's position and
+        // the sign of "outwards" (+1: down for x, left for y).
+        let edges = |side: TickSide, normal: f64, opposite: f64| -> Vec<(f64, f64)> {
+            match side {
+                _ if origin => vec![(normal, 1.0)],
+                TickSide::Normal => vec![(normal, 1.0)],
+                TickSide::Opposite => vec![(opposite, -1.0)],
+                TickSide::Both => vec![(normal, 1.0), (opposite, -1.0)],
+            }
+        };
+        let x_edges = edges(xt.side, ay, fig(rect.min.y));
+        let y_edges = edges(yt.side, ax, fig(rect.max.x));
         for t in ticks(r.x0, r.x1, spec.log_x, &xt)? {
             let x = fig(mx(t.at));
             let len = if t.major { xt.length } else { 0.5 * xt.length };
             let (o, i) = tick_reach(xt.dir, len);
-            if xt.ticks {
-                push_part(
-                    &mut members,
-                    "tick",
-                    line(
-                        thin(LineKind::Solid, depth),
-                        vec![Point::new(x, fig(ay + o)), Point::new(x, fig(ay - i))],
-                    ),
-                );
-            }
-            if let Some(l) = &t.label {
+            for &(ay, s) in &x_edges {
+                if xt.ticks {
+                    push_part(
+                        &mut members,
+                        "tick",
+                        line(
+                            thin(LineKind::Solid, depth),
+                            vec![Point::new(x, fig(ay + s * o)), Point::new(x, fig(ay - s * i))],
+                        ),
+                    );
+                }
+                let Some(l) = &t.label else { continue };
                 let a = xt.rotate.to_radians();
                 let (justify, at) = if xt.rotate == 0.0 {
-                    (Justify::Center, Point::new(x, fig(ay + xout + gap + tick_h)))
-                } else {
+                    let y = if s > 0.0 {
+                        ay + xout + gap + tick_h
+                    } else {
+                        ay - xout - gap
+                    };
+                    (Justify::Center, Point::new(x, fig(y)))
+                } else if s > 0.0 {
                     // The text ends (or starts, turned clockwise) under the tick.
                     let j = if xt.rotate > 0.0 { Justify::Right } else { Justify::Left };
                     (
@@ -2696,6 +2733,11 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
                             fig(ay + xout + gap + 0.35 * tick_h * a.cos() + 0.3 * tick_h),
                         ),
                     )
+                } else {
+                    // Above the tick: the text starts (or ends) there; the
+                    // baseline's end at the tick is the text's lowest point.
+                    let j = if xt.rotate > 0.0 { Justify::Left } else { Justify::Right };
+                    (j, Point::new(fig(x + 0.35 * tick_h * a.sin()), fig(ay - xout - gap)))
                 };
                 x_chars = x_chars.max(l.chars().count());
                 push_part(
@@ -2709,17 +2751,18 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
             let y = fig(my(t.at));
             let len = if t.major { yt.length } else { 0.5 * yt.length };
             let (o, i) = tick_reach(yt.dir, len);
-            if yt.ticks {
-                push_part(
-                    &mut members,
-                    "tick",
-                    line(
-                        thin(LineKind::Solid, depth),
-                        vec![Point::new(fig(ax - o), y), Point::new(fig(ax + i), y)],
-                    ),
-                );
-            }
-            if let Some(l) = &t.label {
+            for &(ax, s) in &y_edges {
+                if yt.ticks {
+                    push_part(
+                        &mut members,
+                        "tick",
+                        line(
+                            thin(LineKind::Solid, depth),
+                            vec![Point::new(fig(ax - s * o), y), Point::new(fig(ax + s * i), y)],
+                        ),
+                    );
+                }
+                let Some(l) = &t.label else { continue };
                 // The number at the crossing is the x axis's.
                 if origin && (t.at - cross_y).abs() < 1e-9 * (r.y1 - r.y0).abs() {
                     continue;
@@ -2727,13 +2770,14 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
                 let a = yt.rotate.to_radians();
                 let w = l.chars().count() as f64 * tick_size * unit * 0.55;
                 left_width = left_width.max(w * a.cos().abs() + tick_h * a.sin().abs());
+                let justify = if s > 0.0 { Justify::Right } else { Justify::Left };
                 push_part(
                     &mut members,
                     "number",
                     text(
                         &tick_text(l, t.own),
-                        Justify::Right,
-                        Point::new(fig(ax - yout - gap), fig(y + 0.35 * tick_h * a.cos())),
+                        justify,
+                        Point::new(fig(ax - s * (yout + gap)), fig(y + 0.35 * tick_h * a.cos())),
                         a,
                         tick_size,
                         spec.latex_numbers,
@@ -2741,6 +2785,10 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
                 );
             }
         }
+        // Axis labels and scale factors go with the numbers: on the
+        // opposite edge only when the numbers stand there alone.
+        let x_top = !origin && xt.side == TickSide::Opposite;
+        let y_right = !origin && yt.side == TickSide::Opposite;
         let label_size = size;
         let label_h = label_size * unit * 0.75;
         // The scale factor stands at the end of each axis that has one.
@@ -2753,13 +2801,18 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
         };
         if let Some(e) = xt.scale.filter(|_| xt.numbers && !spec.log_x) {
             let half = 0.5 * x_chars as f64 * tick_size * unit * 0.55;
+            let y = if x_top {
+                rect.min.y - xout - gap
+            } else {
+                ay + xout + gap + tick_h
+            };
             push_part(
                 &mut members,
                 "number",
                 text(
                     &scale_text(e),
                     Justify::Left,
-                    Point::new(fig(rect.max.x + half + gap), fig(ay + xout + gap + tick_h)),
+                    Point::new(fig(rect.max.x + half + gap), fig(y)),
                     0.0,
                     tick_size,
                     spec.latex_numbers,
@@ -2769,6 +2822,11 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
         if let Some(e) = yt.scale.filter(|_| yt.numbers && !spec.log_y) {
             let (justify, at) = if origin {
                 (Justify::Center, Point::new(ax, fig(rect.min.y - gap - 1.3 * label_h)))
+            } else if y_right {
+                (
+                    Justify::Left,
+                    Point::new(fig(rect.max.x + yout + gap), fig(rect.min.y - gap)),
+                )
             } else {
                 (Justify::Right, Point::new(fig(ax - yout - gap), fig(rect.min.y - gap)))
             };
@@ -2811,7 +2869,13 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
         } else {
             if !spec.xlabel.trim().is_empty() {
                 let below = if xt.numbers { gap + tick_h } else { xout };
-                let y = rect.max.y + below + gap + label_h * 1.1;
+                let y = if x_top {
+                    // Above the numbers: the baseline at the glyphs' foot.
+                    let above = if xt.numbers { xout + gap + tick_h } else { xout };
+                    rect.min.y - above - gap - 0.3 * label_h
+                } else {
+                    rect.max.y + below + gap + label_h * 1.1
+                };
                 push_part(
                     &mut members,
                     "label",
@@ -2827,7 +2891,11 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
             }
             if !spec.ylabel.trim().is_empty() {
                 // Reads upwards; the baseline lies right of the glyphs.
-                let x = rect.min.x - yout - gap - left_width - gap;
+                let x = if y_right {
+                    rect.max.x + yout + gap + left_width + gap + label_h
+                } else {
+                    rect.min.x - yout - gap - left_width - gap
+                };
                 push_part(
                     &mut members,
                     "label",

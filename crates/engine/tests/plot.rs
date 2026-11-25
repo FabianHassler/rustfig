@@ -504,7 +504,8 @@ fn tick_settings_are_kept_and_honored_by_redraw() {
     assert_eq!(got["spec"]["xticks"]["format"], "pi");
     e.execute(
         "plot.update",
-        &json!({"id": id, "xticks": {"manual": true, "count": 2}}),
+        // Tick settings merge: the kept first tick and step are cleared.
+        &json!({"id": id, "xticks": {"manual": true, "count": 2, "first": null, "step": null}}),
     )
     .unwrap();
     assert_eq!(numbers(&e).len(), 3);

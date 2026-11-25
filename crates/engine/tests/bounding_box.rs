@@ -187,3 +187,37 @@ fn copy_as_picture_and_multiple_pages_keep_the_objects_bounds() {
     multi.settings.multiple_pages = true;
     assert_eq!(multi.export_bounds(), None);
 }
+
+#[test]
+fn margin_widens_the_svg_page() {
+    // SVG has no fig2dev -b: the margin widens the page box instead.
+    let dir = temp_dir("margin");
+    let mut e = engine();
+    e.execute(
+        "doc.set_bounding_box",
+        &json!({"x1": 1200, "y1": 1200, "x2": 2400, "y2": 1800}),
+    )
+    .unwrap();
+    let svg = dir.join("m.svg");
+    e.execute(
+        "file.export",
+        &json!({"path": svg.to_str().unwrap(), "format": "svg", "margin": 120}),
+    )
+    .unwrap();
+    let svg = std::fs::read_to_string(svg).unwrap();
+    assert!(svg.contains("viewBox=\"1080 1080 1440 840\""), "{svg}");
+    // EPS keeps fig2dev's -b: 120 units are 7.2 points on every side.
+    let path = dir.join("m.eps");
+    e.execute(
+        "file.export",
+        &json!({"path": path.to_str().unwrap(), "format": "eps", "margin": 120}),
+    )
+    .unwrap();
+    let out = std::fs::read_to_string(path).unwrap();
+    assert!(
+        bbox_line(&out).starts_with("%%BoundingBox: 0 0 8"),
+        "{}",
+        bbox_line(&out)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

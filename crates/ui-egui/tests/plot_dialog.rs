@@ -297,3 +297,28 @@ fn curve_kind_controls_reach_the_plot() {
     h.run_steps(3);
     assert!(h.state().plot_dialog.open && h.state().plot_dialog.error.contains("Start point"));
 }
+
+#[test]
+fn tick_side_control_reaches_the_plot() {
+    let mut h = harness();
+    open(&mut h);
+    h.state_mut().plot_dialog.expr = "x".into();
+    h.run_steps(2);
+    h.get_by_label("y axis tick settings").click();
+    h.run_steps(2);
+    h.get_by_label("right").click();
+    h.run_steps(2);
+    h.get_by_label("Draw plot").click();
+    h.run_steps(3);
+    assert!(!h.state().plot_dialog.open, "{}", h.state().plot_dialog.error);
+    let s = spec(&mut h);
+    assert_eq!(s["yticks"]["side"], "opposite");
+    assert_eq!(s["xticks"]["side"], "normal");
+    let id = h.state().engine.doc().objects[0].id.0;
+    h.state_mut().run("plot.edit", json!({"id": id}));
+    h.run_steps(3);
+    assert_eq!(
+        h.state().plot_dialog.yticks.side,
+        rustfig_engine::plot::TickSide::Opposite
+    );
+}

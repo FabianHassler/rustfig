@@ -99,6 +99,20 @@ Tick label format (`xticks` and `yticks` objects, as in the dialog):
   the range) with these texts, so categories work: positions 1..n, the texts
   are used as typed (LaTeX when `latex_numbers`). `numbers: false` hides the
   texts, `ticks: false` the marks.
+- `side`: `"normal"` (bottom for x, left for y; the default), `"opposite"`
+  (top, right; `"top"` and `"right"` are accepted) or `"both"` (frame axes).
+  Label and scale factor follow the numbers to the opposite edge.
+
+`plot.update` moves or resizes the frame with `x`, `y`, `width`, `height` or
+`rect: [x0, y0, x1, y1]` (rebuilt, so the numbers keep their size; scaling the
+compound would scale them). Settings not given stay: objects such as `xticks`
+merge key by key, and `curves` merge by position, so
+`{"curves": [{"pen_color": 4}]}` recolors the first curve and keeps its line
+style; a curve that names a new source (`expr`, `file`, `points`...) drops the
+old one. The list is as long as the given one; `replace_curves: true` takes it
+as given. Unknown keys inside a curve come back as warnings. A relative data
+`file` is read from the figure's folder (as pictures), else from the server's
+working directory.
 
 Curves cut and filled: a curve leaving `ymin`..`ymax` (or the x range) is cut
 at the window, its pieces ending on the frame's edge, and a curve in `curves`
