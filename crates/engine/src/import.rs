@@ -126,10 +126,19 @@ pub fn load_picture(path: &Path) -> Result<RasterImage, String> {
         // A PDF file: its first page, rendered (exports keep it a vector).
         Ok(crate::fig2dev::LoadedPicture::Pdf(Some(pdf))) => canvas_pdf(path, &pdf),
         Ok(crate::fig2dev::LoadedPicture::Pdf(None)) => Err(format!("{}: PDF picture can't be read", path.display())),
-        Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: None, .. }) | Err(_) => match &stored {
-            Some(b) => decode_picture(b).map_err(|e| format!("{}: {e}", path.display())),
-            None => load_picture_direct(path),
-        },
+        Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: None, .. }) => {
+            decode_fallback(path, stored.as_ref().map(|b| b.as_slice()))
+        }
+        // what fig2dev refuses may still be a format the `image` crate
+        // reads; else fig2dev's message (a PDF that needs a password)
+        Err(e) => decode_fallback(path, stored.as_ref().map(|b| b.as_slice())).map_err(|_| e),
+    }
+}
+
+fn decode_fallback(path: &Path, stored: Option<&[u8]>) -> Result<RasterImage, String> {
+    match stored {
+        Some(b) => decode_picture(b).map_err(|e| format!("{}: {e}", path.display())),
+        None => load_picture_direct(path),
     }
 }
 
