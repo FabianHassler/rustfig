@@ -746,6 +746,7 @@ const ISO_FONTS: [&str; 39] = [
 /// The procedure and font definitions of the prolog.
 fn prolog(out: &mut String) {
     out.push_str("/m {moveto} bind def /l {lineto} bind def /sc {scale} bind def\n");
+    // Ported from fig2dev dev/psprolog.h (its UTF-8 table maps 0x2d to /hyphen).
     // ISOLatin1Encoding has /minus at 45; a Fig text's "-" is a hyphen (as fig2dev's UTF-8
     // table and the standard encoding have it, and xfig shows it).
     out.push_str(

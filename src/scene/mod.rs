@@ -440,6 +440,7 @@ pub fn head_at_end(pts: &[Point], a: &ArrowSpec, line_thickness: f64, poly: bool
     let from = if poly {
         pts.iter().rev().find(|p| p.dist(tip) > 1e-6).copied()?
     } else {
+        // Ported from fig2dev bound.c (`compute_arcarrow_angle`, `lpt` and `thick`).
         // C's arrow thickness is in Fig units (15 per 1/80 inch), thinned as `set_linewidth`
         // thins lines; `lpt`, the head's reach beyond the line's end, is that × height / width.
         let t = a.thickness * 15.0;
@@ -631,6 +632,7 @@ pub fn shape_prims(shape: Shape, out: &mut Vec<Prim>) {
 /// bottom-right and bottom-left pixel), from the object's points as genps.c reads them: the turn
 /// is 0, 90, 180 or 270 degrees, from the first point to the third (`dx`, `dy`). `None` for fewer
 /// than three points or an empty box.
+// Ported from fig2dev dev/genps.c (`genps_line`, the picture's `dx`, `dy` and `rotation`).
 pub fn picture_corners(points: &[Point]) -> Option<[Point; 4]> {
     let (p0, p2) = (*points.first()?, *points.get(2)?);
     let r = Rect::from_points(points.iter().copied());
