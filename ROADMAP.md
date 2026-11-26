@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-11-26 | FD4: fig2dev fuzzes its own picture decoders, all 39 drivers, the `-E` encodings and the command line (a CI job too); a long run found one overflow (pict2e `-R`), fixed; the no-panic audit of its sources found nothing else. |
 | 2026-11-25 | FD2: PDF pictures in PostScript and EPS exports keep tiling patterns, mesh and function-based shadings and images with a binary mask as vectors (only partial transparency still makes the page an image); PDF export keeps their CMYK colors; a PDF that needs a password is left out with a message, also on the canvas. |
 | 2026-11-25 | FD1: PDF export embeds AvantGarde, Bookman, Helvetica Narrow, New Century Schoolbook, Palatino and Zapf Chancery as the face the canvas draws them with (subset, widths, ToUnicode; synthetic bold and slant for the built-in fallback) instead of mapping them onto Times or Helvetica; the release check's PDF font entries are gone. |
 | 2026-11-25 | FD0: every recorded difference between the Rust and C fig2dev checked at its C or xfig source line; two claimed C bugs were not bugs, two "on purpose" differences did not exist, about 30 entries reworded (mostly cases no file can reach); the release check's hollow-arrowhead rule now covers types 13 and 14. |
