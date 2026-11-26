@@ -1920,7 +1920,8 @@ impl Driver for Pict2e {
                 self.ltxarrow = atoi(a);
                 // types 0, 2, 3, etc. exist
                 if self.ltxarrow <= 1 {
-                    self.ltxarrow -= 1;
+                    // C's int wraps (-R with INT_MIN; found by fuzzing)
+                    self.ltxarrow = self.ltxarrow.wrapping_sub(1);
                 }
             }
             'r' => self.allarrowsltx = true,
