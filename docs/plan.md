@@ -324,7 +324,7 @@ Asked 2026-11-11: "before release we need: regression test on all files (RustFig
 
 ## Phase H: hand-drawn style, after phase R (asked 2026-11-25, GitHub issue #1; ≈10 h)
 
-Asked in [issue #1](https://github.com/FabianHassler/rustfig/issues/1): a hand-drawn look like draw.io's "Sketch" style. Decided 2026-11-25: a sketch option of the figure, saved with it, that every export follows; the objects stay clean Fig 3.2 objects, so xfig shows the clean drawing. Decided 2026-11-26 (after pdav's reply on the issue): after 1.0 a new Fig format (e.g. Fig 4.0, JSON or similar) carries what Fig 3.2 cannot, sketch per object among it, with a conversion back to Fig 3.2; H1 keeps to the whole figure in Fig 3.2 comments.
+Asked in [issue #1](https://github.com/FabianHassler/rustfig/issues/1): a hand-drawn look like draw.io's "Sketch" style. Decided 2026-11-25: a sketch option of the figure, saved with it, that every export follows; the objects stay clean Fig 3.2 objects, so xfig shows the clean drawing. Decided 2026-11-26 (after pdav's reply on the issue): after 1.0 a new Fig format (e.g. Fig 4.0, JSON or similar) carries what Fig 3.2 cannot, sketch per object among it, with a conversion back to Fig 3.2; Decided 2026-11-26 as well: no `# RustFigSketch` comment in Fig 3.2; H1 waits for the new format and stores the sketch option there, per figure and per object. Where the row below says Fig 3.2 comment lines, read the new format.
 
 | Id | Task | Acceptance | Hours |
 |----|------|------------|------:|
@@ -479,7 +479,7 @@ The goal is a final fig2dev: every gap that lives in fig2dev closed, then one re
 
 | Date | Note |
 |------|------|
-| 2026-11-26 | Decided: a new Fig format (Fig 4.0, JSON or similar) after 1.0, with sketch per object and a conversion to Fig 3.2; H1 stays per figure. |
+| 2026-11-26 | Decided: a new Fig format (Fig 4.0, JSON or similar) after 1.0, with sketch per object and a conversion to Fig 3.2; H1 waits for it (no sketch comment in Fig 3.2). |
 | 2026-11-25 | Q12 added and done: MCP feedback (plot.update frame and merge, data paths, tick side, SVG margin, typeset content box).
 | 2026-11-25 | Phase H added (after phase R): H1 sketch option of the figure (saved in the `.fig`, followed by the canvas and every export), from GitHub issue #1. |
 | 2026-11-15 | Phase I added (after 1.0): constructions, snapping beyond xfig, the paper's macros, pages and views, presentation PDF, Ipe import. |
