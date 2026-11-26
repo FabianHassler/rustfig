@@ -324,7 +324,7 @@ Asked 2026-11-11: "before release we need: regression test on all files (RustFig
 
 ## Phase H: hand-drawn style, after phase R (asked 2026-11-25, GitHub issue #1; ≈10 h)
 
-Asked in [issue #1](https://github.com/FabianHassler/rustfig/issues/1): a hand-drawn look like draw.io's "Sketch" style. Decided 2026-11-25: a sketch option of the figure, saved with it, that every export follows; the objects stay clean Fig 3.2 objects, so xfig shows the clean drawing.
+Asked in [issue #1](https://github.com/FabianHassler/rustfig/issues/1): a hand-drawn look like draw.io's "Sketch" style. Decided 2026-11-25: a sketch option of the figure, saved with it, that every export follows; the objects stay clean Fig 3.2 objects, so xfig shows the clean drawing. Decided 2026-11-26 (after pdav's reply on the issue): after 1.0 a new Fig format (e.g. Fig 4.0, JSON or similar) carries what Fig 3.2 cannot, sketch per object among it, with a conversion back to Fig 3.2; H1 keeps to the whole figure in Fig 3.2 comments.
 
 | Id | Task | Acceptance | Hours |
 |----|------|------------|------:|
@@ -429,6 +429,7 @@ The goal is a final fig2dev: every gap that lives in fig2dev closed, then one re
 
 ## Decisions that are the user's
 
+- New Fig format (decided 2026-11-26): until 1.0 everything stays Fig 3.2; after 1.0 a new format (e.g. Fig 4.0, JSON or similar) carries per-object options such as sketch "and everything else" Fig 3.2 cannot hold, with a conversion back to Fig 3.2. Not yet a phase; planned after the release.
 - 2026-11-11: no code signing or notarization (P3); P4, P5 and E10's hand check later; P11 (rest) and C5 (browser check) dropped.
 - PSTricks gallery requests (decided 2026-11-11, phase Q; hand-drawn lines became H1 on 2026-11-25): before 1.0 only what keeps the `.fig` xfig's format (xfig opens it and shows the same) and is reachable in RustFig itself, in an existing mode, dialog, indicator or on a free mouse button; a new mode or menu item needs the user's agreement first. Ready-made shapes (braces, block arrows, zigzags, springs, coils) are the bundled libraries (Library mode, `library.search`/`library.place`); the skill points agents to them (Q10). Not wanted: annular sectors and parabolas in Arc mode (only the elliptical arc, Q11, after 1.0), xcolor mixing expressions, dash lengths in pt or mm, a `shape.path` compound-path command. Decide later (after 1.0 or never): transparency, clipping, even-odd fill and holes, gradients, free hatches, separate arrowhead color, tables, trees and node layout, sub-picture layout, Bézier and smooth-curve commands, connectors with angles, partial and double strokes, `plot.map`, `text.metrics`, Boolean operations, text to outlines or on a path, geometric constructions, randomness, polymarkers, animation frames, angle units.
 - Phase R (decided 2026-11-11): the C bugs stay local (`c-bugs.md`; R6 publishes none of them); R1's tolerance is W22's score with the cutoff set after the first run, and an expected difference such as xfig showing a LaTeX source where RustFig shows it typeset is fine; R3 tests xfig 3.2.9a only; R5 lists only RustFig beyond xfig, not changes per release; `sld` is ported (R2a). 1.0: the user judges parity at 95 %; what is left for 1.0 is phase R.
@@ -478,6 +479,7 @@ The goal is a final fig2dev: every gap that lives in fig2dev closed, then one re
 
 | Date | Note |
 |------|------|
+| 2026-11-26 | Decided: a new Fig format (Fig 4.0, JSON or similar) after 1.0, with sketch per object and a conversion to Fig 3.2; H1 stays per figure. |
 | 2026-11-25 | Q12 added and done: MCP feedback (plot.update frame and merge, data paths, tick side, SVG margin, typeset content box).
 | 2026-11-25 | Phase H added (after phase R): H1 sketch option of the figure (saved in the `.fig`, followed by the canvas and every export), from GitHub issue #1. |
 | 2026-11-15 | Phase I added (after 1.0): constructions, snapping beyond xfig, the paper's macros, pages and views, presentation PDF, Ipe import. |

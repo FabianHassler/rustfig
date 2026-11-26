@@ -70,6 +70,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 5. The accepted UI proposals (W10-25 to W10-38): Global settings in tabs, Search, library browser, live value pop-ups, mode finder; each asked for separately (spell check dropped 2026-11-01).
 6. 1.0: phase R done (decided 2026-11-11; the user judges parity at 95 %); then the web version (phase C).
 7. After phase R: H1, a hand-drawn (sketch) option of the figure, saved with it and followed by the canvas and every export ([issue #1](https://github.com/FabianHassler/rustfig/issues/1)).
+8. After 1.0: a new Fig format (e.g. Fig 4.0, JSON or similar) for what Fig 3.2 cannot hold, such as sketch per object, with a conversion back to Fig 3.2 (decided 2026-11-26).
 
 ## Progress log
 
