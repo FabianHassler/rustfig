@@ -977,7 +977,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         d.open = false;
     }
     if browse {
-        if let Some(path) = app.file_dialogs.pick_file("Data", &["csv", "txt", "dat", "xy", "tsv"]) {
+        if let Some(path) = app.file_dialogs.pick_file(
+            crate::dialogs::DirKind::Figure,
+            "Data",
+            &["csv", "txt", "dat", "xy", "tsv"],
+        ) {
             d.file = path;
         }
     }

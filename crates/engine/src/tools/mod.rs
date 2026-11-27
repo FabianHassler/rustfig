@@ -1456,7 +1456,12 @@ impl Engine {
             return p;
         };
         match pts.last() {
-            Some(fix) => crate::constrain_angle(mode, *fix, p, self.indicator.magnet(self.doc().settings.units)),
+            Some(fix) => crate::constrain_angle(
+                mode,
+                *fix,
+                p,
+                self.indicator.magnet(self.doc().settings.units, &self.unit_scale),
+            ),
             None => p,
         }
     }
@@ -2657,7 +2662,7 @@ impl Engine {
                     self.indicator.angle_geom,
                     fix,
                     p,
-                    self.indicator.magnet(self.doc().settings.units),
+                    self.indicator.magnet(self.doc().settings.units, &self.unit_scale),
                 ),
                 _ => p,
             };

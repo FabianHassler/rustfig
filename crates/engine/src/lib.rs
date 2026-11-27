@@ -42,6 +42,7 @@ mod view;
 pub use anglegeom::{constrain as constrain_angle, AngleGeom};
 pub use cmd::file::{base64, base64_decode, export_job, ExportJob};
 pub use error::EngineError;
+pub use indicator::GridUnit;
 pub use indicator::{arrow_choice, arrow_choice_of, GridMode, Indicator, LinkMode, SnapMode, TextAnchor, UpdateFlag};
 pub use region::Region;
 pub use rustfig_format::Compression;
@@ -1070,7 +1071,7 @@ impl Engine {
         if self.exact_points.contains(&p) {
             return p;
         }
-        self.limit_point(self.indicator.snap_point(p, self.doc.settings.units))
+        self.limit_point(self.indicator.snap_point(p, self.doc.settings.units, &self.unit_scale))
     }
 
     /// The Snap menu's mode, if one is armed.

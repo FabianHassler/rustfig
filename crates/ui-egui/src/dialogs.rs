@@ -697,6 +697,69 @@ pub const PICTURE_EXTS: &[&str] = &[
     "xbm", "xpm", "bmp", "gz", "Z",
 ];
 
+/// What a file dialog is for, which decides the folder it opens in (xfig
+/// keeps three: `cur_file_dir`, `cur_export_dir`, `cur_browse_dir`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirKind {
+    /// Open, Save as, Merge, and files read with the figure (plot data).
+    Figure,
+    /// Export and other files written from the figure (digitized data).
+    Export,
+    /// Pictures to import or capture.
+    Picture,
+}
+
+/// The folders the dialogs open in, as xfig's file, export and picture
+/// browser panels keep them (`w_dir.c`, `w_export.c`, `w_browse.c`): Open and
+/// Save as in the figure's folder; Export in the folder last exported to,
+/// which follows the figure's folder until an export goes elsewhere
+/// (`update_file_export_dir`); the picture browser in the folder last
+/// picked from, else the figure's. A canceled dialog changes nothing (xfig
+/// keeps the folder its panel was left in; the system dialog does not tell).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DialogDirs {
+    /// The working folder at start-up (`None`: the dialog's own default).
+    pub start: Option<std::path::PathBuf>,
+    /// The current figure's folder.
+    pub file: Option<std::path::PathBuf>,
+    /// Where the last export went, when not the figure's folder.
+    pub export: Option<std::path::PathBuf>,
+    /// The folder of the last picture picked.
+    pub picture: Option<std::path::PathBuf>,
+}
+
+impl DialogDirs {
+    /// The folder a dialog of `kind` opens in, before the existence check.
+    pub fn dir(&self, kind: DirKind) -> Option<std::path::PathBuf> {
+        let own = match kind {
+            DirKind::Figure => None,
+            DirKind::Export => self.export.clone(),
+            DirKind::Picture => self.picture.clone(),
+        };
+        own.or_else(|| self.file.clone()).or_else(|| self.start.clone())
+    }
+
+    /// A dialog of `kind` answered `path`.
+    pub fn chosen(&mut self, kind: DirKind, path: &str) {
+        let Some(parent) = std::path::Path::new(path)
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .map(std::path::Path::to_path_buf)
+        else {
+            return;
+        };
+        match kind {
+            // The figure's folder comes from its path (`set_dir`).
+            DirKind::Figure => {}
+            DirKind::Export => {
+                let here = self.file.as_ref().or(self.start.as_ref());
+                self.export = (here != Some(&parent)).then_some(parent);
+            }
+            DirKind::Picture => self.picture = Some(parent),
+        }
+    }
+}
+
 /// File pickers. The app uses [`NativeDialogs`]; tests substitute a script.
 ///
 /// The browser has no paths (C2): `is_web` is true there, Open goes through
@@ -704,9 +767,9 @@ pub const PICTURE_EXTS: &[&str] = &[
 /// through `download` (see `web_io`).
 pub trait FileDialogs {
     /// Choose an existing file (`None` when canceled or unavailable).
-    fn pick_file(&self, what: &str, exts: &[&str]) -> Option<String>;
+    fn pick_file(&self, kind: DirKind, what: &str, exts: &[&str]) -> Option<String>;
     /// Choose where to save.
-    fn save_file(&self, default_name: &str, what: &str, exts: &[&str]) -> Option<String>;
+    fn save_file(&self, kind: DirKind, default_name: &str, what: &str, exts: &[&str]) -> Option<String>;
     /// Files are bytes in and downloads out, not paths (the browser).
     fn is_web(&self) -> bool {
         false
@@ -724,17 +787,16 @@ pub trait FileDialogs {
 
 /// The operating system's file dialogs; in the browser the file picker and downloads.
 ///
-/// They open in the current figure's folder, else in the folder RustFig was
-/// started in, as xfig's file panel does (`cur_file_dir` is the working
-/// directory at start-up).
+/// They open in the folders [`DialogDirs`] keeps; without a figure in the
+/// folder RustFig was started in, as xfig's file panel does (`cur_file_dir`
+/// is the working directory at start-up).
 #[derive(Default)]
 pub struct NativeDialogs {
-    /// The working folder at start-up; the home folder when that is the root
-    /// (an app started from the Finder or a desktop menu). Unused on the web.
+    /// The folders; the start folder is the working folder at start-up, the
+    /// home folder when that is the root (an app started from the Finder or
+    /// a desktop menu). Unused on the web.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    start: Option<std::path::PathBuf>,
-    /// The current figure's folder.
-    file_dir: std::sync::Mutex<Option<std::path::PathBuf>>,
+    dirs: std::sync::Mutex<DialogDirs>,
 }
 
 impl NativeDialogs {
@@ -748,51 +810,62 @@ impl NativeDialogs {
         #[cfg(target_arch = "wasm32")]
         let start = None;
         Self {
-            start,
-            file_dir: std::sync::Mutex::new(None),
+            dirs: std::sync::Mutex::new(DialogDirs {
+                start,
+                ..DialogDirs::default()
+            }),
         }
     }
 
-    /// Where the next dialog opens.
+    /// Where the next dialog of `kind` opens: its folder if it still
+    /// exists, else the start folder.
     #[cfg(not(target_arch = "wasm32"))]
-    fn dir(&self) -> Option<std::path::PathBuf> {
-        // A poisoned lock only loses the remembered folder.
-        let file_dir = self.file_dir.lock().ok().and_then(|d| d.clone());
-        file_dir.filter(|d| d.is_dir()).or_else(|| self.start.clone())
+    fn dir(&self, kind: DirKind) -> Option<std::path::PathBuf> {
+        // A poisoned lock only loses the remembered folders.
+        let dirs = self.dirs.lock().ok()?.clone();
+        dirs.dir(kind).filter(|d| d.is_dir()).or(dirs.start)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn chosen(&self, kind: DirKind, path: Option<String>) -> Option<String> {
+        if let (Some(p), Ok(mut d)) = (&path, self.dirs.lock()) {
+            d.chosen(kind, p);
+        }
+        path
     }
 }
 
 impl FileDialogs for NativeDialogs {
-    fn pick_file(&self, what: &str, exts: &[&str]) -> Option<String> {
+    fn pick_file(&self, kind: DirKind, what: &str, exts: &[&str]) -> Option<String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut dialog = rfd::FileDialog::new().add_filter(what, exts);
-            if let Some(d) = self.dir() {
+            if let Some(d) = self.dir(kind) {
                 dialog = dialog.set_directory(d);
             }
-            dialog.pick_file().and_then(|p| p.to_str().map(str::to_string))
+            self.chosen(kind, dialog.pick_file().and_then(|p| p.to_str().map(str::to_string)))
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (what, exts);
+            let _ = (kind, what, exts);
             None
         }
     }
 
-    fn save_file(&self, default_name: &str, what: &str, exts: &[&str]) -> Option<String> {
+    fn save_file(&self, kind: DirKind, default_name: &str, what: &str, exts: &[&str]) -> Option<String> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut dialog = rfd::FileDialog::new()
                 .set_file_name(default_name)
                 .add_filter(what, exts);
-            if let Some(d) = self.dir() {
+            if let Some(d) = self.dir(kind) {
                 dialog = dialog.set_directory(d);
             }
-            dialog.save_file().and_then(|p| p.to_str().map(str::to_string))
+            self.chosen(kind, dialog.save_file().and_then(|p| p.to_str().map(str::to_string)))
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (default_name, what, exts);
+            let _ = (kind, default_name, what, exts);
             None
         }
     }
@@ -802,8 +875,8 @@ impl FileDialogs for NativeDialogs {
     }
 
     fn set_dir(&self, dir: Option<std::path::PathBuf>) {
-        if let Ok(mut d) = self.file_dir.lock() {
-            *d = dir;
+        if let Ok(mut d) = self.dirs.lock() {
+            d.file = dir;
         }
     }
 
@@ -861,11 +934,12 @@ impl AnsweredDialogs {
 }
 
 impl FileDialogs for AnsweredDialogs {
-    fn pick_file(&self, what: &str, exts: &[&str]) -> Option<String> {
-        self.next().or_else(|| self.inner.pick_file(what, exts))
+    fn pick_file(&self, kind: DirKind, what: &str, exts: &[&str]) -> Option<String> {
+        self.next().or_else(|| self.inner.pick_file(kind, what, exts))
     }
-    fn save_file(&self, default_name: &str, what: &str, exts: &[&str]) -> Option<String> {
-        self.next().or_else(|| self.inner.save_file(default_name, what, exts))
+    fn save_file(&self, kind: DirKind, default_name: &str, what: &str, exts: &[&str]) -> Option<String> {
+        self.next()
+            .or_else(|| self.inner.save_file(kind, default_name, what, exts))
     }
     fn is_web(&self) -> bool {
         self.inner.is_web()
@@ -884,6 +958,9 @@ impl FileDialogs for AnsweredDialogs {
 /// A download: name and bytes.
 pub type Download = (String, Vec<u8>);
 
+/// A dialog's kind and the folder it opened in.
+pub type AskedDir = (DirKind, Option<std::path::PathBuf>);
+
 /// Dialogs that answer from a script, in order (for tests). Cloning shares the
 /// script, so a test keeps a handle to read the downloads.
 #[derive(Default, Clone)]
@@ -892,6 +969,10 @@ pub struct ScriptedDialogs {
     web: bool,
     web_picks: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<WebPick>>>,
     downloads: std::rc::Rc<std::cell::RefCell<Vec<Download>>>,
+    /// The folders, kept by the same rules as the app's dialogs.
+    dirs: std::rc::Rc<std::cell::RefCell<DialogDirs>>,
+    /// The folder each dialog would have opened in, in order.
+    asked: std::rc::Rc<std::cell::RefCell<Vec<AskedDir>>>,
 }
 
 impl ScriptedDialogs {
@@ -916,17 +997,31 @@ impl ScriptedDialogs {
         self.downloads.borrow().clone()
     }
 
-    fn next(&self) -> Option<String> {
-        self.answers.borrow_mut().pop_front().flatten()
+    /// The folder each dialog so far would have opened in, and its kind.
+    pub fn asked_dirs(&self) -> Vec<AskedDir> {
+        self.asked.borrow().clone()
+    }
+
+    fn next_for(&self, kind: DirKind) -> Option<String> {
+        let dir = self.dirs.borrow().dir(kind);
+        self.asked.borrow_mut().push((kind, dir));
+        let path = self.answers.borrow_mut().pop_front().flatten();
+        if let Some(p) = &path {
+            self.dirs.borrow_mut().chosen(kind, p);
+        }
+        path
     }
 }
 
 impl FileDialogs for ScriptedDialogs {
-    fn pick_file(&self, _what: &str, _exts: &[&str]) -> Option<String> {
-        self.next()
+    fn pick_file(&self, kind: DirKind, _what: &str, _exts: &[&str]) -> Option<String> {
+        self.next_for(kind)
     }
-    fn save_file(&self, _default_name: &str, _what: &str, _exts: &[&str]) -> Option<String> {
-        self.next()
+    fn save_file(&self, kind: DirKind, _default_name: &str, _what: &str, _exts: &[&str]) -> Option<String> {
+        self.next_for(kind)
+    }
+    fn set_dir(&self, dir: Option<std::path::PathBuf>) {
+        self.dirs.borrow_mut().file = dir;
     }
     fn is_web(&self) -> bool {
         self.web
@@ -3761,7 +3856,7 @@ fn export_apply(app: &mut App, ctx: &egui::Context, act: ExportActions, open: bo
         let target = if web {
             Some(default_name.clone())
         } else {
-            app.file_dialogs.save_file(&default_name, ext, &[ext])
+            app.file_dialogs.save_file(DirKind::Export, &default_name, ext, &[ext])
         };
         if let Some(path) = target {
             // The magnification is the figure's own setting (in the .fig file).
@@ -4509,7 +4604,7 @@ fn picture_rows(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut App, st: &mut 
             if app.file_dialogs.is_web() {
                 // The picker answers later; the panel takes the file then.
                 app.web_pick(crate::web_io::WebPurpose::PictureRelink, "Pictures", PICTURE_EXTS);
-            } else if let Some(f) = app.file_dialogs.pick_file("Pictures", PICTURE_EXTS) {
+            } else if let Some(f) = app.file_dialogs.pick_file(DirKind::Picture, "Pictures", PICTURE_EXTS) {
                 st.picture_file = f;
                 picture_set_file(app, st);
             }

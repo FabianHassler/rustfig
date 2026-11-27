@@ -4,7 +4,7 @@ Points you click are moved to a nearby position, so lines meet and shapes line u
 
 ## Point Posn and Grid Mode
 
-- **Point Posn** (indicator) sets the step that coordinates are rounded to: any (no rounding), 1/16, 1/8, 1/4, 1/2 or 1 inch (1, 2, 5 mm, 1, 2 cm in metric drawings). xfig starts with 1/16 inch, its "magnet".
+- **Point Posn** (indicator) sets the step that coordinates are rounded to: any (no rounding), 1/16, 1/8, 1/4, 1/2 or 1 inch (1, 2, 5 mm, 1, 2 cm in metric drawings; 0.05, 0.1, 0.2, 0.5 or 1 inch with decimal rulers). xfig starts with 1/16 inch, its "magnet". With a user scale in Unit/Scale ("1 in = 2 ft") the steps and the grid are in figure units: divided by the scale, in tenths of an inch for inch drawings; a step under 2 Fig units does not round at all.
 - **Grid Mode** (indicator) chooses the grid spacing and style, or none: xfig's nine choices, four square grids and four isometric ones (resource `startgridmode` 0 to 8). On an isometric grid the columns are cos 30 degrees of the spacing apart and every other column is shifted by half a spacing; points snap to those crossings (the spacing is the Point Posn step). The grid is shown on the canvas and points snap to it (View > Show grid, Ctrl+').
 
 Pressing the middle button in the move modes (horiz/vert) constrains the move after snapping.

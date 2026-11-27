@@ -572,6 +572,12 @@ fn units(app: &App) -> rustfig_model::Units {
     app.engine.doc().settings.units
 }
 
+/// The grid unit the indicator names its steps in (xfig's `cur_gridunit`):
+/// metric, or inches as fractions or, with decimal rulers, decimals.
+fn grid_unit(app: &App) -> rustfig_engine::GridUnit {
+    rustfig_engine::GridUnit::named(units(app), &app.engine.unit_scale)
+}
+
 /// Colors offered: Default, the 32 standard colors, then user colors.
 pub(crate) fn colors(doc: &Document) -> Vec<i32> {
     let mut v: Vec<i32> = (-1..32).collect();
@@ -668,7 +674,7 @@ fn cycle<T: PartialEq + Copy>(list: &[T], cur: T, dir: i32) -> Option<T> {
 /// The value as text (tooltips, accessibility, numeric buttons).
 fn value_text(app: &App, a: Attr) -> String {
     let ind = &app.engine.indicator;
-    let u = units(app);
+    let u = grid_unit(app);
     match a {
         Attr::Zoom => format!("{:.2}", app.engine.view.zoom),
         Attr::Grid => grid_label(ind.grid, ind.grid_iso, u),
@@ -1115,7 +1121,7 @@ fn grid_icon(g: Option<SnapMode>, iso: bool) -> &'static Xbm {
     }
 }
 
-fn grid_label(g: Option<SnapMode>, iso: bool, u: rustfig_model::Units) -> String {
+fn grid_label(g: Option<SnapMode>, iso: bool, u: rustfig_engine::GridUnit) -> String {
     match g {
         None => "none".to_string(),
         Some(m) if iso => format!("{} isometric", m.label(u)),
@@ -1658,7 +1664,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
             }
         }
         Attr::Grid => {
-            let u = units(app);
+            let u = grid_unit(app);
             let list = grid_choices();
             let items: Vec<_> = list
                 .iter()
@@ -1675,7 +1681,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
             }
         }
         Attr::PointPosn => {
-            let u = units(app);
+            let u = grid_unit(app);
             let items: Vec<_> = SnapMode::ALL
                 .iter()
                 .map(|m| (ind.snap == *m, m.label(u).to_string(), Pic::traced(posn_icon(*m))))

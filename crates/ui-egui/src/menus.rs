@@ -353,7 +353,10 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
             app.web_pick(crate::web_io::WebPurpose::Merge, "Figures", dialogs::FIGURE_EXTS);
         }
         "app.merge" => {
-            if let Some(p) = path.or_else(|| app.file_dialogs.pick_file("Figures", dialogs::FIGURE_EXTS)) {
+            if let Some(p) = path.or_else(|| {
+                app.file_dialogs
+                    .pick_file(dialogs::DirKind::Figure, "Figures", dialogs::FIGURE_EXTS)
+            }) {
                 return Ok(dialogs::open_or_merge(app, &p, true, json!({})).unwrap_or_else(|| json!({})));
             }
         }
@@ -390,8 +393,12 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         "app.save_as" => {
             let part = p.get("part").and_then(Value::as_bool).unwrap_or(false);
             if let Some(p) = path.or_else(|| {
-                app.file_dialogs
-                    .save_file("figure.fig", "Figures", &["fig", "rustfig", "gz", "Z", "bz2", "xz"])
+                app.file_dialogs.save_file(
+                    dialogs::DirKind::Figure,
+                    "figure.fig",
+                    "Figures",
+                    &["fig", "rustfig", "gz", "Z", "bz2", "xz"],
+                )
             }) {
                 let r = app
                     .engine
@@ -528,7 +535,10 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
             );
         }
         "app.import_picture" => {
-            let file = path.or_else(|| app.file_dialogs.pick_file("Pictures", dialogs::PICTURE_EXTS));
+            let file = path.or_else(|| {
+                app.file_dialogs
+                    .pick_file(dialogs::DirKind::Picture, "Pictures", dialogs::PICTURE_EXTS)
+            });
             if let Some(f) = file {
                 let c = app.engine.view.visible().center();
                 return app

@@ -117,7 +117,10 @@ impl App {
             Some(dir) if !dir.as_os_str().is_empty() => dir.join(&name).to_string_lossy().into_owned(),
             _ => name,
         };
-        let Some(file) = self.file_dialogs.save_file(&default, "PNG pictures", &["png"]) else {
+        let Some(file) =
+            self.file_dialogs
+                .save_file(crate::dialogs::DirKind::Picture, &default, "PNG pictures", &["png"])
+        else {
             self.info("Capture not saved");
             return Ok(json!({}));
         };

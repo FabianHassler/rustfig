@@ -7,6 +7,8 @@ use rustfig_model::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+use crate::view::UnitScale;
+
 /// The attribute buttons that carry an update flag in Update mode (xfig's
 /// `I_UPDATEMASK`, `w_indpanel.h`; `cur_updatemask` in `mode.c`). Only the
 /// attributes whose flag is on are copied by Update.
@@ -121,36 +123,105 @@ impl SnapMode {
         SnapMode::Coarse,
     ];
 
-    /// Step in Fig units (0 for free positioning).
-    pub fn step(self, units: Units) -> f64 {
-        let (inch, metric) = match self {
-            SnapMode::Any => (0.0, 0.0),
-            SnapMode::Fine => (75.0, 45.0),
-            SnapMode::Small => (150.0, 90.0),
-            SnapMode::Medium => (300.0, 225.0),
-            SnapMode::Large => (600.0, 450.0),
-            SnapMode::Coarse => (1200.0, 900.0),
+    /// Step in Fig units (0 for free positioning), before the user scale.
+    /// Ported from xfig's `posn_rnd` (mode.c; xfig license, `LICENSE-xfig`);
+    /// the visible grid's steps, `grid_spacing`, are the same table's last
+    /// four columns.
+    pub fn step(self, unit: impl Into<GridUnit>) -> f64 {
+        let i = self as usize;
+        let row: [f64; 6] = match unit.into() {
+            GridUnit::Mm => [0.0, 45.0, 90.0, 225.0, 450.0, 900.0],
+            GridUnit::Sixteenth => [0.0, 75.0, 150.0, 300.0, 600.0, 1200.0],
+            GridUnit::Tenth => [0.0, 60.0, 120.0, 240.0, 600.0, 1200.0],
         };
+        row.get(i).copied().unwrap_or(0.0)
+    }
+
+    /// The step as the indicator names it (xfig's `grid_name`, mode.c).
+    pub fn label(self, unit: impl Into<GridUnit>) -> &'static str {
+        const NAMES: [[&str; 6]; 3] = [
+            ["any", "1 mm", "2 mm", "5 mm", "1 cm", "2 cm"],
+            ["any", "1/16 in", "1/8 in", "1/4 in", "1/2 in", "1 in"],
+            ["any", "0.05 in", "0.1 in", "0.2 in", "0.5 in", "1 in"],
+        ];
+        let row = match unit.into() {
+            GridUnit::Mm => 0,
+            GridUnit::Sixteenth => 1,
+            GridUnit::Tenth => 2,
+        };
+        NAMES
+            .get(row)
+            .and_then(|r| r.get(self as usize))
+            .copied()
+            .unwrap_or("any")
+    }
+
+    /// The grid or positioning step in Fig units with the user scale applied
+    /// (xfig's `setup_grid`, w_grid.c: `grid_spacing / userscale`, in tenths
+    /// of an inch whenever an inch drawing has a scale other than 1).
+    pub fn scaled_step(self, units: Units, scale: &UnitScale) -> f64 {
+        self.step(GridUnit::rounding(units, scale)) / user_scale(scale)
+    }
+
+    /// xfig's `point_spacing` (w_canvas.c): the positioning step as a whole
+    /// number of Fig units. 0 or 1 means points are not rounded (a large
+    /// user scale, xfig ticket #144).
+    pub fn point_spacing(self, units: Units, scale: &UnitScale) -> f64 {
+        let s = self.scaled_step(units, scale).trunc();
+        if s.is_finite() && s > 0.0 {
+            s
+        } else {
+            0.0
+        }
+    }
+}
+
+/// xfig's grid units (`cur_gridunit`, mode.h): the rows of the step tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridUnit {
+    /// Millimeters (`MM_UNIT`).
+    Mm,
+    /// Fractions of an inch, down to 1/16 (`FRACT_UNIT`).
+    Sixteenth,
+    /// Decimal inches, down to 0.05 (`TENTH_UNIT`).
+    Tenth,
+}
+
+impl From<Units> for GridUnit {
+    fn from(u: Units) -> Self {
+        match u {
+            Units::Inches => GridUnit::Sixteenth,
+            Units::Metric => GridUnit::Mm,
+        }
+    }
+}
+
+impl GridUnit {
+    /// The unit the rulers show (xfig's `cur_gridunit`, set in w_rulers.c):
+    /// metric, or inches as fractions or decimals.
+    pub fn named(units: Units, scale: &UnitScale) -> GridUnit {
         match units {
-            Units::Inches => inch,
-            Units::Metric => metric,
+            Units::Inches if scale.decimal_inches => GridUnit::Tenth,
+            u => u.into(),
         }
     }
 
-    pub fn label(self, units: Units) -> &'static str {
-        match (self, units) {
-            (SnapMode::Any, _) => "any",
-            (SnapMode::Fine, Units::Inches) => "1/16 in",
-            (SnapMode::Small, Units::Inches) => "1/8 in",
-            (SnapMode::Medium, Units::Inches) => "1/4 in",
-            (SnapMode::Large, Units::Inches) => "1/2 in",
-            (SnapMode::Coarse, Units::Inches) => "1 in",
-            (SnapMode::Fine, Units::Metric) => "1 mm",
-            (SnapMode::Small, Units::Metric) => "2 mm",
-            (SnapMode::Medium, Units::Metric) => "5 mm",
-            (SnapMode::Large, Units::Metric) => "1 cm",
-            (SnapMode::Coarse, Units::Metric) => "2 cm",
+    /// The unit positioning and the grid use (xfig's `point_spacing` and
+    /// `setup_grid`): also tenths when an inch drawing's user scale is not 1.
+    pub fn rounding(units: Units, scale: &UnitScale) -> GridUnit {
+        match units {
+            Units::Inches if user_scale(scale) != 1.0 => GridUnit::Tenth,
+            u => GridUnit::named(u, scale),
         }
+    }
+}
+
+/// The user scale (xfig's `appres.userscale`), 1 when not a usable number.
+fn user_scale(scale: &UnitScale) -> f64 {
+    if scale.factor.is_finite() && scale.factor > 0.0 {
+        scale.factor
+    } else {
+        1.0
     }
 }
 
@@ -706,22 +777,23 @@ impl Indicator {
     /// The point positioning step as an integer, the "magnet" of the LaTeX
     /// angle modes (xfig: 1 when positioning is free, else
     /// `max(1, point_spacing())`).
-    pub fn magnet(&self, units: Units) -> i64 {
-        let step = self.snap.step(units);
-        if step.is_finite() && step >= 1.0 {
+    pub fn magnet(&self, units: Units, scale: &UnitScale) -> i64 {
+        let step = self.snap.point_spacing(units, scale);
+        if step >= 1.0 {
             step as i64
         } else {
             1
         }
     }
 
-    /// Snap a point to the positioning grid.
-    pub fn snap_point(&self, p: Point, units: Units) -> Point {
-        let step = self.snap.step(units);
-        if step <= 0.0 || !p.is_finite() {
+    /// Snap a point to the positioning grid (xfig's `round_coords`,
+    /// w_canvas.c: no rounding with a step under 2 Fig units).
+    pub fn snap_point(&self, p: Point, units: Units, scale: &UnitScale) -> Point {
+        let step = self.snap.point_spacing(units, scale);
+        if step < 2.0 || !p.is_finite() {
             return p;
         }
-        if self.grid_iso && self.grid.is_some() && step >= 2.0 {
+        if self.grid_iso && self.grid.is_some() {
             return snap_iso(p, step);
         }
         Point::new((p.x / step).round() * step, (p.y / step).round() * step)
@@ -790,20 +862,20 @@ mod tests {
         // xfig's default: magnet, 1/16 inch.
         let ind = Indicator::default();
         assert_eq!(ind.snap, SnapMode::Fine);
-        let p = ind.snap_point(Point::new(160.0, 220.0), Units::Inches);
+        let p = ind.snap_point(Point::new(160.0, 220.0), Units::Inches, &UnitScale::default());
         assert_eq!(p, Point::new(150.0, 225.0));
         let eighth = Indicator {
             snap: SnapMode::Small,
             ..Indicator::default()
         };
-        let p = eighth.snap_point(Point::new(160.0, 220.0), Units::Inches);
+        let p = eighth.snap_point(Point::new(160.0, 220.0), Units::Inches, &UnitScale::default());
         assert_eq!(p, Point::new(150.0, 150.0));
         let any = Indicator {
             snap: SnapMode::Any,
             ..Indicator::default()
         };
         assert_eq!(
-            any.snap_point(Point::new(1.5, 2.5), Units::Inches),
+            any.snap_point(Point::new(1.5, 2.5), Units::Inches, &UnitScale::default()),
             Point::new(1.5, 2.5)
         );
     }

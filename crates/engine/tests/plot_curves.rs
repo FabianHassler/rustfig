@@ -164,3 +164,25 @@ fn one_curve_plots_are_unchanged() {
     assert!(!spec.contains("curves"), "{spec}");
     assert!(!o.comments.iter().any(|c| c.starts_with("rustfig-plot-points:")));
 }
+
+/// A plot keeps its inline data on comment lines of the compound, up to
+/// 20,000 points: far more than the 100 comment lines xfig and C fig2dev
+/// keep per object (`MAXCOMMENTS`). Every line survives the file (XT1).
+#[test]
+fn many_kept_points_survive_the_file() {
+    let mut e = Engine::new();
+    let pts: Vec<[f64; 2]> = (0..12_000)
+        .map(|i| [i as f64 * 0.001, (i as f64 * 0.001).sin() + 1.234567])
+        .collect();
+    let r = e.execute("plot.add", &json!({"curves": [{"points": pts}]})).unwrap();
+    let id = r["id"].as_u64().unwrap();
+    let before = plot(&e, id).comments.clone();
+    assert!(before.len() > 100, "{} comment lines", before.len());
+    let fig = e.execute("file.save_data", &json!({"format": "fig"})).unwrap();
+    let mut e2 = Engine::new();
+    e2.execute("file.open_data", &json!({"data": fig["data"]})).unwrap();
+    let id2 = e2.doc().objects[0].id.0;
+    assert_eq!(plot(&e2, id2).comments, before);
+    let u = e2.execute("plot.update", &json!({"id": id2, "ymax": 5})).unwrap();
+    assert_eq!(u["warnings"], json!([]));
+}

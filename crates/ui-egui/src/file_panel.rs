@@ -206,7 +206,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
     if act.browse {
         // The system's own dialog, for files outside the listed folder.
-        if let Some(p) = app.file_dialogs.pick_file("Figures", crate::dialogs::FIGURE_EXTS) {
+        if let Some(p) =
+            app.file_dialogs
+                .pick_file(crate::dialogs::DirKind::Figure, "Figures", crate::dialogs::FIGURE_EXTS)
+        {
             let p = PathBuf::from(p);
             if let (Some(dir), Some(name)) = (p.parent(), p.file_name()) {
                 app.file_panel.dir = dir.to_string_lossy().into_owned();

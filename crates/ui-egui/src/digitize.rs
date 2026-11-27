@@ -191,7 +191,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         d.open = false;
     }
     if browse {
-        if let Some(path) = app.file_dialogs.save_file(&d.example(), "Data", &["xy", "csv", "txt"]) {
+        if let Some(path) = app.file_dialogs.save_file(
+            crate::dialogs::DirKind::Export,
+            &d.example(),
+            "Data",
+            &["xy", "csv", "txt"],
+        ) {
             let p = std::path::Path::new(&path);
             if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
                 d.suffix = ext.to_string();

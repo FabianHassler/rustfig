@@ -552,7 +552,10 @@ impl App {
                     );
                 }
                 UiRequest::PickPicture { rect, keep_aspect } => {
-                    if let Some(path) = self.file_dialogs.pick_file("Pictures", dialogs::PICTURE_EXTS) {
+                    if let Some(path) =
+                        self.file_dialogs
+                            .pick_file(dialogs::DirKind::Picture, "Pictures", dialogs::PICTURE_EXTS)
+                    {
                         self.add_picture(
                             &path,
                             [rect.min.x, rect.min.y, rect.width(), rect.height()],
@@ -610,7 +613,10 @@ impl App {
                 self.web_pick(web_io::WebPurpose::Open, "Figures", dialogs::FIGURE_EXTS);
             }
             Pending::Open(path) => {
-                let path = path.or_else(|| self.file_dialogs.pick_file("Figures", dialogs::FIGURE_EXTS));
+                let path = path.or_else(|| {
+                    self.file_dialogs
+                        .pick_file(dialogs::DirKind::Figure, "Figures", dialogs::FIGURE_EXTS)
+                });
                 if let Some(p) = path {
                     dialogs::open_or_merge(self, &p, false, json!({}));
                 }

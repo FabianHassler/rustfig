@@ -20,7 +20,7 @@ saves and exports. The web build compiles; it is not yet packaged or tested in a
 | Overall parity (weighted) | ≈95 % (94.7) |
 | Commands (all reachable from the control channel and MCP) | 257 engine (incl. the tool modes and "no mode") + 43 UI |
 | Interactive tools (xfig modes) | 44 (xfig's 43 + Trim/Split/Extend) |
-| Tests | 1,167 passing in `cargo xtask ci` (unit, integration, property-based fuzzing, headless UI, fig2dev reference comparison) |
+| Tests | 1,300 passing in `cargo xtask ci` (unit, integration, property-based fuzzing, headless UI, fig2dev reference comparison) |
 | Fig format | read 1.3–3.2, write 3.2 |
 | Export formats | all through fig2dev's ported drivers (`convert`): PDF, SVG, EPS, PNG, GIF, JPEG, TIFF, PPM, PCX, XBM, XPM, EPS+PDF pair, LaTeX box from its scene writers (PostScript without page layout yet); LaTeX picture, epic/eepic/eepicemu, PiCTeX, TeXtyl, tpic, pic, pstex/pdftex, pict2e, CGM, HPGL, DXF, MetaPost, METAFONT, ge, image map, Gerber, shape, TikZ, PSTricks, EMF, Tk/Perl-Tk from ported fig2dev drivers (every fig2dev language, `sld` included), plus Asymptote (`asy`, B16, not in C fig2dev); imports: PDF and SVG as editable objects (G5, G7); fig2dev's own suite 89 pass / 0 fail / 0 skipped; SVG byte-identical with C fig2dev on 284 of 299 sample figures |
 | Perf, 50k paths (render fit / hit test / open / edit + undo) | 260 ms / 0.1 ms / 20 ms / 0.9 ms |
@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-11-27 | XT1: xfig's own test suite ported (version, desktop file, comment lines, `round_coords`, point spacing, PDF MediaBox, the dialogs' folders). It found three differences, fixed: positioning now follows decimal-inch rulers and the user scale; Export and picture import remember their own folders; every comment line is kept (xfig and C fig2dev drop all past 100). |
 | 2026-11-26 | **fig2dev 0.9.19** released (GitHub and crates.io; CI on Linux, Windows and macOS with the fuzz and perf jobs); RustFig uses it from the tag. |
 | 2026-11-26 | FD5: fig2dev ready for 0.9.19: license comments for the code ported since 0.9.18, README, differences and changelog brought up to date, help text checked against C for every language, crates.io dry runs pass; 9× faster than C fig2dev for PDF and 4× for PNG on the corpus sample, as fast for SVG, with a perf budget in CI. |
 | 2026-11-26 | FD4: fig2dev fuzzes its own picture decoders, all 39 drivers, the `-E` encodings and the command line (a CI job too); a long run found one overflow (pict2e `-R`), fixed; the no-panic audit of its sources found nothing else. |

@@ -444,13 +444,20 @@ fn rasterize_scene(scene: &Scene, t: Affine, w: usize, h: usize) -> egui::ColorI
 /// The grid step (Fig units) and its spacing on screen (points). As xfig's
 /// `setup_grid` (w_grid.c), a grid too fine for the zoom shows the next
 /// coarser one; the caller hides it when even the coarsest is under 5 px.
-fn grid_spacing(g: rustfig_engine::SnapMode, units: rustfig_model::Units, px_per_fig: f64) -> (f64, f64) {
+/// The steps are divided by the user scale, in tenths of an inch when an
+/// inch drawing has one or decimal rulers.
+fn grid_spacing(
+    g: rustfig_engine::SnapMode,
+    units: rustfig_model::Units,
+    scale: &rustfig_engine::UnitScale,
+    px_per_fig: f64,
+) -> (f64, f64) {
     let all = rustfig_engine::SnapMode::ALL;
     let from = all.iter().position(|&s| s == g).unwrap_or(0);
     let mut best = (0.0, 0.0);
     for s in all.iter().skip(from) {
-        let step = s.step(units);
-        if step <= 0.0 {
+        let step = s.scaled_step(units, scale);
+        if !(step > 0.0 && step.is_finite()) {
             continue;
         }
         best = (step, step * px_per_fig);
@@ -612,7 +619,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
 
     // Grid.
     if let Some(g) = app.engine.indicator.grid {
-        let (step, px) = grid_spacing(g, doc.settings.units, view.px_per_fig());
+        let (step, px) = grid_spacing(g, doc.settings.units, &app.engine.unit_scale, view.px_per_fig());
         if step > 0.0 && px >= 5.0 {
             let vis = view.visible();
             let stroke = Stroke::new(1.0_f32, tk.grid);
@@ -1717,10 +1724,16 @@ mod tests {
     fn a_grid_too_fine_for_the_zoom_shows_a_coarser_one() {
         let base = 80.0 / 1200.0;
         // 1/16 in at 100% is 5 points: shown as it is.
-        assert_eq!(grid_spacing(SnapMode::Fine, Units::Inches, base).0, 75.0);
+        assert_eq!(
+            grid_spacing(SnapMode::Fine, Units::Inches, &Default::default(), base).0,
+            75.0
+        );
         // At 50% it would be 2.5 points: 1/8 in (5 points) instead.
-        assert_eq!(grid_spacing(SnapMode::Fine, Units::Inches, base * 0.5).0, 150.0);
+        assert_eq!(
+            grid_spacing(SnapMode::Fine, Units::Inches, &Default::default(), base * 0.5).0,
+            150.0
+        );
         // Far out, even 1 in is too fine: the caller hides it.
-        assert!(grid_spacing(SnapMode::Fine, Units::Inches, base * 0.01).1 < 5.0);
+        assert!(grid_spacing(SnapMode::Fine, Units::Inches, &Default::default(), base * 0.01).1 < 5.0);
     }
 }

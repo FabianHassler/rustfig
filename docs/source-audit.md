@@ -1,6 +1,6 @@
 # Function-level source audit of xfig (S4)
 
-**Status:** 2026-10-25 (D11: screen capture, `w_capture.c` replaced; 1,116 ported, 782 replaced, 224 not needed, 0 partial, 0 missing). 2026-10-25 (S4, the last missing functions: drawing messages, crosshair, dimension preview, Open/Merge panel, text Ctrl keys and super/subscripts, HPGL rows; 1,116 ported, 775 replaced, 224 not needed, 0 partial, 7 missing: Capture only). 2026-10-25 (refreshed: statuses after D8, E4, F5, E5, D10, D11, S4-1 to S4-4, W10-2, W10-3, W10-36, W22; 1,098 ported, 773 replaced, 224 not needed, 6 partial, 21 missing; the table was already ahead of the summary, which now agrees with it). 2026-10-23 (S4-7: `draw_shift_mousefun_canvas` and `_canvas2` ported). 2026-10-22 (D5: the `e_measure.c` functions, the measure results and the angle `compute_*` functions are ported). 2026-10-22 (D4: the `e_tangent.c` functions, the Tangent/Norm Length button and `smart_next_{arc,ellipse,line,spline}_found` are ported). 2026-10-22 (S4 done: every function definition of `old/xfig-3.2.9a/src/*.c` has a status). Regenerate the table with `cargo xtask source-audit` (skips quietly when `old/` is absent; keeps the status, note and task columns of existing rows, merged by file, function name and occurrence).
+**Status:** 2026-11-27 (XT1, xfig's test suite: `point_spacing` now has xfig's decimal-inch steps and the user scale; `floor_coords` and `ceil_coords` not needed, compound corners are not stored; 1,114 ported, 782 replaced, 226 not needed, 0 partial, 0 missing). 2026-10-25 (D11: screen capture, `w_capture.c` replaced; 1,116 ported, 782 replaced, 224 not needed, 0 partial, 0 missing). 2026-10-25 (S4, the last missing functions: drawing messages, crosshair, dimension preview, Open/Merge panel, text Ctrl keys and super/subscripts, HPGL rows; 1,116 ported, 775 replaced, 224 not needed, 0 partial, 7 missing: Capture only). 2026-10-25 (refreshed: statuses after D8, E4, F5, E5, D10, D11, S4-1 to S4-4, W10-2, W10-3, W10-36, W22; 1,098 ported, 773 replaced, 224 not needed, 6 partial, 21 missing; the table was already ahead of the summary, which now agrees with it). 2026-10-23 (S4-7: `draw_shift_mousefun_canvas` and `_canvas2` ported). 2026-10-22 (D5: the `e_measure.c` functions, the measure results and the angle `compute_*` functions are ported). 2026-10-22 (D4: the `e_tangent.c` functions, the Tangent/Norm Length button and `smart_next_{arc,ellipse,line,spline}_found` are ported). 2026-10-22 (S4 done: every function definition of `old/xfig-3.2.9a/src/*.c` has a status). Regenerate the table with `cargo xtask source-audit` (skips quietly when `old/` is absent; keeps the status, note and task columns of existing rows, merged by file, function name and occurrence).
 
 S0 ([`source-map.md`](source-map.md)) maps C files to RustFig modules; this file goes one level down, to every function. It covers xfig only. fig2dev's functions were audited one by one in the fig2dev repository (<https://github.com/FabianHassler/fig2dev>, its audit passes; the inventory of the first rounds is `plan/fig2dev-audit.md` here, local and gitignored) and their hardening is task B11; they are not repeated here.
 
@@ -23,9 +23,9 @@ S0 ([`source-map.md`](source-map.md)) maps C files to RustFig modules; this file
 
 | Status | Functions |
 |---|---:|
-| ported | 1116 |
+| ported | 1114 |
 | replaced | 782 |
-| not needed | 224 |
+| not needed | 226 |
 | partial | 0 |
 | missing | 0 |
 | **total** | **2122** (of which 14 in `xfigmain.c`, a generated copy of `main.c`) |
@@ -1392,10 +1392,10 @@ Nothing is missing (0 h). Everything in xfig's 2,122 function definitions is por
 | `w_canvas.c` | `create_mode_panel` | 975 | ported | Alt+wheel pop-up of the mode panel (`panels::mode_panel`) |  |
 | `w_canvas.c` | `popup_mode_panel` | 1034 | ported | Alt+wheel pop-up of the mode panel (`panels::mode_panel`) |  |
 | `w_canvas.c` | `round_square` | 1064 | ported | grid and positioning-magnet rounding of points (`Engine::snap`, `view.set_snap`) |  |
-| `w_canvas.c` | `point_spacing` | 1089 | ported | grid and positioning-magnet rounding of points (`Engine::snap`, `view.set_snap`) |  |
+| `w_canvas.c` | `point_spacing` | 1089 | ported | `SnapMode::point_spacing`: xfig's `posn_rnd` in mm, 1/16 or 1/10 inch (decimal rulers, or any user scale in inches), divided by the user scale; under 2 Fig units no rounding (ticket #144) |  |
 | `w_canvas.c` | `round_coords` | 1102 | ported | grid and positioning-magnet rounding of points, also the isometric grid (`Engine::snap`, `indicator::snap_iso`) |  |
-| `w_canvas.c` | `floor_coords` | 1158 | ported | grid and positioning-magnet rounding of points (`Engine::snap`, `view.set_snap`) |  |
-| `w_canvas.c` | `ceil_coords` | 1189 | ported | grid and positioning-magnet rounding of points (`Engine::snap`, `view.set_snap`) |  |
+| `w_canvas.c` | `floor_coords` | 1158 | not needed | xfig rounds a compound's stored corners outward to the positioning grid (`compound_bound`, u_bound.c); RustFig stores no compound corners and computes them exactly from the parts |  |
+| `w_canvas.c` | `ceil_coords` | 1189 | not needed | as `floor_coords` |  |
 | `w_capture.c` | `captureImage` | 71 | replaced | Capture: the system's selector (`rustfig_os::capture`: macOS screencapture, Linux portal, Windows whole screen) and `app.capture` (File menu) write a PNG and add a picture object | D11 |
 | `w_capture.c` | `rshift` | 149 | replaced | Capture: the system's selector (`rustfig_os::capture`: macOS screencapture, Linux portal, Windows whole screen) and `app.capture` (File menu) write a PNG and add a picture object | D11 |
 | `w_capture.c` | `getImageData` | 162 | replaced | Capture: the system's selector (`rustfig_os::capture`: macOS screencapture, Linux portal, Windows whole screen) and `app.capture` (File menu) write a PNG and add a picture object | D11 |
@@ -2217,4 +2217,5 @@ Nothing is missing (0 h). Everything in xfig's 2,122 function definitions is por
 | `xfigmain.c` | `check_refresh` | 2109 | replaced | Autorefresh mode reloads a figure changed on disk, once a second, asking first with unsaved edits (`ui-egui/src/reload.rs`, S4-9) | S4-9 |
 | 2026-10-23 | S4-7: the two `w_mousefun.c` Shift functions ported (partial → ported). |
 | 2026-10-25 | S4: the audit's last missing functions (all but Capture): `arc_msg`, `length_msg2`, `boxsize_scale_msg` (D10), the crosshair in `canvas_selected` (E9), the dimension preview with real arrows (`draw_cur_dimline`, `dimline_panel_preview`, found already done), the Open/Merge panel (W10-12; `check_cancel` and `file_preview_stop` replaced), `new_text_up`/`new_text_down` (these are Ctrl-^ and Ctrl-_ super/subscripts, not the arrow keys) and the `char_handler` Ctrl keys (E10), the HPGL rows (B9, W10-4). Counts: 1,116 ported, 775 replaced, 224 not needed, 0 partial, 7 missing (Capture, D11). |
+| 2026-11-27 | XT1: the xfig test suite's checks of `w_canvas.c` showed `point_spacing` ignoring decimal rulers and the user scale (fixed) and `floor_coords`/`ceil_coords` without a counterpart (compound corners are computed, not stored: not needed). Counts: 1,114 ported, 782 replaced, 226 not needed. |
 | 2026-10-25 | D11: `w_capture.c` (7 functions) replaced by `rustfig_os::capture` (macOS `screencapture -i`, Linux portal Screenshot, Windows whole screen) and the File menu's Capture Screen (`app.capture`). Counts: 1,116 ported, 782 replaced, 224 not needed, 0 partial, 0 missing. |

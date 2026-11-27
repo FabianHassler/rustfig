@@ -726,6 +726,56 @@ mod tests {
         assert!(appex_entitlements().contains("com.apple.security.app-sandbox"));
     }
 
+    /// xfig's "Validate desktop file" (`tests/testsuite.at`, which runs
+    /// `desktop-file-validate`): the rules of the Desktop Entry
+    /// Specification 1.5 that apply to this entry, checked without the tool.
+    #[test]
+    fn desktop_file_validates() {
+        let d = desktop_file();
+        let mut lines = d.lines();
+        assert_eq!(lines.next(), Some("[Desktop Entry]"), "the group comes first");
+        let mut keys = std::collections::BTreeMap::new();
+        for l in lines {
+            assert!(!l.is_empty() && !l.starts_with('#') && !l.starts_with('['), "{l:?}");
+            let (k, v) = l.split_once('=').unwrap_or_else(|| panic!("no key=value: {l:?}"));
+            assert!(k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "key {k:?}");
+            assert!(!v.is_empty() && v.trim() == v, "value of {k}: {v:?}");
+            assert!(keys.insert(k, v).is_none(), "{k} twice");
+        }
+        for k in ["Type", "Name", "Exec"] {
+            assert!(keys.contains_key(k), "required key {k}");
+        }
+        assert_eq!(keys["Type"], "Application");
+        assert!(matches!(keys["Terminal"], "true" | "false"), "Terminal is a boolean");
+        for k in ["Categories", "MimeType"] {
+            assert!(keys[k].ends_with(';'), "{k} is a list ending in ';'");
+        }
+        // One main category from the specification's registry.
+        let main = [
+            "AudioVideo",
+            "Audio",
+            "Video",
+            "Development",
+            "Education",
+            "Game",
+            "Graphics",
+            "Network",
+            "Office",
+            "Science",
+            "Settings",
+            "System",
+            "Utility",
+        ];
+        assert!(keys["Categories"].split(';').any(|c| main.contains(&c)));
+        // Exec field codes: only those the specification defines.
+        for code in keys["Exec"].split('%').skip(1) {
+            assert!(code.starts_with(['f', 'F', 'u', 'U', 'i', 'c', 'k', '%']), "%{code}");
+        }
+        // The icon is a name, not a path with an extension.
+        assert!(!keys["Icon"].contains('.') && !keys["Icon"].contains('/'));
+        assert!(keys["Comment"] != keys["Name"], "Comment must differ from Name");
+    }
+
     #[test]
     fn linux_files() {
         assert!(desktop_file().contains("MimeType=image/x-xfig;"));
