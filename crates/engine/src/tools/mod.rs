@@ -446,16 +446,15 @@ pub enum Key {
 pub(crate) struct TextSub {
     /// Positive: superscript depth; negative: subscript depth.
     level: i32,
-    /// The line height of each level left, for coming back.
-    heights: [f64; MAX_SUPSUB],
+    /// The line height of each level left, innermost last, for coming back
+    /// (xfig: a fixed array of `MAX_SUPSUB` 4; any depth here).
+    heights: Vec<f64>,
     /// The font size of the piece being typed after super/subscripting.
     size: Option<f64>,
     /// Where the text line began (a new line returns there).
     line_origin: Option<Point>,
 }
 
-/// Nested super/subscripts at most (xfig's `MAX_SUPSUB`).
-const MAX_SUPSUB: usize = 4;
 /// A sub/superscript is this fraction of the current size (`CSUB_FRAC`).
 const CSUB_FRAC: f64 = 0.75;
 /// The shift of a sub/superscript, in line heights (`PSUB_FRAC`).
@@ -2321,8 +2320,9 @@ impl Engine {
             return Ok(());
         };
         let level = self.text_sub.level;
-        // Only so deep.
-        if (up && level >= MAX_SUPSUB as i32) || (!up && level <= -(MAX_SUPSUB as i32)) {
+        let deeper = (up && level >= 0) || (!up && level <= 0);
+        // Deeper only while the text can still get smaller.
+        if deeper && self.text_sub.size.is_some_and(|s| s <= 1.0) {
             return Ok(());
         }
         // The caret: the text origin plus the width of the text before it.
@@ -2340,34 +2340,17 @@ impl Engine {
         let line_height = size * rustfig_geom::FIG_PER_POINT * rustfig_text::LINE_SPACING;
         let line_origin = self.text_sub.line_origin.unwrap_or(t.origin);
         let mut sub = self.text_sub.clone();
-        let slot = |l: i32| usize::try_from(l.unsigned_abs()).unwrap_or(0).min(MAX_SUPSUB - 1);
-        if let Some(h) = sub.heights.get_mut(slot(level)) {
-            *h = line_height;
-        }
         // Positive shifts go down the line, negative up.
-        let (shift, scale) = if up {
-            sub.level += 1;
-            if level < 0 {
-                // Back out of a subscript.
-                (
-                    -sub.heights.get(slot(sub.level)).copied().unwrap_or(line_height) * PSUB_FRAC,
-                    1.0 / CSUB_FRAC,
-                )
-            } else {
-                (-line_height * PSUB_FRAC, CSUB_FRAC)
-            }
+        let dir = if up { -1.0 } else { 1.0 };
+        let (shift, scale) = if deeper {
+            sub.heights.push(line_height);
+            (dir * line_height * PSUB_FRAC, CSUB_FRAC)
         } else {
-            sub.level -= 1;
-            if level > 0 {
-                // Back out of a superscript.
-                (
-                    sub.heights.get(slot(sub.level)).copied().unwrap_or(line_height) * PSUB_FRAC,
-                    1.0 / CSUB_FRAC,
-                )
-            } else {
-                (line_height * PSUB_FRAC, CSUB_FRAC)
-            }
+            // Back out to the level left before.
+            let h = sub.heights.pop().unwrap_or(line_height);
+            (dir * h * PSUB_FRAC, 1.0 / CSUB_FRAC)
         };
+        sub.level += if up { 1 } else { -1 };
         let origin = caret + rot.apply_vec(Point::new(0.0, shift));
         sub.size = Some((size * scale).clamp(1.0, 2000.0));
         sub.line_origin = Some(line_origin);

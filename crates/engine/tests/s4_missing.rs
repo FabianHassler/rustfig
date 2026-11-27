@@ -115,6 +115,31 @@ fn superscript_and_subscript_start_the_next_piece() {
     assert!((t[2].1 - t[0].1).abs() < 1e-6 && (t[2].2 - t[0].2).abs() < 1.0, "{t:?}");
 }
 
+/// xfig stops at 4 nested levels (`MAX_SUPSUB`, a fixed array); RustFig
+/// goes on until the text is at its smallest size, and backs out again.
+#[test]
+fn superscripts_nest_deeper_than_xfig() {
+    let mut e = Engine::new();
+    e.set_tool(ToolKind::Text);
+    press(&mut e, 600.0, 600.0, Button::Left);
+    e.tool_event(ToolEvent::Text("a".into())).unwrap();
+    for _ in 0..6 {
+        key(&mut e, "superscript");
+        e.tool_event(ToolEvent::Text("b".into())).unwrap();
+    }
+    for _ in 0..6 {
+        key(&mut e, "subscript");
+    }
+    e.tool_event(ToolEvent::Text("c".into())).unwrap();
+    key(&mut e, "enter");
+    let t = texts(&e);
+    assert_eq!(t.len(), 8, "{t:?}");
+    for w in t[..7].windows(2) {
+        assert!(w[1].1 < w[0].1 && w[1].2 < w[0].2, "{t:?}");
+    }
+    assert!((t[7].1 - t[0].1).abs() < 1e-6 && (t[7].2 - t[0].2).abs() < 1.0, "{t:?}");
+}
+
 #[test]
 fn open_merge_panel_commands() {
     let dir = std::env::temp_dir().join(format!("rustfig-s4-panel-{}", std::process::id()));
