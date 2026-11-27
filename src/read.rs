@@ -33,8 +33,10 @@ use scan::{atof, atoi, fmt_g, sscanf, starts_ci, Scan};
 
 /// fig2dev's version as `read.c` compares it with the file's.
 const PACKAGE_VERSION: &[u8] = b"3.2";
-/// At most this many comment lines are kept for one object (`MAXCOMMENTS`).
-pub const MAXCOMMENTS: usize = 100;
+/// At most this many comment lines are kept for one object. C keeps 100
+/// (`MAXCOMMENTS`, a fixed array) and drops the rest; this is only a guard
+/// against hostile files (each line costs more memory than its bytes).
+pub const MAXCOMMENTS: usize = 1_000_000;
 /// Compounds nest at most this deep (fig2dev has no limit; deeper nesting
 /// would overflow the stack here and in the drivers).
 pub const MAX_NESTING: usize = 200;

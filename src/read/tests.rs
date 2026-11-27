@@ -257,3 +257,26 @@ fn repairs_are_functions_the_reader_uses() {
     assert_eq!(trim_text_start(" \t x"), "x");
     assert_eq!(trim_text_start("\n x"), "\n x");
 }
+
+/// C keeps 100 comment lines (`MAXCOMMENTS`) and drops the rest (xfig's
+/// ticket #47 made xfig stop crashing on them); every line is kept here.
+#[test]
+fn more_than_100_comment_lines_are_kept() {
+    let mut src = String::from("#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n");
+    for i in 0..150 {
+        src.push_str(&format!("# fig {i}\n"));
+    }
+    src.push_str("1200 2\n");
+    for i in 0..250 {
+        src.push_str(&format!("# line {i}\n"));
+    }
+    src.push_str("2 1 0 1 -1 -1 50 -1 -1 0.0 0 0 -1 0 0 2\n\t0 0 100 100\n");
+    let (r, m, _) = read(&src);
+    let c = r.unwrap();
+    assert!(m.is_empty(), "{m:?}");
+    assert_eq!(c.comments.len(), 150);
+    assert_eq!(c.comments.last().map(|c| c.to_string()), Some("fig 149".to_string()));
+    let l = c.lines.first().unwrap();
+    assert_eq!(l.comments.len(), 250);
+    assert_eq!(l.comments.last().map(|c| c.to_string()), Some("line 249".to_string()));
+}
