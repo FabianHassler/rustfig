@@ -40,7 +40,7 @@ fn inflated(pdf: &[u8]) -> String {
         if let Ok(d) = miniz_oxide::inflate::decompress_to_vec_zlib(&body[..j]) {
             out.push_str(&String::from_utf8_lossy(&d));
         }
-        rest = &body[j..];
+        rest = &body[j + 9..];
     }
     out
 }

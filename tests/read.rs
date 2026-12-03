@@ -200,13 +200,13 @@ fn debian_bugs_in_format_1_3() {
 }
 
 #[test]
-fn too_many_comment_lines_are_ignored() {
+fn more_than_100_comment_lines_are_kept() {
     let src = format!(
         "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.\nSingle\n-2\n{}1200 2\n2 1 0 1 -1 -1 50 -1 -1 0.0 0 0 -1 0 0 2\n        0 0 100 100\n",
         "#\n".repeat(102)
     );
     let c = ok_with(&src, &[]);
-    assert_eq!(c.comments.len(), 100);
+    assert_eq!(c.comments.len(), 102);
 }
 
 #[test]

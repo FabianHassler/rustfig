@@ -574,7 +574,7 @@ fn local_font_objects(pdf: &mut Pdf, set: &GlyphSet, ids: [Ref; 5], data: &[u8])
     for &(gid, ch, _) in &set.used {
         cmap.pair(gid, ch);
     }
-    pdf.stream(tou, &cmap.finish());
+    flate_stream(pdf, tou, &cmap.finish());
 }
 
 fn text(c: &mut Ctx, t: &TextPrim) {
@@ -1196,9 +1196,9 @@ pub fn to_pdf_pages(
         for (k, g) in fnt.glyphs.iter().enumerate() {
             cmap.pair(u8::try_from(k + 1).unwrap_or(1), g.ch);
         }
-        pdf.stream(*tou_id, &cmap.finish());
+        flate_stream(&mut pdf, *tou_id, &cmap.finish());
         for (g, id) in fnt.glyphs.iter().zip(glyph_ids) {
-            pdf.stream(*id, &g.proc_);
+            flate_stream(&mut pdf, *id, &g.proc_);
         }
     }
     for ((set, ids), subset) in c.lf.iter().zip(&lf_ids).zip(&lf_subsets) {
@@ -1209,7 +1209,7 @@ pub fn to_pdf_pages(
     let body = c.c.finish();
     for ((_, content_id), (i, &(tx, ty))) in page_ids.iter().zip(places.iter().enumerate()) {
         if layout.is_none() {
-            pdf.stream(*content_id, &body);
+            flate_stream(&mut pdf, *content_id, &body);
             continue;
         }
         // The paper: background on the first page, clipped to the page,
@@ -1227,7 +1227,7 @@ pub fn to_pdf_pages(
         let mut bytes = content.into_bytes();
         bytes.extend_from_slice(&body);
         bytes.extend_from_slice(b"\nQ\n");
-        pdf.stream(*content_id, &bytes);
+        flate_stream(&mut pdf, *content_id, &bytes);
     }
     for (im, (_, id, mask)) in images.iter().zip(image_ids.iter()) {
         if let Some(j) = &im.jpeg {
@@ -1303,6 +1303,18 @@ pub fn to_pdf_pages(
         .pair(Name(b"Type"), Name(b"Metadata"))
         .pair(Name(b"Subtype"), Name(b"XML"));
     pdf.finish()
+}
+
+/// Writes a stream Flate-compressed when that makes it smaller (content
+/// streams, CMaps, glyph procedures; tiny ones stay plain).
+fn flate_stream(pdf: &mut Pdf, id: Ref, data: &[u8]) {
+    let packed = miniz_oxide::deflate::compress_to_vec_zlib(data, 6);
+    // `/Filter /FlateDecode` costs 21 bytes in the dictionary.
+    if packed.len() + 21 < data.len() {
+        pdf.stream(id, &packed).filter(Filter::FlateDecode);
+    } else {
+        pdf.stream(id, data);
+    }
 }
 
 /// The XMP packet ghostscript's pdfwrite adds (Producer, dates, creator tool,
@@ -1413,6 +1425,47 @@ mod tests {
         let one = String::from_utf8_lossy(&to_pdf(&scene, &bounds, 1.0, None, None)).into_owned();
         assert_eq!(one.matches("/BaseFont").count(), 1, "{one}");
         assert!(one.contains("/BaseFont /Times-Roman"));
+    }
+
+    /// The page's content stream (and the other large streams) are
+    /// Flate-compressed; a tiny one stays plain.
+    #[test]
+    fn content_streams_are_compressed() {
+        let bounds = Rect::new(Point::ZERO, Point::new(2400.0, 1200.0));
+        let line = |k: usize| TextPrim {
+            origin: Point::new(600.0, 100.0 + 20.0 * k as f64),
+            angle: 0.0,
+            size: 12.0,
+            justify: Justify::Left,
+            font: 0,
+            postscript: true,
+            text: format!("Line {k}"),
+            color: Rgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 255,
+            },
+            special: false,
+            local_font: None,
+        };
+        let scene = Scene {
+            typeset: Vec::new(),
+            prims: (0..50).map(|k| Prim::Text(line(k))).collect(),
+        };
+        let pdf = to_pdf(&scene, &bounds, 1.0, None, None);
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(!text.contains("(Line 7)"), "{text}");
+        assert!(text.contains("/Filter /FlateDecode"));
+        let start = pdf.windows(7).position(|w| w == b"stream\n").unwrap() + 7;
+        let len = pdf[start..].windows(9).position(|w| w == b"endstream").unwrap();
+        let body = miniz_oxide::inflate::decompress_to_vec_zlib(&pdf[start..start + len]).unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("(Line 7)"));
+        let one = Scene {
+            typeset: Vec::new(),
+            prims: vec![Prim::Text(line(0))],
+        };
+        assert!(String::from_utf8_lossy(&to_pdf(&one, &bounds, 1.0, None, None)).contains("(Line 0)"));
     }
 
     #[test]
