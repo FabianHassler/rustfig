@@ -1327,8 +1327,8 @@ checksum = "3296eb97d869113eaf148a6bdf01884e90b3828ad7ae2340b0f93362fc158611"
 
 [[package]]
 name = "fig2dev-rs-lib"
-version = "0.9.21"
-source = "git+https://github.com/FabianHassler/fig2dev?rev=f7b1604c18124a64a86f30bf35fd18eaaf01f2aa#f7b1604c18124a64a86f30bf35fd18eaaf01f2aa"
+version = "0.9.22"
+source = "git+https://github.com/FabianHassler/fig2dev?rev=36fb6bba46f3c2d071682315dcb43c2593126856#36fb6bba46f3c2d071682315dcb43c2593126856"
 dependencies = [
  "encoding_rs",
  "figbase",
@@ -1350,8 +1350,8 @@ dependencies = [
 
 [[package]]
 name = "figbase"
-version = "0.9.21"
-source = "git+https://github.com/FabianHassler/fig2dev?rev=f7b1604c18124a64a86f30bf35fd18eaaf01f2aa#f7b1604c18124a64a86f30bf35fd18eaaf01f2aa"
+version = "0.9.22"
+source = "git+https://github.com/FabianHassler/fig2dev?rev=36fb6bba46f3c2d071682315dcb43c2593126856#36fb6bba46f3c2d071682315dcb43c2593126856"
 dependencies = [
  "epaint_default_fonts",
  "fontdb",
