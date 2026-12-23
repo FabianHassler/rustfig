@@ -61,6 +61,16 @@ pub const MAX_STARTS: usize = 60;
 pub const MAX_FIELD_STEPS: usize = 5_000;
 /// Most steps of all the field lines of one curve.
 const MAX_FIELD_WORK: usize = 10_000;
+/// Most expression nodes one plot may evaluate in all (about a second): the
+/// caps per curve (curves, samples, refinement, grids, nodes) multiply to
+/// billions, which a hostile figure's comment could ask for.
+pub const MAX_PLOT_WORK: u64 = 300_000_000;
+
+thread_local! {
+    /// Nodes left to evaluate while a plot is built ([`build`]); `u64::MAX`
+    /// outside one.
+    static WORK_LEFT: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+}
 /// The comment lines that keep a curve's error values: prefix, the curve's
 /// index, then one value per point.
 pub const YERR_COMMENT: &str = "rustfig-plot-yerr:";
@@ -93,6 +103,17 @@ impl Formula {
     /// The value for the variables (in the order given to [`parse`]); may be
     /// NaN or infinite.
     pub fn eval(&self, vars: &[f64]) -> f64 {
+        // Within a plot's budget: once spent, every value is NaN (no curve),
+        // and the build reports it.
+        let left = WORK_LEFT.with(std::cell::Cell::get);
+        let cost = self.nodes as u64;
+        if left < cost {
+            WORK_LEFT.with(|w| w.set(0));
+            return f64::NAN;
+        }
+        if left != u64::MAX {
+            WORK_LEFT.with(|w| w.set(left - cost));
+        }
         eval(&self.root, vars)
     }
 
@@ -2505,7 +2526,30 @@ fn fig(v: f64) -> f64 {
 
 /// Build the plot compound for `spec` in the frame `rect` (Fig units).
 /// `data` is the text of the data file in data mode.
+/// [`sample`] with at most `budget` nodes evaluated.
+fn sample_within_budget(spec: &PlotSpec, curves: &[CurveSpec], budget: u64) -> Result<Sampled, String> {
+    struct Restore(u64);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WORK_LEFT.with(|w| w.set(self.0));
+        }
+    }
+    let _restore = Restore(WORK_LEFT.with(|w| w.replace(budget)));
+    let sampled = sample(spec, curves)?;
+    if WORK_LEFT.with(std::cell::Cell::get) == 0 {
+        return Err(
+            "the plot needs too much computation: fewer curves or samples, a smaller grid or a simpler formula".into(),
+        );
+    }
+    Ok(sampled)
+}
+
 pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -> Result<Plot, String> {
+    build_within(spec, rect, data, look, MAX_PLOT_WORK)
+}
+
+/// [`build`] with at most `budget` expression nodes evaluated.
+fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook, budget: u64) -> Result<Plot, String> {
     spec.check()?;
     let (w, h) = (rect.max.x - rect.min.x, rect.max.y - rect.min.y);
     if !(w.is_finite() && h.is_finite() && w >= 10.0 && h >= 10.0 && w <= 1e7 && h <= 1e7) {
@@ -2547,7 +2591,7 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
         ranges: r,
         series,
         bar_spacing: spacing,
-    } = sample(spec, &curves)?;
+    } = sample_within_budget(spec, &curves, budget)?;
     let mx = |x: f64| rect.min.x + (x - r.x0) / (r.x1 - r.x0) * w;
     let my = |y: f64| rect.max.y - (y - r.y0) / (r.y1 - r.y0) * h;
 
@@ -3630,6 +3674,39 @@ mod tests {
         assert_eq!(nice_range(0.0, 0.93, false), (0.0, 1.0));
         let t = ticks(0.0, 6.5, false, &TickSpec::default()).unwrap();
         assert!(t.len() >= 5 && t.len() <= 12);
+    }
+
+    /// RV11: the per-curve caps multiply; the plot's total work is capped.
+    #[test]
+    fn a_plot_has_a_total_work_budget() {
+        let look = PlotLook {
+            curve: Style::default(),
+            text_color: ColorRef::BLACK,
+            font: 0,
+            font_size: 12.0,
+            postscript: true,
+            grid_gap: 3.0,
+        };
+        // Four curves of a formula with dozens of nodes at the most samples
+        // need millions of node evaluations: over a budget of 100,000 the
+        // build fails (the real budget, MAX_PLOT_WORK, is the same check).
+        let expr = ["sin(x*x+1)"; 8].join("+");
+        let mut s = spec(&expr, 0.0, 1000.0);
+        s.curves = (0..4)
+            .map(|_| CurveSpec {
+                expr: expr.clone(),
+                samples: Some(MAX_SAMPLES),
+                ..CurveSpec::default()
+            })
+            .collect();
+        let r = Rect::new(Point::new(0.0, 0.0), Point::new(4800.0, 3000.0));
+        let err = build_within(&s, r, None, &look, 100_000).err().unwrap();
+        assert!(err.contains("too much computation"), "{err}");
+        let full = build(&s, r, None, &look);
+        assert!(full.is_ok(), "within the real budget: {:?}", full.err());
+        // The budget is the plot's: the next one and formulas outside a plot work.
+        assert!(build(&spec("sin(x)", 0.0, 1.0), r, None, &look).is_ok());
+        assert_eq!(WORK_LEFT.with(std::cell::Cell::get), u64::MAX);
     }
 
     #[test]

@@ -995,6 +995,20 @@ impl Engine {
     /// Feed an event to the active tool.
     pub fn tool_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         let moving = matches!(ev, ToolEvent::Move { .. });
+        // A position from a remote client (control channel, MCP) or a bad
+        // device may be NaN or huge: refused before any tool takes it.
+        if let ToolEvent::Press { pos, .. }
+        | ToolEvent::Ctrl { pos, .. }
+        | ToolEvent::Move { pos }
+        | ToolEvent::Release { pos, .. }
+        | ToolEvent::DoubleClick { pos }
+        | ToolEvent::TripleClick { pos } = &ev
+        {
+            let ok = |v: f64| v.is_finite() && v.abs() < 1.0e9;
+            if !(ok(pos.x) && ok(pos.y)) {
+                return Err(EngineError::bad_params("the pointer position is out of range"));
+            }
+        }
         if !self.is_typing() {
             // Left Text mode some other way (Escape, another mode).
             self.text_sub = TextSub::default();

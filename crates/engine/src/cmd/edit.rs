@@ -522,6 +522,15 @@ fn copy_array(e: &mut Engine, p: &Value) -> CmdResult {
         return Err(EngineError::bad_params("dx and dy out of range"));
     }
     let originals = clone_targets(e, p)?;
+    // 99 × 99 copies of a large selection: the objects made in all are
+    // capped (as an import's), counting a compound's members.
+    let leaves: usize = originals.iter().map(leaves).sum();
+    let copies = (nx.max(1) as usize) * (ny.max(1) as usize);
+    if leaves.saturating_mul(copies) > MAX_ARRAY_OBJECTS {
+        return Err(EngineError::bad_params(format!(
+            "the array would make more than {MAX_ARRAY_OBJECTS} objects"
+        )));
+    }
     let mut all = Vec::new();
     for (ox, oy) in array_offsets(nx, ny, dx, dy) {
         for mut o in originals.iter().cloned() {
@@ -532,6 +541,17 @@ fn copy_array(e: &mut Engine, p: &Value) -> CmdResult {
     e.set_selection(all.clone());
     Ok(json!({"count": all.len(), "ids": ids_value(&all)}))
 }
+
+/// The objects `o` holds: itself, or a compound's members at any depth.
+fn leaves(o: &rustfig_model::Object) -> usize {
+    match &o.kind {
+        rustfig_model::ObjectKind::Compound(c) => c.objects.iter().map(leaves).sum::<usize>().max(1),
+        _ => 1,
+    }
+}
+
+/// Most objects one Copy array makes (as an import may: `import::pdf::MAX_OBJECTS`).
+const MAX_ARRAY_OBJECTS: usize = crate::import::pdf::MAX_OBJECTS;
 
 fn opt_count(p: &Value, key: &str) -> Result<Option<u32>, EngineError> {
     match super::opt_num(p, key)? {

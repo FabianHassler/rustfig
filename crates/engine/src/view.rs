@@ -118,7 +118,9 @@ impl View {
 
     /// Fit `r` into the canvas with a small border.
     pub fn fit(&mut self, r: &Rect) {
-        if r.is_empty() {
+        let finite = [r.min.x, r.min.y, r.max.x, r.max.y].iter().all(|v| v.is_finite());
+        if r.is_empty() || !finite {
+            // (A NaN rectangle gave the view a NaN origin.)
             return;
         }
         let (w, h) = (self.size.0.max(10.0), self.size.1.max(10.0));

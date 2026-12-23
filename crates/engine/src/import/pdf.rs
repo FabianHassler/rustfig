@@ -792,6 +792,11 @@ impl Importer {
         f
     }
 
+    /// Image pixels this import may still keep.
+    fn pixels_left(&self) -> u64 {
+        MAX_IMAGE_PIXELS.saturating_sub(self.image_pixels)
+    }
+
     fn picture(&mut self, rgba: image::RgbaImage, t: Affine) {
         self.flush_text();
         let (w, h) = (rgba.width(), rgba.height());
@@ -934,12 +939,22 @@ impl<'a> Device<'a> for Importer {
         match image {
             Image::Raster(r) => {
                 let mut out: Option<(image::RgbaImage, Affine)> = None;
+                // Checked before the RGBA copy is made, not after (it was
+                // allocated first).
+                let room = self.pixels_left();
+                let mut too_large = false;
                 r.with_rgba(
                     |data, alpha| {
                         let (sx, sy) = data.scale_factors();
                         let t = props.transform * Affine::scale_non_uniform(f64::from(sx), f64::from(sy));
                         let (w, h) = (data.width(), data.height());
-                        if w == 0 || h == 0 || w > MAX_IMAGE_EDGE || h > MAX_IMAGE_EDGE {
+                        if w == 0
+                            || h == 0
+                            || w > MAX_IMAGE_EDGE
+                            || h > MAX_IMAGE_EDGE
+                            || u64::from(w) * u64::from(h) > room
+                        {
+                            too_large = true;
                             return;
                         }
                         let n = (w as usize) * (h as usize);
@@ -966,6 +981,9 @@ impl<'a> Device<'a> for Importer {
                     },
                     None,
                 );
+                if too_large {
+                    self.warn_once("imgsize", "Images that are too large were skipped");
+                }
                 if let Some((img, t)) = out {
                     self.picture(img, t);
                 }
@@ -982,6 +1000,8 @@ impl<'a> Device<'a> for Importer {
                 let Some(color) = color else {
                     return;
                 };
+                let room = self.pixels_left();
+                let mut too_large = false;
                 s.with_stencil(
                     |luma, _| {
                         let t = props.transform
@@ -994,6 +1014,10 @@ impl<'a> Device<'a> for Importer {
                         if w == 0 || h == 0 || w > MAX_IMAGE_EDGE || h > MAX_IMAGE_EDGE || luma.data.len() != n {
                             return;
                         }
+                        if n as u64 > room {
+                            too_large = true;
+                            return;
+                        }
                         let mut buf = Vec::with_capacity(n * 4);
                         for v in &luma.data {
                             buf.extend_from_slice(&[color.r, color.g, color.b, *v]);
@@ -1004,6 +1028,9 @@ impl<'a> Device<'a> for Importer {
                     },
                     None,
                 );
+                if too_large {
+                    self.warn_once("imgsize", "Images that are too large were skipped");
+                }
                 if let Some((img, t)) = out {
                     self.picture(img, t);
                 }

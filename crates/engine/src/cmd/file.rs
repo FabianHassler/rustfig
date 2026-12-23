@@ -1790,6 +1790,13 @@ fn driver_args(e: &Engine, drv: &str, half: Half, p: &Value) -> Result<Vec<(char
         }
     }
     if let Some(m) = mag {
+        // fig2dev refuses a larger -m with a warning and exports at the
+        // figure's own size: the request would pass with another picture.
+        if !(m > 0.0 && m <= fig2dev::gendev::MAX_MAGNIFICATION) {
+            return Err(EngineError::bad_params(
+                "the magnification (times dpi/80 for a bitmap) is too large",
+            ));
+        }
         if !has(&given, 'm') && !has(&given, 'Z') {
             args.push(('m', Some(format!("{m}"))));
         }
