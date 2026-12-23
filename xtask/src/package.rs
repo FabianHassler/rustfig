@@ -11,8 +11,9 @@ use std::process::Command;
 pub const BUNDLE_ID: &str = "io.github.fabianhassler.rustfig";
 pub const UTI: &str = "org.xfig.fig";
 
-/// The workspace version from the root `Cargo.toml` (`[workspace.package]`).
-pub fn workspace_version(manifest: &str) -> String {
+/// The workspace version from the root `Cargo.toml` (`[workspace.package]`). An error when
+/// there is none: a package named 0.0.0 would pass unnoticed.
+pub fn workspace_version(manifest: &str) -> Result<String, String> {
     manifest
         .lines()
         .find_map(|l| {
@@ -21,7 +22,19 @@ pub fn workspace_version(manifest: &str) -> String {
                 .and_then(|r| r.trim_start().strip_prefix('='))
                 .map(|v| v.trim().trim_matches('"').to_string())
         })
-        .unwrap_or_else(|| "0.0.0".into())
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| "Cargo.toml: no workspace version".into())
+}
+
+/// On a CI machine (GitHub sets `CI`), a part of the package that cannot be made is an error:
+/// a release without its icon or its `.deb` would pass with a warning nobody reads.
+fn missing_part(what: &str) -> Result<(), String> {
+    if std::env::var_os("CI").is_some() {
+        Err(format!("{what} (an error on CI)"))
+    } else {
+        eprintln!("warning: {what}");
+        Ok(())
+    }
 }
 
 /// macOS `Info.plist`: bundle id, version, icon and the `.fig` document type.
@@ -414,7 +427,8 @@ pub fn copy_libraries(root: &Path, dest: &Path) -> Result<usize, String> {
 /// `share/rustfig/libraries`, where the program finds them.
 pub fn run(root: &Path, mut cargo: Command) -> Result<(), String> {
     let app_only = std::env::args().skip(2).any(|a| a == "--app-only");
-    let version = workspace_version(&fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default());
+    let version =
+        workspace_version(&fs::read_to_string(root.join("Cargo.toml")).map_err(|e| format!("Cargo.toml: {e}"))?)?;
     sh(cargo
         .current_dir(root)
         .args(["build", "--release", "-p", "rustfig", "-p", "rustfig-cli"]))?;
@@ -491,7 +505,7 @@ fn macos(root: &Path, rel: &Path, out: &Path, version: &str, app_only: bool) -> 
         }
     }
     if !icon {
-        eprintln!("warning: no app icon (iconutil missing or the icon could not be rendered)");
+        missing_part("no app icon (iconutil missing or the icon could not be rendered)")?;
     }
     write(&app.join("Contents/Info.plist"), &info_plist(version, icon))?;
     // Quick Look extensions (P5): thumbnails for Finder and a preview for the space bar,
@@ -587,8 +601,7 @@ fn linux(root: &Path, rel: &Path, out: &Path, version: &str) -> Result<(), Strin
         .arg(&name))?;
     // .deb
     if Command::new("dpkg-deb").arg("--version").output().is_err() {
-        eprintln!("warning: dpkg-deb not found, no .deb");
-        return Ok(());
+        return missing_part("dpkg-deb not found, no .deb");
     }
     let pkg = out.join("deb");
     let size_kb = fs::metadata(&exe).map(|m| m.len() / 1024).unwrap_or(0);
@@ -669,7 +682,7 @@ mod tests {
     #[test]
     fn windows_package_manifests_follow_the_version() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let v = super::workspace_version(&std::fs::read_to_string(root.join("Cargo.toml")).unwrap());
+        let v = super::workspace_version(&std::fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
         let scoop = std::fs::read_to_string(root.join("packaging/scoop/rustfig.json")).unwrap();
         assert!(
             scoop.contains(&format!("\"version\": \"{v}\"")),
@@ -800,7 +813,11 @@ mod tests {
 
     #[test]
     fn version_and_png() {
-        assert_eq!(workspace_version("[workspace.package]\nversion = \"0.4.2\"\n"), "0.4.2");
+        assert_eq!(
+            workspace_version("[workspace.package]\nversion = \"0.4.2\"\n").unwrap(),
+            "0.4.2"
+        );
+        assert!(workspace_version("[workspace.package]\nedition = \"2021\"\n").is_err());
         let png = png_from_rgba(&[255; 2 * 2 * 4], 2).unwrap();
         assert_eq!(&png[1..4], b"PNG");
         assert!(png_from_rgba(&[0; 3], 2).is_none());

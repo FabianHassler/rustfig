@@ -820,15 +820,6 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 
 // ---- capture ----
 
-struct Xvfb(std::process::Child);
-
-impl Drop for Xvfb {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 fn capture(dir: &Path, groups: &[Group]) -> Result<(), String> {
     let xfig = std::env::var_os("XFIG_BIN").map_or_else(
         || PathBuf::from("/opt/homebrew/Cellar/xfig/3.2.9a/bin/xfig"),
@@ -848,7 +839,7 @@ fn capture(dir: &Path, groups: &[Group]) -> Result<(), String> {
     let path = format!("{x11}:{}", std::env::var("PATH").unwrap_or_default());
     let number = DISPLAY.rsplit(':').next().unwrap_or("93");
     // TCP: Xvfb cannot make /tmp/.X11-unix without root on macOS.
-    let _xvfb = Xvfb(
+    let _xvfb = crate::KillOnDrop(
         Command::new("Xvfb")
             .args([
                 &format!(":{number}"),

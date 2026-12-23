@@ -40,7 +40,7 @@ const FONTS: [&str; 4] = ["Charter", "Helvetica Neue", "Menlo", "Apple Symbols"]
 
 pub fn run(root: &Path, rev: &str) -> Result<(), String> {
     let manifest = fs::read_to_string(root.join("Cargo.toml")).map_err(|e| format!("Cargo.toml: {e}"))?;
-    let version = workspace_version(&manifest);
+    let version = workspace_version(&manifest)?;
     let out = root.join("target/ctan");
     let top = out.join("rustfig");
     if out.exists() {

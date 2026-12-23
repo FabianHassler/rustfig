@@ -892,8 +892,11 @@ fn figures(root: &Path) -> Result<Vec<String>, String> {
                 .filter(|l| !l.is_empty() && !l.starts_with('#'))
                 .map(str::to_string),
         );
+        if let Some(missing) = v.iter().find(|p| !root.join(p).is_file()) {
+            return Err(format!("{}: {missing} is not a file", sample.display()));
+        }
         let mut more = Vec::new();
-        figures_in(root, &root.join("old/fig2dev-3.2.9a/fig2dev/tests/data"), &mut more);
+        figures_in(root, &root.join("old/fig2dev-3.2.9a/fig2dev/tests/data"), &mut more)?;
         v.extend(more);
     } else {
         for dir in [
@@ -902,11 +905,17 @@ fn figures(root: &Path) -> Result<Vec<String>, String> {
             "old/xfig-3.2.9a",
             "libraries",
         ] {
-            figures_in(root, &root.join(dir), &mut v);
+            figures_in(root, &root.join(dir), &mut v)?;
         }
     }
     if let Ok(f) = std::env::var("RELEASE_CHECK_FILTER") {
         v.retain(|p| p.contains(&f));
+        if v.is_empty() {
+            return Err(format!("RELEASE_CHECK_FILTER={f:?} matches no figure"));
+        }
+    }
+    if v.is_empty() {
+        return Err("step 12 found no figures".into());
     }
     // A figure twice (the bundled libraries are mostly xfig's) is compared once.
     let mut seen = std::collections::HashSet::new();
@@ -916,14 +925,18 @@ fn figures(root: &Path) -> Result<Vec<String>, String> {
     Ok(v)
 }
 
-/// Every `.fig` below `dir`, repo-relative, in file-name order.
-fn figures_in(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = entries.filter_map(|e| Some(e.ok()?.path())).collect();
+/// Every `.fig` below `dir`, repo-relative, in file-name order. A folder that cannot be read
+/// is an error: missing figures would shrink the check without a word.
+fn figures_in(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut entries: Vec<PathBuf> = entries
+        .map(|e| e.map(|e| e.path()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
     entries.sort();
     for p in entries {
         if p.is_dir() {
-            figures_in(root, &p, out);
+            figures_in(root, &p, out)?;
         } else if p.extension().is_some_and(|e| e == "fig")
             && !p
                 .file_name()
@@ -934,6 +947,7 @@ fn figures_in(root: &Path, dir: &Path, out: &mut Vec<String>) {
             }
         }
     }
+    Ok(())
 }
 
 #[derive(Debug, PartialEq)]
@@ -988,6 +1002,16 @@ fn convert(program: &Path, pre: &[&str], lang: &str, opts: &[&str], fig: &Path, 
             }
         }
     };
+    // Drained while the program runs: a program that writes more than the pipe holds
+    // (the LaTeX drivers' warnings run to 64 KB) would block and time out.
+    let reader = child.stderr.take().map(|mut e| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = e.read_to_end(&mut buf);
+            buf
+        })
+    });
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -1001,17 +1025,22 @@ fn convert(program: &Path, pre: &[&str], lang: &str, opts: &[&str], fig: &Path, 
             Err(_) => break None,
         }
     };
-    let mut stderr = String::new();
-    if let Some(mut e) = child.stderr.take() {
-        use std::io::Read;
-        let mut buf = Vec::new();
-        let _ = e.read_to_end(&mut buf);
-        stderr = String::from_utf8_lossy(&buf)
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_string();
-    }
+    // A grandchild holding the pipe open keeps the reader waiting: then the message is left out.
+    let buf = reader
+        .filter(|r| {
+            let until = Instant::now() + Duration::from_secs(5);
+            while !r.is_finished() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            r.is_finished()
+        })
+        .and_then(|r| r.join().ok())
+        .unwrap_or_default();
+    let stderr = String::from_utf8_lossy(&buf)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .to_string();
     let output = std::fs::read(out).unwrap_or_default();
     match status {
         Some(s) if s.success() => Run {
@@ -1774,7 +1803,9 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
             ),
             Outcome::RasterFailed(m) => ("raster-failed", 0, m.clone(), String::new()),
         };
-        let by = match accepted() {
+        // RustFig failing to convert is never a known C difference: no entry excuses it.
+        let excusable = !matches!(o, Outcome::RustFailed(_));
+        let by = match accepted().filter(|_| excusable) {
             Some(a) => {
                 e[2] += 1;
                 listed.push((shown.clone(), *lang, status, a.bugs.clone()));
@@ -1792,6 +1823,16 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
             c.replace('\t', " "),
             r.replace('\t', " ")
         );
+    }
+    // A language with nothing compared (every run failed on both sides, or none ran) and an
+    // empty option matrix pass nothing: they fail instead of passing unchecked.
+    let mut unchecked: Vec<String> = langs
+        .iter()
+        .filter(|l| per_lang.get(*l).is_none_or(|n| n[0] + n[2] + n[3] + n[4] == 0))
+        .map(|l| format!("{l}: nothing compared"))
+        .collect();
+    if matrix.is_empty() {
+        unchecked.push("the option matrix is empty (C's help listed no options)".into());
     }
     let tsv_path = out.join("fig2dev.tsv");
     std::fs::write(&tsv_path, tsv).map_err(|e| format!("{}: {e}", tsv_path.display()))?;
@@ -1829,6 +1870,13 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         );
     }
     h.push_str("</table>");
+    if !unchecked.is_empty() {
+        let _ = write!(h, "<h3 class=bad>Not checked</h3><ul>");
+        for u in &unchecked {
+            let _ = write!(h, "<li>{}</li>", esc(u));
+        }
+        h.push_str("</ul>");
+    }
     if !failing.is_empty() {
         let _ = write!(
             h,
@@ -1868,13 +1916,14 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         h.push_str("</ul>");
     }
     println!(
-        "release-check: step 12: {} comparisons, {} listed differences, {} unlisted, {} stale entries",
+        "release-check: step 12: {} comparisons, {} listed differences, {} unlisted, {} stale entries, {} not checked",
         results.len(),
         listed.len(),
         failing.len(),
-        stale.len()
+        stale.len(),
+        unchecked.len()
     );
-    Ok((failing.is_empty(), h))
+    Ok((failing.is_empty() && unchecked.is_empty(), h))
 }
 
 fn esc(s: &str) -> String {
@@ -1914,6 +1963,32 @@ fn report(sections: &[Section]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program that writes more to stderr than the pipe holds finishes: its stderr is read
+    /// while it runs (it blocked, and timed out after a minute).
+    #[cfg(unix)]
+    #[test]
+    fn much_stderr_does_not_block_the_program() {
+        let dir = std::env::temp_dir().join(format!("xtask-stderr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("noisy");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\ni=0\nwhile [ $i -lt 4000 ]; do echo 'Not a LaTeX slope, a warning of some length' >&2; i=$((i+1)); done\necho out > \"$4\"\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let fig = dir.join("a.fig");
+        std::fs::write(&fig, "#FIG 3.2\n").unwrap();
+        let start = Instant::now();
+        let r = convert(&script, &[], "latex", &[], &fig, &dir.join("a.tex"));
+        assert!(r.ok, "{}", r.message);
+        assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+        assert_eq!(r.output, b"out\n");
+        assert!(r.message.starts_with("Not a LaTeX slope"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn masks_dates_creators_and_the_folder() {

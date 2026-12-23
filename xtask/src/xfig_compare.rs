@@ -3281,7 +3281,7 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         out: out.clone(),
     };
 
-    let mut xvfb = Command::new("Xvfb")
+    let xvfb = Command::new("Xvfb")
         .args([display.as_str(), "-screen", "0", "1600x1200x24"])
         .env(
             "PATH",
@@ -3291,6 +3291,7 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Xvfb: {e}"))?;
+    let xvfb = crate::KillOnDrop(xvfb);
     sleep_ms(2000);
     let filter = std::env::var("XFIG_COMPARE_FILTER").unwrap_or_default();
     let mut rows = Vec::new();
@@ -3309,8 +3310,7 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
             }
         }
     }
-    let _ = xvfb.kill();
-    let _ = xvfb.wait();
+    drop(xvfb);
     let count = rows.len();
     report(&out, rows, &failed)?;
     println!(
@@ -3318,6 +3318,14 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         failed.len(),
         out.join("index.html").display()
     );
+    // Nothing compared is no result: a filter that matches nothing, or xfig never came up.
+    if count == 0 {
+        return Err(if total == 0 {
+            format!("XFIG_COMPARE_FILTER={filter:?} matches no scenario")
+        } else {
+            format!("all {total} scenarios failed")
+        });
+    }
     Ok(())
 }
 

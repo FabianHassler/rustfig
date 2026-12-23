@@ -381,6 +381,12 @@ pub fn run(root: &Path) -> Result<(), String> {
         }
         _ => head,
     };
+    // No functions found means the parser or the sources broke: keep the document as it is.
+    if total == 0 {
+        return Err(format!(
+            "source-audit: no C functions found in {SRC}; {DOC} left as it was"
+        ));
+    }
     std::fs::write(&doc_path, format!("{head}{body}")).map_err(|e| e.to_string())?;
     eprintln!("source-audit: {total} functions, {fresh} without a status yet");
     Ok(())

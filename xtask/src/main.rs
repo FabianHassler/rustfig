@@ -55,17 +55,6 @@ const ASSET_EXTS: &[&str] = &[
     "ogg", "xpm", "xbm", "ps", "eps",
 ];
 const FONT_EXTS: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc", "pfb", "afm"];
-// `.claude` holds agent worktrees: copies of the repository, not part of it.
-const SKIP_DIRS: &[&str] = &[
-    "target",
-    ".git",
-    ".cargo-home",
-    ".claude",
-    "old",
-    "plan",
-    "dist",
-    "node_modules",
-];
 
 /// The workspace root, found at run time: the nearest directory at or above
 /// the current one whose Cargo.toml declares `[workspace]`. A path fixed at
@@ -84,6 +73,17 @@ fn root() -> PathBuf {
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default()
+}
+
+/// A child process stopped when dropped: an X server (Xvfb) started for a comparison does not
+/// outlive an early return or a panic.
+pub(crate) struct KillOnDrop(pub std::process::Child);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {
@@ -108,27 +108,32 @@ fn cargo() -> Command {
     c
 }
 
-/// Names of the dependencies declared in a Cargo.toml (all dependency tables).
-fn dependencies(manifest: &str) -> Vec<String> {
-    let mut deps = Vec::new();
-    let mut in_deps = false;
-    for line in manifest.lines() {
-        let l = line.trim();
-        if l.starts_with('[') {
-            in_deps = l.contains("dependencies");
-            continue;
-        }
-        if !in_deps || l.is_empty() || l.starts_with('#') {
-            continue;
-        }
-        if let Some((name, _)) = l.split_once('=') {
-            let name = name.trim().split('.').next().unwrap_or("").trim().trim_matches('"');
-            if !name.is_empty() {
-                deps.push(name.to_string());
-            }
-        }
+/// The workspace's packages and the real package names of their
+/// dependencies (every kind and target), from `cargo metadata`: a
+/// `[dependencies.egui]` table, a `ui = { package = "egui" }` rename and a
+/// rename inherited from the workspace all name `egui`.
+fn workspace_dependencies(meta: &serde_json::Value) -> Result<Vec<(String, Vec<String>)>, String> {
+    let packages = meta
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("cargo metadata: no packages")?;
+    let mut out = Vec::new();
+    for p in packages {
+        let name = p
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("cargo metadata: a package without a name")?;
+        let deps = p
+            .get("dependencies")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| format!("cargo metadata: {name} without dependencies"))?
+            .iter()
+            .filter_map(|d| d.get("name").and_then(serde_json::Value::as_str))
+            .map(str::to_string)
+            .collect();
+        out.push((name.to_string(), deps));
     }
-    deps
+    Ok(out)
 }
 
 fn layer_name(layer: i32) -> String {
@@ -162,13 +167,29 @@ fn icons() -> Result<(), String> {
 }
 
 fn layers() -> Result<(), String> {
+    let out = cargo()
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .current_dir(root())
+        .output()
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
+    let packages = workspace_dependencies(&meta)?;
     let mut errors = Vec::new();
-    for (name, dir, layer) in LAYERS {
-        let manifest =
-            std::fs::read_to_string(root().join(dir).join("Cargo.toml")).map_err(|e| format!("{dir}: {e}"))?;
-        for dep in dependencies(&manifest) {
-            if let Some((_, _, dl)) = LAYERS.iter().find(|(n, _, _)| *n == dep) {
-                if dl >= layer && dep != *name {
+    for (name, _, layer) in LAYERS {
+        // Every layered crate must be found, or its rules would pass unchecked.
+        let Some((_, deps)) = packages.iter().find(|(n, _)| n == name) else {
+            errors.push(format!("{name}: not in the workspace (LAYERS is out of date)"));
+            continue;
+        };
+        for dep in deps {
+            if let Some((_, _, dl)) = LAYERS.iter().find(|(n, _, _)| n == dep) {
+                if dl >= layer && dep != name {
                     errors.push(format!(
                         "{name} ({}) depends on {dep} ({})",
                         layer_name(*layer),
@@ -189,20 +210,33 @@ fn layers() -> Result<(), String> {
     }
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        let name = e.file_name().to_string_lossy().to_string();
-        if p.is_dir() {
-            // `wt-*`: git worktrees of parallel agents (excluded from git).
-            if !SKIP_DIRS.contains(&name.as_str()) && !name.starts_with("target") && !name.starts_with("wt-") {
-                walk(&p, out);
-            }
-        } else {
-            out.push(p);
-        }
+/// The repository's files, as git would commit them: tracked ones that still
+/// exist and untracked ones that are not ignored (`.gitignore` keeps out
+/// `target`, `old`, `plan`, agents' worktrees). Fails instead of returning a
+/// short list: a check over no files would pass without checking anything.
+fn repo_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let out = Command::new("git")
+        .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("git ls-files: {e} (the checks need a git checkout)"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git ls-files failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
+    let files: Vec<PathBuf> = out
+        .stdout
+        .split(|&b| b == 0)
+        .filter(|n| !n.is_empty())
+        .map(|n| root.join(String::from_utf8_lossy(n).as_ref()))
+        .filter(|p| p.is_file())
+        .collect();
+    if files.is_empty() {
+        return Err("git ls-files listed no files".into());
+    }
+    Ok(files)
 }
 
 /// The one font file the repository ships (decided 2026-10-22): the key-symbol subset
@@ -235,8 +269,7 @@ mod font_tests {
 fn assets() -> Result<(), String> {
     let root = root();
     let table = std::fs::read_to_string(root.join("ASSETS.md")).map_err(|e| format!("ASSETS.md: {e}"))?;
-    let mut files = Vec::new();
-    walk(&root, &mut files);
+    let files = repo_files(&root)?;
     let mut errors = Vec::new();
     let mut count = 0;
     for f in files {
@@ -341,8 +374,7 @@ fn licenses() -> Result<(), String> {
         .filter_map(|l| l.strip_prefix("- "))
         .filter_map(|l| l.split_once(':').map(|(p, _)| p.trim().to_string()))
         .collect();
-    let mut files = Vec::new();
-    walk(&root, &mut files);
+    let files = repo_files(&root)?;
     let mut errors = Vec::new();
     let mut cited = Vec::new();
     for f in files.iter().filter(|f| f.extension().is_some_and(|e| e == "rs")) {
@@ -661,8 +693,22 @@ mod tests {
     }
 
     #[test]
-    fn parses_dependencies() {
-        let m = "[package]\nname = \"x\"\n[dependencies]\nfoo.workspace = true\nbar = \"1\"\n[target.'cfg(x)'.dependencies]\nrfd = { workspace = true }\n";
-        assert_eq!(dependencies(m), vec!["foo", "bar", "rfd"]);
+    fn dependencies_by_their_package_names() {
+        // As cargo metadata reports `[dependencies.egui]` and `ui = { package = "egui" }`.
+        let meta = serde_json::json!({"packages": [
+            {"name": "rustfig-model", "dependencies": [
+                {"name": "egui", "rename": null, "kind": null},
+                {"name": "epaint", "rename": "paint", "kind": "dev"}
+            ]}
+        ]});
+        let deps = workspace_dependencies(&meta).unwrap();
+        assert_eq!(
+            deps,
+            vec![(
+                "rustfig-model".to_string(),
+                vec!["egui".to_string(), "epaint".to_string()]
+            )]
+        );
+        assert!(workspace_dependencies(&serde_json::json!({})).is_err());
     }
 }

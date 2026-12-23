@@ -1698,7 +1698,7 @@ pub fn run(root: &Path) -> Result<(), String> {
     let fbdir = o.work.join("fb");
     let _ = std::fs::remove_dir_all(&fbdir);
     std::fs::create_dir_all(&fbdir).map_err(|e| e.to_string())?;
-    let mut xvfb: Option<Child> = None;
+    let mut xvfb: Option<crate::KillOnDrop> = None;
     let mut env: Option<XEnv> = None;
     if o.xfig {
         let sock = format!("/tmp/.X11-unix/X{}", o.display.trim_start_matches(':'));
@@ -1709,7 +1709,7 @@ pub fn run(root: &Path) -> Result<(), String> {
             // A stale socket of an Xvfb that was killed.
             let _ = std::fs::remove_file(&sock);
         }
-        xvfb = Some(
+        xvfb = Some(crate::KillOnDrop(
             Command::new("Xvfb")
                 .args([
                     o.display.as_str(),
@@ -1727,7 +1727,7 @@ pub fn run(root: &Path) -> Result<(), String> {
                 .stderr(Stdio::null())
                 .spawn()
                 .map_err(|e| format!("Xvfb: {e}"))?,
-        );
+        ));
         sleep_ms(2500);
         let mut x = X11::connect(&o.display)?;
         let k = Keys {
@@ -1811,8 +1811,8 @@ pub fn run(root: &Path) -> Result<(), String> {
         }
         Ok(())
     })();
-    if let Some(mut x) = xvfb {
-        kill(&mut x);
+    if let Some(x) = xvfb {
+        drop(x);
         let _ = std::fs::remove_file(format!("/tmp/.X11-unix/X{}", o.display.trim_start_matches(':')));
     }
     result?;

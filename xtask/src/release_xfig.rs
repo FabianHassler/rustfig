@@ -65,10 +65,10 @@ fn path_env() -> String {
 }
 
 /// The figures of step 13, repo-relative, each content once.
-fn figures(root: &Path) -> Vec<String> {
+fn figures(root: &Path) -> Result<Vec<String>, String> {
     let mut v = Vec::new();
     for dir in ["old/xfig-3.2.9a", "libraries"] {
-        super::figures_in(root, &root.join(dir), &mut v);
+        super::figures_in(root, &root.join(dir), &mut v)?;
     }
     if let Ok(f) = std::env::var("RELEASE_CHECK_FILTER") {
         v.retain(|p| p.contains(&f));
@@ -76,7 +76,10 @@ fn figures(root: &Path) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     v.retain(|p| std::fs::read(root.join(p)).is_ok_and(|b| seen.insert(super::fnv(super::FNV, &b))));
     v.sort();
-    v
+    if v.is_empty() {
+        return Err("step 13 found no figures (check RELEASE_CHECK_FILTER)".into());
+    }
+    Ok(v)
 }
 
 // ---------------------------------------------------------------- xwd
@@ -731,7 +734,7 @@ pub fn step(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), S
     );
     let cache = out.join("xfig-canvas");
     std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
-    let figs = figures(root);
+    let figs = figures(root)?;
     let capture_failed = capture_missing(root, &figs, &xfig, &cache, xfig_key);
     let accepts = read_accepts(&root.join(ACCEPT))?;
     let causes = read_causes(&root.join(CAUSES_DOC));
