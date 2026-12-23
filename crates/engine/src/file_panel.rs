@@ -20,51 +20,106 @@ pub const MAX_ENTRIES: usize = 20_000;
 /// xfig's default filename mask, plus the figures RustFig opens.
 pub const DEFAULT_MASK: &str = "*.fig *.rustfig *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz *.pdf *.svg *.svgz";
 
-/// Whether `name` matches the glob `pattern` (`*`, `?` and `[set]`, as the
-/// mask of xfig's file list uses).
-pub fn glob_match(pattern: &str, name: &str) -> bool {
-    fn go(p: &[char], n: &[char]) -> bool {
-        match p.split_first() {
-            None => n.is_empty(),
-            Some(('*', rest)) => (0..=n.len()).any(|i| n.get(i..).is_some_and(|tail| go(rest, tail))),
-            Some(('?', rest)) => n.split_first().is_some_and(|(_, tail)| go(rest, tail)),
-            Some(('[', rest)) => {
+/// One piece of a glob pattern.
+enum Tok {
+    Star,
+    Any,
+    /// `[set]`: negated, single characters and ranges.
+    Set(bool, Vec<(char, char)>),
+    Lit(char),
+}
+
+impl Tok {
+    fn matches(&self, c: char) -> bool {
+        match self {
+            Tok::Star | Tok::Any => true,
+            Tok::Set(neg, set) => set.iter().any(|(a, b)| *a <= c && c <= *b) != *neg,
+            Tok::Lit(l) => *l == c,
+        }
+    }
+}
+
+fn tokens(pattern: &[char]) -> Vec<Tok> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(&c) = pattern.get(i) {
+        i += 1;
+        match c {
+            '*' => out.push(Tok::Star),
+            '?' => out.push(Tok::Any),
+            '[' => {
+                let rest = pattern.get(i..).unwrap_or(&[]);
                 let Some(close) = rest.iter().position(|c| *c == ']') else {
                     // No closing bracket: a literal.
-                    return n.split_first().is_some_and(|(c, tail)| *c == '[' && go(rest, tail));
+                    out.push(Tok::Lit('['));
+                    continue;
                 };
-                let (set, after) = (&rest[..close], &rest[close + 1..]);
-                let Some((c, tail)) = n.split_first() else {
-                    return false;
-                };
+                let set = rest.get(..close).unwrap_or(&[]);
+                i += close + 1;
                 let (neg, set) = match set.split_first() {
                     Some(('!' | '^', s)) => (true, s),
                     _ => (false, set),
                 };
-                let mut hit = false;
-                let mut i = 0;
-                while i < set.len() {
-                    if set.get(i + 1) == Some(&'-') && i + 2 < set.len() {
-                        if set[i] <= *c && *c <= set[i + 2] {
-                            hit = true;
+                let mut ranges = Vec::new();
+                let mut k = 0;
+                while let Some(&a) = set.get(k) {
+                    match (set.get(k + 1), set.get(k + 2)) {
+                        (Some('-'), Some(&b)) => {
+                            ranges.push((a, b));
+                            k += 3;
                         }
-                        i += 3;
-                    } else {
-                        hit |= set[i] == *c;
-                        i += 1;
+                        _ => {
+                            ranges.push((a, a));
+                            k += 1;
+                        }
                     }
                 }
-                hit != neg && go(after, tail)
+                out.push(Tok::Set(neg, ranges));
             }
-            Some((c, rest)) => n.split_first().is_some_and(|(x, tail)| x == c && go(rest, tail)),
+            c => out.push(Tok::Lit(c)),
         }
     }
+    out
+}
+
+/// Whether `name` matches the glob `pattern` (`*`, `?` and `[set]`, as the
+/// mask of xfig's file list uses). Iterative, going back only to the last
+/// `*`: time grows with the product of the lengths at worst, never
+/// exponentially (a mask like `*a*a*a*b` on a long name).
+pub fn glob_match(pattern: &str, name: &str) -> bool {
     // Patterns are capped so a hostile mask cannot make the matcher crawl.
     if pattern.chars().count() > 256 {
         return false;
     }
-    let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
-    go(&p, &n)
+    let p = tokens(&pattern.chars().collect::<Vec<_>>());
+    let n: Vec<char> = name.chars().collect();
+    let (mut pi, mut ni) = (0, 0);
+    // The last `*` and the name position it was tried at.
+    let mut star: Option<(usize, usize)> = None;
+    while let Some(&c) = n.get(ni) {
+        match p.get(pi) {
+            Some(Tok::Star) => {
+                star = Some((pi, ni));
+                pi += 1;
+            }
+            Some(t) if t.matches(c) => {
+                pi += 1;
+                ni += 1;
+            }
+            _ => match star {
+                Some((sp, sn)) => {
+                    pi = sp + 1;
+                    ni = sn + 1;
+                    star = Some((sp, sn + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    while matches!(p.get(pi), Some(Tok::Star)) {
+        pi += 1;
+    }
+    pi == p.len()
 }
 
 /// Whether `name` matches any of the blank-separated patterns of `mask`
@@ -253,6 +308,20 @@ mod tests {
         assert!(glob_match("[a-c]*", "b.fig") && !glob_match("[!a-c]*", "b.fig"));
         assert!(mask_match("", "anything") && !mask_match("*.fig", "x.png"));
         assert!(!glob_match("[", "x"));
+        assert!(glob_match("[", "[") && glob_match("a*[xy]?", "abcy1"));
+        assert!(glob_match("*", "") && !glob_match("?", ""));
+    }
+
+    /// RV4: a mask of many stars on a long name that does not match ends at
+    /// once (the recursive matcher backtracked exponentially).
+    #[test]
+    fn many_stars_do_not_backtrack_exponentially() {
+        let mask = format!("{}b", "*a".repeat(40));
+        let name = "a".repeat(200);
+        let t = std::time::Instant::now();
+        assert!(!glob_match(&mask, &name));
+        assert!(glob_match(&mask, &format!("{name}b")));
+        assert!(t.elapsed().as_millis() < 500, "{:?}", t.elapsed());
     }
 
     #[test]

@@ -178,6 +178,14 @@ fn options(dir: Option<&std::path::Path>) -> usvg::Options<'static> {
     };
     opt.font_family = "serif".to_string();
     opt.resources_dir = dir.map(std::path::Path::to_path_buf);
+    // Data URIs: raster images only, by their magic bytes. A nested SVG or
+    // svgz would be unpacked without a cap and skip the nesting check.
+    opt.image_href_resolver.resolve_data = Box::new(|_, data, _| {
+        if data.len() as u64 > MAX_EXTERNAL_BYTES {
+            return None;
+        }
+        image_kind(Arc::try_unwrap(data).unwrap_or_else(|a| a.as_ref().clone()))
+    });
     #[cfg(not(target_arch = "wasm32"))]
     {
         let base = dir.map(std::path::Path::to_path_buf);
@@ -205,8 +213,7 @@ fn options(dir: Option<&std::path::Path>) -> usvg::Options<'static> {
     opt
 }
 
-/// A raster file's bytes as the usvg image kind of its format.
-#[cfg(not(target_arch = "wasm32"))]
+/// A raster file's bytes as the usvg image kind of its format (never an SVG).
 fn image_kind(data: Vec<u8>) -> Option<usvg::ImageKind> {
     let data = Arc::new(data);
     if data.starts_with(b"\x89PNG") {
@@ -215,6 +222,8 @@ fn image_kind(data: Vec<u8>) -> Option<usvg::ImageKind> {
         Some(usvg::ImageKind::JPEG(data))
     } else if data.starts_with(b"GIF8") {
         Some(usvg::ImageKind::GIF(data))
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        Some(usvg::ImageKind::WEBP(data))
     } else {
         None
     }
@@ -393,6 +402,9 @@ impl Importer {
     }
 
     fn group(&mut self, g: &usvg::Group, base: Affine, depth: usize) {
+        if self.capped {
+            return;
+        }
         if depth > MAX_DEPTH {
             self.warn_once("deep", "Groups nested too deeply were skipped");
             return;
@@ -1273,6 +1285,28 @@ fn solve3(m: [[f64; 3]; 3], r: [f64; 3]) -> Option<[f64; 3]> {
     Some(out)
 }
 
+/// The `name="value"` (or `'value'`) attributes of a tag's text, in order.
+fn tag_attributes(tag: &str) -> Vec<(&str, &str)> {
+    let mut out = Vec::new();
+    let mut rest = tag.get(2..).unwrap_or("");
+    while out.len() < 64 {
+        rest = rest.trim_start();
+        let Some(eq) = rest.find('=') else { break };
+        let name = rest.get(..eq).unwrap_or("").trim();
+        let after = rest.get(eq + 1..).unwrap_or("").trim_start();
+        let Some(q) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            break;
+        };
+        let body = after.get(1..).unwrap_or("");
+        let Some(end) = body.find(q) else { break };
+        if !name.is_empty() && !name.contains(char::is_whitespace) {
+            out.push((name, body.get(..end).unwrap_or("")));
+        }
+        rest = body.get(end + 1..).unwrap_or("");
+    }
+    out
+}
+
 /// Most LaTeX groups read from one SVG.
 const MAX_LATEX_GROUPS: usize = 10_000;
 
@@ -1283,19 +1317,23 @@ const MAX_LATEX_GROUPS: usize = 10_000;
 fn latex_groups(data: &[u8]) -> std::collections::HashMap<String, LatexMark> {
     let mut out = std::collections::HashMap::new();
     let text = String::from_utf8_lossy(data);
-    for (start, _) in text.match_indices("<g ").take(1_000_000) {
-        let Some(tag) = text.get(start..).and_then(|t| t.find('>').and_then(|end| t.get(..end))) else {
+    let mut pos = 0;
+    // Each tag is read once and the scan goes on after it: linear.
+    while let Some(rel) = text.get(pos..).and_then(|t| t.find("<g ")) {
+        let start = pos + rel;
+        let Some(len) = text.get(start..).and_then(|t| t.find('>')) else {
+            break;
+        };
+        pos = start + len + 1;
+        let Some(tag) = text.get(start..start + len) else {
             continue;
         };
         if !tag.contains("rustfig-latex") {
             continue;
         }
-        let attr = |name: &str| -> Option<String> {
-            let key = format!(" {name}=\"");
-            let from = tag.find(&key)? + key.len();
-            let len = tag.get(from..)?.find('"')?;
-            Some(xml_unescape(tag.get(from..from + len)?))
-        };
+        let pairs = tag_attributes(tag);
+        let attr =
+            |name: &str| -> Option<String> { pairs.iter().find(|(n, _)| *n == name).map(|(_, v)| xml_unescape(v)) };
         let num = |name: &str| {
             attr(name)
                 .and_then(|v| v.trim().parse::<f64>().ok())
@@ -1308,7 +1346,7 @@ fn latex_groups(data: &[u8]) -> std::collections::HashMap<String, LatexMark> {
         ) else {
             continue;
         };
-        if text.is_empty() || text.len() > 10_000 {
+        if id.is_empty() || text.is_empty() || text.len() > 10_000 {
             continue;
         }
         out.insert(
@@ -1396,6 +1434,61 @@ mod tests {
 </svg>"#;
         let r = import(svg, "x", None).unwrap();
         assert!(r.warnings.iter().any(|w| w.contains("not convex")), "{:?}", r.warnings);
+    }
+
+    /// A nested SVG in a data URI is never decompressed or followed (gzip bomb).
+    #[test]
+    fn data_resolver_takes_only_rasters() {
+        let opt = options(None);
+        let svg = Arc::new(b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>".to_vec());
+        for mime in ["image/svg+xml", "text/plain", "image/svgz"] {
+            assert!(
+                (opt.image_href_resolver.resolve_data)(mime, svg.clone(), &opt).is_none(),
+                "{mime}"
+            );
+        }
+        let gz = {
+            use std::io::Write;
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            enc.write_all(&vec![b' '; 1 << 20]).unwrap();
+            enc.write_all(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
+            Arc::new(enc.finish().unwrap())
+        };
+        assert!((opt.image_href_resolver.resolve_data)("image/svg+xml", gz.clone(), &opt).is_none());
+        assert!((opt.image_href_resolver.resolve_data)("text/plain", gz, &opt).is_none());
+        let png = Arc::new(b"\x89PNG....".to_vec());
+        assert!((opt.image_href_resolver.resolve_data)("image/png", png, &opt).is_some());
+    }
+
+    /// A LaTeX group with an empty id does not stand for the root group.
+    #[test]
+    fn latex_group_with_empty_id_is_ignored() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+<g id="" class="rustfig-latex" data-rustfig-text="x" data-rustfig-color="#000000"><rect x="10" y="10" width="50" height="50" fill="none" stroke="black"/></g></svg>"##;
+        let r = import(svg, "x", None).unwrap();
+        assert!(r.doc.objects.iter().all(|o| !matches!(o.kind, ObjectKind::Text(_))));
+        assert!(!r.doc.objects.is_empty());
+        let marks = latex_groups(svg);
+        assert!(marks.is_empty(), "{}", marks.len());
+    }
+
+    /// The id is read as an attribute, not from inside another value.
+    #[test]
+    fn latex_group_id_is_an_exact_attribute() {
+        let svg = br##"<g data-rustfig-text="a id='z'" class="rustfig-latex" data-rustfig-color="#000000" xid="no" id="g1">"##;
+        let marks = latex_groups(svg);
+        assert_eq!(marks.keys().collect::<Vec<_>>(), ["g1"]);
+    }
+
+    /// Many unclosed tags read in linear time.
+    #[test]
+    fn latex_groups_is_linear() {
+        let data = "<g ".repeat(2_000_000);
+        let t = std::time::Instant::now();
+        assert!(latex_groups(data.as_bytes()).is_empty());
+        let data = "<g class=\"rustfig-latex\" ".repeat(200_000) + ">";
+        assert!(latex_groups(data.as_bytes()).is_empty());
+        assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
     }
 
     #[test]

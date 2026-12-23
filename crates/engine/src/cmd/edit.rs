@@ -449,6 +449,7 @@ fn insert_copies(e: &mut Engine, objs: Vec<Object>, dx: f64, dy: f64) -> CmdResu
         o.translate(dx, dy);
         ids.push(e.add_object(o));
     }
+    super::transform::check_in_range(e, &ids)?;
     e.set_selection(ids.clone());
     Ok(json!({"ids": ids_value(&ids)}))
 }

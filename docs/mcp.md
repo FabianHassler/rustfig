@@ -162,5 +162,6 @@ Sizes and work are capped; hostile expressions end in an error or a plot.
 | 2026-11-11 | Q7: `mid_arrows` on shape.polyline, spline and arc. |
 | 2026-11-11 | Q8: `shape.text` `box` and `anchor`. |
 | 2026-11-11 | Q9: `object.annotate_angle`, `shape.dimension_line` `label_along`. |
+| 2026-12-23 | RV4: a transform, paste or duplicate whose result would lie outside ±1e9 Fig units is refused (`bad_params`) and changes nothing. |
 | 2026-12-23 | RV3: `object.set_attributes` refuses a `text` or `texts` with a newline (`shape.text` makes one text per line); `edit.copy`/`edit.cut` with nothing chosen keep the cut buffer; `transform.rotate` refuses angles other than quarter turns for pictures. |
 | 2026-12-23 | Program settings refused (`forbidden`); bad bytes and over-long lines answered with an error, the server keeps running (RV1). |

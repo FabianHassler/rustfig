@@ -181,6 +181,40 @@ proptest! {
         }
     }
 
+    /// RV4: data-URI images (nested SVG, svgz, damaged rasters) and LaTeX
+    /// groups with random ids and attributes are errors or small figures.
+    #[test]
+    fn svg_data_uris_and_latex_groups(
+        mime in prop::sample::select(vec!["image/svg+xml", "image/png", "text/plain", "image/jpeg", "image/webp", "image/gif", ""]),
+        payload in prop::collection::vec(any::<u8>(), 0..200),
+        nested in any::<bool>(),
+        gz in any::<bool>(),
+        id in "[a-z0-9-]{0,6}",
+        text in "[ -~]{0,20}",
+        junk in "[<>g =\"']{0,40}",
+    ) {
+        let mut bytes = payload;
+        if nested {
+            bytes = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"5\" height=\"5\"><rect width=\"5\" height=\"5\"/></svg>".to_vec();
+        }
+        if gz {
+            use std::io::Write;
+            let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            enc.write_all(&bytes).unwrap();
+            bytes = enc.finish().unwrap();
+        }
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"100\" height=\"100\">\
+             <g id=\"{id}\" class=\"rustfig-latex\" data-rustfig-text=\"{}\" data-rustfig-color=\"#102030\"><rect width=\"9\" height=\"9\"/></g>\
+             <image width=\"10\" height=\"10\" xlink:href=\"data:{mime};base64,{}\"/><g {junk}></svg>",
+            text.replace('"', ""),
+            rustfig_engine::base64(&bytes)
+        );
+        if let Ok(r) = rustfig_engine::import::svg::import(svg.as_bytes(), "fuzz", None) {
+            prop_assert!(r.doc.objects.len() < 1000);
+        }
+    }
+
     /// G7b: compound paths (holes, either fill rule, strokes) and clip paths
     /// with random, degenerate or huge coordinates never panic and make
     /// objects that save.

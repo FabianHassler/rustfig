@@ -376,6 +376,7 @@ fn scan_dir(dir: &Path, name: &str, user: bool, top: bool, depth: usize, cancel:
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut figs = 0;
     let mut subs = Vec::new();
+    let here = std::fs::canonicalize(dir).ok();
     for e in rd.flatten() {
         let fname = e.file_name().to_string_lossy().into_owned();
         let path = e.path();
@@ -383,6 +384,16 @@ fn scan_dir(dir: &Path, name: &str, user: bool, top: bool, depth: usize, cancel:
             continue;
         }
         if path.is_dir() {
+            // A link back to this folder or one above it is a loop: the scan
+            // would visit the same folders again at every level.
+            if e.file_type().is_ok_and(|t| t.is_symlink()) {
+                let target = std::fs::canonicalize(&path).ok();
+                if let (Some(h), Some(t)) = (&here, &target) {
+                    if h.starts_with(t) {
+                        continue;
+                    }
+                }
+            }
             subs.push((fname, path));
         } else if is_fig_name(&fname) {
             figs += 1;
@@ -491,7 +502,7 @@ pub fn valid_name(name: &str) -> bool {
 /// "Object comments"), read without parsing the whole file.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn object_comments(dir: &Path, name: &str) -> Vec<String> {
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Read};
     if !valid_name(name) {
         return Vec::new();
     }
@@ -508,7 +519,13 @@ pub fn object_comments(dir: &Path, name: &str) -> Vec<String> {
     let Ok(f) = std::fs::File::open(path) else {
         return Vec::new();
     };
-    let lines: Vec<String> = BufReader::new(f).lines().map_while(Result::ok).take(200).collect();
+    // The comments are at the top: 64 KiB is plenty, and a file of one endless
+    // line is not read whole.
+    let lines: Vec<String> = BufReader::new(f.take(64 * 1024))
+        .lines()
+        .map_while(Result::ok)
+        .take(200)
+        .collect();
     comments_of_lines(lines)
 }
 

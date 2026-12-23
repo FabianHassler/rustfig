@@ -2320,9 +2320,10 @@ fn ticks(lo: f64, hi: f64, log: bool, spec: &TickSpec) -> Result<Vec<Tick>, Stri
         let (a, b) = (lo.floor() as i64, hi.ceil() as i64);
         let step = match (spec.manual, spec.step) {
             (true, Some(s)) => (s.round() as i64).max(1),
-            _ => ((b - a) / 10 + 1).max(1),
+            _ => (b.saturating_sub(a) / 10).saturating_add(1).max(1),
         };
-        if (b - a) / step > MAX_TICKS {
+        // (`b - a` saturates for huge ranges; a step of 1e19 saturates too.)
+        if b.saturating_sub(a) / step > MAX_TICKS {
             return Err("too many ticks on the logarithmic axis: use a larger step".into());
         }
         let minors = match spec.minor {
@@ -2352,7 +2353,11 @@ fn ticks(lo: f64, hi: f64, log: bool, spec: &TickSpec) -> Result<Vec<Tick>, Stri
                     });
                 }
             }
-            e += step;
+            // A huge step ends the loop instead of overflowing.
+            match e.checked_add(step) {
+                Some(next) => e = next,
+                None => break,
+            }
         }
         return Ok(out);
     }
@@ -3282,6 +3287,22 @@ pub fn frame_of(o: &Object, spec: &PlotSpec) -> Option<Rect> {
 
 #[cfg(test)]
 mod tests {
+    /// RV4: a manual log step of 1e19 (allowed up to 1e150) overflowed `e +=
+    /// step` (a panic in debug, about 2^62 turns in release).
+    #[test]
+    fn a_huge_log_step_ends() {
+        let spec = super::TickSpec {
+            manual: true,
+            step: Some(1e19),
+            ..super::TickSpec::default()
+        };
+        let t = super::ticks(-3.0, 3.0, true, &spec).unwrap();
+        assert!(t.iter().any(|t| t.major), "{}", t.len());
+        // A range past i64 (the exponents saturate) gives a few ticks, no overflow.
+        let wide = super::ticks(-1e300, 1e300, true, &super::TickSpec::default()).unwrap();
+        assert!(wide.len() < 100, "{}", wide.len());
+    }
+
     use super::*;
 
     /// [`sample`] of the spec's one curve, with `data` as its data text.

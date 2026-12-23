@@ -105,6 +105,25 @@ fn has_selection_or_ids(_: &Engine) -> bool {
 /// points of lines attached to the shapes go through the same transform
 /// (`links`); when copying, the attached lines are copied and the originals
 /// follow the copies (xfig's copy with links).
+/// The largest coordinate a transform may leave (as the parameters take).
+const MAX_COORD: f64 = 1.0e9;
+
+/// An error when an object of `ids` lies (partly) outside the coordinates
+/// RustFig takes or is not finite: the command then leaves the figure as it
+/// was (repeated scaling by 1e6 gave infinite geometry before).
+pub(crate) fn check_in_range(e: &Engine, ids: &[rustfig_model::ObjectId]) -> Result<(), EngineError> {
+    let ok = |v: f64| v.is_finite() && v.abs() < MAX_COORD;
+    for o in e.doc().get_many(ids) {
+        let b = o.geometry_bbox();
+        if !b.is_empty() && !(ok(b.min.x) && ok(b.min.y) && ok(b.max.x) && ok(b.max.y)) {
+            return Err(EngineError::bad_params(
+                "the result would lie outside the coordinates a figure can hold",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn apply(e: &mut Engine, p: &Value, t: Affine, scale_text: bool) -> CmdResult {
     let ids = e.target_ids(p)?;
     if ids.is_empty() {
@@ -121,6 +140,7 @@ pub(crate) fn apply(e: &mut Engine, p: &Value, t: Affine, scale_text: bool) -> C
             new_ids.push(e.add_object(o));
         }
         crate::links::copy_adjust(e, mode, &links, &follow);
+        check_in_range(e, &new_ids)?;
         e.set_selection(new_ids.clone());
         return Ok(json!({"count": new_ids.len(), "ids": super::ids_value(&new_ids)}));
     }
@@ -131,6 +151,7 @@ pub(crate) fn apply(e: &mut Engine, p: &Value, t: Affine, scale_text: bool) -> C
         }
     }
     crate::links::adjust(e, mode, &links, &follow);
+    check_in_range(e, &ids)?;
     Ok(json!({"count": ids.len()}))
 }
 

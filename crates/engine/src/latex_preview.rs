@@ -93,6 +93,20 @@ struct Cache {
     messages: Vec<String>,
 }
 
+impl Cache {
+    /// Store a finished `entry` for `key`; a pending entry it replaces no
+    /// longer counts as pending (the worker's `finish` then finds it done
+    /// and leaves the count alone, which leaked one per text before).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn put_done(&mut self, key: Key, entry: Entry) {
+        match self.map.insert(key.clone(), entry) {
+            Some(Entry::Pending) => self.pending = self.pending.saturating_sub(1),
+            Some(_) => {}
+            None => self.order.push_back(key),
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Inner {
     settings: Mutex<PreviewSettings>,
@@ -477,15 +491,14 @@ impl LatexPreview {
             // A failed text is left as it was: `typeset` runs it alone and
             // reports its error.
             if let Ok(t) = result {
-                if !c.map.contains_key(&key) {
-                    c.order.push_back(key.clone());
-                }
-                c.map.insert(key, Entry::Ready(t));
+                c.put_done(key, Entry::Ready(t));
             }
         }
         while c.order.len() > MAX_CACHE {
             if let Some(old) = c.order.pop_front() {
-                c.map.remove(&old);
+                if let Some(Entry::Pending) = c.map.remove(&old) {
+                    c.pending = c.pending.saturating_sub(1);
+                }
             }
         }
     }
@@ -883,4 +896,35 @@ fn render_pdf(
         depth_pt: d.min((ph - 2.0 * m).max(0.0)),
         margin_pt: m,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(n: i64) -> Key {
+        Key {
+            text: format!("$x_{n}$"),
+            font: 0,
+            postscript: false,
+            size: 1200,
+            rgb: [0, 0, 0],
+        }
+    }
+
+    /// RV4: an export's batch result stored over a pending text frees its
+    /// place; after 64 such texts the preview stopped for good before.
+    #[test]
+    fn a_batch_result_over_a_pending_text_frees_its_place() {
+        let mut c = Cache::default();
+        for n in 0..(MAX_PENDING as i64 * 2) {
+            c.map.insert(key(n), Entry::Pending);
+            c.pending += 1;
+            c.put_done(key(n), Entry::Failed(String::new()));
+        }
+        assert_eq!(c.pending, 0);
+        c.put_done(key(1000), Entry::Failed(String::new()));
+        assert_eq!(c.pending, 0);
+        assert!(c.order.contains(&key(1000)));
+    }
 }

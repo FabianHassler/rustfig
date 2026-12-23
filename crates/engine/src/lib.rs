@@ -657,21 +657,24 @@ impl Engine {
         match names {
             None | Some(Value::Null) => {}
             Some(Value::Array(a)) => {
+                // One pass over the objects, whatever the number of names.
+                let mut by_name: std::collections::HashMap<&str, Vec<ObjectId>> = std::collections::HashMap::new();
+                if !a.is_empty() {
+                    for o in &self.doc.objects {
+                        if let Some(n) = object_name(o) {
+                            by_name.entry(n).or_default().push(o.id);
+                        }
+                    }
+                }
                 for v in a {
                     let name = v
                         .as_str()
                         .ok_or_else(|| EngineError::bad_params("names must be an array of strings"))?
                         .trim();
-                    let mut found = false;
-                    for o in &self.doc.objects {
-                        if object_name(o) == Some(name) {
-                            found = true;
-                            out.push(o.id);
-                        }
-                    }
-                    if !found {
+                    let Some(found) = by_name.get(name) else {
                         return Err(EngineError::bad_params(format!("no top-level object named {name:?}")));
-                    }
+                    };
+                    out.extend(found);
                 }
             }
             Some(_) => return Err(EngineError::bad_params("names must be an array of strings")),
