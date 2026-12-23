@@ -362,7 +362,7 @@ fn xref_lookup(src: &[u8], mut at: usize, num: usize) -> Option<(usize, usize)> 
                 let off = words.next()?;
                 let gen = words.next()?;
                 let kind = words.next()?;
-                if first + i == num {
+                if first.checked_add(i) == Some(num) {
                     return (kind == "n").then(|| (off.parse().ok().unwrap_or(0), gen.parse().unwrap_or(0)));
                 }
             }

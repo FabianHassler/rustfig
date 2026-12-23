@@ -140,7 +140,9 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
     }
     // A compressed Fig file (.fig.gz, .Z, .bz2, .xz) reads as the Fig inside.
     let unpacked = unpack(src, false)?;
-    let src: &[u8] = &unpacked;
+    // A UTF-8 byte-order mark (Windows editors write one) before "#FIG"
+    // or the JSON made the file "unrecognized".
+    let src: &[u8] = unpacked.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&unpacked);
     match FileFormat::sniff(src) {
         Some(FileFormat::Fig) => read_fig_messages(src, TextEncoding::Auto),
         Some(FileFormat::Native) => read_native(src).map(|d| (d, Vec::new())),

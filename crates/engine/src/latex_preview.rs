@@ -107,7 +107,18 @@ struct Cache {
     epoch: u64,
 }
 
+/// Errors kept for the message panel; older ones go (MCP and the CLI never
+/// take them, and each new failing text added one).
+const MAX_MESSAGES: usize = 100;
+
 impl Cache {
+    fn message(&mut self, m: String) {
+        if self.messages.len() >= MAX_MESSAGES {
+            self.messages.remove(0);
+        }
+        self.messages.push(m);
+    }
+
     /// Keep a finished result of an export's run (a failure goes to the
     /// message panel once).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -116,7 +127,7 @@ impl Cache {
             Ok(t) => self.put_done(key, Entry::Ready(t.clone())),
             Err(m) => {
                 if !matches!(self.map.get(&key), Some(Entry::Failed(_))) {
-                    self.messages.push(m.clone());
+                    self.message(m.clone());
                 }
                 self.put_done(key, Entry::Failed(m.clone()));
             }
@@ -432,7 +443,7 @@ impl LatexPreview {
             Ok(t) => Entry::Ready(t),
             Err(e) => {
                 let m = failure(&key, &e);
-                c.messages.push(m.clone());
+                c.message(m.clone());
                 Entry::Failed(m)
             }
         };

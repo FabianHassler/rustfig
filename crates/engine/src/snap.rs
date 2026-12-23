@@ -397,12 +397,34 @@ fn segment_intersection(a: Point, b: Point, c: Point, d: Point) -> Option<Point>
 
 /// Cap on outline segments compared for an intersection (both objects).
 const MAX_INTERSECT_SEGMENTS: usize = 20_000;
+/// Most segment pairs one intersection snap tests (about 50 ms).
+const MAX_INTERSECT_PAIRS: usize = 4_000_000;
 
 /// The intersection of two objects nearest the click (xfig's
 /// `snap_intersect_handler`), on their flattened outlines.
 pub fn intersect(a: &Object, b: &Object, click: Point) -> SnapResult {
     let (sa, sb) = (outline(a), outline(b));
     if sa.len() > MAX_INTERSECT_SEGMENTS || sb.len() > MAX_INTERSECT_SEGMENTS {
+        return Err("The objects are too complex to intersect.");
+    }
+    // Only the segments inside the other outline's box can meet it; the
+    // pairs left are capped (two outlines of 20,000 segments were 400
+    // million tests on the UI thread for one click).
+    let near = |segs: &[(Point, Point)], other: &[(Point, Point)]| -> Vec<(Point, Point)> {
+        let b = other.iter().fold(rustfig_geom::Rect::EMPTY, |r, (p, q)| {
+            r.union(&rustfig_geom::Rect::new(*p, *q))
+        });
+        segs.iter()
+            .copied()
+            .filter(|(p, q)| {
+                !rustfig_geom::Rect::new(*p, *q)
+                    .intersection_or_empty(&b.expand(1.0))
+                    .is_empty()
+            })
+            .collect()
+    };
+    let (sa, sb) = (near(&sa, &sb), near(&sb, &sa));
+    if sa.len().saturating_mul(sb.len()) > MAX_INTERSECT_PAIRS {
         return Err("The objects are too complex to intersect.");
     }
     let hits = sa

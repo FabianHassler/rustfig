@@ -159,8 +159,9 @@ fn picker(ui: &mut egui::Ui, d: &mut ColorDialog) -> bool {
             .circle_stroke(at, 6.5, Stroke::new(1.0_f32, Color32::BLACK));
     }
     if let (true, Some(p)) = (resp.dragged() || resp.clicked(), resp.interact_pointer_pos()) {
-        s = ((p.x - sq.left()) / sq.width() * 100.0).clamp(0.0, 100.0);
-        v = (100.0 - (p.y - sq.top()) / sq.height() * 100.0).clamp(0.0, 100.0);
+        // (A zero-size square, in a squeezed window, gave NaN.)
+        s = ((p.x - sq.left()) / sq.width().max(1.0) * 100.0).clamp(0.0, 100.0);
+        v = (100.0 - (p.y - sq.top()) / sq.height().max(1.0) * 100.0).clamp(0.0, 100.0);
         changed = true;
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "Saturation and brightness square"));
@@ -189,7 +190,7 @@ fn picker(ui: &mut egui::Ui, d: &mut ColorDialog) -> bool {
         );
     }
     if let (true, Some(p)) = (hresp.dragged() || hresp.clicked(), hresp.interact_pointer_pos()) {
-        h = ((p.y - strip.top()) / strip.height() * 360.0).clamp(0.0, 359.9);
+        h = ((p.y - strip.top()) / strip.height().max(1.0) * 360.0).clamp(0.0, 359.9);
         changed = true;
     }
     hresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "Hue strip"));
