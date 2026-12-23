@@ -27,7 +27,7 @@ Key `O`. Edits the inside of a compound without breaking it. After opening, ever
 - Left, “open compound”: click a compound.
 - Middle, “open, keep visible”: the same, and the rest of the drawing stays visible in gray as a reference.
 
-A "Close Compound" button appears while one is open; opening several in turn goes deeper. Saving asks whether to save only the visible part or everything. Undo steps through opening and closing too.
+A "Close Compound" button appears while one is open; opening several in turn goes deeper. Saving asks whether to save only the visible part or everything. Saving only the part writes it to the file you name and leaves your figure as it was: its name stays, and it still counts as changed (xfig marks the whole figure saved, which loses the rest on quit). Undo steps through opening and closing too.
 
 ## Edit a compound
 

@@ -1393,10 +1393,14 @@ fn save_scope_dialog(app: &mut App, ctx: &egui::Context) {
         }
         app.run("compound.close_all", json!({}));
     }
-    app.run(id, json!({ "part": part }));
+    let written = app
+        .run(id, json!({ "part": part }))
+        .is_some_and(|r| r.get("path").is_some());
     // As xfig's `query_save`: quit (or open, new) once the figure is saved.
+    // Save Part leaves the figure unsaved, but the user chose to keep only
+    // the part: the action goes on once that file is written.
     if let Some(action) = then {
-        if !app.engine.is_modified() {
+        if !app.engine.is_modified() || (part && written) {
             app.do_pending(action);
         }
     }

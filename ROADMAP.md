@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | RV2: a figure from elsewhere can no longer make Save export over any file (its export-on-save path must stay in its folder); PDF previews write nothing and PDF images never overwrite files; exports never overwrite the figure or its pictures; Save Part keeps the figure unsaved; saving keeps links and permissions. |
 | 2026-12-23 | R1: release-check step 13 done: every corpus figure (2,674) drawn by the real xfig 3.2.9a and by RustFig, 34 above the cutoff, all explained (hairlines, stipple shades, fonts, two xfig bugs); the release app matches the headless drawing on 50 figures. Small regressions are the feature cells' job (R10): step 13 does not see arrowheads at half size, they do. |
 | 2026-12-23 | RV1: a code review of RustFig and fig2dev by agents; first fix: MCP and control-channel clients can no longer set a program the app later runs (spell checker, image editor, TeX), the control channel closes on anything that is not a JSON request (a web page posting to it), MCP survives bad bytes. |
 | 2026-11-27 | XT1: xfig's own test suite ported (version, desktop file, comment lines, `round_coords`, point spacing, PDF MediaBox, the dialogs' folders). It found three differences, fixed: positioning now follows decimal-inch rulers and the user scale; Export and picture import remember their own folders; every comment line is kept (xfig and C fig2dev drop all past 100). |

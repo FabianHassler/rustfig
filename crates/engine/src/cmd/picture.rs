@@ -516,7 +516,13 @@ fn import_objects(e: &mut Engine, p: &Value) -> CmdResult {
     // user asked for objects drawn from the page.
     let (pw, ph) = import::pdf::page_size(&bytes, 1).map_err(EngineError::format)?;
     let stem = super::file::pdf_stem(&pic.file);
-    let (doc, warnings) = super::file::load_pdf(&bytes, &json!({}), &stem, dir.as_deref())?;
+    let (doc, warnings) = super::file::load_pdf(
+        &bytes,
+        &json!({}),
+        &stem,
+        dir.as_deref(),
+        super::file::ImageHome::NextToFile,
+    )?;
     let depth = e.doc().get(id).map(|o| o.depth()).unwrap_or(50);
     let t = page_to_box(pw, ph, r.min, bw, bh, pic.flipped);
     let mut objects = super::file::mapped_objects(e, doc);

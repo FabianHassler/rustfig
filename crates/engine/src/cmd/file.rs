@@ -331,6 +331,7 @@ fn open(e: &mut Engine, p: &Value) -> CmdResult {
         }
     }
     let base = Path::new(&path).parent().map(Path::to_path_buf);
+    warnings.extend(vet_export_on_save(&mut doc, base.as_deref()));
     warnings.extend(import::load_all_pictures(&mut doc, base.as_deref()));
     let count = doc.objects.len();
     e.replace_document(doc, Some(path.clone()));
@@ -385,7 +386,10 @@ fn recover(e: &mut Engine, p: &Value) -> CmdResult {
         .as_deref()
         .and_then(|o| Path::new(o).parent())
         .map(Path::to_path_buf);
-    let warnings = import::load_all_pictures(&mut doc, base.as_deref());
+    let mut warnings = vet_export_on_save(&mut doc, base.as_deref())
+        .into_iter()
+        .collect::<Vec<_>>();
+    warnings.extend(import::load_all_pictures(&mut doc, base.as_deref()));
     e.replace_document(doc, original.clone());
     e.set_modified(true);
     let r = e.doc_bounds();
@@ -457,7 +461,10 @@ fn restore_version(e: &mut Engine, p: &Value) -> CmdResult {
         .ok_or_else(|| EngineError::bad_params("no such saved version"))?;
     let (mut doc, _) = parse(&read_file(&file.to_string_lossy())?)?;
     let base = Path::new(&path).parent().map(Path::to_path_buf);
-    let warnings = import::load_all_pictures(&mut doc, base.as_deref());
+    let mut warnings = vet_export_on_save(&mut doc, base.as_deref())
+        .into_iter()
+        .collect::<Vec<_>>();
+    warnings.extend(import::load_all_pictures(&mut doc, base.as_deref()));
     e.replace_document(doc, Some(path.clone()));
     e.set_modified(true);
     let r = e.doc_bounds();
@@ -493,7 +500,7 @@ fn open_data(e: &mut Engine, p: &Value) -> CmdResult {
     }
     if wants_pdf_import(&bytes, p)? {
         let stem = pdf_stem(opt_str(p, "name")?.unwrap_or("figure.pdf"));
-        let (doc, warnings) = load_pdf(&bytes, p, &stem, None)?;
+        let (doc, warnings) = load_pdf(&bytes, p, &stem, None, ImageHome::Memory)?;
         let count = doc.objects.len();
         e.replace_document(doc, Some(format!("{stem}.fig")));
         e.set_modified(true);
@@ -501,7 +508,8 @@ fn open_data(e: &mut Engine, p: &Value) -> CmdResult {
         e.view.fit(&r);
         return Ok(json!({"objects": count, "warnings": warnings}));
     }
-    let (doc, warnings) = parse(&bytes)?;
+    let (mut doc, mut warnings) = parse(&bytes)?;
+    warnings.extend(vet_export_on_save(&mut doc, None));
     let count = doc.objects.len();
     e.replace_document(doc, opt_str(p, "name")?.map(str::to_string));
     let r = e.doc_bounds();
@@ -571,14 +579,176 @@ pub(super) fn pdf_stem(name: &str) -> String {
     }
 }
 
-/// A PDF page or an SVG as a figure with its pictures: the PNG files go next to the
-/// file (`dir`, native builds) and into the in-memory picture store, so the
-/// figure shows them before the first save.
+/// Where the PNG pictures of an imported PDF page or SVG go.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum ImageHome {
+    /// Only the in-memory picture store (the browser, data opened by a script).
+    Memory,
+    /// Files next to the imported file, under a name no existing file has, so
+    /// the figure keeps working once saved; never over another file.
+    NextToFile,
+    /// A preview: the pictures live in a folder of their own that is gone
+    /// again when the page is read; nothing reaches the user's folders.
+    Preview,
+}
+
+/// `name` with a number added before the extension (`a.png`, `a-2.png`).
+#[cfg(not(target_arch = "wasm32"))]
+fn numbered(name: &str, n: usize) -> String {
+    if n == 1 {
+        return name.to_string();
+    }
+    match name.rsplit_once('.') {
+        Some((stem, ext)) => format!("{stem}-{n}.{ext}"),
+        None => format!("{name}-{n}"),
+    }
+}
+
+/// Give the pictures named `map.0` the names `map.1`.
+#[cfg(not(target_arch = "wasm32"))]
+fn rename_pictures(objects: &mut [rustfig_model::Object], map: &std::collections::HashMap<String, String>) {
+    for o in objects {
+        match &mut o.kind {
+            ObjectKind::Polyline(l) => {
+                if let Some(pic) = l.picture.as_mut() {
+                    if let Some(new) = map.get(&pic.file) {
+                        pic.file = new.clone();
+                    }
+                }
+            }
+            ObjectKind::Compound(c) => rename_pictures(&mut c.objects, map),
+            _ => {}
+        }
+    }
+}
+
+/// Write the PNG files in `dir`, each under a name that is free there (or
+/// holds the very same bytes): `(name asked, name used, bytes)` for each
+/// file written, and how many could not be.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_images(dir: &Path, images: Vec<(String, Vec<u8>)>) -> (Vec<(String, String, Vec<u8>)>, usize) {
+    use std::io::Write;
+    let mut done = Vec::new();
+    let mut failed = 0;
+    for (name, png) in images {
+        let mut chosen = None;
+        for n in 1..=1000 {
+            let candidate = numbered(&name, n);
+            let path = dir.join(&candidate);
+            // `create_new` is the check: an existing file is never opened for writing.
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(mut f) => {
+                    if f.write_all(&png).is_ok() {
+                        chosen = Some(candidate);
+                    } else {
+                        let _ = std::fs::remove_file(&path);
+                    }
+                    break;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if std::fs::read(&path).is_ok_and(|old| old == png) {
+                        chosen = Some(candidate);
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        match chosen {
+            Some(c) => done.push((name, c, png)),
+            None => failed += 1,
+        }
+    }
+    (done, failed)
+}
+
+/// A new, empty folder in the system's temporary folder.
+#[cfg(not(target_arch = "wasm32"))]
+fn scratch_dir() -> Option<std::path::PathBuf> {
+    use std::sync::atomic::AtomicU64;
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..100 {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("rustfig-preview-{}-{n}", std::process::id()));
+        if std::fs::create_dir(&dir).is_ok() {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+/// What [`place_images`] decided.
+struct Placed {
+    /// The pictures for the in-memory store.
+    store: Vec<(String, Vec<u8>)>,
+    /// The folder the figure's pictures load from.
+    load_from: Option<std::path::PathBuf>,
+    /// A folder to delete once they are loaded.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    scratch: Option<std::path::PathBuf>,
+    /// Pictures that could not be written.
+    failed: usize,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn place_images(doc: &mut Document, images: Vec<(String, Vec<u8>)>, dir: Option<&Path>, home: ImageHome) -> Placed {
+    let mut placed = Placed {
+        store: images,
+        load_from: dir.map(Path::to_path_buf),
+        scratch: None,
+        failed: 0,
+    };
+    match (home, dir) {
+        (ImageHome::NextToFile, Some(d)) => {
+            let (done, failed) = write_images(d, std::mem::take(&mut placed.store));
+            placed.failed = failed;
+            let renamed: std::collections::HashMap<String, String> = done
+                .iter()
+                .filter(|(old, new, _)| old != new)
+                .map(|(old, new, _)| (old.clone(), new.clone()))
+                .collect();
+            if !renamed.is_empty() {
+                for o in &mut doc.objects {
+                    rename_pictures(std::slice::from_mut(Arc::make_mut(o)), &renamed);
+                }
+            }
+            placed.store = done.into_iter().map(|(_, new, png)| (new, png)).collect();
+        }
+        (ImageHome::Preview, _) => {
+            // Read back from a folder of its own, not through the shared store.
+            let images = std::mem::take(&mut placed.store);
+            placed.scratch = scratch_dir();
+            if let Some(s) = &placed.scratch {
+                placed.failed = write_images(s, images).1;
+                placed.load_from = Some(s.clone());
+            } else {
+                placed.failed = images.len();
+            }
+        }
+        _ => {}
+    }
+    placed
+}
+
+#[cfg(target_arch = "wasm32")]
+fn place_images(_: &mut Document, images: Vec<(String, Vec<u8>)>, dir: Option<&Path>, _: ImageHome) -> Placed {
+    Placed {
+        store: images,
+        load_from: dir.map(Path::to_path_buf),
+        scratch: None,
+        failed: 0,
+    }
+}
+
+/// A PDF page or an SVG as a figure with its pictures: the PNG files go as
+/// `home` says and into the in-memory picture store, so the figure shows
+/// them before the first save. `dir` is the folder of the imported file.
 pub(super) fn load_pdf(
     bytes: &[u8],
     p: &Value,
     stem: &str,
     dir: Option<&Path>,
+    home: ImageHome,
 ) -> Result<(Document, Vec<String>), EngineError> {
     let imp = if import::pdf::is_pdf(bytes) {
         let page = pdf_page(p)?;
@@ -593,14 +763,9 @@ pub(super) fn load_pdf(
     };
     let mut doc = imp.doc;
     let mut warnings = imp.warnings;
-    let mut not_written = 0;
-    for (name, png) in imp.images {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(d) = dir {
-            if std::fs::write(d.join(&name), &png).is_err() {
-                not_written += 1;
-            }
-        }
+    let placed = place_images(&mut doc, imp.images, dir, home);
+    let mut not_written = placed.failed;
+    for (name, png) in placed.store {
         if import::store_picture(&name, png).is_err() {
             not_written += 1;
         }
@@ -610,14 +775,18 @@ pub(super) fn load_pdf(
             "{not_written} image files could not be written next to the file"
         ));
     }
-    warnings.extend(import::load_all_pictures(&mut doc, dir));
+    warnings.extend(import::load_all_pictures(&mut doc, placed.load_from.as_deref()));
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(s) = placed.scratch {
+        let _ = std::fs::remove_dir_all(s);
+    }
     Ok((doc, warnings))
 }
 
 fn open_pdf(e: &mut Engine, path: &str, bytes: &[u8], p: &Value) -> CmdResult {
     let base = Path::new(path).parent().map(Path::to_path_buf);
     let stem = pdf_stem(path);
-    let (mut doc, warnings) = load_pdf(bytes, p, &stem, base.as_deref())?;
+    let (mut doc, warnings) = load_pdf(bytes, p, &stem, base.as_deref(), ImageHome::NextToFile)?;
     read_scale(&mut doc, e.read_scale);
     let (dx, dy) = offset(p)?;
     for o in &mut doc.objects {
@@ -650,7 +819,7 @@ pub(crate) fn read_figure(path: &str) -> Result<(Document, Vec<String>), EngineE
     // A PDF without a figure inside: its first page, imported.
     if wants_pdf_import(&bytes, &json!({}))? {
         let base = Path::new(path).parent().map(Path::to_path_buf);
-        return load_pdf(&bytes, &json!({}), &pdf_stem(path), base.as_deref());
+        return load_pdf(&bytes, &json!({}), &pdf_stem(path), base.as_deref(), ImageHome::Preview);
     }
     let (mut doc, warnings) = parse(&bytes)?;
     let base = Path::new(path).parent().map(Path::to_path_buf);
@@ -798,7 +967,7 @@ fn merge(e: &mut Engine, p: &Value) -> CmdResult {
     let base = Path::new(&path).parent().map(Path::to_path_buf);
     if wants_pdf_import(&bytes, p)? {
         let stem = pdf_stem(&path);
-        let (doc, warnings) = load_pdf(&bytes, p, &stem, base.as_deref())?;
+        let (doc, warnings) = load_pdf(&bytes, p, &stem, base.as_deref(), ImageHome::NextToFile)?;
         let mut r = merge_doc(e, doc, offset(p)?)?;
         r["warnings"] = json!(warnings);
         return Ok(r);
@@ -818,7 +987,7 @@ fn merge_data(e: &mut Engine, p: &Value) -> CmdResult {
     }
     if wants_pdf_import(&bytes, p)? {
         let stem = pdf_stem(opt_str(p, "name")?.unwrap_or("figure.pdf"));
-        let (doc, warnings) = load_pdf(&bytes, p, &stem, None)?;
+        let (doc, warnings) = load_pdf(&bytes, p, &stem, None, ImageHome::Memory)?;
         let mut r = merge_doc(e, doc, offset(p)?)?;
         r["warnings"] = json!(warnings);
         return Ok(r);
@@ -897,8 +1066,12 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
             rebase_pictures_doc(e.doc_mut(), f);
         }
     }
-    e.set_path(Some(path.clone()));
-    e.set_modified(false);
+    // Save Part writes a file of its own: the figure keeps its name and its
+    // unsaved state (xfig's `do_save` with `save_part` leaves `cur_filename`).
+    if !part {
+        e.set_path(Some(path.clone()));
+        e.set_modified(false);
+    }
     e.prefs.add_recent(&path);
     e.prefs_dirty = true;
 
@@ -1076,8 +1249,18 @@ fn export_on_save(e: &mut Engine, p: &Value) -> CmdResult {
         });
     };
     validate_export_on_save(e, p)?;
+    // A relative name means the folder the command runs in now, as for
+    // `file.export`: stored whole, so later saves write the same file (a
+    // relative name read from a file is the figure's folder's instead).
+    #[cfg(not(target_arch = "wasm32"))]
+    let path = match std::env::current_dir() {
+        Ok(cwd) if Path::new(path).is_relative() => cwd.join(path).to_string_lossy().into_owned(),
+        _ => path.to_string(),
+    };
+    #[cfg(target_arch = "wasm32")]
+    let path = path.to_string();
     let setting = rustfig_model::ExportOnSave {
-        path: path.to_string(),
+        path: path.clone(),
         params: export_on_save_params(p),
     };
     let params = setting.params.clone();
@@ -1085,11 +1268,104 @@ fn export_on_save(e: &mut Engine, p: &Value) -> CmdResult {
     Ok(json!({ "export_on_save": true, "path": path, "params": params }))
 }
 
+/// Whether an export-on-save setting read from a file may stay: every file
+/// its export writes (side files too) lies in the figure's folder `dir` or
+/// below it, no `..`, no link leading out, and the name's extension fits the
+/// export language. Without a folder (data opened by a script or in the
+/// browser) only a relative name qualifies. A figure from elsewhere must not
+/// be able to make Save write any file the user can.
+fn check_export_setting(setting: &rustfig_model::ExportOnSave, dir: Option<&Path>) -> Result<(), String> {
+    let path = setting.path.as_str();
+    if path.is_empty() || path.contains('\0') || path.chars().any(char::is_control) {
+        return Err("it is not a valid file name".into());
+    }
+    let target = Path::new(path);
+    if target
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("it leaves the figure's folder".into());
+    }
+    let mut params = setting.params.clone();
+    params.insert("path".into(), json!(path));
+    let lang = export_language(&Value::Object(params), Some(path)).map_err(|e| e.message)?;
+    let ext = target.extension().and_then(|x| x.to_str()).unwrap_or("");
+    let fits =
+        |l: &Language| l.extension.eq_ignore_ascii_case(ext) || l.aliases.iter().any(|a| a.eq_ignore_ascii_case(ext));
+    let files = parts(lang, path);
+    if !(fits(lang) || files.iter().any(|(_, part)| language(part.lang).is_some_and(fits))) {
+        return Err(format!("its extension does not fit {} export", lang.id));
+    }
+    let Some(dir) = dir else {
+        return if target.is_absolute() {
+            Err("it is outside the figure's folder".into())
+        } else {
+            Ok(())
+        };
+    };
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    let base = std::fs::canonicalize(dir).map_err(|_| "the figure's folder cannot be read".to_string())?;
+    for (file, _) in &files {
+        let file = Path::new(file);
+        let full = if file.is_absolute() {
+            file.to_path_buf()
+        } else {
+            base.join(file)
+        };
+        if !lies_in(&base, &full) {
+            return Err("it is outside the figure's folder".into());
+        }
+    }
+    Ok(())
+}
+
+/// Whether `file` (which need not exist) is in the folder `base` (canonical)
+/// or below it once links are followed: the nearest existing part of its
+/// path decides, and a link that leads nowhere counts as outside.
+fn lies_in(base: &Path, file: &Path) -> bool {
+    let mut cur = file;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(cur) {
+            return real.starts_with(base);
+        }
+        if std::fs::symlink_metadata(cur).is_ok() {
+            return false;
+        }
+        match cur.parent() {
+            Some(up) => cur = up,
+            None => return false,
+        }
+    }
+}
+
+/// Drop the export-on-save setting a file brought along when
+/// [`check_export_setting`] refuses it; the warning tells the user, who can
+/// set it again in the Export panel.
+fn vet_export_on_save(doc: &mut Document, dir: Option<&Path>) -> Option<String> {
+    let setting = doc.export_on_save.as_ref()?;
+    let why = check_export_setting(setting, dir).err()?;
+    let shown: String = setting.path.chars().filter(|c| !c.is_control()).take(120).collect();
+    doc.export_on_save = None;
+    Some(format!(
+        "The figure's export on save (\"{shown}\") was ignored: {why}. Set it again in the Export panel."
+    ))
+}
+
 /// Run the stored export after a save. Returns the export's error message,
 /// or `None` when there was no setting or the export succeeded. On any path
 /// the `.fig`/`.rustfig` save already happened.
 fn export_after_save(e: &mut Engine, save_path: &str, part: bool) -> Option<String> {
-    let setting = e.doc().export_on_save.clone()?;
+    let mut setting = e.doc().export_on_save.clone()?;
+    // A relative path is the figure's folder's, wherever the program runs.
+    if let Some(dir) = Path::new(save_path).parent().filter(|d| !d.as_os_str().is_empty()) {
+        if Path::new(&setting.path).is_relative() {
+            setting.path = dir.join(&setting.path).to_string_lossy().into_owned();
+        }
+    }
     if setting.path == save_path {
         let msg = "Saved, but the automatic export was skipped: it would overwrite the saved file".to_string();
         e.set_status(msg.clone());
@@ -1209,13 +1485,66 @@ fn rename(e: &mut Engine, p: &Value) -> CmdResult {
 }
 
 /// Write via a temporary file and rename, so a failed save never truncates the old file.
+///
+/// The temporary file has a name of its own in the file's folder (two saves
+/// never share one), a symlink is written through to its target, and an
+/// existing file keeps its permissions.
 pub(crate) fn write_atomic(path: &str, data: &[u8]) -> Result<(), EngineError> {
-    let tmp = format!("{path}.rustfig-tmp");
-    std::fs::write(&tmp, data).map_err(|err| EngineError::io(format!("{path}: {err}")))?;
-    std::fs::rename(&tmp, path).map_err(|err| {
-        let _ = std::fs::remove_file(&tmp); // best effort cleanup; the rename error is what matters
-        EngineError::io(format!("{path}: {err}"))
+    use std::io::Write;
+    use std::sync::atomic::AtomicU64;
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let io_err = |err: std::io::Error| EngineError::io(format!("{path}: {err}"));
+    let target = through_links(Path::new(path));
+    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("figure");
+    #[cfg(not(target_arch = "wasm32"))]
+    let pid = std::process::id();
+    #[cfg(target_arch = "wasm32")]
+    let pid = 0;
+    // A name that is taken (a stale file, another process) is skipped.
+    let mut attempt = 0;
+    let (tmp, mut file) = loop {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let tmp = target.with_file_name(format!("{name}.{pid}-{n}.rustfig-tmp"));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(f) => break (tmp, f),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && attempt < 100 => attempt += 1,
+            Err(err) => return Err(io_err(err)),
+        }
+    };
+    let result = (|| {
+        file.write_all(data)?;
+        file.flush()?;
+        drop(file);
+        // The file saved over keeps its mode (best effort: not every file system has one).
+        if let Ok(meta) = std::fs::metadata(&target) {
+            let _ = std::fs::set_permissions(&tmp, meta.permissions());
+        }
+        std::fs::rename(&tmp, &target)
+    })();
+    result.map_err(|err| {
+        let _ = std::fs::remove_file(&tmp); // best effort cleanup; the write error is what matters
+        io_err(err)
     })
+}
+
+/// `path` with symbolic links followed (to at most 16 levels), so a save
+/// writes the file the link names and leaves the link in place. A link that
+/// cannot be followed leaves the path as it is.
+fn through_links(path: &Path) -> std::path::PathBuf {
+    let mut cur = path.to_path_buf();
+    for _ in 0..16 {
+        let is_link = std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink());
+        if !is_link {
+            break;
+        }
+        let Ok(next) = std::fs::read_link(&cur) else { break };
+        cur = if next.is_absolute() {
+            next
+        } else {
+            cur.parent().map_or(next.clone(), |d| d.join(&next))
+        };
+    }
+    cur
 }
 
 fn save_data(e: &mut Engine, p: &Value) -> CmdResult {
@@ -1638,6 +1967,54 @@ fn uses_picture_file(objects: &[rustfig_model::Object], dir: Option<&Path>, path
     })
 }
 
+/// `path` as the file system names it: links, `..` and case resolved for
+/// a file that exists, else for its folder (an export writes new files).
+fn canonical_file(path: &Path) -> std::path::PathBuf {
+    if let Ok(full) = std::fs::canonicalize(path) {
+        return full;
+    }
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return path.to_path_buf();
+    };
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    match std::fs::canonicalize(dir) {
+        Ok(d) => d.join(name),
+        Err(_) => path.to_path_buf(),
+    }
+}
+
+/// The files an export must never write ([`canonical_file`] names): the
+/// figure's own file and the files of its pictures.
+fn own_files(e: &Engine) -> Vec<std::path::PathBuf> {
+    fn pictures(objects: &[rustfig_model::Object], dir: Option<&Path>, out: &mut Vec<std::path::PathBuf>) {
+        for o in objects {
+            match &o.kind {
+                ObjectKind::Polyline(l) => {
+                    if let Some(pic) = &l.picture {
+                        let f = Path::new(&pic.file);
+                        let full = match dir {
+                            Some(d) if !f.is_absolute() => d.join(f),
+                            _ => f.to_path_buf(),
+                        };
+                        out.push(canonical_file(&full));
+                    }
+                }
+                ObjectKind::Compound(c) => pictures(&c.objects, dir, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out: Vec<std::path::PathBuf> = e.path().map(|p| canonical_file(Path::new(p))).into_iter().collect();
+    let dir = doc_dir(e);
+    let whole: Vec<rustfig_model::Object> = e.whole_doc().objects.iter().map(|o| (**o).clone()).collect();
+    pictures(&whole, dir.as_deref(), &mut out);
+    out
+}
+
 /// The typesetter for `lang` when `p` asks for typeset LaTeX text and TeX
 /// is installed, with a warning when it asks but no TeX is found.
 fn typesetter(e: &Engine, lang: &str, p: &Value) -> Result<(Option<Arc<ExportTypesetter>>, Vec<String>), EngineError> {
@@ -1780,6 +2157,16 @@ pub fn export_job(e: &Engine, p: &Value) -> Result<ExportJob, EngineError> {
     for (target, part) in parts(lang, &path) {
         let args = driver_args(e, part.lang, part.half, p)?;
         parts_with_args.push((target, part, args));
+    }
+    // No file of the export (side files included) may be the figure itself
+    // or one of its pictures, whatever the spelling of its path.
+    let own = own_files(e);
+    for (target, _, _) in &parts_with_args {
+        if own.contains(&canonical_file(Path::new(target))) {
+            return Err(EngineError::bad_params(format!(
+                "\"{target}\" is the figure or one of its pictures.\nExport aborted"
+            )));
+        }
     }
     Ok(ExportJob {
         doc,

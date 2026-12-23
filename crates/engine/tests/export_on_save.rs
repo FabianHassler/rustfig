@@ -142,7 +142,10 @@ fn command_can_clear_and_report_the_setting() {
         .unwrap();
     let some = e.execute("file.export_on_save", &json!({})).unwrap();
     assert_eq!(some["export_on_save"], true);
-    assert_eq!(some["path"], "figure.svg");
+    // A name set by a command is stored whole: relative to the working folder.
+    let stored = std::path::PathBuf::from(some["path"].as_str().unwrap());
+    assert!(stored.is_absolute(), "{stored:?}");
+    assert!(stored.ends_with("figure.svg"), "{stored:?}");
     let off = e.execute("file.export_on_save", &json!({"off": true})).unwrap();
     assert_eq!(off["export_on_save"], false);
     assert!(e.doc().export_on_save.is_none());
