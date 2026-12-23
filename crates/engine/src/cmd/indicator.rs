@@ -75,6 +75,9 @@ pub(super) fn commands() -> Vec<Command> {
     ]
 }
 
+/// The largest color number (the 32 standard and 512 user colors).
+const MAX_COLOR: i32 = 543;
+
 fn set(e: &mut Engine, p: &Value) -> CmdResult {
     let Value::Object(changes) = p else {
         return Err(EngineError::bad_params("expected an object of indicator fields"));
@@ -143,6 +146,21 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     if !ind.dot_gap.is_finite() {
         ind.dot_gap = 3.0;
     }
+    // The rest within what a figure can hold (an object drawn with an
+    // out-of-range value was clamped only when written).
+    ind.pen_color = ind.pen_color.clamp(-1, MAX_COLOR);
+    ind.fill_color = ind.fill_color.clamp(-1, MAX_COLOR);
+    ind.font = ind.font.clamp(-1, 34);
+    ind.style_val = ind.style_val.clamp(0.0, 1000.0);
+    ind.dot_gap = ind.dot_gap.clamp(0.0, 1000.0);
+    ind.text_angle %= 360.0;
+    ind.rotate_angle %= 360.0;
+    ind.box_radius = ind.box_radius.clamp(0, 100_000);
+    ind.text_step = if ind.text_step.is_finite() {
+        ind.text_step.clamp(0.0, 100.0)
+    } else {
+        1.0
+    };
     e.indicator = ind;
     Ok(json!({}))
 }

@@ -248,7 +248,13 @@ fn event(e: &mut Engine, p: &Value) -> CmdResult {
             "subscript" => Key::Subscript,
             o => return Err(EngineError::bad_params(format!("unknown key {o:?}"))),
         }),
-        "text" => ToolEvent::Text(super::string(p, "text")?),
+        "text" => {
+            let text = super::string(p, "text")?;
+            if text.chars().count() > MAX_PASTE_CHARS {
+                return Err(EngineError::bad_params("the text is too long"));
+            }
+            ToolEvent::Text(text)
+        }
         o => return Err(EngineError::bad_params(format!("unknown event type {o:?}"))),
     };
     e.tool_event(ev)?;

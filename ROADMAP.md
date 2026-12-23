@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV16: Find with unknown criteria finds nothing; indicator values kept in range; `tool.event` text capped; plot data must be a regular file; Trim's report and five garbled descriptions fixed. |
 | 2026-12-24 | RV15: a byte-order mark before a figure is skipped; intersection snap bounded; LaTeX messages capped; xref overflow and a color-dialog division fixed. |
 | 2026-12-24 | RV14: fuzz tests for native JSON, the decompressors, the settings file, library lists, plot tables, file masks and recovery folders. |
 | 2026-12-24 | RV13: the Export and Print previews wait until the settings settle (0.3 s) instead of exporting on each keystroke; no file-panel preview of huge figures; the control channel takes 16 requests a frame. |

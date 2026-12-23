@@ -155,6 +155,12 @@ fn read_file(file: &str, dir: Option<&std::path::Path>) -> Result<String, Engine
     } else {
         given
     };
+    // Only a regular file: opening a FIFO waits for a writer forever, a
+    // device (/dev/zero) never ends.
+    let meta = std::fs::metadata(path).map_err(|e| EngineError::io(format!("{}: {e}", path.display())))?;
+    if !meta.is_file() {
+        return Err(EngineError::io(format!("{}: not a regular file", path.display())));
+    }
     let f = std::fs::File::open(path).map_err(|e| EngineError::io(format!("{}: {e}", path.display())))?;
     let mut buf = Vec::new();
     // One byte more than the cap tells a file that is too large.

@@ -95,6 +95,24 @@ struct Criteria {
     inside: bool,
 }
 
+impl Criteria {
+    /// No criterion was given (`inside` alone narrows nothing down).
+    fn is_empty(&self) -> bool {
+        self.kinds.is_empty()
+            && self.pen.is_none()
+            && self.fill_color.is_none()
+            && self.fill.is_none()
+            && self.depth_min.is_none()
+            && self.depth_max.is_none()
+            && self.thickness.is_none()
+            && self.line.is_none()
+            && self.arrows.is_none()
+            && self.font.is_none()
+            && self.font_size.is_none()
+            && self.text.is_none()
+    }
+}
+
 const KINDS: [&str; 9] = [
     "line", "box", "polygon", "spline", "arc", "ellipse", "text", "picture", "compound",
 ];
@@ -301,10 +319,9 @@ fn find_state(e: &Engine) -> Value {
 fn find_set(e: &mut Engine, p: &Value) -> CmdResult {
     let c = parse(p)?;
     // No criterion at all is an empty set, not every object: the window with
-    // nothing ticked has found nothing.
-    let none = p
-        .as_object()
-        .is_none_or(|m| m.iter().all(|(k, v)| k == "inside" || v.is_null()));
+    // nothing ticked has found nothing, and neither have only unknown keys
+    // (a misspelled criterion found every object).
+    let none = c.is_empty();
     let ids: Vec<ObjectId> = e
         .doc()
         .objects
@@ -318,7 +335,8 @@ fn find_set(e: &mut Engine, p: &Value) -> CmdResult {
 
 fn find_toggle(e: &mut Engine, p: &Value) -> CmdResult {
     let id = num(p, "id")?;
-    if !id.is_finite() || id < 0.0 {
+    // A whole number (1.5 was taken as object 1).
+    if !id.is_finite() || id < 0.0 || id.fract() != 0.0 || id > 9.0e15 {
         return Err(EngineError::bad_params("\"id\" must be an object id"));
     }
     e.find_toggle(ObjectId(id as u64))?;

@@ -166,8 +166,11 @@ fn trim(e: &mut Engine, p: &Value) -> CmdResult {
         .map(|(_, k)| k)
         .collect();
     let ids = replace_with(e, &log, Cut::Pieces(kept));
+    // Nothing kept (every other piece collapsed to a point) leaves the
+    // object as it was: not "removed".
+    let removed = !ids.is_empty();
     e.set_selection(ids.clone());
-    Ok(json!({"ids": ids.iter().map(|i| i.0).collect::<Vec<_>>(), "removed": true}))
+    Ok(json!({"ids": ids.iter().map(|i| i.0).collect::<Vec<_>>(), "removed": removed}))
 }
 
 fn split_at(e: &mut Engine, p: &Value) -> CmdResult {
