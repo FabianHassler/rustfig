@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | R1: release-check step 13 done: every corpus figure (2,674) drawn by the real xfig 3.2.9a and by RustFig, 34 above the cutoff, all explained (hairlines, stipple shades, fonts, two xfig bugs); the release app matches the headless drawing on 50 figures. Small regressions are the feature cells' job (R10): step 13 does not see arrowheads at half size, they do. |
 | 2026-11-27 | XT1: xfig's own test suite ported (version, desktop file, comment lines, `round_coords`, point spacing, PDF MediaBox, the dialogs' folders). It found three differences, fixed: positioning now follows decimal-inch rulers and the user scale; Export and picture import remember their own folders; every comment line is kept (xfig and C fig2dev drop all past 100). |
 | 2026-11-26 | **fig2dev 0.9.19** released (GitHub and crates.io; CI on Linux, Windows and macOS with the fuzz and perf jobs); RustFig uses it from the tag. |
 | 2026-11-26 | FD5: fig2dev ready for 0.9.19: license comments for the code ported since 0.9.18, README, differences and changelog brought up to date, help text checked against C for every language, crates.io dry runs pass; 9× faster than C fig2dev for PDF and 4× for PNG on the corpus sample, as fast for SVG, with a perf budget in CI. |

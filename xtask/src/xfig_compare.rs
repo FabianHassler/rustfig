@@ -2411,6 +2411,8 @@ pub(crate) struct Rf {
     id: u64,
     /// Canvas top-left (points) and Fig position of that corner.
     pub(crate) canvas: (f64, f64),
+    /// The canvas's right and bottom edge in the window (points); 0 before [`Rf::layout`].
+    pub(crate) canvas_end: (f64, f64),
     origin: (f64, f64),
     pub(crate) log: Vec<String>,
     /// Modifiers held (`Step::Hold`), JSON names, sent with every pointer step: `ui.modifiers` alone
@@ -2499,6 +2501,7 @@ impl Rf {
             reader,
             id: 0,
             canvas: (0.0, 0.0),
+            canvas_end: (0.0, 0.0),
             origin: (0.0, 0.0),
             log: Vec::new(),
             mods: Vec::new(),
@@ -2545,8 +2548,9 @@ impl Rf {
             self.origin = (o[0], o[1]);
         }
         if let Some(i) = s.find("\"label\":\"Canvas:") {
-            if let Some(r) = s.get(i..).and_then(|t| numbers_after(t, "\"rect\":[", 2)) {
+            if let Some(r) = s.get(i..).and_then(|t| numbers_after(t, "\"rect\":[", 4)) {
                 self.canvas = (r[0], r[1]);
+                self.canvas_end = (r[2], r[3]);
             }
         }
         Ok(())

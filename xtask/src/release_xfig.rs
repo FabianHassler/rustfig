@@ -41,10 +41,15 @@ const XF_Y: u32 = 74;
 /// xfig's canvas background and page lines (`Lightblue`), made white before scoring.
 const XF_BACK: [u8; 3] = [247, 247, 247];
 const XF_PAGE: [u8; 3] = [173, 216, 230];
+/// The pink that xfig's window puts on the canvas's first row (not the figure's), made white.
+const XF_EDGE: [u8; 3] = [255, 192, 203];
 /// Scores above this need an entry in the accept list.
 pub const CUTOFF: f64 = 0.08;
 /// Longest wait for xfig's window and for its drawing to settle.
 const WAIT: Duration = Duration::from_secs(30);
+/// How long xfig's screen must stay the same before it counts as drawn: xfig shows its splash
+/// unchanged while it reads a large figure (`transit.fig`), and draws pictures late.
+const SETTLE: Duration = Duration::from_secs(2);
 /// Most figures whose images go into the report.
 const MAX_SHOTS: usize = 400;
 
@@ -134,6 +139,7 @@ struct Server {
 
 impl Server {
     fn start(n: u32, home: PathBuf) -> Result<Server, String> {
+        std::fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
         let xvfb = Command::new("Xvfb")
             .args([
                 &format!(":{n}"),
@@ -152,14 +158,17 @@ impl Server {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| format!("Xvfb: {e}"))?;
-        std::fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
-        let s = Server {
+        let mut s = Server {
             display: format!("127.0.0.1:{n}"),
             xvfb,
             home,
         };
         let t = Instant::now();
         while t.elapsed() < Duration::from_secs(10) {
+            // Our Xvfb gone means the display is someone else's: never capture on it.
+            if s.xvfb.try_wait().ok().flatten().is_some() {
+                break;
+            }
             if s.screen().is_some() {
                 return Ok(s);
             }
@@ -191,7 +200,7 @@ impl Server {
             .is_ok_and(|o| !o.stdout.is_empty())
     }
 
-    /// xfig's canvas with `fig` open, once two screens 400 ms apart agree.
+    /// xfig's canvas with `fig` open, once the screen has not changed for [`SETTLE`].
     fn capture(&self, xfig: &Path, fig: &Path) -> Result<Vec<u8>, String> {
         let dir = fig.parent().ok_or("no folder")?;
         let name = fig.file_name().ok_or("no file name")?;
@@ -219,14 +228,20 @@ impl Server {
                 sleep_ms(100);
             }
             let mut last: Option<Vec<u8>> = None;
+            let shown = Instant::now();
+            let mut since = Instant::now();
             loop {
                 sleep_ms(400);
                 let (w, h, rgb) = self.screen().ok_or("xwd failed")?;
                 let canvas = cut_canvas(w, h, &rgb).ok_or("screen too small")?;
                 if last.as_ref() == Some(&canvas) {
-                    return Ok(canvas);
+                    if since.elapsed() >= SETTLE {
+                        return Ok(canvas);
+                    }
+                } else {
+                    since = Instant::now();
                 }
-                if t.elapsed() > WAIT {
+                if shown.elapsed() > WAIT {
                     return Err("xfig's drawing did not settle".to_string());
                 }
                 last = Some(canvas);
@@ -290,10 +305,17 @@ fn capture_missing(root: &Path, figs: &[String], xfig: &Path, cache: &Path, xfig
                     let Some(rel) = todo.get(i) else { break };
                     let path = root.join(rel);
                     let r = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| {
-                        let canvas = server.capture(xfig, &path)?;
+                        // xfig 3.2.9a crashes now and then on a figure it opens fine the
+                        // next time (one in a few thousand): one retry tells that from a
+                        // figure xfig can't open.
+                        let canvas = server.capture(xfig, &path).or_else(|_| server.capture(xfig, &path))?;
                         let img = image::RgbImage::from_raw(CANVAS_W, CANVAS_H, canvas).ok_or("image size")?;
-                        img.save(cache.join(cache_name(xfig_key, &bytes)))
-                            .map_err(|e| e.to_string())
+                        // Written whole or not at all: a half-written capture would stay cached.
+                        let name = cache.join(cache_name(xfig_key, &bytes));
+                        let tmp = cache.join(format!("tmp-{j}.png"));
+                        img.save_with_format(&tmp, image::ImageFormat::Png)
+                            .map_err(|e| e.to_string())?;
+                        std::fs::rename(&tmp, &name).map_err(|e| e.to_string())
                     });
                     if let Err(e) = r {
                         if let Ok(mut f) = failed.lock() {
@@ -314,7 +336,8 @@ fn capture_missing(root: &Path, figs: &[String], xfig: &Path, cache: &Path, xfig
 // ---------------------------------------------------------------- score
 
 /// xfig's background as white, and its page lines: light blue rows and columns that run across
-/// at least half the canvas (a figure's own light blue stays).
+/// at least half the canvas (a figure's own light blue stays), and the pink of xfig's window on
+/// the first row.
 fn normalize_xfig(rgb: &mut [u8]) {
     let (w, h) = (CANVAS_W as usize, CANVAS_H as usize);
     let px = rgb.as_chunks_mut::<3>().0;
@@ -332,7 +355,7 @@ fn normalize_xfig(rgb: &mut [u8]) {
     }
     for (i, p) in px.iter_mut().enumerate() {
         let line = cols.get(i % w).is_some_and(|&c| c > h / 2) || rows.get(i / w).is_some_and(|&r| r > w / 2);
-        if *p == XF_BACK || (*p == XF_PAGE && line) {
+        if *p == XF_BACK || (*p == XF_PAGE && line) || (i < w && *p == XF_EDGE) {
             *p = [255, 255, 255];
         }
     }
@@ -373,11 +396,53 @@ fn rmse_in(a: &[u8], b: &[u8], w: usize, bx: (usize, usize, usize, usize)) -> f6
     (sum / n).sqrt() / 255.0
 }
 
-/// The RMSE (0–1) of two canvas-sized RGB images over the box holding the ink of either; 0 when
-/// neither has ink.
+/// Pixels per side of the cells [`score`] averages: xfig's one-pixel hairlines and stippled
+/// shades against RustFig's antialiased lines and flat shades average out, shapes do not.
+const CELL: usize = 4;
+/// The smallest box [`score`] looks at, in cells (one inch at 80 px/in): a symbol of a few
+/// pixels is not judged by its antialiased edge alone.
+const MIN_BOX: usize = 20;
+
+/// `img` (RGB, `w` x `h`) averaged over cells of [`CELL`] x [`CELL`] pixels.
+fn cells(img: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let (cw, ch) = (w / CELL, h / CELL);
+    let mut out = Vec::with_capacity(cw * ch * 3);
+    for cy in 0..ch {
+        for cx in 0..cw {
+            let mut sum = [0u32; 3];
+            for y in cy * CELL..(cy + 1) * CELL {
+                for x in cx * CELL..(cx + 1) * CELL {
+                    let i = (y * w + x) * 3;
+                    for (k, s) in sum.iter_mut().enumerate() {
+                        *s += u32::from(img.get(i + k).copied().unwrap_or(255));
+                    }
+                }
+            }
+            let n = (CELL * CELL) as u32;
+            out.extend(sum.iter().map(|s| u8::try_from(s / n).unwrap_or(255)));
+        }
+    }
+    out
+}
+
+/// The RMSE (0–1) of two canvas-sized RGB images, averaged over cells, inside the box holding
+/// the ink of either (grown to [`MIN_BOX`] cells where it is smaller); 0 when neither has ink.
 pub fn score(a: &[u8], b: &[u8]) -> f64 {
-    let (w, h) = (CANVAS_W as usize, CANVAS_H as usize);
-    ink_box(&[a, b], w, h).map_or(0.0, |bx| rmse_in(a, b, w, bx))
+    let (w, h) = (CANVAS_W as usize / CELL, CANVAS_H as usize / CELL);
+    let a = cells(a, CANVAS_W as usize, CANVAS_H as usize);
+    let b = cells(b, CANVAS_W as usize, CANVAS_H as usize);
+    let Some((x0, y0, x1, y1)) = ink_box(&[&a, &b], w, h) else {
+        return 0.0;
+    };
+    let grow = |lo: usize, hi: usize, max: usize| {
+        let need = MIN_BOX.saturating_sub(hi - lo);
+        let lo = lo.saturating_sub(need / 2);
+        let hi = (lo + (hi - lo).max(MIN_BOX)).min(max);
+        (hi.saturating_sub(MIN_BOX).min(lo), hi)
+    };
+    let (x0, x1) = grow(x0, x1, w);
+    let (y0, y1) = grow(y0, y1, h);
+    rmse_in(&a, &b, w, (x0, y0, x1, y1))
 }
 
 /// Red where only xfig has ink, blue where only RustFig has it, gray where both, white else.
@@ -490,8 +555,12 @@ fn app_canvas(rf: &mut crate::xfig_compare::Rf, png: &Path) -> Result<(u32, u32,
             .to_rgb8();
         let ppp = f64::from(img.width()) / f64::from(crate::xfig_compare::WIN_W);
         let (x, y) = ((rf.canvas.0 * ppp).round() as u32, (rf.canvas.1 * ppp).round() as u32);
-        let w = ((f64::from(CANVAS_W) * ppp) as u32).min(img.width().saturating_sub(x));
-        let h = ((f64::from(CANVAS_H) * ppp) as u32).min(img.height().saturating_sub(y));
+        // The canvas as the app lays it out: a screen shorter than the window asked for
+        // shrinks it below xfig's.
+        let cw = (rf.canvas_end.0 - rf.canvas.0).clamp(0.0, f64::from(CANVAS_W));
+        let ch = (rf.canvas_end.1 - rf.canvas.1).clamp(0.0, f64::from(CANVAS_H));
+        let w = ((cw * ppp) as u32).min(img.width().saturating_sub(x));
+        let h = ((ch * ppp) as u32).min(img.height().saturating_sub(y));
         if w == 0 || h == 0 {
             return Err("no canvas in the screenshot".into());
         }
@@ -504,6 +573,49 @@ fn app_canvas(rf: &mut crate::xfig_compare::Rf, png: &Path) -> Result<(u32, u32,
         }
         last = Some(crop);
     }
+}
+
+/// Points along the canvas's edges left out of both images: the app's frame covers the
+/// outermost pixels, and the app lightens strokes in the last few rows above its bottom edge.
+const APP_BAND: f64 = 8.0;
+/// The smallest box [`app_score`] looks at, in points (one inch at 80 points per inch): a
+/// drawing of a few points is not judged by its antialiased edge alone.
+const APP_MIN_BOX: f64 = 80.0;
+
+/// The RMSE (0–1) of the app's canvas against the headless drawing (RGB, `w` x `h`, `ppp`
+/// pixels per point) over the box holding the ink of either, padded by 3 points and grown to
+/// [`APP_MIN_BOX`]; a band of [`APP_BAND`] along the edges is first made white in both.
+fn app_score(app: &mut [u8], headless: &mut [u8], w: usize, h: usize, ppp: f64) -> f64 {
+    let band = (APP_BAND * ppp).ceil() as usize;
+    for (i, (a, b)) in app
+        .as_chunks_mut::<3>()
+        .0
+        .iter_mut()
+        .zip(headless.as_chunks_mut::<3>().0.iter_mut())
+        .enumerate()
+    {
+        let (x, y) = (i % w.max(1), i / w.max(1));
+        if x < band || y < band || x + band >= w || y + band >= h {
+            *a = [255, 255, 255];
+            *b = [255, 255, 255];
+        }
+    }
+    // The ink of either: a blank headless drawing against the app's figure fails.
+    let Some((x0, y0, x1, y1)) = ink_box(&[headless, app], w, h) else {
+        return 0.0;
+    };
+    let pad = (3.0 * ppp) as usize;
+    let min = ((APP_MIN_BOX * ppp) as usize).max(1);
+    let grow = |lo: usize, hi: usize, max: usize| {
+        let (lo, hi) = (lo.saturating_sub(pad), (hi + pad).min(max));
+        let need = min.saturating_sub(hi - lo);
+        let lo = lo.saturating_sub(need / 2);
+        let hi = (lo + (hi - lo).max(min)).min(max);
+        (hi.saturating_sub(min).min(lo), hi)
+    };
+    let (x0, x1) = grow(x0, x1, w);
+    let (y0, y1) = grow(y0, y1, h);
+    rmse_in(app, headless, w, (x0, y0, x1, y1))
 }
 
 /// Opens [`APP_FIGURES`] figures, spread over the corpus, in the release app and compares its
@@ -528,30 +640,32 @@ fn app_check(
         .unwrap_or(8041);
     let work = out.join("step13-app");
     let _ = std::fs::remove_dir_all(&work);
-    let step = (figs.len() / APP_FIGURES).max(1);
+    let n = figs.len().min(APP_FIGURES);
+    let picks = (0..n).filter_map(|i| figs.get(i * figs.len() / n.max(1)));
     let mut rows = Vec::new();
-    for (i, rel) in figs.iter().step_by(step).take(APP_FIGURES).enumerate() {
+    for (i, rel) in picks.enumerate() {
         let dir = work.join(format!("{i:02}"));
         let settings = dir.join("settings");
         std::fs::create_dir_all(&settings).map_err(|e| e.to_string())?;
-        // TeX off: the headless drawing shows LaTeX texts as their source.
-        std::fs::write(settings.join("settings.toml"), "[rustfig]\nlatex_preview = false\n")
-            .map_err(|e| e.to_string())?;
+        // TeX off: the headless drawing shows LaTeX texts as their source. No page border:
+        // the headless drawing has none (nor has xfig).
+        std::fs::write(
+            settings.join("settings.toml"),
+            "[xfig]\nshowpageborder = false\n\n[rustfig]\nlatex_preview = false\n",
+        )
+        .map_err(|e| e.to_string())?;
         let path = root.join(rel);
         let r = (|| -> Result<f64, String> {
             let mut rf = crate::xfig_compare::Rf::start_with(&bin, port, &dir, &path, false)?;
             let (w, h, ppp, mut app) = app_canvas(&mut rf, &dir.join("shot.png"))?;
             drop(rf);
-            let headless: Vec<u8> = rustfig_engine::thumbnail::canvas_rgba(&path, w, h, ppp)?
+            let mut headless: Vec<u8> = rustfig_engine::thumbnail::canvas_rgba(&path, w, h, ppp)?
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .flat_map(|&[r, g, b, _]| [r, g, b])
                 .collect();
             let (wu, hu) = (w as usize, h as usize);
-            let Some((x0, y0, x1, y1)) = ink_box(&[&headless], wu, hu) else {
-                return Ok(0.0);
-            };
             // The surround's color: the app's bottom-right pixel where the drawing has none.
             let corner = app
                 .as_chunks::<3>()
@@ -564,14 +678,14 @@ fn app_check(
                     *p = [255, 255, 255];
                 }
             }
-            let pad = (3.0 * ppp) as usize;
-            let bx = (
-                x0.saturating_sub(pad),
-                y0.saturating_sub(pad),
-                (x1 + pad).min(wu),
-                (y1 + pad).min(hu),
-            );
-            Ok(rmse_in(&app, &headless, wu, bx))
+            let s = app_score(&mut app, &mut headless, wu, hu, ppp);
+            // Kept for the report: what the app showed (surround made white) and the headless drawing.
+            for (name, img) in [("app.png", &app), ("headless.png", &headless)] {
+                if let Some(im) = image::RgbImage::from_raw(w, h, img.clone()) {
+                    let _ = im.save(dir.join(name));
+                }
+            }
+            Ok(s)
         })();
         match r {
             Ok(s) => rows.push((rel.clone(), s, String::new())),
@@ -609,7 +723,12 @@ pub fn step(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), S
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(CUTOFF);
-    let xfig_key = super::fnv(super::FNV, &std::fs::read(&xfig).map_err(|e| e.to_string())?);
+    // The key covers xfig and how its canvas is captured, so a change of either recaptures.
+    let setup = format!("{XF_X} {XF_Y} {CANVAS_W} {CANVAS_H} {SETTLE:?} 1400x1000");
+    let xfig_key = super::fnv(
+        super::fnv(super::FNV, &std::fs::read(&xfig).map_err(|e| e.to_string())?),
+        setup.as_bytes(),
+    );
     let cache = out.join("xfig-canvas");
     std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
     let figs = figures(root);
@@ -627,19 +746,28 @@ pub fn step(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), S
         .collect();
 
     println!("release-check: step 13: comparing {} figures", figs.len());
-    let mut rows = Vec::new();
-    for rel in &figs {
-        let path = root.join(rel);
+    let compare = |rel: &String| -> Row {
         let mut row = Row {
             fig: rel.clone(),
-            score: 0.0,
+            score: 1.0,
             problem: None,
             accepted: None,
             images: None,
         };
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let path = root.join(rel);
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                row.problem = Some(format!("read: {e}"));
+                return row;
+            }
+        };
         let xf = cache.join(cache_name(xfig_key, &bytes));
-        let xf_img = image::open(&xf).ok().map(|i| i.to_rgb8().into_raw());
+        let xf_img = image::open(&xf)
+            .ok()
+            .map(|i| i.to_rgb8())
+            .filter(|i| i.dimensions() == (CANVAS_W, CANVAS_H))
+            .map(image::RgbImage::into_raw);
         let rf_img = rustfig_engine::thumbnail::canvas_rgba(&path, CANVAS_W, CANVAS_H, 1.0).map(|rgba| {
             rgba.as_chunks::<4>()
                 .0
@@ -652,30 +780,47 @@ pub fn step(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), S
                 let why = capture_failed
                     .iter()
                     .find(|(f, _)| f == rel)
-                    .map_or("no capture", |(_, e)| e.as_str());
+                    .map_or("no capture of the canvas's size", |(_, e)| e.as_str());
                 row.problem = Some(format!("xfig: {why}"));
-                row.score = 1.0;
             }
-            (Some(_), Err(e)) => {
-                row.problem = Some(format!("RustFig: {e}"));
-                row.score = 1.0;
-            }
+            (Some(_), Err(e)) => row.problem = Some(format!("RustFig: {e}")),
             (Some(mut a), Ok(b)) => {
                 normalize_xfig(&mut a);
                 row.score = score(&a, &b);
-                row.images = Some((a, b));
+                if row.score > cutoff {
+                    row.images = Some((a, b));
+                }
             }
         }
-        if row.score > cutoff {
-            if let Some(a) = accepts.iter().find(|a| a.matches(rel)) {
+        row
+    };
+    let jobs = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let next = AtomicUsize::new(0);
+    let mut rows: Vec<Row> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..jobs)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    while let Some(rel) = figs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        mine.push(compare(rel));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
+    });
+    if rows.len() != figs.len() {
+        return Err(format!("step 13: compared {} of {} figures", rows.len(), figs.len()));
+    }
+    for row in &mut rows {
+        // A failure (no capture, RustFig's error) is never an explained difference.
+        if row.score > cutoff && row.problem.is_none() {
+            if let Some(a) = accepts.iter().find(|a| a.matches(&row.fig)) {
                 a.used.fetch_add(1, Ordering::Relaxed);
                 row.accepted = Some(a.causes.join(","));
             }
         }
-        if row.score <= cutoff {
-            row.images = None;
-        }
-        rows.push(row);
     }
     rows.sort_by(|a, b| b.score.total_cmp(&a.score));
 
@@ -691,9 +836,25 @@ pub fn step(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), S
         app_check(root, out, &figs, cargo)?
     };
     let app_bad: Vec<&(String, f64, String)> = app.iter().filter(|r| r.1 > APP_CUTOFF).collect();
-    let passed = failing.is_empty() && unknown.is_empty() && app_bad.is_empty();
+    // A trial run (some figures, another cutoff, no app check) never passes the step.
+    let partial: Vec<&str> = ["RELEASE_CHECK_FILTER", "RELEASE_CHECK_CUTOFF", "RELEASE_CHECK_NO_APP"]
+        .into_iter()
+        .filter(|v| std::env::var_os(v).is_some())
+        .collect();
+    let passed = failing.is_empty()
+        && unknown.is_empty()
+        && app_bad.is_empty()
+        && (stale.is_empty() || !partial.is_empty())
+        && partial.is_empty();
 
     let mut h = String::new();
+    if !partial.is_empty() {
+        let _ = write!(
+            h,
+            "<p class=bad>A trial run ({}): the step does not pass.</p>",
+            partial.join(", ")
+        );
+    }
     let _ = write!(
         h,
         "<p>{} figures, cutoff {cutoff}: {} above it, {} of them accepted, {} not; {} stale entries in <code>{ACCEPT}</code>.</p>",
@@ -765,7 +926,7 @@ pub fn step(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), S
     }
     h.push_str("</table>");
     if !stale.is_empty() {
-        h.push_str("<p>Stale entries:</p><ul>");
+        h.push_str("<p class=bad>Stale entries (no figure above the cutoff matches them):</p><ul>");
         for a in &stale {
             let _ = write!(h, "<li>line {}: {}</li>", a.line, super::esc(&a.figure));
         }
@@ -828,10 +989,24 @@ mod tests {
         let n = (CANVAS_W * CANVAS_H * 3) as usize;
         let white = vec![255u8; n];
         assert_eq!(score(&white, &white), 0.0);
+        // A black cell against white: one cell of the smallest box differs.
         let mut a = white.clone();
-        a[0] = 0; // one pixel: the box is that pixel
+        for y in 0..CELL {
+            for x in 0..CELL {
+                let i = (y * CANVAS_W as usize + x) * 3;
+                a[i..i + 3].fill(0);
+            }
+        }
         let s = score(&a, &white);
-        assert!((s - (1.0f64 / 3.0).sqrt()).abs() < 1e-9, "{s}");
+        assert!((s - 1.0 / MIN_BOX as f64).abs() < 1e-9, "{s}");
+        // A hairline against the same line spread over two pixels at half ink scores 0.
+        let (mut l1, mut l2) = (white.clone(), white.clone());
+        for y in 100..200 {
+            let i = (y * CANVAS_W as usize + 401) * 3;
+            l1[i..i + 3].fill(0);
+            l2[i..i + 6].fill(128);
+        }
+        assert!(score(&l1, &l2) < 0.01, "{}", score(&l1, &l2));
     }
 
     #[test]
@@ -847,5 +1022,33 @@ mod tests {
         let c = read_causes(&p);
         assert_eq!(c.into_iter().collect::<Vec<_>>(), vec!["C1", "C12"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn app_score_leaves_out_the_edges_and_judges_small_drawings_over_an_inch() {
+        let (w, h, ppp) = (400usize, 300usize, 2.0);
+        let white = vec![255u8; w * h * 3];
+        let set = |img: &mut Vec<u8>, x: usize, y: usize| {
+            if let Some(p) = img.get_mut((y * w + x) * 3..(y * w + x) * 3 + 3) {
+                p.copy_from_slice(&[0, 0, 0]);
+            }
+        };
+        // A stroke 12 pixels (6 points) above the bottom edge, only in the app: left out.
+        let (mut a, mut b) = (white.clone(), white.clone());
+        for x in 100..200 {
+            set(&mut a, x, h - 12);
+        }
+        assert!(app_score(&mut a, &mut b, w, h, ppp) == 0.0);
+        // One pixel off in a tiny drawing: diluted over an inch, not over the drawing's box.
+        let (mut a, mut b) = (white.clone(), white.clone());
+        for y in 40..44 {
+            for x in 40..44 {
+                set(&mut a, x, y);
+                set(&mut b, x, y);
+            }
+        }
+        set(&mut a, 44, 40);
+        let s = app_score(&mut a, &mut b, w, h, ppp);
+        assert!(s > 0.0 && s < 0.01, "{s}");
     }
 }

@@ -119,6 +119,22 @@ Counts after round 2: 44 differences listed (24 in round 1, 20 in round 2), 30 r
 
 Counts after round 3: 20 differences listed (45 to 64): 11 real (all fixed), 9 intended (56: the user kept RustFig's picking), plus Ctrl+wheel in 57 fixed to xfig's steps (user, 2026-11-01). Total over the three rounds: 64 listed, 41 real (all fixed) plus the Ctrl+wheel steps, 23 intended, no open question.
 
+## Corpus differences (R1, release-check step 13)
+
+Release-check step 13 opens every corpus figure (xfig's examples and the bundled libraries) in the real xfig 3.2.9a headless and draws it with RustFig's canvas (`thumbnail::canvas_rgba`, zoom 1, LaTeX as source). The score is the RMSE of the two canvases averaged over 4 x 4 pixel cells (so one-pixel hairlines against antialiased lines, and stippled shades against flat ones, average out), inside the box holding the ink of either, at least one inch square. A figure above the cutoff (0.08) fails unless `tests/xfig-corpus-accept.txt` names its causes from the table below; a capture failure or a RustFig error is never accepted.
+
+| Id | Cause | Verdict |
+|---|---|---|
+| C1 | **Hairlines.** xfig draws thin lines one pixel wide without antialiasing; RustFig draws them antialiased at fig2dev's width (difference 9). Dense line art (the logic curves in `simple_DScurves`, grids, hatching) differs most. | intended |
+| C2 | **Shades and tints.** xfig shows the shades and tints of a fill color as stipple patterns on the canvas; RustFig fills with the mixed color, as fig2dev's exports do (difference 15). | intended |
+| C3 | **Fonts.** xfig uses the X server's bitmap fonts, RustFig the system's or its built-in faces (F1): text widths and shapes differ, and where the X server has no Symbol or Zapf Dingbats font xfig shows Latin letters for Greek and dingbat characters (`greek.fig`, `bath.fig`). | intended |
+| C4 | **xfig cuts text at a non-ASCII byte.** Under a UTF-8 locale xfig stops drawing a Latin-1 text at its first byte above 127 (`leame.fig`, `8-bit.fig`); RustFig shows the whole text. | xfig bug |
+| C5 | **xfig does not show a picture.** xfig opens an error pop-up over the canvas and leaves the JPEG picture of `pictures.fig` as a framed name; RustFig draws every picture. | xfig bug |
+
+First full run (2026-12-23, 2,674 figures): 2,104 below 0.04, 437 at 0.04–0.06, 98 at 0.06–0.08, 34 above the cutoff, all explained (23 `Welding` figures C2 and C1, 6 `simple_DScurves` figures C1, `pictures.fig` C5 and C3, `greek.fig` and `internet.fig` C3, `leame.fig` and `8-bit.fig` C4). The release app shows what the headless drawing shows: 50 figures, none above 0.01. A band of 8 points along the canvas's edges is left out of both (the app's frame covers the outermost pixels and lightens strokes just above the bottom edge), and the box judged is at least an inch square, so a tiny drawing is not judged by its antialiased edge alone; the app runs without the page border.
+
+What step 13 does not catch: small drawing regressions. Arrowheads planted at half size raised the scores of figures with arrows by at most 0.002, far under the cutoff. The one-feature figures (R10, `tests/features`, run by `cargo test` in CI) catch them cell by cell: the same plant failed the arrowhead cells there. Step 13 finds whole figures that look different from xfig (a missing picture, a font, a fill drawn otherwise); the feature cells guard the details.
+
 ## Revision history
 
 | Date | Note |
@@ -128,3 +144,4 @@ Counts after round 3: 20 differences listed (45 to 64): 11 real (all fixed), 9 i
 | 2026-10-25 | Round 2: dialogs behind the menus, compounds, align, join/split, chop, tangent, measure, pictures, text keys, middle/right buttons; differences 25–44 (W22-16…30). |
 | 2026-11-01 | Round 3: Shift/Ctrl variants of every mode's buttons, wheel and keys, two more fixtures (210 scenarios); differences 45–64: 11 real (fixed: W22-31…41), 8 intended, 1 question for the user. |
 | 2026-11-01 | The user's answers: picking stays RustFig's (56 intended); Ctrl+wheel zooms in xfig's √2 steps about the pointer (57). |
+| 2026-12-23 | Corpus differences C1–C5 from step 13's first full run; what step 13 does not catch (R1). |

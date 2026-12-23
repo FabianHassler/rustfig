@@ -97,10 +97,10 @@ fn over_white(data: &[u8]) -> Vec<u8> {
 
 /// The canvas's drawing of `input` at zoom 1 (80 points per inch, xfig's
 /// `DISPLAY_PIX_PER_INCH`; `ppp` pixels per point) with the Fig origin at
-/// the top-left pixel, `w` x `h` pixels, opaque RGBA over white: what the app's canvas shows
-/// with the default view, without the page, grid or markers, and LaTeX texts
-/// as their source (no typesetter). Release-check step 13 compares it with
-/// xfig's canvas.
+/// the top-left pixel (the app's default view puts it 40 pixels in), `w` x `h` pixels, opaque
+/// RGBA over white: what the app's canvas draws, without the page, grid or markers, and LaTeX
+/// texts as their source (no typesetter). Fonts follow the process's built-in-fonts setting.
+/// Release-check step 13 compares it with xfig's canvas.
 pub fn canvas_rgba(input: &Path, w: u32, h: u32, ppp: f64) -> Result<Vec<u8>, String> {
     if !(1..=MAX_SIZE).contains(&w) || !(1..=MAX_SIZE).contains(&h) {
         return Err(format!("size must be 1 to {MAX_SIZE}"));
@@ -190,8 +190,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// A hidden text is framed (fig2dev's bounds count it) but not drawn, as
-    /// in fig2dev's exports; the canvas would show it.
     /// The canvas drawing puts Fig (0,0) at the top-left pixel at 80 dpi times `ppp`.
     #[test]
     fn canvas_rgba_draws_at_zoom_one_from_the_origin() {
@@ -221,6 +219,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A hidden text is framed (fig2dev's bounds count it) but not drawn, as
+    /// in fig2dev's exports; the canvas would show it.
     #[test]
     fn hidden_texts_are_not_drawn() {
         crate::text::set_builtin_fonts(true);

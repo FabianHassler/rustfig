@@ -1,0 +1,38 @@
+# Figures of xfig's library whose canvas in RustFig differs from xfig's by more
+# than the cutoff of release-check step 13, with the causes from
+# docs/xfig-compare.md › "Corpus differences". FIGURE CAUSES; a trailing * makes
+# FIGURE a prefix. An entry no run uses fails the step.
+old/xfig-3.2.9a/Libraries/Examples/pictures.fig C5,C3
+old/xfig-3.2.9a/Libraries/Examples/greek.fig C3
+old/xfig-3.2.9a/Libraries/Networks/Devices/internet.fig C3
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_misc/leame.fig C4
+old/xfig-3.2.9a/Libraries/Examples/8-bit.fig C4
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_DScurves/clog-S33.fig C1
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_DScurves/clog-S12.fig C1
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_DScurves/clog-S21.fig C1
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_DScurves/clog-S17.fig C1
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_DScurves/clog-S30.fig C1
+old/xfig-3.2.9a/Libraries/Electronic/Schematic/Classic/simple_DScurves/clog-dpmdb.fig C1
+old/xfig-3.2.9a/Libraries/Welding/bx.1.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bv.3.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bv.4.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bi.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bv.1.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bx.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bk.3.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bk.2.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/u.1.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bv.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/511.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bk.1.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bv.2.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/4012.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/4013.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/5093.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/tk.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/tk.1.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/617.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/bk.4.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/tb.1.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/5011.fig C2,C1
+old/xfig-3.2.9a/Libraries/Welding/5094.fig C2,C1
