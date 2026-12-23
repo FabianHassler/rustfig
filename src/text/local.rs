@@ -88,6 +88,11 @@ impl LocalFont {
         let mut y = 0.0;
         let mut nlines = 0usize;
         for line in text.split('\n') {
+            if count > MAX_CHARS {
+                break;
+            }
+            // a line break counts as a character, too
+            count += 1;
             nlines += 1;
             let mut ops: Vec<PathOp> = Vec::new();
             let mut x = 0.0;

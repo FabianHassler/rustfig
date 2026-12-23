@@ -218,7 +218,11 @@ fn layout(req: &FontRequest, size_pt: f64, text: &str, outlines: bool) -> Shaped
     let mut out = Shaped::default();
     let Some((lf, synth_bold, synth_italic)) = select(req) else {
         // No font at all: estimate.
-        let widths: Vec<f64> = text.split('\n').map(|l| l.chars().count() as f64 * em * 0.5).collect();
+        let capped: String = text.chars().take(MAX_CHARS).collect();
+        let widths: Vec<f64> = capped
+            .split('\n')
+            .map(|l| l.chars().count() as f64 * em * 0.5)
+            .collect();
         out.metrics = Metrics {
             width: widths.iter().copied().fold(0.0, f64::max),
             ascent: em * 0.75,
@@ -244,6 +248,11 @@ fn layout(req: &FontRequest, size_pt: f64, text: &str, outlines: bool) -> Shaped
     let mut y = 0.0;
     let mut nlines = 0usize;
     for line in text.split('\n') {
+        if count > MAX_CHARS {
+            break;
+        }
+        // a line break counts as a character, too
+        count += 1;
         nlines += 1;
         let mut ops = Vec::new();
         let mut x = 0.0;
@@ -358,6 +367,19 @@ mod tests {
         let big = "x".repeat(MAX_CHARS + 10);
         let m = measure(&req, 12.0, &big);
         assert!(m.width.is_finite());
+    }
+
+    #[test]
+    fn line_breaks_count_toward_the_cap() {
+        let req = FontRequest::for_fig(16, true);
+        let many = "\n".repeat(MAX_CHARS * 3);
+        let s = shape(&req, 12.0, &many);
+        assert!(
+            s.lines.len() <= MAX_CHARS + 2 && s.metrics.lines <= MAX_CHARS + 2,
+            "{}",
+            s.lines.len()
+        );
+        assert_eq!(s.line_widths.len(), s.lines.len());
     }
 
     #[test]
