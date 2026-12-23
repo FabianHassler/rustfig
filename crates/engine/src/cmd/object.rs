@@ -357,6 +357,12 @@ fn local_fonts(_e: &mut Engine, p: &Value) -> CmdResult {
     Ok(json!({"fonts": faces}))
 }
 
+/// A text holds one line, as in xfig (its edit panel refuses Return in the
+/// text field); `shape.text` makes one text per line.
+fn one_line() -> EngineError {
+    EngineError::bad_params("a text is one line: use shape.text, which makes one text per line of its string")
+}
+
 fn set_attributes(e: &mut Engine, p: &Value) -> CmdResult {
     let r = set_attributes_inner(e, p)?;
     // A text edited with the keys is taken out and added again (`change_text`).
@@ -414,6 +420,9 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
     let text = opt_str(p, "text")?.map(str::to_string);
     if text.as_ref().is_some_and(|t| t.len() > rustfig_format::MAX_TEXT_BYTES) {
         return Err(EngineError::bad_params("text is too long"));
+    }
+    if text.as_ref().is_some_and(|t| t.contains(['\n', '\r'])) {
+        return Err(one_line());
     }
     let postscript = opt_bool(p, "postscript")?;
     let hidden = opt_bool(p, "hidden")?;
@@ -563,6 +572,9 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
         if list.iter().any(|t| t.len() > rustfig_format::MAX_TEXT_BYTES) {
             return Err(EngineError::bad_params("text is too long"));
         }
+        if list.iter().any(|t| t.contains(['\n', '\r'])) {
+            return Err(one_line());
+        }
         let ids = e.target_set(p)?;
         for o in e.doc_mut().objects.iter_mut() {
             if !ids.contains(&o.id) {
@@ -586,7 +598,11 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
         let lines: Vec<String> = if c.is_empty() {
             Vec::new()
         } else {
-            c.lines().map(str::to_string).collect()
+            // A name line in the new comment is dropped: the name is kept as it is (set by `name`).
+            c.lines()
+                .filter(|l| !l.starts_with(crate::NAME_COMMENT))
+                .map(str::to_string)
+                .collect()
         };
         for o in e.doc_mut().objects.iter_mut() {
             if ids.contains(&o.id) {

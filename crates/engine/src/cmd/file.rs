@@ -235,6 +235,7 @@ fn new(e: &mut Engine, _: &Value) -> CmdResult {
     };
     e.set_selection(Vec::new());
     e.set_path(None);
+    e.bump_generation();
     Ok(json!({}))
 }
 

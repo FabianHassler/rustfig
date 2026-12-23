@@ -219,6 +219,11 @@ fn clone_targets(e: &Engine, p: &Value) -> Result<Vec<Object>, EngineError> {
 fn copy(e: &mut Engine, p: &Value) -> CmdResult {
     let objs = clone_targets(e, p)?;
     let n = objs.len();
+    // Nothing chosen: the cut buffer keeps what it holds (a stray Copy must
+    // not throw away what was copied before).
+    if n == 0 {
+        return Ok(json!({"copied": 0}));
+    }
     e.set_clipboard(objs.clone());
     publish_cut_buffer(e, objs);
     Ok(json!({"copied": n}))

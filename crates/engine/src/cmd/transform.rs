@@ -209,7 +209,27 @@ fn scale(e: &mut Engine, p: &Value) -> CmdResult {
     r
 }
 
+/// Whether `o` is or holds a picture.
+fn has_picture(o: &rustfig_model::Object) -> bool {
+    match &o.kind {
+        rustfig_model::ObjectKind::Polyline(pl) => pl.kind == rustfig_model::PolyKind::Picture,
+        rustfig_model::ObjectKind::Compound(c) => c.objects.iter().any(has_picture),
+        _ => false,
+    }
+}
+
 fn rotate_by(e: &mut Engine, p: &Value, deg: f64) -> CmdResult {
+    // As xfig (`M_ROTATE_ANGLE`, `valid_rot_angle`): a picture turns only by a
+    // multiple of 90 degrees; a file holds it as a box along the axes.
+    let quarter = (deg / 90.0 - (deg / 90.0).round()).abs() < 1e-9;
+    if !quarter {
+        let ids = e.target_set(p)?;
+        if e.doc().objects.iter().any(|o| ids.contains(&o.id) && has_picture(o)) {
+            return Err(EngineError::bad_params(
+                "Invalid rotation angle for this object: a picture turns only by multiples of 90 degrees",
+            ));
+        }
+    }
     let c = center(e, p)?;
     let copy = opt_bool(p, "copy")?.unwrap_or(false);
     let n = if copy {

@@ -319,6 +319,8 @@ pub struct Dialogs {
     /// The user color being added: name and color.
     new_color: (String, [u8; 3]),
     command_filter: String,
+    /// [`Engine::document_generation`] the panels below belong to.
+    generation: u64,
 }
 
 impl EditState {
@@ -332,6 +334,18 @@ impl EditState {
 }
 
 impl Dialogs {
+    /// Closes the panels tied to the objects of one document.
+    pub fn close_document_panels(&mut self) {
+        self.edit = None;
+        self.figure_comments = None;
+        self.spline_point = None;
+        let s = &mut self.search;
+        s.result_ids.clear();
+        s.results.clear();
+        s.found.clear();
+        s.message.clear();
+    }
+
     pub fn open_edit(&mut self, engine: &Engine, id: ObjectId) {
         let Some(o) = engine.doc().get(id) else { return };
         let xy = |p: &rustfig_geom::Point| [p.x, p.y];
@@ -370,7 +384,14 @@ impl Dialogs {
             rigid: false,
             special: false,
             hidden: false,
-            comment: o.comments.join("\n"),
+            // The object's name has a row of its own: its comment line is not shown.
+            comment: o
+                .comments
+                .iter()
+                .filter(|c| !c.starts_with(rustfig_engine::NAME_COMMENT))
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n"),
             geo: Geo::None,
             fig_units: false,
             picture_file: String::new(),
@@ -1288,6 +1309,14 @@ fn version_time(ms: u64) -> String {
 }
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
+    // Another document (File New, Open, Revert): the panels that edit objects
+    // of the previous one close, and found texts are forgotten. Their changes
+    // went with the old document's undo history.
+    let generation = app.engine.document_generation();
+    if generation != app.dialogs.generation {
+        app.dialogs.generation = generation;
+        app.dialogs.close_document_panels();
+    }
     versions_dialog(app, ctx);
     recovery_dialog(app, ctx);
     web_restore_dialog(app, ctx);
@@ -2990,11 +3019,9 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
                             }
                             ui.end_row();
                             rl(ui, "Text");
-                            ui.add(
-                                egui::TextEdit::multiline(&mut st.text)
-                                    .desired_rows(3)
-                                    .desired_width(240.0),
-                            );
+                            // One line, as xfig's (Return applies, it is no newline): a
+                            // text object holds one line.
+                            ui.add(egui::TextEdit::singleline(&mut st.text).desired_width(240.0));
                             ui.end_row();
                         }
                         if st.has_style && !st.is_picture {

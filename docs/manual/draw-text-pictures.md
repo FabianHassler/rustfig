@@ -21,7 +21,7 @@ Key `T`. Text objects hold one line each.
 <!-- os: linux windows -->
 - Ctrl+Left and Ctrl+Right jump by words, Ctrl+Backspace and Ctrl+Delete delete a word; Ctrl+A selects all, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste through the system clipboard.
 <!-- os: end -->
-- Typing or pasting replaces the selection. Any Unicode text works, including input methods (the composition shows underlined at the caret until you commit it); pasted line breaks are dropped.
+- Typing or pasting replaces the selection. Any Unicode text works, including input methods (the composition shows underlined at the caret until you commit it); pasted text with line breaks becomes one text per line, each below the one before, as Return does (xfig's paste).
 
 ### Local fonts
 

@@ -2074,6 +2074,20 @@ impl Engine {
                 }
                 Ok(())
             }
+            // Pasted lines: as xfig's canvas_kbd_proc takes them, a newline
+            // ends the text and starts the next one below (Return).
+            ToolEvent::Text(s) if s.contains(['\n', '\r']) => {
+                let s = s.replace("\r\n", "\n").replace('\r', "\n");
+                for (k, line) in s.split('\n').enumerate() {
+                    if k > 0 {
+                        self.text_event(ToolEvent::Key(Key::Enter))?;
+                    }
+                    if !line.is_empty() {
+                        self.text_event(ToolEvent::Text(line.to_string()))?;
+                    }
+                }
+                Ok(())
+            }
             ToolEvent::Text(s) => {
                 if let ToolState::Text {
                     text,
@@ -4796,6 +4810,29 @@ mod tests {
         let one = start(&mut e, 1.0);
         let two = start(&mut e, 2.0);
         assert!((two - 2.0 * one).abs() < 1e-6, "{one} {two}");
+    }
+
+    /// RV3: pasted lines become one text each, below each other (xfig's
+    /// canvas_kbd_proc reads a newline as Return); none holds a newline.
+    #[test]
+    fn pasted_lines_become_texts() {
+        let mut e = Engine::new();
+        e.set_tool(ToolKind::Text);
+        click(&mut e, 600.0, 600.0, Button::Left);
+        e.tool_event(ToolEvent::Text("one\ntwo\r\nthree".into())).unwrap();
+        click(&mut e, 0.0, 0.0, Button::Middle);
+        let texts: Vec<(String, f64)> = e
+            .doc()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.kind {
+                ObjectKind::Text(t) => Some((t.text.clone(), t.origin.y)),
+                _ => None,
+            })
+            .collect();
+        let strings: Vec<&str> = texts.iter().map(|t| t.0.as_str()).collect();
+        assert_eq!(strings, ["one", "two", "three"], "{texts:?}");
+        assert!(texts.windows(2).all(|w| w[1].1 > w[0].1), "{texts:?}");
     }
 
     #[test]

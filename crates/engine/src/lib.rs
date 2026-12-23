@@ -150,6 +150,9 @@ pub struct Engine {
     path: Option<String>,
     modified: bool,
     revision: u64,
+    /// Counts the documents replaced (new, open, revert): panels tied to
+    /// the objects of the previous one close when it changes.
+    generation: u64,
     /// Depths hidden in the depth manager.
     pub hidden_depths: BTreeSet<i32>,
     /// Where crash-recovery copies live (`recovery`); `None` is the
@@ -232,6 +235,7 @@ impl Engine {
             last_fig: None,
             path: None,
             modified: false,
+            generation: 0,
             revision: 1,
             hidden_depths: BTreeSet::new(),
             recovery_dir: None,
@@ -449,7 +453,19 @@ impl Engine {
         self.modified = false;
         self.tool_state = tools::ToolState::Idle;
         self.hidden_depths.clear();
+        self.generation = self.generation.wrapping_add(1);
         self.bump_revision();
+    }
+
+    /// Increases whenever the whole document is replaced (new, open,
+    /// revert), not when it is edited.
+    pub fn document_generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Marks the document as another one (File New, which keeps undo).
+    pub(crate) fn bump_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
     }
 
     /// Run a command for a remote client (MCP, control channel): like

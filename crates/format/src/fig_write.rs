@@ -54,14 +54,71 @@ fn style_common(out: &mut String, s: &Style) {
         out,
         " {} {} {} {} {} {} {} {:.3}",
         s.line.to_fig(),
-        s.thickness,
+        s.thickness.max(0),
         s.pen_color.0,
         s.fill_color.0,
-        s.depth,
+        depth(s.depth),
         s.pen_style,
-        s.area_fill,
-        f(s.style_val, 3)
+        s.area_fill.clamp(-1, MAX_FILL),
+        f(s.style_val, 3).max(0.0)
     );
+}
+
+/// The highest area fill the reader takes (`NUMSHADES + NUMTINTS + NUMPATTERNS - 1`).
+const MAX_FILL: i32 = 21 + 20 + 22 - 1;
+/// The highest font number the reader takes (`MAX_PSFONT`).
+const MAX_FONT: i32 = 34;
+
+/// A depth as the reader takes it (0–999).
+fn depth(d: i32) -> i32 {
+    d.clamp(0, 999)
+}
+
+/// Text flags as the reader takes them (-1, the default, or 0–15).
+fn text_flags(flags: i32) -> i32 {
+    if (-1..16).contains(&flags) {
+        flags
+    } else {
+        flags & 15
+    }
+}
+
+/// The points of a box the reader would reject (an arc-box or picture that is
+/// not a rectangle of some size): its bounding rectangle, at least one unit wide
+/// and high, its corners clockwise from the top left.
+fn as_rectangle(pts: &[Point]) -> Vec<Point> {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for p in pts {
+        x0 = x0.min(i(p.x) as f64);
+        y0 = y0.min(i(p.y) as f64);
+        x1 = x1.max(i(p.x) as f64);
+        y1 = y1.max(i(p.y) as f64);
+    }
+    if x0 > x1 || y0 > y1 {
+        return Vec::new();
+    }
+    let x1 = x1.max(x0 + 1.0);
+    let y1 = y1.max(y0 + 1.0);
+    vec![
+        Point::new(x0, y0),
+        Point::new(x1, y0),
+        Point::new(x1, y1),
+        Point::new(x0, y1),
+    ]
+}
+
+/// Whether corner points `pts` (without the closing point) form a rectangle of
+/// some size with its sides along the axes, as the reader needs for arc-boxes
+/// and pictures.
+fn is_rectangle(pts: &[Point]) -> bool {
+    let p: Vec<(i64, i64)> = pts.iter().map(|p| (i(p.x), i(p.y))).collect();
+    let [a, b, c, d] = p.as_slice() else {
+        return false;
+    };
+    let along = [(a, b), (b, c), (c, d), (d, a)]
+        .iter()
+        .all(|(u, v)| (u.0 == v.0) != (u.1 == v.1));
+    along && a.0 != c.0 && a.1 != c.1
 }
 
 fn arrow(out: &mut String, a: &Option<Arrow>) {
@@ -120,6 +177,19 @@ fn object(out: &mut String, o: &Object) {
             return;
         }
     }
+    // The reader rejects the whole file for a line without points or a spline
+    // whose points all coincide (one point included): such an object (from
+    // native JSON or a script) is left out.
+    match &o.kind {
+        ObjectKind::Polyline(p) if p.points.is_empty() => return,
+        ObjectKind::Spline(s) => {
+            let first = s.points.first().map(|p| (i(p.x), i(p.y)));
+            if s.points.iter().all(|p| Some((i(p.x), i(p.y))) == first) {
+                return;
+            }
+        }
+        _ => {}
+    }
     comments(out, &rustfig_model::comments_with_local_font(o));
     match &o.kind {
         ObjectKind::Ellipse(e) => {
@@ -128,7 +198,7 @@ fn object(out: &mut String, o: &Object) {
             let _ = writeln!(
                 out,
                 " {} {:.4} {} {} {} {} {} {} {} {}",
-                e.direction,
+                i32::from(e.direction != 0),
                 f(angle(e.angle), 4),
                 i(e.center.x),
                 i(e.center.y),
@@ -142,6 +212,10 @@ fn object(out: &mut String, o: &Object) {
         }
         ObjectKind::Polyline(p) => {
             let mut pts = crate::file_points(p.kind, &p.points);
+            // The reader takes an arc-box or picture only as a rectangle of some size.
+            if matches!(p.kind, PolyKind::ArcBox | PolyKind::Picture) && !is_rectangle(&pts) {
+                pts = as_rectangle(&pts);
+            }
             if p.kind.is_closed() {
                 if let Some(first) = pts.first().copied() {
                     pts.push(first);
@@ -159,7 +233,12 @@ fn object(out: &mut String, o: &Object) {
                 " {} {} {} {} {} {}",
                 p.style.join.to_fig(),
                 p.style.cap.to_fig(),
-                p.radius,
+                // The reader rejects an arc-box of negative radius (others keep xfig's -1).
+                if p.kind == PolyKind::ArcBox {
+                    p.radius.max(0)
+                } else {
+                    p.radius
+                },
                 i32::from(fa.is_some()),
                 i32::from(ba.is_some()),
                 pts.len()
@@ -182,6 +261,7 @@ fn object(out: &mut String, o: &Object) {
             } else {
                 (&s.forward_arrow, &s.backward_arrow)
             };
+            let spts = &s.points;
             let _ = write!(out, "3 {}", s.fig_subtype());
             style_common(out, &s.style);
             let _ = writeln!(
@@ -190,12 +270,12 @@ fn object(out: &mut String, o: &Object) {
                 s.style.cap.to_fig(),
                 i32::from(fa.is_some()),
                 i32::from(ba.is_some()),
-                s.points.len()
+                spts.len()
             );
             arrow(out, fa);
             arrow(out, ba);
-            points(out, &s.points);
-            let shapes: Vec<f64> = (0..s.points.len())
+            points(out, spts);
+            let shapes: Vec<f64> = (0..spts.len())
                 .map(|k| f(s.shapes.get(k).copied().unwrap_or(0.0), 3).clamp(-1.0, 1.0))
                 .collect();
             for chunk in shapes.chunks(8) {
@@ -211,14 +291,14 @@ fn object(out: &mut String, o: &Object) {
                 "4 {} {} {} {} {} {} {:.4} {} {} {} {} {} {}\\001",
                 t.justify.to_fig(),
                 t.color.0,
-                t.depth,
+                depth(t.depth),
                 t.pen_style,
-                t.font,
+                t.font.clamp(-1, MAX_FONT),
                 // xfig keeps two decimals (`%.2f`); the shortest form of
                 // that, so 9.6 is not written 9.600000000000001.
-                f((t.size * 100.0).round() / 100.0, 6),
+                f((t.size * 100.0).round() / 100.0, 6).max(0.0),
                 f(angle(t.angle), 4),
-                t.flags,
+                text_flags(t.flags),
                 i(t.height).max(0),
                 i(t.length).max(0),
                 i(t.origin.x),
@@ -283,7 +363,8 @@ pub fn write_fig(doc: &Document) -> String {
     let _ = writeln!(out, "{}", s.paper.name());
     let _ = writeln!(out, "{:.2}", f(s.magnification, 2));
     out.push_str(if s.multiple_pages { "Multiple\n" } else { "Single\n" });
-    let _ = writeln!(out, "{}", s.transparent_color);
+    // The reader takes -3 (none) and up.
+    let _ = writeln!(out, "{}", s.transparent_color.max(-3));
     if let Some(line) = bounding_box_comment(doc) {
         let _ = writeln!(out, "# {line}");
     }
