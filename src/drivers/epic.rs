@@ -314,10 +314,19 @@ impl Epic {
         out.puts("\n");
     }
 
+    /// Splitting stops when the curve used its budget, or when the threshold is
+    /// no positive number (a negative or NaN `-m`: C splits for ever).
+    fn curve_done(&self, out: &Out) -> bool {
+        out.curve_full() || self.threshold.is_nan() || self.threshold <= 0.0
+    }
+
     /// `chaikin_curve`.
     fn chaikin_curve(&self, out: &mut Out, c: [f64; 6], depth: u32) {
         let [a1, b1, a2, b2, a3, b3] = c;
-        if ((a1 - a3).abs() < self.threshold && (b1 - b3).abs() < self.threshold) || depth > MAX_DEPTH {
+        if ((a1 - a3).abs() < self.threshold && (b1 - b3).abs() < self.threshold)
+            || depth > MAX_DEPTH
+            || self.curve_done(out)
+        {
             fprintf!(out, "\t({},{})\n", cf(a3, 0, 3), cf(b3, 0, 3));
         } else {
             let xm1 = (a1 + a2) / 2.0;
@@ -337,7 +346,7 @@ impl Epic {
         let xmid = (a2 + a3) / 2.0;
         let ymid = (b2 + b3) / 2.0;
         let t = self.threshold;
-        if ((x1 - xmid).abs() < t && (y1 - ymid).abs() < t) || depth > MAX_DEPTH {
+        if ((x1 - xmid).abs() < t && (y1 - ymid).abs() < t) || depth > MAX_DEPTH || self.curve_done(out) {
             fprintf!(out, "\t({},{})\n", cf(xmid, 0, 3), cf(ymid, 0, 3));
         } else {
             let c = [
@@ -352,7 +361,7 @@ impl Epic {
             ];
             self.quadratic_spline(out, c, depth + 1);
         }
-        if ((xmid - x4).abs() < t && (ymid - y4).abs() < t) || depth > MAX_DEPTH {
+        if ((xmid - x4).abs() < t && (ymid - y4).abs() < t) || depth > MAX_DEPTH || self.curve_done(out) {
             fprintf!(out, "\t({},{})\n", cf(x4, 0, 3), cf(y4, 0, 3));
         } else {
             let c = [
@@ -372,7 +381,10 @@ impl Epic {
     /// `bezier_spline`.
     fn bezier_spline(&self, out: &mut Out, c: [f64; 8], depth: u32) {
         let [x0, y0, a1, b1, a2, b2, x3, y3] = c;
-        if ((x0 - x3).abs() < self.threshold && (y0 - y3).abs() < self.threshold) || depth > MAX_DEPTH {
+        if ((x0 - x3).abs() < self.threshold && (y0 - y3).abs() < self.threshold)
+            || depth > MAX_DEPTH
+            || self.curve_done(out)
+        {
             fprintf!(out, "\t({},{})\n", cf(x3, 0, 3), cf(y3, 0, 3));
         } else {
             let tx = (a1 + a2) / 2.0;
@@ -984,7 +996,7 @@ impl Driver for Epic {
             return Ok(());
         }
         print_comments(out, "% ", &s.comments, "");
-
+        out.curve_start();
         self.set_linewidth(out, ctx, s.thickness);
         self.set_style(SOLID_LINE, 0.0);
         if s.int_spline() {
@@ -1027,9 +1039,8 @@ impl Driver for Epic {
         self.fonts
             .select_font(out, ctx, &mut t, true, self.select_fontname, false);
         put_string(out, ctx, &t.raw, t.font, t.special_text());
-        if rotated {
-            out.puts("}");
-        }
+        // `\put{`, the box's `{` and `\smash{` are closed here; C writes a fourth `}`
+        // for a rotated text, which LaTeX reports as "Too many }'s"
         out.puts("}}}\n");
         Ok(())
     }

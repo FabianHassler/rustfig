@@ -353,6 +353,8 @@ fn pictures_in_page_mode() {
     );
 }
 
+/// (C does not halve the second coordinate of the last curve's start and writes 23.5289, so
+/// the curve jumps; here it starts where the one before ends, 11.7644: docs/differences.md.)
 #[test]
 fn old_splines() {
     let fig = r##"#FIG 3.1
@@ -393,7 +395,7 @@ Inches
 % PSTricks version 1.20 is assumed in Sketch output (change with -t).
 \begin{pspicture}(-0.0000,-0.0000)(11.4660,12.7360)
 \psbezier[linewidth=0.0159,linecolor=black]{<->}(0.0169,12.7169)(1.7103,11.4469)(2.9803,11.1294)(3.8269,11.7644)
-\psbezier[linewidth=0.0159,linecolor=black]{<->}(3.8269,23.5289)(4.6736,16.3209)(5.9436,12.0819)(7.6369,10.8119)
+\psbezier[linewidth=0.0159,linecolor=black]{<->}(3.8269,11.7644)(4.6736,12.3994)(5.9436,12.0819)(7.6369,10.8119)
 \psbezier[linewidth=0.0318,linestyle=dashed,dash=0.1270 0.1270,linecolor=red](3.8269,9.5419)(2.9803,9.9653)(2.1336,9.9653)(1.2869,9.5419)
 \psbezier[linewidth=0.0318,linestyle=dashed,dash=0.1270 0.1270,linecolor=red](1.2869,9.5419)(0.4403,9.1186)(0.4403,8.5894)(1.2869,7.9544)
 \psbezier[linewidth=0.0318,linestyle=dashed,dash=0.1270 0.1270,linecolor=red](1.2869,7.9544)(2.1336,7.3194)(2.9803,7.3194)(3.8269,7.9544)

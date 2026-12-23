@@ -371,6 +371,11 @@ impl Latex {
         let (x2, y2, cosine) = line_end(x, y, sx, sy, l);
         // The number of dashes and gaps on the line, made odd.
         let mut nd = l / (val * self.dash_mag * cosine);
+        if !(nd.is_finite() && nd > 0.0) {
+            // a dash length of 0 (C writes `\multiput` with a count of 0 and a negative step)
+            self.put_solidline(out, ctx, x, y, sx, sy, l, arrow);
+            return;
+        }
         let mut n = round((nd + 1.0) / 2.0).wrapping_mul(2).wrapping_sub(1);
         let mut dl = l / f64::from(n);
         if sx != 0 && sy != 0 && dl * self.unitlength < MIN_LEN {
@@ -419,10 +424,9 @@ impl Latex {
             1.0
         };
         let nd = l / (3.0 * val * cosine);
-        let mut n = round(nd);
-        if n == 0 {
-            n = 1;
-        }
+        // C turns a dot distance of 0 into an `int` that wraps to -2147483648
+        // dots; here a distance that gives no number of dots gives one
+        let mut n = if nd.is_finite() { round(nd).clamp(1, 1 << 24) } else { 1 };
         let (dx, dy) = if sx != 0 {
             let dx = if sx < 0 { -(l / f64::from(n)) } else { l / f64::from(n) };
             (dx, dx * f64::from(sy) / f64::from(sx))
@@ -530,6 +534,10 @@ impl Latex {
         let (w, h) = (urx.wrapping_sub(llx), ury.wrapping_sub(lly));
         match style {
             SOLID_LINE => fprintf!(out, "\\put({:3},{:3}){{\\framebox({},{}){{}}}}\n", llx, lly, w, h),
+            DASH_LINE if round_mul(val, self.dash_mag) <= 0 => {
+                // C writes `\dashbox{0}`, which LaTeX cannot typeset
+                fprintf!(out, "\\put({:3},{:3}){{\\framebox({},{}){{}}}}\n", llx, lly, w, h);
+            }
             DASH_LINE => {
                 let dlen = round_mul(val, self.dash_mag);
                 fprintf!(

@@ -52,6 +52,12 @@ pub const PS_FONT_NAMES: [&str; NUM_PSFONTS] = [
     "ZapfDingbats",
 ];
 
+/// The index (font number + 1) of a PostScript font by name, 1 to 35: Times-Roman
+/// to ZapfDingbats. (C's `-f` loops stop at 34 and skip ZapfDingbats.)
+pub fn ps_font_index(name: &str) -> Option<usize> {
+    PS_FONT_NAMES.iter().skip(1).position(|n| *n == name).map(|i| i + 1)
+}
+
 /// The LaTeX font that stands in for each PostScript font, index
 /// `font + 1` (`PSfontmap`).
 pub const PS_FONT_MAP: [i32; NUM_PSFONTS] = [

@@ -31,16 +31,32 @@ pub mod util;
 
 pub use gendev::{convert, convert_partial, Ctx, Driver, Figure, Status};
 
+/// Most bytes of output of one flattened spline, about 100,000 points
+/// (a figure of ordinary size is far below it).
+pub const CURVE_BUDGET: usize = 2 << 20;
+
 /// The output file (`tfp`): bytes, since some languages are binary or use
 /// an 8-bit encoding.
 #[derive(Debug, Default)]
 pub struct Out {
     pub buf: Vec<u8>,
+    /// Where the object being flattened (a spline) began; see [`Out::curve_full`].
+    mark: usize,
 }
 
 impl Out {
     pub fn new() -> Out {
         Out::default()
+    }
+    /// Starts the budget of one flattened curve: the drivers that split
+    /// splines until the pieces are short (epic, tpic, pictex, pic) write at most
+    /// [`CURVE_BUDGET`] bytes for one object (C goes on until memory or the disk is full).
+    pub fn curve_start(&mut self) {
+        self.mark = self.buf.len();
+    }
+    /// True when the object since [`Out::curve_start`] used its budget.
+    pub fn curve_full(&self) -> bool {
+        self.buf.len().saturating_sub(self.mark) >= CURVE_BUDGET
     }
     /// `fputs`.
     pub fn puts(&mut self, s: &str) {

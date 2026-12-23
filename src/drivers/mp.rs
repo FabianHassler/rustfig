@@ -185,7 +185,9 @@ fn pencolor(ctx: &Ctx, c: i32) -> String {
 /// The fill colour (`genmp_fillcolor`): a shade of black or a tint of
 /// the colour, by mixing in white.
 fn fillcolor(ctx: &Ctx, c: i32, s: i32) -> String {
-    if c == 0 {
+    // C tests `c == 0`; the default color (-1) is black as well, and its
+    // shades came out as a tint of black
+    if c <= 0 {
         format!("withcolor (black + {:.2}white)", f64::from(20 - s) / 20.0)
     } else {
         format!(
@@ -198,9 +200,15 @@ fn fillcolor(ctx: &Ctx, c: i32, s: i32) -> String {
 
 /// The dash pattern and the end of a `draw` statement.
 fn draw_style(out: &mut Out, style: i32, style_val: f64) {
-    match style {
-        1 => fprintf!(out, " dashed evenly scaled {:.2};\n", style_val / 3.3),
-        2 => fprintf!(out, " dashed withdots scaled {:.2};\n", style_val / 4.75),
+    // `scaled 0.00` (a style value of 0) is an error in MetaPost: then the
+    // line is drawn solid
+    let scale = |d: f64| {
+        let v = style_val / d;
+        (v.is_finite() && format!("{v:.2}").parse::<f64>().is_ok_and(|r| r > 0.0)).then_some(v)
+    };
+    match (style, scale(3.3), scale(4.75)) {
+        (1, Some(v), _) => fprintf!(out, " dashed evenly scaled {v:.2};\n"),
+        (2, _, Some(v)) => fprintf!(out, " dashed withdots scaled {v:.2};\n"),
         _ => out.puts(";\n"),
     }
 }
@@ -260,18 +268,37 @@ impl Mp {
         for p in points.iter().skip(1) {
             fprintf!(out, "\n      --({:.2}, {:.2})", self.bpi(p.x), self.ybpi(p.y));
         }
-        if ty != 0 && ty != 6 && ty < 9 {
+        // genps.c closes these; MetaPost can fill only a closed path (C's
+        // genmp.c closes the heads below 9 and tries to fill all but type 0,
+        // which is an error for the open heads 6, 13 and 14, and for 9 to 12
+        // it leaves out the half fill)
+        let closed = ty != 0 && ty != 6 && ty < 13;
+        if closed {
             out.puts(" -- cycle");
         }
         out.puts(";\n");
-        if ty != 0 {
-            if arr.style == 0 {
+        let half = !ap.fillpoints.is_empty();
+        let color = pencolor(ctx, obj.pen_color);
+        if closed {
+            if arr.style == 0 || half {
                 out.puts("  fill arr withcolor white;\n");
-            } else if ty < 9 {
-                fprintf!(out, "  fill arr withcolor {};\n", pencolor(ctx, obj.pen_color));
+            } else {
+                fprintf!(out, "  fill arr withcolor {color};\n");
             }
         }
         fprintf!(out, "  draw arr withcolor {};\n", pencolor(ctx, obj.pen_color));
+        if closed && half {
+            // the part of the head that is filled
+            out.puts("  path arf;\n");
+            let mut fp = ap.fillpoints.iter();
+            if let Some(p) = fp.next() {
+                fprintf!(out, "  arf = ({:.2}, {:.2})", self.bpi(p.x), self.ybpi(p.y));
+            }
+            for p in fp {
+                fprintf!(out, "\n      --({:.2}, {:.2})", self.bpi(p.x), self.ybpi(p.y));
+            }
+            fprintf!(out, " -- cycle;\n  fill arf withcolor {color};\n");
+        }
     }
 
     /// `genmp_arrowheads` for lines and splines, whose ends are known.

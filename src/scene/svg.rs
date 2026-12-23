@@ -90,7 +90,9 @@ fn stroke_attrs(s: &Stroke) -> String {
         CapStyle::Projecting => " stroke-linecap=\"square\"",
     });
     a.push_str(match s.join {
-        JoinStyle::Miter => "",
+        // genps.c: `10 setmiterlimit`, which RustFig's EPS and the bitmaps use; SVG's
+        // own limit is 4 and would bevel the sharper corners (gensvg.c writes 8)
+        JoinStyle::Miter => " stroke-miterlimit=\"10\"",
         JoinStyle::Round => " stroke-linejoin=\"round\"",
         JoinStyle::Bevel => " stroke-linejoin=\"bevel\"",
     });

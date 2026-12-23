@@ -27,13 +27,14 @@ use crate::util::textconvert::{byte_view, from_byte_view};
 use crate::util::tkpattern::TKPATTERN;
 use crate::{fprintf, round, Driver, Out};
 
-/// `NONE`: no colour (never a real colour number).
-const NONE: i32 = 0xffffff + 1;
 /// `THRESHOLD` of the spline flattening, inches.
 const THRESHOLD: f64 = 0.05;
 /// A cap on the spline flattening's recursion (C recurses until the
 /// pieces are short; NaN coordinates would never stop it).
 const MAX_DEPTH: u32 = 48;
+/// Most points of one flattened spline (a figure with huge coordinates would
+/// give millions).
+const MAX_SPLINE_POINTS: usize = 100_000;
 
 /// `fontNames[]`: prefix and suffix of the X font name of each PostScript font.
 const FONT_NAMES: [(&str, &str); 36] = [
@@ -89,14 +90,6 @@ enum Shape<'a> {
     Arc(&'a Arc, i32),
     Ellipse(&'a Ellipse),
     Polygon(&'a [Point]),
-}
-
-/// Which arrow format: a line, an interpolated or a control spline.
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    Line,
-    Itp,
-    Ctl,
 }
 
 /// The `tk` (Tcl) and `ptk` (Perl) drivers' state (the C statics).
@@ -171,6 +164,93 @@ fn lookup_x_color(name: &str) -> Option<[u16; 3]> {
     Some([u16::from(c.r) << 8, u16::from(c.g) << 8, u16::from(c.b) << 8])
 }
 
+/// Characters a Tcl or Perl word can hold without quoting (what file names
+/// are made of; characters beyond ASCII are passed through as C does).
+fn plain_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "_./-+,:=@%~".contains(c) || !c.is_ascii()
+}
+
+/// A file name as one Tcl word. C writes it as it is, so a name with a
+/// blank, a brace, `$` or `[` (run as a command when the script is
+/// sourced) breaks the command; such a name is put in braces, or in
+/// double quotes with backslashes where it holds braces or backslashes.
+fn tcl_word(s: &str) -> String {
+    if !s.is_empty() && s.chars().all(plain_char) {
+        return s.to_string();
+    }
+    if !s.contains(['{', '}', '\\']) {
+        return format!("{{{s}}}");
+    }
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' | '"' | '$' | '[' | ']' | '{' | '}' | ';' => {
+                o.push('\\');
+                o.push(c);
+            }
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            _ => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// A file name as one Perl string: C writes it in double quotes, where
+/// `$name`, `@name` and a backslash have a meaning; a name with such a
+/// character is single-quoted (`\` and `'` escaped). With `at` the name
+/// starts with the `@` of a bitmap file, which already interpolates an array in
+/// double quotes when a letter follows.
+fn perl_word(s: &str, at: bool) -> String {
+    let at_array = at && s.chars().nth(1).is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+    if !at_array
+        && s.chars()
+            .enumerate()
+            .all(|(i, c)| plain_char(c) && (c != '@' || (at && i == 0)))
+    {
+        return format!("\"{s}\"");
+    }
+    let mut o = String::from("'");
+    for c in s.chars() {
+        if c == '\\' || c == '\'' {
+            o.push('\\');
+        }
+        o.push(c);
+    }
+    o.push('\'');
+    o
+}
+
+/// The name of an image: C's file name up to its first dot when that
+/// is a plain name (`pics/a`); with `./a.gif` or `../pics/a.gif` it is
+/// empty or has dots, so the file's own name without its extension,
+/// with characters other than letters, digits and `_` turned into `_`.
+fn image_name(file: &str) -> String {
+    let c = file.split('.').next().unwrap_or("");
+    if !c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric() || "_/-".contains(ch)) {
+        return c.to_string();
+    }
+    let base = file.rsplit(['/', '\\']).next().unwrap_or("");
+    let stem = base.split('.').next().unwrap_or("");
+    let n: String = stem
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if n.is_empty() {
+        "image".to_string()
+    } else {
+        n
+    }
+}
+
 impl Tk {
     fn x(&self, v: i32) -> f64 {
         f64::from(v) / self.ppi
@@ -217,6 +297,12 @@ impl Tk {
                 }
             }
         }
+    }
+
+    /// `s` as it is, with the column kept (a file name must not be broken at its blanks).
+    fn raw(&mut self, out: &mut Out, s: &str) {
+        out.puts(s);
+        self.pos += s.chars().count();
     }
 
     /// `rgbColorVal`.
@@ -332,7 +418,7 @@ impl Tk {
     }
 
     /// The `-arrow` option of a line or spline.
-    fn arrow(&mut self, ctx: &mut Ctx, out: &mut Out, f: Option<&Arrow>, b: Option<&Arrow>, kind: Kind) {
+    fn arrow(&mut self, ctx: &mut Ctx, out: &mut Out, f: Option<&Arrow>, b: Option<&Arrow>) {
         let (a, dir) = match (f, b) {
             (Some(f), None) => (f, "last"),
             (None, Some(b)) => (b, "first"),
@@ -346,9 +432,7 @@ impl Tk {
             0 => {
                 ctx.warn("Warning: stick arrows do not work well in Tk.");
                 if self.ptk {
-                    let lead = if kind == Kind::Ctl { " " } else { ", " };
-                    let (sp, tail) = if kind == Kind::Ctl { ("=>", ",") } else { ("=> ", "") };
-                    format!("{lead}-arrow => '{dir}', -arrowshape {sp}[0, '{ht_s}i', '{wid_s}i']{tail}")
+                    format!(", -arrow => '{dir}', -arrowshape => [0, '{ht_s}i', '{wid_s}i']")
                 } else {
                     format!(" -arrow {dir} -arrowshape {{0 {ht_s}i {wid_s}i}}")
                 }
@@ -361,23 +445,13 @@ impl Tk {
                 };
                 let (p1, p2) = (ht_s.clone(), wid_s.clone());
                 if self.ptk {
-                    let (lead, sp) = match kind {
-                        Kind::Line => (", ", "=> "),
-                        Kind::Itp => (" ", "=> "),
-                        Kind::Ctl => (" ", "=>"),
-                    };
-                    let d = if kind == Kind::Ctl && t == 3 {
-                        dir.to_string()
-                    } else {
-                        format!("'{dir}'")
-                    };
-                    format!("{lead}-arrow => {d}, -arrowshape {sp}['{p0}i', '{p1}i', '{p2}i']")
+                    format!(", -arrow => '{dir}', -arrowshape => ['{p0}i', '{p1}i', '{p2}i']")
                 } else {
                     format!(" -arrow {dir} -arrowshape {{{p0}i {p1}i {p2}i}}")
                 }
             }
             _ => {
-                ctx.warn(if self.ptk && kind == Kind::Line {
+                ctx.warn(if self.ptk {
                     "ptkLine: unknown arrow type."
                 } else {
                     "tkLine: unknown arrow type."
@@ -389,13 +463,13 @@ impl Tk {
     }
 
     /// The `-capstyle` option.
-    fn capstyle(&mut self, ctx: &mut Ctx, out: &mut Out, cap: i32, kind: Kind) {
+    fn capstyle(&mut self, ctx: &mut Ctx, out: &mut Out, cap: i32) {
         let name = match cap {
             0 => return,
             1 => "round",
             2 => "projecting",
             _ => {
-                ctx.warn(if self.ptk && kind == Kind::Line {
+                ctx.warn(if self.ptk {
                     "ptkLine: unknown cap style."
                 } else {
                     "tkLine: unknown cap style."
@@ -405,8 +479,6 @@ impl Tk {
         };
         let s = if !self.ptk {
             format!(" -capstyle {name}")
-        } else if kind == Kind::Ctl {
-            format!(" -capstyle => '{name}',")
         } else {
             format!(", -capstyle => '{name}'")
         };
@@ -701,7 +773,7 @@ impl Tk {
                 self.nice_line(out, &s);
             }
         }
-        self.arrow(ctx, out, l.for_arrow.as_ref(), l.back_arrow.as_ref(), Kind::Line);
+        self.arrow(ctx, out, l.for_arrow.as_ref(), l.back_arrow.as_ref());
         self.setstyle(out, l.style, l.style_val);
         let join = match l.join_style {
             0 => None,
@@ -724,7 +796,7 @@ impl Tk {
             };
             self.nice_line(out, &s);
         }
-        self.capstyle(ctx, out, l.cap_style, Kind::Line);
+        self.capstyle(ctx, out, l.cap_style);
         if thickness != 1 {
             let s = if self.ptk {
                 format!(", -width => {thickness}")
@@ -825,24 +897,31 @@ impl Tk {
         let start = out.buf.len();
         let c = self.canvas();
         if isphoto {
-            let pname = pfile.split('.').next().unwrap_or("");
+            let pname = image_name(&pfile);
             if ptk {
-                fprintf!(out, "$img{{\"{pname}\"}} = $top->Photo(-file => \"{}\");\n", pfile);
+                fprintf!(
+                    out,
+                    "$img{{\"{pname}\"}} = $top->Photo(-file => {});\n",
+                    perl_word(&pfile, false)
+                );
                 fprintf!(
                     out,
                     "{c}->createImage(qw/{x}i {y}i -anchor nw -image/, $img{{\"{pname}\"}});"
                 );
             } else {
-                fprintf!(out, "image create photo {pname} -file {}\n\n", pfile);
+                fprintf!(out, "image create photo {pname} -file {}\n\n", tcl_word(&pfile));
                 fprintf!(out, "{c} create image {x}i {y}i -anchor nw -image {pname}\n");
             }
         } else if readpics::read_bitmap_file(&stream.data).is_some() {
             if ptk {
                 self.nice_line(out, &format!("{c}->createBitmap(qw/{x}i {y}i -anchor nw"));
-                self.nice_line(out, &format!(" -bitmap/, \"@{}\"", pfile));
+                // Written as it is: `nice_line` would break a name at its blanks.
+                let w = format!(" -bitmap/, {}", perl_word(&format!("@{pfile}"), true));
+                self.raw(out, &w);
             } else {
                 self.nice_line(out, &format!("{c} create bitmap {x}i {y}i -anchor nw"));
-                self.nice_line(out, &format!(" -bitmap @{}", pfile));
+                let w = format!(" -bitmap {}", tcl_word(&format!("@{pfile}")));
+                self.raw(out, &w);
             }
             if l.pen_color != BLACK_COLOR && l.pen_color != DEFAULT {
                 let v = self.rgb_color_val(ctx, l.pen_color);
@@ -879,16 +958,14 @@ impl Tk {
         out.bytes(&tail);
     }
 
-    /// `bezierSpline`.
-    fn bezier(&mut self, out: &mut Out, p: [f64; 8], depth: u32) {
+    /// `bezierSpline`: the points of the flattened curve, without its start.
+    fn bezier(&self, pts: &mut Vec<(f64, f64)>, p: [f64; 8], depth: u32) {
         let [x0, y0, a1, b1, a2, b2, x3, y3] = p;
-        if ((x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD) || depth >= MAX_DEPTH {
-            let s = if self.ptk {
-                format!(", '{}i', '{}i'", fp(x3, 4), fp(y3, 4))
-            } else {
-                format!(" {} {}", fp(x3, 4), fp(y3, 4))
-            };
-            self.nice_line(out, &s);
+        if ((x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD)
+            || depth >= MAX_DEPTH
+            || pts.len() >= MAX_SPLINE_POINTS
+        {
+            pts.push((x3, y3));
         } else {
             let tx = (a1 + a2) / 2.0;
             let ty = (b1 + b2) / 2.0;
@@ -902,27 +979,22 @@ impl Tk {
             let ty1 = (ty2 + ty) / 2.0;
             let xmid = (sx2 + tx1) / 2.0;
             let ymid = (sy2 + ty1) / 2.0;
-            self.bezier(out, [x0, y0, sx1, sy1, sx2, sy2, xmid, ymid], depth + 1);
-            self.bezier(out, [xmid, ymid, tx1, ty1, tx2, ty2, x3, y3], depth + 1);
+            self.bezier(pts, [x0, y0, sx1, sy1, sx2, sy2, xmid, ymid], depth + 1);
+            self.bezier(pts, [xmid, ymid, tx1, ty1, tx2, ty2, x3, y3], depth + 1);
         }
     }
 
-    /// `quadraticSpline`.
-    fn quadratic(&mut self, out: &mut Out, p: [f64; 8], depth: u32) {
+    /// `quadraticSpline`: the points of the flattened curve, without its start.
+    fn quadratic(&self, pts: &mut Vec<(f64, f64)>, p: [f64; 8], depth: u32) {
         let [x1, y1, a2, b2, a3, b3, x4, y4] = p;
         let xmid = (a2 + a3) / 2.0;
         let ymid = (b2 + b3) / 2.0;
-        let done = depth >= MAX_DEPTH;
+        let done = depth >= MAX_DEPTH || pts.len() >= MAX_SPLINE_POINTS;
         if ((x1 - xmid).abs() < THRESHOLD && (y1 - ymid).abs() < THRESHOLD) || done {
-            let s = if self.ptk {
-                format!("'{}i', '{}i',\n", fp(xmid, 4), fp(ymid, 4))
-            } else {
-                format!(" {} {};\n", fp(xmid, 4), fp(ymid, 4))
-            };
-            self.nice_line(out, &s);
+            pts.push((xmid, ymid));
         } else {
             self.quadratic(
-                out,
+                pts,
                 [
                     x1,
                     y1,
@@ -937,15 +1009,10 @@ impl Tk {
             );
         }
         if ((xmid - x4).abs() < THRESHOLD && (ymid - y4).abs() < THRESHOLD) || done {
-            let s = if self.ptk {
-                format!("'{}i', '{}i', ", fp(x4, 4), fp(y4, 4))
-            } else {
-                format!(" {} {}", fp(x4, 4), fp(y4, 4))
-            };
-            self.nice_line(out, &s);
+            pts.push((x4, y4));
         } else {
             self.quadratic(
-                out,
+                pts,
                 [
                     xmid,
                     ymid,
@@ -961,10 +1028,52 @@ impl Tk {
         }
     }
 
+    /// The flattened spline as the polyline or polygon it is drawn as. C
+    /// (gentk.c, genptk.c) writes this half-formed: the points of an
+    /// open control spline lack their ends, the points have no unit (or
+    /// a `;` after the first), the colors are the color numbers, a closed
+    /// spline always gets a stipple, the line width is not divided by 15
+    /// and the Perl statement is not closed. Here the spline is drawn as
+    /// the line or polygon of the same points.
+    fn spline_shape(&mut self, ctx: &mut Ctx, out: &mut Out, s: &Spline, pts: &[(f64, f64)], closed: bool) {
+        let to_fig = |v: f64| {
+            let r = (v * self.ppi).round();
+            if r.is_finite() {
+                r.clamp(-2.0e9, 2.0e9) as i32
+            } else {
+                0
+            }
+        };
+        let points: Vec<Point> = pts.iter().map(|&(x, y)| Point::new(to_fig(x), to_fig(y))).collect();
+        if closed {
+            self.draw_filled_shape(
+                ctx,
+                out,
+                Shape::Polygon(&points),
+                s.thickness,
+                s.pen_color,
+                s.fill_color,
+                s.fill_style,
+                s.style,
+                s.style_val,
+            );
+        } else {
+            let l = Line {
+                style: s.style,
+                style_val: s.style_val,
+                for_arrow: s.for_arrow,
+                back_arrow: s.back_arrow,
+                cap_style: s.cap_style,
+                points,
+                ..Line::default()
+            };
+            self.tk_line(ctx, out, &l, s.pen_color, s.thickness / 15);
+        }
+    }
+
     /// `gentk_itpSpline`.
     fn itp_spline(&mut self, ctx: &mut Ctx, out: &mut Out, s: &Spline) -> Result<(), String> {
         let ppi = self.ppi;
-        let c = self.canvas();
         let Some(p1) = s.points.first() else {
             return Err("tk: spline without points".into());
         };
@@ -972,12 +1081,7 @@ impl Tk {
             return Err("tk: interpolated spline without control points".into());
         }
         let (mut x2, mut y2) = (f64::from(p1.x) / ppi, f64::from(p1.y) / ppi);
-        let head = if self.ptk {
-            format!("{c}->createLine(qw/{}i {}i/", fp(x2, 4), fp(y2, 4))
-        } else {
-            format!("{c} create line {} {}", fp(x2, 4), fp(y2, 4))
-        };
-        self.nice_line(out, &head);
+        let mut pts = vec![(x2, y2)];
         for i in 1..s.points.len() {
             let (Some(p2), Some(cp1), Some(cp2)) = (s.points.get(i), s.controls.get(i - 1), s.controls.get(i)) else {
                 break;
@@ -986,39 +1090,18 @@ impl Tk {
             x2 = f64::from(p2.x) / ppi;
             y2 = f64::from(p2.y) / ppi;
             self.bezier(
-                out,
+                &mut pts,
                 [x1, y1, cp1.rx / ppi, cp1.ry / ppi, cp2.lx / ppi, cp2.ly / ppi, x2, y2],
                 0,
             );
         }
-        self.arrow(ctx, out, s.for_arrow.as_ref(), s.back_arrow.as_ref(), Kind::Itp);
-        self.capstyle(ctx, out, s.cap_style, Kind::Itp);
-        if s.thickness != 1 {
-            let t = if self.ptk {
-                format!(", -width => '{}'", s.thickness)
-            } else {
-                format!(" -width {}", s.thickness)
-            };
-            self.nice_line(out, &t);
-        }
-        if s.pen_color != BLACK_COLOR && s.pen_color != DEFAULT {
-            let t = if self.ptk {
-                format!(", -fill => '#{:06x}'", s.pen_color as u32)
-            } else {
-                format!(" -fill #{:06x}", s.pen_color as u32)
-            };
-            self.nice_line(out, &t);
-        }
-        if self.ptk {
-            self.nice_line(out, ");\n");
-        }
+        self.spline_shape(ctx, out, s, &pts, false);
         Ok(())
     }
 
     /// `gentk_ctlSpline`.
     fn ctl_spline(&mut self, ctx: &mut Ctx, out: &mut Out, s: &Spline) -> Result<(), String> {
         let ppi = self.ppi;
-        let c = self.canvas();
         let (Some(p0), Some(p1)) = (s.points.first(), s.points.get(1)) else {
             return Err("tk: spline with fewer than two points".into());
         };
@@ -1029,13 +1112,8 @@ impl Tk {
         let mut cx2 = 3.0f64.mul_add(x2, x1) / 4.0;
         let mut cy2 = 3.0f64.mul_add(y2, y1) / 4.0;
         let closed = s.closed_spline();
-        let head = match (closed, self.ptk) {
-            (true, true) => format!("{c}->createPolygon(qw/{} {}/,", fp(cx1, 4), fp(cy1, 4)),
-            (true, false) => format!("{c} create polygon {} {}", fp(cx1, 4), fp(cy1, 4)),
-            (false, true) => format!("{c}->createLine("),
-            (false, false) => format!("{c} create line"),
-        };
-        self.nice_line(out, &head);
+        // An open spline starts at its first point (C leaves it out).
+        let mut pts = vec![if closed { (cx1, cy1) } else { (x1, y1) }];
         for p in s.points.iter().skip(2) {
             x1 = x2;
             y1 = y2;
@@ -1045,79 +1123,28 @@ impl Tk {
             let cy3 = 3.0f64.mul_add(y1, y2) / 4.0;
             let cx4 = (x1 + x2) / 2.0;
             let cy4 = (y1 + y2) / 2.0;
-            self.quadratic(out, [cx1, cy1, cx2, cy2, cx3, cy3, cx4, cy4], 0);
+            self.quadratic(&mut pts, [cx1, cy1, cx2, cy2, cx3, cy3, cx4, cy4], 0);
             cx1 = cx4;
             cy1 = cy4;
             cx2 = 3.0f64.mul_add(x2, x1) / 4.0;
             cy2 = 3.0f64.mul_add(y2, y1) / 4.0;
         }
-        x1 = x2;
-        y1 = y2;
-        x2 = f64::from(p1.x) / ppi;
-        y2 = f64::from(p1.y) / ppi;
-        let cx3 = 3.0f64.mul_add(x1, x2) / 4.0;
-        let cy3 = 3.0f64.mul_add(y1, y2) / 4.0;
-        let cx4 = (x1 + x2) / 2.0;
-        let cy4 = (y1 + y2) / 2.0;
         if closed {
-            self.quadratic(out, [cx1, cy1, cx2, cy2, cx3, cy3, cx4, cy4], 0);
-        }
-        let ptk = self.ptk;
-        if closed {
-            let pen = s.pen_color;
-            let t = match (pen == NONE, ptk) {
-                (true, true) => " -outline => undef,".to_string(),
-                (true, false) => " -outline {}".to_string(),
-                (false, true) => format!(" -outline => '#{:06x}',", pen as u32),
-                (false, false) => format!(" -outline #{:06x}", pen as u32),
-            };
-            self.nice_line(out, &t);
-            let fc = s.fill_color;
-            let t = match (fc == NONE, ptk) {
-                (true, true) => " -fill => undef,".to_string(),
-                (true, false) => " -fill {}".to_string(),
-                (false, true) => format!(" -fill => '#{:06x}',", fc as u32),
-                (false, false) => format!(" -fill #{:06x}", fc as u32),
-            };
-            self.nice_line(out, &t);
-            // `s->fill_style != NONE` is always true
-            let pat = self.patname();
-            let n = s.fill_style - NUMSHADES - NUMTINTS;
-            let t = if ptk {
-                format!(" -stipple => \"\\@{pat}{n}\",")
-            } else {
-                format!(" -stipple @${pat}{n}")
-            };
-            self.nice_line(out, &t);
-            if s.thickness != 1 {
-                let t = if ptk {
-                    format!(" -width => {}", s.thickness)
-                } else {
-                    format!(" -width {}", s.thickness)
-                };
-                self.nice_line(out, &t);
-            }
+            let (px, py) = (x2, y2);
+            x1 = px;
+            y1 = py;
+            x2 = f64::from(p1.x) / ppi;
+            y2 = f64::from(p1.y) / ppi;
+            let cx3 = 3.0f64.mul_add(x1, x2) / 4.0;
+            let cy3 = 3.0f64.mul_add(y1, y2) / 4.0;
+            let cx4 = (x1 + x2) / 2.0;
+            let cy4 = (y1 + y2) / 2.0;
+            self.quadratic(&mut pts, [cx1, cy1, cx2, cy2, cx3, cy3, cx4, cy4], 0);
         } else {
-            self.arrow(ctx, out, s.for_arrow.as_ref(), s.back_arrow.as_ref(), Kind::Ctl);
-            self.capstyle(ctx, out, s.cap_style, Kind::Ctl);
-            if s.thickness != 1 {
-                let t = if ptk {
-                    format!(" -width => '{}',", s.thickness)
-                } else {
-                    format!(" -width {}", s.thickness)
-                };
-                self.nice_line(out, &t);
-            }
-            if s.pen_color != BLACK_COLOR && s.pen_color != DEFAULT {
-                let t = if ptk {
-                    format!(" -fill => '#{:06x}',", s.pen_color as u32)
-                } else {
-                    format!(" -fill #{:06x}", s.pen_color as u32)
-                };
-                self.nice_line(out, &t);
-            }
+            // ... and ends at its last point.
+            pts.push((x2, y2));
         }
-        // genptk's closing ");\n" is formatted into a buffer and never written
+        self.spline_shape(ctx, out, s, &pts, closed);
         Ok(())
     }
 }

@@ -450,7 +450,7 @@ fn quadratic_spline(out: &mut Out, v: [f64; 8], depth: u32) {
     let [x1, y1, a2, b2, a3, b3, x4, y4] = v;
     let xmid = (a2 + a3) / 2.0;
     let ymid = (b2 + b3) / 2.0;
-    let deep = depth >= MAX_DEPTH;
+    let deep = depth >= MAX_DEPTH || out.curve_full();
     if deep || ((x1 - xmid).abs() < THRESHOLD && (y1 - ymid).abs() < THRESHOLD) {
         fprintf!(out, "\t{:6.3} {:6.3}\n", Cf(xmid * CONVUNIT), Cf(ymid * CONVUNIT));
     } else {
@@ -493,7 +493,7 @@ fn quadratic_spline(out: &mut Out, v: [f64; 8], depth: u32) {
 /// closer than `THRESHOLD`, writing each end point.
 fn bezier_spline(out: &mut Out, v: [f64; 8], depth: u32) {
     let [x0, y0, a1, b1, a2, b2, x3, y3] = v;
-    if depth >= MAX_DEPTH || ((x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD) {
+    if depth >= MAX_DEPTH || out.curve_full() || ((x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD) {
         fprintf!(out, "\t{:6.3} {:6.3}\n", Cf(x3 * CONVUNIT), Cf(y3 * CONVUNIT));
     } else {
         let tx = (a1 + a2) / 2.0;
@@ -754,6 +754,7 @@ impl Driver for Pictex {
 
     fn spline(&mut self, ctx: &mut Ctx, out: &mut Out, s: &Spline) -> Result<(), String> {
         print_comments(out, "% ", &s.comments, "");
+        out.curve_start();
         out.puts("%\n% Fig SPLINE\n%\n");
         self.set_linewidth(out, ctx, s.thickness);
         self.set_style(out, s.style, s.style_val);

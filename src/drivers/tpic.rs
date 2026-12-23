@@ -256,7 +256,7 @@ impl Tpic {
         let [x1, y1, a2, b2, a3, b3, x4, y4] = c;
         let xmid = (a2 + a3) / 2.0;
         let ymid = (b2 + b3) / 2.0;
-        if ((x1 - xmid).abs() < THRESHOLD && (y1 - ymid).abs() < THRESHOLD) || depth > MAX_DEPTH {
+        if ((x1 - xmid).abs() < THRESHOLD && (y1 - ymid).abs() < THRESHOLD) || depth > MAX_DEPTH || out.curve_full() {
             fprintf!(out, "\tto {:.3},{:.3}\\\n", xmid, ymid);
         } else {
             let c = [
@@ -271,7 +271,7 @@ impl Tpic {
             ];
             Tpic::quadratic_spline(out, c, depth + 1);
         }
-        if ((xmid - x4).abs() < THRESHOLD && (ymid - y4).abs() < THRESHOLD) || depth > MAX_DEPTH {
+        if ((xmid - x4).abs() < THRESHOLD && (ymid - y4).abs() < THRESHOLD) || depth > MAX_DEPTH || out.curve_full() {
             fprintf!(out, "\tto {:.3},{:.3}\\\n", x4, y4);
         } else {
             let c = [
@@ -290,7 +290,7 @@ impl Tpic {
 
     fn bezier_spline(out: &mut Out, c: [f64; 8], depth: u32) {
         let [x0, y0, a1, b1, a2, b2, x3, y3] = c;
-        if ((x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD) || depth > MAX_DEPTH {
+        if ((x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD) || depth > MAX_DEPTH || out.curve_full() {
             fprintf!(out, "\tto {:.3},{:.3}\\\n", x3, y3);
         } else {
             let tx = (a1 + a2) / 2.0;
@@ -600,6 +600,7 @@ impl Driver for Tpic {
             return Ok(());
         }
         print_comments(out, ".\\\" ", &s.comments, "");
+        out.curve_start();
         if s.int_spline() {
             self.itp_spline(out, s);
         } else if s.closed_spline() {

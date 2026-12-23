@@ -135,8 +135,6 @@ const FO_JOIN_STYLE: u32 = 64;
 const CT_BLACK: i32 = 0;
 const CT_WHITE: i32 = 7;
 
-/// Size of C's option buffers: longer strings make fig2dev exit.
-const BUF: usize = 256;
 /// Characters of a text fig2dev formats (`64*1024`).
 const TEXT_BUF: usize = 64 * 1024;
 /// `sizeof "$\\backslash$"`.
@@ -321,32 +319,23 @@ fn max_dbl(a: f64, b: f64) -> f64 {
     }
 }
 
-/// `SNPRINTF_EXIT`: a string that does not fit C's buffer ends the run.
+/// `SNPRINTF_EXIT`. C's option buffers hold 256 bytes and a longer, valid
+/// option list ends the run; the strings here have no limit.
+#[allow(clippy::unnecessary_wraps)]
 fn chk(s: String) -> Result<String, String> {
-    if s.len() >= BUF {
-        let cut: String = s.chars().take(BUF - 1).collect();
-        return Err(format!("Unable to print:\n{cut}"));
-    }
     Ok(s)
 }
 
-/// `append_to_comma_list`, for a buffer of `BUF` bytes.
+/// `append_to_comma_list`.
+#[allow(clippy::unnecessary_wraps)]
 fn append_to_comma_list(list: &mut String, val: &str) -> Result<(), String> {
     if val.is_empty() {
         return Ok(());
     }
     if !list.is_empty() {
-        if val.len() + list.len() + 2 >= BUF {
-            return Err(format!("Unable to print:\n{list},{val}"));
-        }
         list.push(',');
-        list.push_str(val);
-    } else {
-        if val.len() + 1 >= BUF {
-            return Err(format!("Unable to print:\n{val}"));
-        }
-        list.push_str(val);
     }
+    list.push_str(val);
     Ok(())
 }
 
@@ -791,8 +780,12 @@ impl Pstricks {
         let len = self.cm_d(len);
         let th = f4(self.cm_d(thickness) * self.line_weight);
 
-        // make direction vector unit length
+        // make direction vector unit length (C divides by zero when the
+        // line's last two points coincide and writes `nan`; no head then)
         let dir_len = x_dir.mul_add(x_dir, y_dir * y_dir).sqrt();
+        if !(dir_len > 0.0 && dir_len.is_finite()) {
+            return Ok(());
+        }
         x_dir /= dir_len;
         y_dir /= dir_len;
 
@@ -1021,7 +1014,8 @@ impl Pstricks {
         };
         let mut curb = ch_arrow.to_string();
         let mut inset = 0.0;
-        let mut length = arrow.ht / arrow.wid;
+        // C writes `inf` for a head of width 0
+        let mut length = if arrow.wid == 0.0 { 0.0 } else { arrow.ht / arrow.wid };
         let size = flags & FO_ARROW_SIZE != 0;
         let hollow = arrow.style == HOLLOW_ARROW;
         match arrow.type_ {
@@ -2149,9 +2143,13 @@ impl Driver for Pstricks {
                 q = p;
             }
         } else {
-            if n < 4 {
-                // C dereferences a null pointer after the first curve
-                return Err("a spline with three points is not supported".to_string());
+            if n < 3 {
+                // two points: a straight curve
+                if let (Some(&r), Some(&q)) = (pts.first(), pts.get(1)) {
+                    let m = (half(r.x, q.x), half(r.y, q.y));
+                    self.put_bezier(out, &options, (c(r.x), c(r.y)), m, (c(q.x), c(q.y)));
+                }
+                return Ok(());
             }
             // first point and last points handled specially so curve hits them
             let (r, q, p) = (pts[0], pts[1], pts[2]);
@@ -2172,12 +2170,14 @@ impl Driver for Pstricks {
                 q = p;
                 i += 1;
             }
-            let p = pts[i];
-            // the second coordinate of the first point is not halved in C
+            // with three points the last curve ends at the last point (C
+            // dereferences a null pointer)
+            let p = pts[i.min(n - 1)];
+            // C does not halve the second coordinate of the first point
             self.put_bezier(
                 out,
                 &options,
-                (half(r.x, q.x), c(r.y.wrapping_add(q.y))),
+                (half(r.x, q.x), half(r.y, q.y)),
                 (c(q.x), c(q.y)),
                 (c(p.x), c(p.y)),
             );
@@ -2247,5 +2247,20 @@ impl Driver for Pstricks {
 
     fn text_include(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn option_lists_have_no_length_limit() {
+        let mut l = String::new();
+        for _ in 0..100 {
+            assert!(append_to_comma_list(&mut l, "linewidth=0.0318").is_ok());
+        }
+        assert!(l.len() > 1000);
+        assert!(chk("x".repeat(5000)).is_ok());
     }
 }

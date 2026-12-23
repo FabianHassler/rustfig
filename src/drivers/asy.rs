@@ -53,7 +53,7 @@ use crate::scene::pattern::tile;
 use crate::trans_spline::{
     create_line_with_spline, make_control_factors, spline_to_bezier, BezierPath, BezierTolerance,
 };
-use crate::util::psfonts::{unpsfont_clear, PS_FONT_NAMES};
+use crate::util::psfonts::{ps_font_index, unpsfont_clear};
 use crate::util::texfonts::{put_string, tex_font_index, TexFonts};
 use crate::{fprintf, Driver, Out};
 
@@ -82,7 +82,8 @@ pub struct Asy {
     /// bp per Fig unit.
     unit: f64,
     thick_scale: f64,
-    fontmag: f64,
+    /// The figure's magnification (it scales the text, as the coordinates).
+    mag: f64,
     /// Patterns (number, pen colour) already defined.
     defined: HashSet<(i32, [u8; 3])>,
     /// The figure's bounds in Fig units, with the border.
@@ -158,7 +159,7 @@ impl Default for Asy {
             border: 0.0,
             unit: 0.06,
             thick_scale: 1.0,
-            fontmag: 1.0,
+            mag: 1.0,
             defined: HashSet::new(),
             bounds: (0, 0, 0, 0),
             spline_mode: SplineMode::default(),
@@ -992,7 +993,7 @@ impl Driver for Asy {
                     if let Some(v) = self.fonts.fonts.get(i).cloned() {
                         self.fonts.fonts[0] = v;
                     }
-                } else if let Some(i) = (1..=MAX_PSFONT as usize).find(|&i| PS_FONT_NAMES.get(i) == Some(&a)) {
+                } else if let Some(i) = ps_font_index(a) {
                     // (The C drivers store the font's name where the
                     // `\usefont` arguments belong.)
                     if let Some(v) = self.fonts.psfonts.get(i).cloned() {
@@ -1025,7 +1026,7 @@ impl Driver for Asy {
     fn start(&mut self, ctx: &mut Ctx, out: &mut Out, objects: &Compound) -> Result<(), String> {
         self.unit = 72.0 * ctx.mag / ctx.ppi;
         self.thick_scale = f64::from(ctx.thick_scale);
-        self.fontmag = ctx.fontmag;
+        self.mag = ctx.mag;
         let border_fig = if self.unit > 0.0 {
             (self.border / self.unit).round() as i32
         } else {
@@ -1237,7 +1238,11 @@ impl Driver for Asy {
         }
         let mut pen = self.pen_color(color(ctx, t.color), t.color);
         if self.select_fontsize {
-            let size = t.size * if t.rigid_text() { 1.0 } else { self.fontmag };
+            // A Fig size is in 1/80 inch "points": genps.c sets the font to
+            // `size * ppi / 80` Fig units, that is `size * 72 / 80` bp, and the
+            // figure's magnification (`-m`, which sets `fontmag` as well) scales the
+            // text as it scales the drawing, rigid texts too.
+            let size = t.size * (72.0 / 80.0) * self.mag;
             if size.is_finite() && size > 0.0 {
                 pen.push_str(&format!("+fontsize({})", num(size, 2)));
             }

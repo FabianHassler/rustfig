@@ -20,11 +20,11 @@ use crate::drivers::pict2e::round_mul;
 use crate::gendev::{print_comments, strtol, Ctx, NUMARROWS, NUM_STD_COLS};
 use crate::object::{
     Arc, Arrow, Compound, Ellipse, Line, Point, Spline, Text, BLACK_COLOR, DASH_2_DOTS_LINE, DASH_3_DOTS_LINE,
-    DASH_DOT_LINE, DASH_LINE, DEFAULT, DOTTED_LINE, MAX_FONT, MAX_PSFONT, NUMPATTERNS, NUMSHADES, NUMTINTS, SOLID_LINE,
-    T_ARC_BOX, T_BOX, T_LEFT_JUSTIFIED, T_OPEN_ARC, T_PIC_BOX, T_PIE_WEDGE_ARC, T_POLYGON, T_POLYLINE,
-    T_RIGHT_JUSTIFIED, UNFILLED, WHITE_COLOR,
+    DASH_DOT_LINE, DASH_LINE, DEFAULT, DOTTED_LINE, MAX_FONT, NUMPATTERNS, NUMSHADES, NUMTINTS, SOLID_LINE, T_ARC_BOX,
+    T_BOX, T_LEFT_JUSTIFIED, T_OPEN_ARC, T_PIC_BOX, T_PIE_WEDGE_ARC, T_POLYGON, T_POLYLINE, T_RIGHT_JUSTIFIED,
+    UNFILLED, WHITE_COLOR,
 };
-use crate::util::psfonts::PS_FONT_NAMES;
+use crate::util::psfonts::ps_font_index;
 use crate::util::texfonts::{put_string, TexFonts};
 use crate::{fprintf, round, Driver, Out};
 
@@ -1212,11 +1212,9 @@ impl Driver for Tikz {
                     if let Some(v) = self.fonts.fonts.get(i).cloned() {
                         self.fonts.fonts[0] = v;
                     }
-                } else if PS_FONT_NAMES
-                    .get(1..=MAX_PSFONT as usize)
-                    .is_some_and(|names| names.contains(&a))
-                {
-                    self.fonts.psfonts[0] = a.to_string().into();
+                } else if let Some(v) = ps_font_index(a).and_then(|i| self.fonts.psfonts.get(i).cloned()) {
+                    // (C stores the font's name where the `\usefont` arguments belong)
+                    self.fonts.psfonts[0] = v;
                 } else {
                     ctx.warn(format!("warning: non-standard font name {a} ignored"));
                 }

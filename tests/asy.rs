@@ -119,7 +119,7 @@ fn user_colours_are_named_pens() {
     let out = asy(body, &[]);
     assert!(out.contains("pen xfigc32=rgb(\"336699\");"), "{out}");
     assert!(out.contains("draw((0,0)--(600,-600),xfigc32+linewidth(0.45)"), "{out}");
-    assert!(out.contains("xfigc32+fontsize(12)"), "{out}");
+    assert!(out.contains("xfigc32+fontsize(10.8)"), "{out}");
 }
 
 #[test]
@@ -230,19 +230,19 @@ fn texts_are_baseline_labels_with_fonts() {
     // Left: east alignment; `&` and `$` are quoted, blanks are `\ `.
     assert!(
         out.contains(
-            "label('\\\\raisebox{0pt}[0pt][0pt]{Left\\\\ \\\\&\\\\ \\\\$x}',(600,-600),E,rgb(\"000000\")+fontsize(14)+font(\"T1\",\"ptm\",\"m\",\"n\"));"
+            "label('\\\\raisebox{0pt}[0pt][0pt]{Left\\\\ \\\\&\\\\ \\\\$x}',(600,-600),E,rgb(\"000000\")+fontsize(12.6)+font(\"T1\",\"ptm\",\"m\",\"n\"));"
         ),
         "{out}"
     );
     // Centred, Helvetica.
     assert!(
-        out.contains(",(3000,-600),NoAlign,rgb(\"000000\")+fontsize(12)+font(\"T1\",\"phv\",\"m\",\"n\"));"),
+        out.contains(",(3000,-600),NoAlign,rgb(\"000000\")+fontsize(10.8)+font(\"T1\",\"phv\",\"m\",\"n\"));"),
         "{out}"
     );
     // Rotated, right-aligned, bold Helvetica.
     assert!(out.contains("label(rotate(30)*Label('"), "{out}");
     assert!(
-        out.contains(",(6000,-600),W,rgb(\"000000\")+fontsize(12)+font(\"T1\",\"phv\",\"b\",\"n\")));"),
+        out.contains(",(6000,-600),W,rgb(\"000000\")+fontsize(10.8)+font(\"T1\",\"phv\",\"b\",\"n\")));"),
         "{out}"
     );
     // LaTeX fonts.
@@ -261,7 +261,7 @@ fn special_text_is_not_quoted_and_options_change_fonts() {
     assert!(asy(plain, &[('O', None)]).contains("{a_b}"));
     // -F: no font; -o: no size; -f: another default font.
     let out = asy(plain, &[('F', None)]);
-    assert!(out.contains("fontsize(12))"), "{out}");
+    assert!(out.contains("fontsize(10.8))"), "{out}");
     assert!(!out.contains("font(\"T1\""), "{out}");
     let out = asy(plain, &[('o', None)]);
     assert!(!out.contains("fontsize"), "{out}");
