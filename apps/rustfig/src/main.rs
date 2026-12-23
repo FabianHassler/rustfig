@@ -201,7 +201,7 @@ fn parse_geometry(g: &str) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
 }
 
 /// `xfig -update FILE...`: read each file and write it back in the current
-/// Fig format, keeping the original as `FILE.bak`. Returns the exit status.
+/// Fig format, keeping the original as `FILE.bak` (or `FILE.bak.N`). Returns the exit status.
 #[cfg(not(target_arch = "wasm32"))]
 fn update_files(files: &[String], read_scale: f64) -> i32 {
     if files.is_empty() {
@@ -212,20 +212,30 @@ fn update_files(files: &[String], read_scale: f64) -> i32 {
     for f in files {
         let mut engine = rustfig_engine::Engine::new();
         engine.read_scale = read_scale;
-        let r = std::fs::copy(f, format!("{f}.bak"))
-            .map_err(|e| format!("{f}.bak: {e}"))
-            .and_then(|_| {
-                engine
-                    .execute("file.open", &serde_json::json!({ "path": f }))
-                    .map_err(|e| e.message)
+        // The backup is made below (never over an earlier one); the save's
+        // own `write_bak` would replace FILE.bak with the file it saves over.
+        let _ = engine
+            .prefs
+            .set("write_bak", rustfig_engine::prefs::TomlValue::Boolean(false));
+        // Read first (xfig updates only a file it could read), then keep the
+        // original under a backup name not yet taken: an earlier run's
+        // FILE.bak holds the older original and is not overwritten.
+        let r = engine
+            .execute("file.open", &serde_json::json!({ "path": f }))
+            .map_err(|e| e.message)
+            .and_then(|_| backup_name(f).ok_or_else(|| format!("{f}: no free backup name")))
+            .and_then(|bak| {
+                copy_new(f, &bak).map_err(|e| format!("{bak}: {e}"))?;
+                Ok(bak)
             })
-            .and_then(|_| {
+            .and_then(|bak| {
                 engine
                     .execute("file.save", &serde_json::json!({ "path": f }))
-                    .map_err(|e| e.message)
+                    .map_err(|e| e.message)?;
+                Ok(bak)
             });
         match r {
-            Ok(_) => eprintln!("{f}: updated (original kept as {f}.bak)"),
+            Ok(bak) => eprintln!("{f}: updated (original kept as {bak})"),
             Err(e) => {
                 eprintln!("{f}: {e}");
                 failed += 1;
@@ -233,6 +243,23 @@ fn update_files(files: &[String], read_scale: f64) -> i32 {
         }
     }
     i32::from(failed > 0)
+}
+
+/// `FILE.bak`, or `FILE.bak.N` with the first N not taken.
+#[cfg(not(target_arch = "wasm32"))]
+fn backup_name(f: &str) -> Option<String> {
+    std::iter::once(format!("{f}.bak"))
+        .chain((1..1000).map(|n| format!("{f}.bak.{n}")))
+        .find(|b| std::fs::symlink_metadata(b).is_err())
+}
+
+/// Copy `from` to the new file `to`, never replacing an existing one.
+#[cfg(not(target_arch = "wasm32"))]
+fn copy_new(from: &str, to: &str) -> std::io::Result<()> {
+    let mut src = std::fs::File::open(from)?;
+    let mut dst = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
+    std::io::copy(&mut src, &mut dst)?;
+    dst.sync_all()
 }
 
 #[cfg(target_arch = "wasm32")]

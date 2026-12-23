@@ -71,9 +71,11 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     // Run the real change on the document and put everything back: the
     // preview is exactly what the command would do.
     let saved = (e.doc.clone(), e.selection.clone(), e.changed, e.indicator.clone());
-    let result = changed_copies(e, &ids, attrs, indicator);
+    // A panic in the change (none expected) still puts everything back: this
+    // command does not mutate, so nothing else would.
+    let result = crate::guard::catch(|| changed_copies(e, &ids, attrs, indicator));
     (e.doc, e.selection, e.changed, e.indicator) = saved;
-    let objects = result?;
+    let objects = result.map_err(EngineError::internal)??;
     let n = objects.len();
     e.preview = Some(Preview {
         rev: e.revision(),

@@ -579,9 +579,10 @@ fn the_figure_preamble_is_the_only_one() {
         .is_err());
 }
 
-/// The preamble is written only when the figure has LaTeX texts.
+/// A figure's own preamble is saved with it even when no LaTeX text is
+/// left (it was dropped before, and the figure reopened without it).
 #[test]
-fn a_figure_without_latex_texts_saves_no_preamble() {
+fn a_figure_without_latex_texts_keeps_its_preamble() {
     let mut e = Engine::new();
     e.execute("doc.set_latex_preamble", &json!({"preamble": "\\usepackage{bm}"}))
         .unwrap();
@@ -589,7 +590,9 @@ fn a_figure_without_latex_texts_saves_no_preamble() {
         .as_str()
         .unwrap()
         .to_string();
-    assert!(!data.contains("RustFigLaTeXPreamble"), "{data}");
+    assert!(data.contains("# RustFigLaTeXPreamble \\usepackage{bm}\n"), "{data}");
+    e.execute("file.open_data", &json!({"data": data})).unwrap();
+    assert_eq!(e.doc().latex_preamble, "\\usepackage{bm}");
 }
 
 #[test]

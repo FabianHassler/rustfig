@@ -78,7 +78,13 @@ fn preview_keep_reset_and_fit() {
     h.run_steps(3);
     let kept = h.state_mut().run("export.settings", json!({"format": "png"})).unwrap();
     assert_eq!(kept["settings"]["border"], 7.0);
-    assert!(h.state().engine.prefs.to_toml().contains("[rustfig.export.png]"));
+    assert!(h
+        .state()
+        .engine
+        .prefs
+        .to_toml()
+        .unwrap()
+        .contains("[rustfig.export.png]"));
     // They go back to xfig's with the reset button.
     h.get_by_label("Reset to xfig defaults").click();
     h.run_steps(3);

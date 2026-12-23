@@ -103,7 +103,7 @@ fn values_are_kept_and_the_buttons_print_and_batch() {
     h.run_steps(3);
     let kept = h.state_mut().run("print.settings", json!({})).unwrap();
     assert_eq!(kept["settings"]["all_layers"], false);
-    assert!(h.state().engine.prefs.to_toml().contains("all_layers = false"));
+    assert!(h.state().engine.prefs.to_toml().unwrap().contains("all_layers = false"));
     h.get_by_label("Print FIGURE").click();
     h.run_steps(3);
     assert_eq!(jobs.lock().unwrap().len(), 1);

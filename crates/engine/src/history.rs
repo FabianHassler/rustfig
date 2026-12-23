@@ -118,18 +118,37 @@ struct Entry {
     delta: Delta,
     sel: Vec<ObjectId>,
     bytes: usize,
+    /// The file name to swap in with the step, for a step that changed it
+    /// (File New: xfig's `undo_load` gives the old figure back with its name).
+    path: Option<Option<String>>,
 }
 
 impl Entry {
-    fn from_delta(delta: Delta, sel: Vec<ObjectId>, base: &Document) -> Entry {
+    fn from_delta(delta: Delta, sel: Vec<ObjectId>, base: &Document, path: Option<Option<String>>) -> Entry {
         let bytes = delta.bytes(base);
-        Entry { delta, sel, bytes }
+        Entry {
+            delta,
+            sel,
+            bytes,
+            path,
+        }
     }
 
-    fn new((doc, sel): Snap, base: &Document) -> Entry {
+    fn new((doc, sel): Snap, base: &Document, path: Option<Option<String>>) -> Entry {
         let delta = Delta::new(doc, base);
         let bytes = delta.bytes(base);
-        Entry { delta, sel, bytes }
+        Entry {
+            delta,
+            sel,
+            bytes,
+            path,
+        }
+    }
+
+    /// Swap the step's file name (if it has one) with the current one; the
+    /// name taken out goes with the step that reverses it.
+    fn swap_path(path: Option<Option<String>>, cur: &mut Option<String>) -> Option<Option<String>> {
+        path.map(|p| std::mem::replace(cur, p))
     }
 }
 
@@ -145,12 +164,14 @@ pub(crate) struct History {
 }
 
 impl History {
-    /// Record `doc` (the state before a change) whose following state is `next`.
-    pub fn push(&mut self, doc: Document, sel: Vec<ObjectId>, next: &Document) {
+    /// Record `doc` (the state before a change) whose following state is
+    /// `next`; `path` is the file name before the change, for a change that
+    /// gave the figure another one.
+    pub fn push(&mut self, doc: Document, sel: Vec<ObjectId>, next: &Document, path: Option<Option<String>>) {
         for e in self.redo.drain(..) {
             self.bytes = self.bytes.saturating_sub(e.bytes);
         }
-        let e = Entry::new((doc, sel), next);
+        let e = Entry::new((doc, sel), next, path);
         self.bytes = self.bytes.saturating_add(e.bytes);
         self.undo.push_back(e);
         // Keep at least the step just taken, however large.
@@ -166,25 +187,31 @@ impl History {
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
-    /// Step back from `cur`, returning the previous state.
-    pub fn undo(&mut self, cur: Snap) -> Option<Snap> {
+    /// Step back from `cur`, returning the previous state; a step that
+    /// changed the file name swaps `path` back (then `true`).
+    pub fn undo(&mut self, cur: Snap, path: &mut Option<String>) -> Option<(Snap, bool)> {
         let prev = self.undo.pop_back()?;
         self.bytes = self.bytes.saturating_sub(prev.bytes);
         let (doc, delta) = prev.delta.swap(cur.0);
-        let e = Entry::from_delta(delta, cur.1, &doc);
+        let swapped = Entry::swap_path(prev.path, path);
+        let named = swapped.is_some();
+        let e = Entry::from_delta(delta, cur.1, &doc, swapped);
         self.bytes = self.bytes.saturating_add(e.bytes);
         self.redo.push(e);
-        Some((doc, prev.sel))
+        Some(((doc, prev.sel), named))
     }
-    /// Step forward from `cur`, returning the next state.
-    pub fn redo(&mut self, cur: Snap) -> Option<Snap> {
+    /// Step forward from `cur`, returning the next state (and the file name
+    /// as [`History::undo`]).
+    pub fn redo(&mut self, cur: Snap, path: &mut Option<String>) -> Option<(Snap, bool)> {
         let next = self.redo.pop()?;
         self.bytes = self.bytes.saturating_sub(next.bytes);
         let (doc, delta) = next.delta.swap(cur.0);
-        let e = Entry::from_delta(delta, cur.1, &doc);
+        let swapped = Entry::swap_path(next.path, path);
+        let named = swapped.is_some();
+        let e = Entry::from_delta(delta, cur.1, &doc, swapped);
         self.bytes = self.bytes.saturating_add(e.bytes);
         self.undo.push_back(e);
-        Some((doc, next.sel))
+        Some(((doc, next.sel), named))
     }
     /// Memory the steps hold of their own (an estimate).
     pub fn bytes(&self) -> usize {
@@ -277,16 +304,16 @@ mod tests {
         if let Some(o) = s2.objects.get_mut(3) {
             Arc::make_mut(o).id = ObjectId(777);
         }
-        h.push(s0.clone(), vec![ObjectId(1)], &s1);
-        h.push(s1.clone(), vec![ObjectId(2)], &s2);
-        let (u1, sel) = h.undo((s2.clone(), vec![])).unwrap();
+        h.push(s0.clone(), vec![ObjectId(1)], &s1, None);
+        h.push(s1.clone(), vec![ObjectId(2)], &s2, None);
+        let (u1, sel) = h.undo((s2.clone(), vec![]), &mut None).unwrap().0;
         assert_eq!((&u1, sel), (&s1, vec![ObjectId(2)]));
-        let (u0, _) = h.undo((u1, vec![])).unwrap();
+        let (u0, _) = h.undo((u1, vec![]), &mut None).unwrap().0;
         assert_eq!(u0, s0);
-        assert!(h.undo((u0.clone(), vec![])).is_none());
-        let (r1, _) = h.redo((u0, vec![])).unwrap();
+        assert!(h.undo((u0.clone(), vec![]), &mut None).is_none());
+        let (r1, _) = h.redo((u0, vec![]), &mut None).unwrap().0;
         assert_eq!(r1, s1);
-        let (r2, _) = h.redo((r1, vec![])).unwrap();
+        let (r2, _) = h.redo((r1, vec![]), &mut None).unwrap().0;
         assert_eq!(r2, s2);
     }
 
@@ -299,20 +326,20 @@ mod tests {
             if let Some(o) = cur.objects.get_mut(0) {
                 Arc::make_mut(o);
             }
-            h.push(before, Vec::new(), &cur);
+            h.push(before, Vec::new(), &cur, None);
         }
         assert_eq!(h.undo.len(), MAX_UNDO);
         // Large steps push out older ones; the newest always stays.
         let big = doc(200_000);
-        let one = Entry::new((big.clone(), Vec::new()), &Document::new()).bytes;
+        let one = Entry::new((big.clone(), Vec::new()), &Document::new(), None).bytes;
         for _ in 0..(MAX_UNDO_BYTES / one + 3) {
-            h.push(big.clone(), Vec::new(), &Document::new());
+            h.push(big.clone(), Vec::new(), &Document::new(), None);
         }
         assert!(h.bytes() <= MAX_UNDO_BYTES, "{}", h.bytes());
         assert!(h.undo.len() < MAX_UNDO);
         let mut h = History::default();
         for _ in 0..2 {
-            h.push(doc(2_000_000), Vec::new(), &Document::new());
+            h.push(doc(2_000_000), Vec::new(), &Document::new(), None);
         }
         assert_eq!(h.undo.len(), 1);
     }

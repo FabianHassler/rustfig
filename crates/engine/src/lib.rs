@@ -190,6 +190,9 @@ pub struct Engine {
     status: String,
     /// Set by [`Engine::doc_mut`] while a command runs.
     changed: bool,
+    /// Set by File New while it runs: the file name before it, which its
+    /// undo step gives back (xfig's `undo_load`).
+    renamed: Option<Option<String>>,
     /// Bounding boxes of the top-level objects, each with the object it
     /// belongs to: a changed object is a new `Arc`, so entries stay right
     /// even while a command runs.
@@ -210,6 +213,7 @@ impl Engine {
             doc: Document::new(),
             selection: Vec::new(),
             history: History::default(),
+            renamed: None,
             indicator: Indicator::default(),
             view: View::default(),
             unit_scale: UnitScale::default(),
@@ -530,6 +534,7 @@ impl Engine {
             None
         };
         self.changed = false;
+        self.renamed = None;
         let outer = cmd::begin_reading();
         let result = guard::catch(|| (command.run)(self, params));
         let read = cmd::end_reading(outer);
@@ -554,17 +559,24 @@ impl Engine {
                 self.doc = doc;
                 self.selection = sel;
                 self.changed = false;
+                if let Some(path) = self.renamed.take() {
+                    self.path = path;
+                }
             }
             (Ok(_), Some((doc, sel))) if self.changed => {
                 self.fix_changed_text(&doc);
-                self.history.push(doc, sel, &self.doc);
-                self.modified = true;
+                let renamed = self.renamed.take();
+                // A new figure is unmodified (nothing to save); its undo
+                // step keeps the old one, with its name.
+                self.modified = renamed.is_none();
+                self.history.push(doc, sel, &self.doc, renamed);
                 self.bump_revision();
                 self.prune_selection();
             }
             _ => {}
         }
         self.changed = false;
+        self.renamed = None;
         result
     }
 
@@ -575,8 +587,12 @@ impl Engine {
         }
         // Moved into the history, not cloned (P6): O(change), not O(drawing).
         let cur = (std::mem::take(&mut self.doc), std::mem::take(&mut self.selection));
-        match self.history.undo(cur) {
-            Some((doc, sel)) => {
+        match self.history.undo(cur, &mut self.path) {
+            Some(((doc, sel), renamed)) => {
+                if renamed {
+                    // Another figure (File New undone or redone).
+                    self.bump_generation();
+                }
                 self.doc = doc;
                 self.selection = sel;
                 self.modified = true;
@@ -594,8 +610,12 @@ impl Engine {
         }
         // Moved into the history, not cloned (P6): O(change), not O(drawing).
         let cur = (std::mem::take(&mut self.doc), std::mem::take(&mut self.selection));
-        match self.history.redo(cur) {
-            Some((doc, sel)) => {
+        match self.history.redo(cur, &mut self.path) {
+            Some(((doc, sel), renamed)) => {
+                if renamed {
+                    // Another figure (File New undone or redone).
+                    self.bump_generation();
+                }
                 self.doc = doc;
                 self.selection = sel;
                 self.modified = true;

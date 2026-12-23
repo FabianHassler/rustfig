@@ -53,7 +53,7 @@ RustFig starts like xfig: `rustfig [options] [file]`, and every option of xfig's
 - Export: `-exportLanguage pdf`, `-export_margin` (the border before any is kept), `-correct_font_size`. The Export panel's values are kept per language in the `[rustfig.export.<language>]` tables of the settings file.
 - Libraries: `-library_dir FOLDER` (your library folder or a list file naming several folders, default `~/xfiglib`; [Libraries](libraries.md)), `-icon_view` / `-list_view`, `-library_icon_size N` (40 to 120).
 - Files: `-write_bak` / `-nowrite_bak` (keep the old file as `NAME.bak` when saving; on by default).
-- `-update file.fig ...` rewrites old files in the current Fig format (the original stays as `file.fig.bak`) and quits without opening a window.
+- `-update file.fig ...` rewrites old files in the current Fig format (the original stays as `file.fig.bak`; when that exists already, as `file.fig.bak.1`, `.bak.2`, …; a file that cannot be read is left alone) and quits without opening a window.
 - `-scale_factor 2` scales every file by 2 as it is read (opening, merging and `-update`): positions, sizes and arrowheads, not font sizes or line widths. With `-update` it rescales the files for good.
 
 ### Coming from xfig

@@ -317,31 +317,92 @@ enum Stack {
     Back,
 }
 
+/// The shallowest and deepest leaf depth of an object (a compound spans
+/// its members').
+fn span(o: &rustfig_model::Object) -> (i32, i32) {
+    match &o.kind {
+        rustfig_model::ObjectKind::Compound(c) => c
+            .objects
+            .iter()
+            .map(span)
+            .fold(None, |acc: Option<(i32, i32)>, (a, b)| {
+                Some(acc.map_or((a, b), |(x, y)| (x.min(a), y.max(b))))
+            })
+            .unwrap_or((0, 0)),
+        _ => (o.depth(), o.depth()),
+    }
+}
+
+/// Bring to front / send to back put the targets in front of (behind) every
+/// other object: when depth 0 (999) is taken, the other objects move one
+/// step back (forward) to make room, so the targets never only tie with a
+/// neighbour. Forward and backward move one depth. A restack that changes
+/// nothing leaves the figure (and the undo history) alone.
 fn restack(e: &mut Engine, p: &Value, how: Stack) -> CmdResult {
     let ids = e.target_set(p)?;
-    let others: Vec<i32> = e
-        .doc()
-        .objects
+    let objects = &e.doc().objects;
+    let others = objects
         .iter()
         .filter(|o| !ids.contains(&o.id))
-        .map(|o| o.depth())
+        .map(|o| span(o))
+        .fold(None, |acc: Option<(i32, i32)>, (a, b)| {
+            Some(acc.map_or((a, b), |(x, y)| (x.min(a), y.max(b))))
+        });
+    let targets: Vec<(usize, i32, i32)> = objects
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| ids.contains(&o.id))
+        .map(|(i, o)| {
+            let (lo, hi) = span(o);
+            (i, lo, hi - lo)
+        })
         .collect();
-    let min = others.iter().copied().min().unwrap_or(50);
-    let max = others.iter().copied().max().unwrap_or(50);
-    for o in e.doc_mut().objects.iter_mut() {
-        if !ids.contains(&o.id) {
-            continue;
+    // How far the other objects move to make room, and each target's new
+    // shallowest depth.
+    let (shift, new_depths): (i32, Vec<(usize, i32)>) = match (&how, others) {
+        (Stack::Front | Stack::Back, None) => (0, Vec::new()),
+        (Stack::Front, Some((min, _))) => {
+            let room = targets.iter().map(|&(_, _, w)| w + 1 - min).max().unwrap_or(0).max(0);
+            let front = min + room;
+            let v = targets.iter().map(|&(i, d, w)| (i, d.min(front - 1 - w))).collect();
+            (room, v)
         }
-        let d = o.depth();
-        let nd = match how {
-            Stack::Front => (min - 1).min(d),
-            Stack::Forward => d - 1,
-            Stack::Backward => d + 1,
-            Stack::Back => (max + 1).max(d),
-        };
-        Arc::make_mut(o).set_depth(nd.clamp(0, MAX_DEPTH));
+        (Stack::Back, Some((_, max))) => {
+            let room = targets
+                .iter()
+                .map(|&(_, _, w)| max + 1 + w - MAX_DEPTH)
+                .max()
+                .unwrap_or(0)
+                .max(0);
+            let back = max - room;
+            let v = targets.iter().map(|&(i, d, _)| (i, d.max(back + 1))).collect();
+            (-room, v)
+        }
+        (Stack::Forward, _) => (0, targets.iter().map(|&(i, d, _)| (i, d - 1)).collect()),
+        (Stack::Backward, _) => (0, targets.iter().map(|&(i, d, _)| (i, d + 1)).collect()),
+    };
+    let new_depths: Vec<(usize, i32)> = new_depths
+        .into_iter()
+        .map(|(i, d)| (i, d.clamp(0, MAX_DEPTH)))
+        .filter(|&(i, d)| targets.iter().any(|&(j, old, _)| j == i && old != d))
+        .collect();
+    if shift == 0 && new_depths.is_empty() {
+        return Ok(json!({"count": 0}));
     }
-    Ok(json!({"count": ids.len()}))
+    let n = new_depths.len();
+    let doc = e.doc_mut();
+    if shift != 0 {
+        for o in doc.objects.iter_mut().filter(|o| !ids.contains(&o.id)) {
+            let d = o.depth();
+            Arc::make_mut(o).set_depth((d + shift).clamp(0, MAX_DEPTH));
+        }
+    }
+    for (i, d) in new_depths {
+        if let Some(o) = doc.objects.get_mut(i) {
+            Arc::make_mut(o).set_depth(d);
+        }
+    }
+    Ok(json!({"count": n}))
 }
 
 fn set_depth(e: &mut Engine, p: &Value) -> CmdResult {

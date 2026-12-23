@@ -386,12 +386,12 @@ impl Prefs {
         Ok((p, warnings))
     }
 
-    /// The settings file's text.
-    pub fn to_toml(&self) -> String {
-        match toml::to_string_pretty(self) {
-            Ok(t) => format!("{HEADER}{t}"),
-            Err(_) => HEADER.to_string(), // a table always serializes; keep the header if not
-        }
+    /// The settings file's text; an error rather than a file that would
+    /// drop every setting (callers wrote the header alone before).
+    pub fn to_toml(&self) -> Result<String, String> {
+        toml::to_string_pretty(self)
+            .map(|t| format!("{HEADER}{t}"))
+            .map_err(|e| format!("the settings could not be written: {e}"))
     }
 
     /// Set xfig resource `name` (validated by the catalog's type).
@@ -876,12 +876,12 @@ x = 1
         assert_eq!(p.bool("inches"), Some(false));
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         // Retired switches load without complaint and are not written back.
-        assert!(!p.to_toml().contains("layout") && !p.to_toml().contains("vector_icons"));
+        assert!(!p.to_toml().unwrap().contains("layout") && !p.to_toml().unwrap().contains("vector_icons"));
         assert_eq!(p.rustfig.user_colors[0].rgb, "#d2692a");
-        let again = Prefs::parse(&p.to_toml()).unwrap().0;
+        let again = Prefs::parse(&p.to_toml().unwrap()).unwrap().0;
         assert_eq!(again, p);
-        assert!(p.to_toml().contains("future_switch"));
-        assert!(p.to_toml().contains("[later]"));
+        assert!(p.to_toml().unwrap().contains("future_switch"));
+        assert!(p.to_toml().unwrap().contains("[later]"));
     }
 
     #[test]

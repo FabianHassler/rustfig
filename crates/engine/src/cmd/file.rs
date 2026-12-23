@@ -234,7 +234,8 @@ fn new(e: &mut Engine, _: &Value) -> CmdResult {
         ..Document::new()
     };
     e.set_selection(Vec::new());
-    e.set_path(None);
+    // Undo gives the old figure back with its name (xfig's undo_load).
+    e.renamed = Some(e.path.take());
     e.bump_generation();
     Ok(json!({}))
 }

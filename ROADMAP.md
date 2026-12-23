@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | RV10: undoing File > New gives the figure back with its name; Bring to front / Send to back make room at depth 0/999 and make no empty undo step; transformed copies keep the figure's order; a figure's LaTeX preamble is saved even without LaTeX texts; settings never written half; `-update` keeps earlier backups. |
 | 2026-12-23 | FX6, fig2dev 0.9.22: a typeset LaTeX text's glyphs are defined once per EPS, PostScript or SVG file (100 integrals: EPS 645 → 109 KB, SVG 498 → 131 KB, drawn the same). |
 | 2026-12-23 | RV9: LuaTeX typesets with `--safer` (a figure's Lua cannot write files; fontspec users are pointed to xelatex); a bad preamble costs two TeX runs, not 127, and finding bad texts has a time budget; an export's LaTeX texts are one TeX run, so its PDF has each font once (also after a bad text); export TeX errors cached; stale results after a preamble change dropped. FX6 (TeX glyphs once in EPS/SVG) planned for fig2dev. |
 | 2026-12-23 | RV8: Chop counts a cut through a vertex once (a corner touch no longer turns a polygon) and a near-tangent once; Measure gives an arc box's exact length and area. |

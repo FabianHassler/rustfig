@@ -372,7 +372,7 @@ mod tests {
             .execute("style.save", &json!({"family": "A", "name": "extra"}))
             .is_err());
         e.execute("style.save", &json!({"family": "A", "name": "s0"})).unwrap();
-        let text = e.prefs.to_toml();
+        let text = e.prefs.to_toml().unwrap();
         let (p, warn) = Prefs::parse(&text).unwrap();
         assert!(warn.is_empty(), "{warn:?}");
         assert_eq!(p.rustfig.style_families, e.prefs.rustfig.style_families);

@@ -96,9 +96,19 @@ impl Settings {
                 if let Some(dir) = p.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                 }
-                let tmp = p.with_extension("toml.tmp");
-                std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
-                std::fs::rename(&tmp, p).map_err(|e| format!("{}: {e}", p.display()))
+                // A temporary name of this instance's own (two instances
+                // saving at once wrote one shared file), on disk before it
+                // replaces the settings.
+                let tmp = p.with_extension(format!("toml.{}.tmp", std::process::id()));
+                let written = std::fs::File::create(&tmp).and_then(|mut f| {
+                    std::io::Write::write_all(&mut f, text.as_bytes())?;
+                    f.sync_all()
+                });
+                if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, p)) {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(format!("{}: {e}", p.display()));
+                }
+                Ok(())
             }
             #[cfg(target_arch = "wasm32")]
             Store::Browser => web_sys::window()
@@ -117,7 +127,7 @@ impl Settings {
         };
         match Prefs::parse(&text) {
             Ok((p, warnings)) => {
-                self.saved = Some(p.to_toml());
+                self.saved = p.to_toml().ok();
                 (Some(p), warnings)
             }
             Err(e) => (None, vec![format!("{e} ({}); using xfig's defaults", self.location())]),
@@ -143,7 +153,7 @@ impl Settings {
         if matches!(self.store, Store::None) {
             return Ok(());
         }
-        let text = self.without_session(prefs).to_toml();
+        let text = self.without_session(prefs).to_toml()?;
         if self.saved.as_deref() == Some(text.as_str()) {
             return Ok(());
         }
@@ -352,5 +362,32 @@ pub fn start_session(app: &mut App, defaults: &TomlTable, overrides: &TomlTable)
     // setting); it shows once, at the start.
     if app.engine.prefs.bool("splash") == Some(true) {
         app.splash = Some(crate::splash::Splash::default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// The settings file is replaced through a temporary file of this
+    /// instance's own, which does not stay behind.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn saving_leaves_only_the_settings_file() {
+        let dir = std::env::temp_dir().join(format!("rustfig-settings-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.toml");
+        let mut s = Settings::file(path.clone());
+        let mut prefs = Prefs::default();
+        prefs.xfig.insert("startfontsize".into(), TomlValue::Integer(18));
+        s.save(&prefs).unwrap();
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["settings.toml"]);
+        assert!(std::fs::read_to_string(&path).unwrap().contains("startfontsize = 18"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

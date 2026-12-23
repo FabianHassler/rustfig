@@ -464,18 +464,10 @@ fn write_latex_preamble(out: &mut String, doc: &Document) {
 /// The whole-figure comment lines (without `# `) that carry
 /// [`Document::latex_preamble`]: written to the file, and handed to
 /// fig2dev's drivers with the figure's comments, so an export reads them as
-/// fig2dev reads the saved file. Only for a figure with LaTeX (special)
-/// texts: one without them needs no preamble, and stays as xfig writes it.
+/// fig2dev reads the saved file. Written whenever the preamble is not empty,
+/// LaTeX texts or not (decided 2026-12-23: a figure whose LaTeX texts were
+/// all deleted lost its own preamble on save).
 pub(crate) fn latex_preamble_comments(doc: &Document) -> Vec<String> {
-    let mut special = false;
-    doc.for_each_leaf(&mut |o| {
-        if let rustfig_model::ObjectKind::Text(t) = &o.kind {
-            special |= t.is_special();
-        }
-    });
-    if !special {
-        return Vec::new();
-    }
     doc.latex_preamble
         .lines()
         .map(|line| match line.trim_end() {

@@ -50,7 +50,7 @@ fn settings_are_kept_per_language_and_reset() {
     );
     // Through the settings file, not the drawing.
     assert!(e.prefs_dirty);
-    let toml = e.prefs.to_toml();
+    let toml = e.prefs.to_toml().unwrap();
     assert!(toml.contains("[rustfig.export.eps]"), "{toml}");
     let (back, warnings) = rustfig_engine::prefs::Prefs::parse(&toml).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");

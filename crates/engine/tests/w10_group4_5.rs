@@ -206,7 +206,7 @@ fn arrow_size_settings_are_kept_in_the_preferences() {
     )
     .unwrap();
     e.execute("prefs.use_current_attributes", &json!({})).unwrap();
-    let text = e.prefs.to_toml();
+    let text = e.prefs.to_toml().unwrap();
     let (p, _) = rustfig_engine::prefs::Prefs::parse(&text).unwrap();
     let mut e2 = Engine::new();
     p.apply(&mut e2);
@@ -315,7 +315,7 @@ fn vertex_numbers_axis_lines_and_tracking_are_preferences() {
     pref(&mut e, "showaxislines", json!(false));
     pref(&mut e, "trackCursor", json!(false));
     assert!(!e.show_axis_lines() && !e.track_mouse());
-    let text = e.prefs.to_toml();
+    let text = e.prefs.to_toml().unwrap();
     let (p, _) = rustfig_engine::prefs::Prefs::parse(&text).unwrap();
     assert_eq!(p.bool("showaxislines"), Some(false));
     assert_eq!(p.bool("trackCursor"), Some(false));

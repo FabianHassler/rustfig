@@ -133,7 +133,16 @@ pub(crate) fn apply(e: &mut Engine, p: &Value, t: Affine, scale_text: bool) -> C
     let links = crate::links::collect(e, &ids);
     let follow = |q: Point| t.apply(q);
     if opt_bool(p, "copy")?.unwrap_or(false) {
-        let copies: Vec<_> = e.doc().get_many(&ids).into_iter().cloned().collect();
+        // In the figure's order, once each (not the ids parameter's): copies
+        // at one depth stack as the originals do.
+        let wanted: std::collections::HashSet<_> = ids.iter().copied().collect();
+        let copies: Vec<_> = e
+            .doc()
+            .objects
+            .iter()
+            .filter(|o| wanted.contains(&o.id))
+            .map(|o| (**o).clone())
+            .collect();
         let mut new_ids = Vec::new();
         for mut o in copies {
             o.transform(&t, scale_text);

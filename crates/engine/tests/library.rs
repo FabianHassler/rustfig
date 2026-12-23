@@ -630,7 +630,7 @@ fn library_favorites_and_recent_persist() {
         .execute("library.favourite", &json!({"library": "Computers"}))
         .is_err());
     // Through the settings file and back.
-    let text = e.prefs.to_toml();
+    let text = e.prefs.to_toml().unwrap();
     let (back, _) = rustfig_engine::prefs::Prefs::parse(&text).unwrap();
     assert_eq!(back.rustfig.library_favourites, e.prefs.rustfig.library_favourites);
     // A figure whose file is gone is listed as missing, and can be removed.
@@ -712,7 +712,7 @@ fn favorite_libraries_toggle_and_persist() {
         .execute("library.favourite_library", &json!({"library": "Nope"}))
         .is_err());
     assert!(e.execute("library.favourite_library", &json!({})).is_err());
-    let text = e.prefs.to_toml();
+    let text = e.prefs.to_toml().unwrap();
     let (back, _) = rustfig_engine::prefs::Prefs::parse(&text).unwrap();
     assert_eq!(
         back.rustfig.library_favourite_libraries,
@@ -776,7 +776,7 @@ fn hidden_libraries_toggle_persist_and_skip_search() {
         .unwrap();
     assert!(in_computers(&hits));
     // Persistence through the preferences.
-    let (back, _) = rustfig_engine::prefs::Prefs::parse(&e.prefs.to_toml()).unwrap();
+    let (back, _) = rustfig_engine::prefs::Prefs::parse(&e.prefs.to_toml().unwrap()).unwrap();
     assert_eq!(back.rustfig.library_hidden, vec!["Computers"]);
     // Unknown library: error to hide; a stored name that is gone is ignored and can be shown.
     assert!(e.execute("library.hide_library", &json!({"library": "Nope"})).is_err());

@@ -59,3 +59,26 @@ fn update_ignores_too_many_comment_lines() {
     assert!(new.lines().filter(|l| l.starts_with('#')).count() >= 102, "{new}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// RustFig's own (RV10): a file that cannot be read gets no backup, and a
+/// second update keeps the first backup (the original) and takes the next
+/// free name.
+#[test]
+fn update_keeps_earlier_backups() {
+    let dir = scratch("update-bak");
+    let src = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.\nSingle\n-2\n1200 2\n\
+2 1 0 1 -1 -1 50 -1 -1 0.0 0 0 -1 0 0 2\n        0 0 100 100\n";
+    std::fs::write(dir.join("a.fig"), src).unwrap();
+    std::fs::write(dir.join("bad.fig"), "not a figure").unwrap();
+    let out = rustfig(&dir).args(["-update", "bad.fig"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!dir.join("bad.fig.bak").exists());
+    for _ in 0..2 {
+        let out = rustfig(&dir).args(["-update", "a.fig"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+    assert_eq!(std::fs::read_to_string(dir.join("a.fig.bak")).unwrap(), src);
+    let second = std::fs::read_to_string(dir.join("a.fig.bak.1")).unwrap();
+    assert!(second.starts_with("#FIG 3.2  Produced by RustFig"), "{second}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
