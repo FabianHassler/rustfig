@@ -140,14 +140,16 @@ fn escape_edge_cases_as_read_c() {
             b"a\\\\b\\\\\\\\c",
             b"a\\textbackslash b\\textbackslash \\textbackslash c}%\n",
         ),
-        (b"a\\0b", b"a0b}%\n"),        // short escape: \0 is the char '0'
-        (b"a\\000b", b"a}%\n"),        // \000 ends the C string
-        (b"a\\400b", b"a}%\n"),        // 0o400 wraps to 0
-        (b"a\\777z", b"a\xffz}%\n"),   // 0o777 wraps to 0xff
-        (b"a\\12xyz", b"a\n"),         // 3 chars consumed, value 10
-        (b"a\\1", b"a1}%\n"),          // too short: unescaped
-        (b"a\\18bcd", b"a\x01cd}%\n"), // \18b: 2 digits, 3 chars consumed
-        (b"a\\q\\ez", b"aqez}%\n"),    // escaped char is unescaped
+        (b"a\\0b", b"a0b}%\n"),      // short escape: \0 is the char '0'
+        (b"a\\000b", b"a}%\n"),      // \000 ends the C string
+        (b"a\\400b", b"a}%\n"),      // 0o400 wraps to 0
+        (b"a\\777z", b"a\xffz}%\n"), // 0o777 wraps to 0xff
+        (b"a\\12xyz", b"a\n"),       // 3 chars consumed, value 10
+        (b"a\\1", b"a1}%\n"),        // too short: unescaped
+        // `\1` then "8bcd": C consumes 3 chars after the backslash, two of them
+        // text ("a\x01cd"); here only the digits are the escape (copy intent, not the bug)
+        (b"a\\18bcd", b"a\x018bcd}%\n"),
+        (b"a\\q\\ez", b"aqez}%\n"), // escaped char is unescaped
         (b"tail\\\\", b"tail\\textbackslash }%\n"),
         (b"\\351\\251\\100", b"\xe9\xa9@}%\n"),
         (b"a\\1234", b"aS4}%\n"),

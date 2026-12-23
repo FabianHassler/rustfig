@@ -349,9 +349,22 @@ impl Ctx {
                 Ok(false)
             }
             'm' => {
-                self.mag = atof(a);
-                self.fontmag = self.mag;
-                self.magspec = true;
+                // C takes any atof value; 0, negative, NaN and infinity make
+                // every driver divide by zero or print "inf", so they are
+                // refused like an unparsable -Z (the figure keeps its scale).
+                let v = atof(a);
+                let inf_nan = a
+                    .trim_start()
+                    .trim_start_matches(['+', '-'])
+                    .get(..3)
+                    .is_some_and(|w| w.eq_ignore_ascii_case("inf") || w.eq_ignore_ascii_case("nan"));
+                if inf_nan || !v.is_finite() || v <= 0.0 || v > MAX_MAGNIFICATION {
+                    self.warn(format!("Unable to parse magnification (-m {a})"));
+                } else {
+                    self.mag = v;
+                    self.fontmag = v;
+                    self.magspec = true;
+                }
                 Ok(true)
             }
             's' => {
@@ -378,7 +391,7 @@ impl Ctx {
                     .get(..3)
                     .is_some_and(|w| w.eq_ignore_ascii_case("inf") || w.eq_ignore_ascii_case("nan"));
                 let v = atof(num);
-                if inf_nan || !v.is_finite() {
+                if inf_nan || !v.is_finite() || v <= 0.0 || v > MAX_MAGNIFICATION {
                     self.warn(format!("Unable to parse dimension specification (-Z {a})"));
                     self.maxdimspec = 0;
                 } else {
@@ -454,6 +467,9 @@ impl Ctx {
         ))
     }
 }
+
+/// Largest magnification (-m) and size (-Z) accepted: more only overflows the drivers.
+pub const MAX_MAGNIFICATION: f64 = 10000.0;
 
 /// `atof`: the longest numeric prefix, 0 if none.
 pub fn atof(s: &str) -> f64 {
@@ -724,10 +740,17 @@ fn convert_into(ctx: &mut Ctx, dev: &mut dyn Driver, objects: &Compound, out: &m
     ctx.grid_minor_spacing *= ctx.grid_mult * ctx.ppi as f32;
     ctx.grid_major_spacing *= ctx.grid_mult * ctx.ppi as f32;
 
-    let (llx, lly, urx, ury) = match ctx.user_bounds {
+    let (mut llx, mut lly, mut urx, mut ury) = match ctx.user_bounds {
         Some(b) => b,
         None => crate::bound::compound_bound(ctx, objects, dev.text_include()),
     };
+    let recs = drawing_order(objects);
+    // "Nothing yet" (-K with -D dropping every object) is C's inverted
+    // (10,000,000, -10,000,000), which gave pages of negative size. When no
+    // object is drawn at all it is an empty box.
+    if (llx > urx || lly > ury) && !recs.iter().any(|(d, _)| ctx.depth_filter(*d)) {
+        (llx, lly, urx, ury) = (0, 0, 0, 0);
+    }
     ctx.llx = llx;
     ctx.lly = lly;
     ctx.urx = urx;
@@ -760,7 +783,6 @@ fn convert_into(ctx: &mut Ctx, dev: &mut dyn Driver, objects: &Compound, out: &m
         ctx.mag *= 80.0 / 76.2;
     }
 
-    let recs = drawing_order(objects);
     if recs.is_empty() {
         ctx.warn("fig2dev: No objects in Fig file");
         return Ok(-1);
@@ -931,20 +953,17 @@ mod tests {
         // strtod: a prefix counts, no number is 0 without a message.
         ctx.general_option('Z', Some("4in")).unwrap();
         assert_eq!((ctx.maxdimspec, ctx.max_dimension), (1, 4.0));
-        ctx.general_option('Z', Some("abc")).unwrap();
-        assert_eq!((ctx.maxdimspec, ctx.max_dimension), (1, 0.0));
-        assert!(ctx.messages.is_empty());
-        for bad in ["inf", "-NaN", "1e999"] {
+        for bad in ["abc", "0", "-3", "inf", "-NaN", "1e999"] {
             ctx.general_option('Z', Some(bad)).unwrap();
             assert_eq!(ctx.maxdimspec, 0, "{bad}");
         }
-        assert_eq!(ctx.messages.len(), 3);
+        assert_eq!(ctx.messages.len(), 6);
         ctx.general_option('s', Some("0")).unwrap();
         assert_eq!(ctx.font_size, DEFAULT_FONT_SIZE);
         ctx.general_option('s', Some("12pt")).unwrap();
         assert_eq!(ctx.font_size, 12.0);
         ctx.general_option('m', Some("x")).unwrap();
-        assert_eq!((ctx.mag, ctx.magspec), (0.0, true));
+        assert!(!ctx.magspec && ctx.mag == 1.0);
     }
 }
 #[cfg(test)]

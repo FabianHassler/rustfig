@@ -1058,7 +1058,12 @@ impl Driver for Asy {
                 fprintf!(out, "texpreamble({});\n", asy_string(&line));
             }
         }
-        fprintf!(out, "unitsize({}bp);\n", num(self.unit, 6));
+        // A tiny magnification must not round the unit to 0 (Asymptote divides by it).
+        let unit = match num(self.unit, 6).as_str() {
+            "0" if self.unit > 0.0 && self.unit.is_finite() => format!("{:e}", self.unit),
+            u => u.to_string(),
+        };
+        fprintf!(out, "unitsize({unit}bp);\n");
         out.puts("labelmargin=0;\n");
         for (i, u) in ctx.user_colors.iter().enumerate() {
             fprintf!(

@@ -117,7 +117,12 @@ fn two_and_four_bit_grey_tiffs_are_read() {
 #[test]
 fn over_cap_jpeg_reports_a_message_in_png_and_pdf() {
     let d = dir("bigjpg");
-    std::fs::write(d.join("big.jpg"), gray_jpeg(5793, 5793)).unwrap();
+    // A small JPEG whose frame header claims 5793 x 5793: the cap is checked on
+    // the header, so the test does not need to encode 33 million pixels.
+    let mut jpeg = gray_jpeg(8, 8);
+    let sof = jpeg.windows(2).position(|w| w == [0xff, 0xc0]).unwrap();
+    jpeg[sof + 5..sof + 9].copy_from_slice(&[0x16, 0xa1, 0x16, 0xa1]);
+    std::fs::write(d.join("big.jpg"), jpeg).unwrap();
     for lang in ["png", "pdf"] {
         let (_, msgs) = run(lang, &d, "big.jpg");
         assert!(

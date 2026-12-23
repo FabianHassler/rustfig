@@ -610,6 +610,10 @@ fn arc_arrow(pt1: FPoint, pt2: FPoint, direction: bool, arrow: &Arrow) -> FPoint
 /// `rtop`: polar coordinates.
 fn rtop(x: f64, y: f64) -> (f64, f64) {
     let r = x.mul_add(x, y * y).sqrt();
+    if r == 0.0 {
+        // C: acos(0/0) is NaN
+        return (0.0, 0.0);
+    }
     let mut th = (x / r).acos();
     if th < 0.0 {
         th += PI;
@@ -1194,3 +1198,12 @@ const PATTERNS: [[u32; 32]; 21] = [
         0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
     ],
 ];
+
+#[cfg(test)]
+mod rtop_tests {
+    #[test]
+    fn rtop_at_the_origin_is_finite() {
+        let (r, th) = super::rtop(0.0, 0.0);
+        assert!(r == 0.0 && th == 0.0);
+    }
+}

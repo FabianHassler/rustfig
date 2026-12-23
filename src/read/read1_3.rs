@@ -84,6 +84,9 @@ impl Reader<'_, '_> {
 
     /// An object other than a compound; `Ok(false)` for an unknown code.
     fn read_object_1_3(&mut self, object: i32, com: &mut Compound) -> R<bool> {
+        if self.count_object() {
+            return Err(-1);
+        }
         match object {
             OBJ_POLYLINE => {
                 let l = self.read_line_1_3()?;

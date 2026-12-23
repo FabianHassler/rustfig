@@ -15,6 +15,7 @@ pub fn to_box(comments: &[Vec<u8>], bounds: &Rect, scale: f64) -> Vec<u8> {
         out.extend_from_slice(&crate::gendev::one_line(c));
         out.extend_from_slice(b" \n");
     }
+    let scale = if scale.is_finite() { scale } else { 1.0 };
     let inches = |d: f64| d * scale / FIG_PER_INCH;
     out.extend_from_slice(
         format!(

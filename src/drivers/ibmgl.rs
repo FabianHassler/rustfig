@@ -576,6 +576,10 @@ impl Ibmgl {
     fn arrow_head(&mut self, out: &mut Out, x1: f64, y1: f64, x2: f64, y2: f64, ht: f64, wid: f64) {
         let (dx, dy) = (x2 - x1, y1 - y2);
         let l = fma(dx, dx, dy * dy).sqrt();
+        if !(l > 0.0 && l.is_finite()) {
+            // C divides by zero and writes `PAnan,nan`
+            return;
+        }
         let (sina, cosa) = (dy / l, dx / l);
         let xb = fma(x2, cosa, -(y2 * sina));
         let yb = fma(x2, sina, y2 * cosa);

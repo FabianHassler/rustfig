@@ -666,7 +666,12 @@ impl Driver for Mp {
                     out,
                     "  c = fullcircle scaled {:.2} yscaled {:.2}\n",
                     self.bpi(e.radiuses.x.saturating_mul(2)),
-                    self.bpi(e.radiuses.y) / self.bpi(e.radiuses.x)
+                    // a radius 0 would divide by 0 (inf or NaN in the file)
+                    if e.radiuses.x == 0 {
+                        1.0
+                    } else {
+                        self.bpi(e.radiuses.y) / self.bpi(e.radiuses.x)
+                    }
                 );
                 fprintf!(
                     out,

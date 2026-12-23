@@ -866,7 +866,7 @@ impl Tk {
             if buf.starts_with(b"GIF")
                 || (buf[0] == b'P' && (buf[1] == b'5' || buf[1] == b'6'))
                 || buf.starts_with(b"BM")
-                || buf.starts_with(b"/* XPM */")
+                || stream.data.starts_with(b"/* XPM */")
             {
                 isphoto = true;
             } else if buf[1..].starts_with(b"PNG") {
@@ -1067,7 +1067,9 @@ impl Tk {
                 points,
                 ..Line::default()
             };
-            self.tk_line(ctx, out, &l, s.pen_color, s.thickness / 15);
+            if s.thickness > 0 {
+                self.tk_line(ctx, out, &l, s.pen_color, s.thickness / 15);
+            }
         }
     }
 
@@ -1433,7 +1435,10 @@ impl Driver for Tk {
                         0.0,
                     );
                 }
-                self.tk_line(ctx, out, l, l.pen_color, l.thickness / 15);
+                // Thickness 0 draws no line in xfig; Tk's width 0 is a hairline.
+                if l.thickness > 0 {
+                    self.tk_line(ctx, out, l, l.pen_color, l.thickness / 15);
+                }
             }
             T_PIC_BOX => self.draw_bitmap(ctx, out, l),
             T_ARC_BOX | T_BOX | T_POLYGON => {

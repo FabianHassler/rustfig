@@ -256,8 +256,10 @@ impl Builder {
         } else {
             self.arrows(a.thickness, &a.for_arrow, &a.back_arrow)
         };
-        // RustFig reads the direction from the three points.
-        let geom = arc_from_three_points(pts[0], pts[1], pts[2]);
+        // Around the circle through the three points in the file's direction
+        // (fig2dev draws from the first to the last point that way even when
+        // the middle point lies on the other side).
+        let geom = arc_from_three_points(pts[0], pts[1], pts[2]).map(|g| g.in_direction(a.direction != 0));
         let (paths, exact, pie_arc) = match geom {
             Some(g) => {
                 let open = flatten_arc(&g, FLATTEN_TOL);
@@ -343,7 +345,9 @@ impl Builder {
         }
         // Unknown types draw as polylines.
         let closed = matches!(kind, f::T_BOX | f::T_POLYGON | f::T_ARC_BOX | f::T_PIC_BOX);
-        let rect = matches!(kind, f::T_BOX | f::T_ARC_BOX | f::T_PIC_BOX);
+        // A box is drawn through its points as fig2dev does (the corner it starts at
+        // decides where a dash pattern starts; a hand-made box need not be a rectangle).
+        let rect = matches!(kind, f::T_ARC_BOX | f::T_PIC_BOX) || (kind == f::T_BOX && l.points.len() < 4);
         let mut points = self.points(&l.points);
         if self.text.genps && l.points.len() == 1 {
             self.single_point_line(l, &st, points[0]);

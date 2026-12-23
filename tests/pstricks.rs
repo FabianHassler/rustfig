@@ -392,7 +392,7 @@ Inches
     assert_eq!(
         out,
         r##"% PSTricks driver for Fig Version 1.2 by Gene Ressler.
-% PSTricks version 1.20 is assumed in Sketch output (change with -t).
+% PSTricks version 1.1 is assumed in Sketch output (change with -t).
 \begin{pspicture}(-0.0000,-0.0000)(11.4660,12.7360)
 \psbezier[linewidth=0.0159,linecolor=black]{<->}(0.0169,12.7169)(1.7103,11.4469)(2.9803,11.1294)(3.8269,11.7644)
 \psbezier[linewidth=0.0159,linecolor=black]{<->}(3.8269,11.7644)(4.6736,12.3994)(5.9436,12.0819)(7.6369,10.8119)

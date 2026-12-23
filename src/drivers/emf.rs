@@ -8,7 +8,7 @@
 //
 // Ported from fig2dev dev/genemf.c and genemf.h (xfig licence, see LICENSE-xfig).
 
-use crate::gendev::{print_comments, Ctx, NUM_STD_COLS, PACKAGE_VERSION};
+use crate::gendev::{Ctx, NUM_STD_COLS, PACKAGE_VERSION};
 use crate::object::{
     Arc, Arrow, Ellipse, Line, Pic, Point, Spline, Text, DEFAULT, P_PNG, T_ARC_BOX, T_BOX, T_CENTER_JUSTIFIED,
     T_CIRCLE_BY_DIA, T_CIRCLE_BY_RAD, T_ELLIPSE_BY_DIA, T_ELLIPSE_BY_RAD, T_LEFT_JUSTIFIED, T_OPEN_ARC, T_PIC_BOX,
@@ -384,6 +384,18 @@ fn get_r(rgb: i32) -> u8 {
     rgb as u8
 }
 
+/// `bytes` (UTF-8 if valid, else ISO-8859-1) as UTF-16LE, a line feed as 0.
+fn utf16le(bytes: &[u8]) -> Vec<u8> {
+    let units: Vec<u16> = match std::str::from_utf8(bytes) {
+        Ok(s) => s.encode_utf16().collect(),
+        Err(_) => bytes.iter().map(|&b| u16::from(b)).collect(),
+    };
+    units
+        .into_iter()
+        .flat_map(|u| if u == u16::from(b'\n') { 0 } else { u }.to_le_bytes())
+        .collect()
+}
+
 fn get_g(rgb: i32) -> u8 {
     (rgb >> 8) as u8
 }
@@ -394,7 +406,7 @@ fn get_b(rgb: i32) -> u8 {
 
 /// `ARROW_EXTRA_LEN(a)`: arrows appear this much longer with projected caps.
 fn extra_len(a: &Arrow) -> f64 {
-    a.ht / a.wid * a.thickness
+    a.ht_over_wid() * a.thickness
 }
 
 /// `distance()`: `sqrt(dx*dx + dy*dy)`, fused as clang does.
@@ -1021,7 +1033,7 @@ impl Emf {
             _ => 0.,
         };
         if self.rounded_arrows {
-            len = (-(a.ht / a.wid)).mul_add(a.thickness, len);
+            len = (-a.ht_over_wid()).mul_add(a.thickness, len);
         }
         len
     }
@@ -1131,7 +1143,7 @@ impl Emf {
         // length of arrow head
         let mut alen = arw.ht;
         if !self.rounded_arrows {
-            alen = (arw.ht / arw.wid).mul_add(arw.thickness, alen);
+            alen = arw.ht_over_wid().mul_add(arw.thickness, alen);
         }
         'fix: {
             // if the arrow is longer than the diameter, no way to fix its root
@@ -1229,8 +1241,9 @@ impl Emf {
             self.arc_arrow_adjust(&mut p2, &mut arwp2, a, r, a.for_arrow.as_ref(), -1.);
             // the inner product: if negative the arc is probably very short
             // and hidden in the arrow heads
-            // In i64: genemf.c's int overflowed beyond about 38 inches.
-            let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
+            // In i128: genemf.c's int overflowed beyond about 38 inches, an i64
+            // beyond 2^31 for the points of a hostile figure.
+            let d = |a: i32, b: i32| i128::from(a) - i128::from(b);
             let ip = d(a.point[0].x, a.point[2].x) * d(p0.x, p2.x) + d(a.point[0].y, a.point[2].y) * d(p0.y, p2.y);
             if ip < 0 {
                 skip = true;
@@ -1574,16 +1587,12 @@ impl Emf {
         }
     }
 
-    /// `textunicode`: the input bytes of `s` as UTF-16LE code units, each
-    /// byte sign-extended, `\n` as 0.
+    /// `textunicode`: the input bytes of `s` as UTF-16LE code units. C's non-iconv
+    /// branch sign-extends every byte (ä becomes U+FFE4, a UTF-8 file's text
+    /// is garbage); here the bytes are UTF-8 when they are valid, else ISO-8859-1.
     fn textunicode(&self, s: &[u8]) -> Vec<u8> {
         let cut = s.split(|&b| b == 0).next().unwrap_or_default();
-        let mut v = Vec::new();
-        for &b in cut {
-            let u: u16 = if b == b'\n' { 0 } else { b as i8 as i16 as u16 };
-            v.extend_from_slice(&u.to_le_bytes());
-        }
-        v
+        utf16le(cut)
     }
 
     /// `textfont`: creates (or finds) the font and selects it.
@@ -2038,10 +2047,7 @@ impl Driver for Emf {
         texts.extend(objects.comments.iter().map(|c| c.raw.clone()));
         let mut desc: Vec<u8> = Vec::new();
         for t in &texts {
-            for &b in t {
-                let u: u16 = if b == b'\n' { 0 } else { b as i8 as i16 as u16 };
-                desc.extend_from_slice(&u.to_le_bytes());
-            }
+            desc.extend_from_slice(&utf16le(t));
             desc.extend_from_slice(&[0, 0]);
         }
         let n_unicode = desc.len();
@@ -2096,9 +2102,8 @@ impl Driver for Emf {
         Ok(())
     }
 
-    fn spline(&mut self, ctx: &mut Ctx, out: &mut Out, s: &Spline) -> Result<(), String> {
-        // The comments go into the file, as in C.
-        print_comments(out, "% ", &s.comments, "");
+    fn spline(&mut self, ctx: &mut Ctx, out: &mut Out, _s: &Spline) -> Result<(), String> {
+        // C writes the comments as text into the binary stream (a corrupt file).
         if !self.warned_spline {
             self.msg("Warning: the EMF driver does not support (old style) FIG splines.");
             self.msg("Suggestion: convert your (old?) FIG image by loading it into xfig v3.2 or");

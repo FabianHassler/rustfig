@@ -1080,7 +1080,7 @@ impl Pstricks {
                     sqrb = chk(format!(
                         "tbarsize={} 2,bracketlength={}",
                         f4(self.cm_d(arrow.wid)),
-                        f4(arrow.ht / arrow.wid)
+                        f4(arrow.ht_over_wid())
                     ))?;
                 }
                 return Ok((sqrb, if ch_arrow == '<' { "[" } else { "]" }.to_string()));
@@ -1513,9 +1513,8 @@ fn write_readme(dir: &str) -> bool {
 
 impl Driver for Pstricks {
     fn option(&mut self, ctx: &mut Ctx, opt: char, arg: Option<&str>) -> Result<(), String> {
-        // every option call resets the PSTricks version to the default
-        (self.pst_str, self.pst_key) = parse_pst_version(ASSUMED_PST_VERSION).unwrap_or_default();
-        self.pst_updates = 0;
+        // C sets the version to the default at every option call, so any option
+        // after -t drops the version; it is set once in `new` here.
         let a = arg.unwrap_or("");
         match opt {
             'f' => default_font_option(&mut self.fonts, ctx, a),

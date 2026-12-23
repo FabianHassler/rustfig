@@ -614,6 +614,32 @@ fn push_hex_pixels(out: &mut String, img: &figbase::image::RasterImage, key: Opt
     }
 }
 
+/// A size in points rounded up for a bounding box. Float noise (144.00000000000003
+/// for 2 inches) must not add a point.
+fn ceil_pt(v: f64) -> i64 {
+    if v.is_finite() {
+        (v - 1e-6).ceil().clamp(0.0, 1.0e9) as i64
+    } else {
+        0
+    }
+}
+
+/// The magnification for `%%Magnification`: C prints `inf` or `nan` as they come.
+fn finite_mag(m: f64) -> f64 {
+    if m.is_finite() {
+        m
+    } else {
+        1.0
+    }
+}
+
+/// The length of `/picstr`: one row of RGB, but a PostScript string holds at most
+/// 65535 bytes (wider images would fail with `limitcheck`); the data source may
+/// return less than a row.
+fn picstr_len(w: u32) -> u64 {
+    u64::from(w.min(21845)) * 3
+}
+
 /// A standalone colour EPS file showing `img` at 1 pixel = 1 point (as
 /// bmeps does), alpha composited against white. `None` for an empty or
 /// inconsistent image.
@@ -629,7 +655,7 @@ pub fn raster_eps(img: &figbase::image::RasterImage) -> Option<String> {
     let _ = writeln!(out, "%%Creator: RustFig fig2dev");
     let _ = writeln!(out, "%%EndComments");
     let _ = writeln!(out, "gsave");
-    let _ = writeln!(out, "/picstr {} string def", u64::from(w) * 3);
+    let _ = writeln!(out, "/picstr {} string def", picstr_len(w));
     // The image matrix maps the picture onto the unit square; scale it to
     // one point per pixel, as bmeps does.
     let _ = writeln!(out, "{w} {h} scale");
@@ -683,7 +709,7 @@ fn image(c: &mut Ctx, corners: &[Point; 4], img: &figbase::image::RasterImage, f
         n(tl.x),
         n(tl.y)
     );
-    let _ = writeln!(c.out, "/picstr {} string def", u64::from(w) * 3);
+    let _ = writeln!(c.out, "/picstr {} string def", picstr_len(w));
     let key = color_key(img);
     if let Some([r, g, b]) = key {
         // Transparent pixels (a colour key, as genps's `/ImageType 4
@@ -901,8 +927,8 @@ pub fn to_eps(
     let body_raw = std::mem::take(&mut c.raw);
     c.out.push_str("%!PS-Adobe-3.0 EPSF-3.0\n");
     dsc_head(&mut c.out, meta);
-    let _ = writeln!(c.out, "%%BoundingBox: 0 0 {} {}", w.ceil() as i64, h.ceil() as i64);
-    let _ = writeln!(c.out, "%%Magnification: {:.4}", meta.magnification);
+    let _ = writeln!(c.out, "%%BoundingBox: 0 0 {} {}", ceil_pt(w), ceil_pt(h));
+    let _ = writeln!(c.out, "%%Magnification: {:.4}", finite_mag(meta.magnification));
     let fonts = utf8_fonts(scene);
     utf8_comments(&mut c.out, scene);
     c.out.push_str("%%EndComments\n");
@@ -996,7 +1022,7 @@ pub fn to_ps(
     let _ = writeln!(o, "%%Pages: {}", layout.declared_pages);
     let _ = writeln!(o, "%%BoundingBox: 0 0 {pw} {ph}");
     let _ = writeln!(o, "%%DocumentPaperSizes: {}", layout.paper.to_ascii_lowercase());
-    let _ = writeln!(o, "%%Magnification: {:.4}", meta.magnification);
+    let _ = writeln!(o, "%%Magnification: {:.4}", finite_mag(meta.magnification));
     let fonts = utf8_fonts(scene);
     utf8_comments(o, scene);
     o.push_str("%%EndComments\n");
@@ -1136,7 +1162,7 @@ fn embed(c: &mut Ctx, corners: &[Point; 4], flipped: bool, e: &EmbeddedEps) {
     } else {
         let _ = writeln!(o, "0 {} translate", n(-pic_h));
     }
-    let _ = writeln!(o, "{} {} translate", -pllx, -plly);
+    let _ = writeln!(o, "{} {} translate", -i64::from(pllx), -i64::from(plly));
     o.push_str("save\n");
     if let Some(j) = jpeg {
         // genps: the picture's size in bits, then JPEGtoPS's EPS

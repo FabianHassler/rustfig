@@ -250,7 +250,7 @@ fn direction(p: Point, q: Point) -> (Dir, f64, bool) {
 
 /// `ARROW_EXTRA_LEN`: arrows appear this much longer with projected caps.
 fn arrow_extra_len(a: &Arrow) -> f64 {
-    a.ht / a.wid * a.thickness
+    a.ht_over_wid() * a.thickness
 }
 
 /// `rotate`: counterclockwise around the origin.
@@ -500,7 +500,7 @@ impl Cgm {
         };
         if self.rounded_arrows {
             // `len -= ARROW_EXTRA_LEN(a)`, fused as clang does.
-            len = (-(a.ht / a.wid)).mul_add(a.thickness, len);
+            len = (-a.ht_over_wid()).mul_add(a.thickness, len);
         }
         len
     }

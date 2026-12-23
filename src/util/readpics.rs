@@ -201,39 +201,83 @@ fn external_program(c: Compression) -> Option<&'static [&'static str]> {
     }
 }
 
+/// The longest an external decompressor may run.
+#[cfg(not(target_arch = "wasm32"))]
+const UNCOMPRESS_SECONDS: u64 = 60;
+
+/// `path` as an argument of a program: a name that starts with `-` would be
+/// taken as an option (not every program takes `--`).
+#[cfg(not(target_arch = "wasm32"))]
+fn program_arg(path: &Path) -> PathBuf {
+    if path.as_os_str().as_encoded_bytes().first() == Some(&b'-') {
+        Path::new(".").join(path)
+    } else {
+        path.to_path_buf()
+    }
+}
+
 /// Runs `program path` (no shell) and collects its output, as C's `popen`
 /// does; a failure to run or a non-zero exit is an error.
 #[cfg(not(target_arch = "wasm32"))]
 fn run_uncompress(program: &[&str], path: &Path) -> Result<Vec<u8>, String> {
+    run_uncompress_limited(
+        program,
+        path,
+        MAX_PICFILE_BYTES,
+        std::time::Duration::from_secs(UNCOMPRESS_SECONDS),
+    )
+}
+
+/// [`run_uncompress`] with its limits: more than `limit` bytes of output or
+/// more than `timeout` of running kills the program (C would wait for it).
+#[cfg(not(target_arch = "wasm32"))]
+fn run_uncompress_limited(
+    program: &[&str],
+    path: &Path,
+    limit: usize,
+    timeout: std::time::Duration,
+) -> Result<Vec<u8>, String> {
     use std::process::{Command, Stdio};
     let (cmd, args) = program.split_first().ok_or("no program")?;
     let mut child = Command::new(cmd)
         .args(args)
-        .arg(path)
+        .arg(program_arg(path))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("cannot run {cmd}: {e}"))?;
-    let mut data = Vec::new();
-    if let Some(out) = child.stdout.take() {
-        // The limit also bounds a decompression bomb; the rest is drained
-        // below so the child ends instead of blocking on a full pipe.
-        let mut out = out;
-        (&mut out)
-            .take(MAX_PICFILE_BYTES as u64 + 1)
-            .read_to_end(&mut data)
-            .map_err(|e| e.to_string())?;
-        let _ = std::io::copy(&mut out, &mut std::io::sink());
+    let Some(mut out) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("no output pipe".into());
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut data = Vec::new();
+        let r = (&mut out).take(limit as u64 + 1).read_to_end(&mut data);
+        let _ = tx.send(r.map(|_| data));
+    });
+    let got = rx.recv_timeout(timeout);
+    // Over the limit, late or failed: the program is stopped, not drained.
+    let ok = matches!(&got, Ok(Ok(d)) if d.len() <= limit);
+    if !ok {
+        let _ = child.kill();
     }
-    let status = child.wait().map_err(|e| e.to_string())?;
-    if !status.success() {
-        return Err(format!("{cmd} failed ({status})"));
+    let status = child.wait().map_err(|e| e.to_string());
+    let _ = reader.join();
+    match got {
+        Err(_) => Err(format!("{cmd} took more than {} seconds", timeout.as_secs())),
+        Ok(Err(e)) => Err(e.to_string()),
+        Ok(Ok(d)) if d.len() > limit => Err("picture file too large".into()),
+        Ok(Ok(d)) => {
+            let status = status?;
+            if !status.success() {
+                return Err(format!("{cmd} failed ({status})"));
+            }
+            Ok(d)
+        }
     }
-    if data.len() > MAX_PICFILE_BYTES {
-        return Err("picture file too large".into());
-    }
-    Ok(data)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -3379,5 +3423,35 @@ mod tests {
             junk[1] = 0x8b;
             let _ = uncompress(&junk, Compression::Gzip);
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod uncompress_limit_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_program_that_never_ends_is_stopped() {
+        let t = Instant::now();
+        let r = run_uncompress_limited(&["sleep"], Path::new("30"), 1 << 20, Duration::from_millis(300));
+        assert!(r.is_err(), "{r:?}");
+        assert!(t.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_program_with_too_much_output_is_killed() {
+        let t = Instant::now();
+        let r = run_uncompress_limited(&["yes"], Path::new("x"), 1000, Duration::from_secs(30));
+        assert_eq!(r, Err("picture file too large".to_string()));
+        assert!(t.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_name_with_a_leading_dash_is_not_an_option() {
+        assert_eq!(program_arg(Path::new("-p")), Path::new("./-p"));
+        assert_eq!(program_arg(Path::new("/tmp/-p")), Path::new("/tmp/-p"));
+        let r = run_uncompress_limited(&["echo"], Path::new("-n"), 100, Duration::from_secs(5));
+        assert_eq!(r.unwrap(), b"./-n\n");
     }
 }

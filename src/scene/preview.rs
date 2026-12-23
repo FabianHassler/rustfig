@@ -111,11 +111,16 @@ pub fn user_bbox(b: UserBox<'_>, metric: bool, fllx: f64, flly: f64, furx: f64, 
 pub fn set_bbox(ps: &[u8], bb: [i32; 4]) -> Vec<u8> {
     let mut out = Vec::with_capacity(ps.len());
     let mut done = false;
+    // Only the header counts: an embedded document keeps its own comments.
+    let mut header = true;
     for line in ps.split_inclusive(|&b| b == b'\n') {
-        if line.starts_with(b"%%HiResBoundingBox:") {
+        if header && (line.starts_with(b"%%EndComments") || !line.starts_with(b"%")) {
+            header = false;
+        }
+        if header && line.starts_with(b"%%HiResBoundingBox:") {
             continue;
         }
-        if !done && line.starts_with(b"%%BoundingBox:") {
+        if header && !done && line.starts_with(b"%%BoundingBox:") {
             done = true;
             out.extend_from_slice(format!("%%BoundingBox: {} {} {} {}\n", bb[0], bb[1], bb[2], bb[3]).as_bytes());
             continue;

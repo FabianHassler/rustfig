@@ -1167,8 +1167,11 @@ impl Tikz {
         // The name's bytes up to a NUL, as C holds them.
         let file = pic.name_bytes().split(|&b| b == 0).next().unwrap_or_default();
         let file = if self.removesuffix {
+            // Only a dot in the file name counts, not one in a folder name (C cuts there).
+            let base = file.iter().rposition(|&c| c == b'/' || c == b'\\').map_or(0, |i| i + 1);
             file.iter()
                 .rposition(|&c| c == b'.')
+                .filter(|&i| i > base)
                 .map_or(file, |i| file.get(..i).unwrap_or(file))
         } else {
             file

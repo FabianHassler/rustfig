@@ -161,8 +161,10 @@ fn get_lineslope(p: Point, q: Point) -> (i32, i32, usize, f64) {
         sy = if sy > 0 { 16383 } else { -16383 };
         sx = round_mul(f64::from(sx), fac);
         if sx.wrapping_abs() < 3 {
+            // practically vertical: its length is the whole of dy (C divides by
+            // zero here and the dash becomes zero long)
             sy = if sy > 0 { 1 } else { -1 };
-            sx = 0;
+            return (0, sy, 0, f64::from(q.y.wrapping_sub(p.y).wrapping_abs()));
         }
         // For a steep line, the length in y-direction stays the same, the
         // length in x-direction may be changed by rounding.

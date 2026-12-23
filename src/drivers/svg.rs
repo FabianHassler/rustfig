@@ -320,9 +320,29 @@ fn lround(v: f64) -> i64 {
     v.round() as i64
 }
 
+/// `bytes` without U+FFFE and U+FFFF (XML has no such characters), when they
+/// are UTF-8.
+fn strip_noncharacters(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    const NON: [&[u8]; 2] = [&[0xef, 0xbf, 0xbe], &[0xef, 0xbf, 0xbf]];
+    if std::str::from_utf8(bytes).is_err() || !bytes.windows(3).any(|w| NON.contains(&w)) {
+        return std::borrow::Cow::Borrowed(bytes);
+    }
+    let mut v = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes.get(i..i + 3).is_some_and(|w| NON.contains(&w)) {
+            i += 3;
+        } else if let Some(&b) = bytes.get(i) {
+            v.push(b);
+            i += 1;
+        }
+    }
+    std::borrow::Cow::Owned(v)
+}
+
 /// `put_sanitized_char` over bytes.
 fn put_sanitized(out: &mut Out, bytes: &[u8]) {
-    for &c in bytes {
+    for &c in strip_noncharacters(bytes).iter() {
         put_sanitized_char(out, c);
     }
 }
@@ -341,7 +361,7 @@ fn put_sanitized_char(out: &mut Out, c: u8) {
 /// `bytes` as the value of an attribute in double quotes: `& < > "` escaped,
 /// line ends as character references, other control characters left out.
 fn put_attr(out: &mut Out, bytes: &[u8]) {
-    for &c in bytes {
+    for &c in strip_noncharacters(bytes).iter() {
         match c {
             b'&' => out.puts("&amp;"),
             b'<' => out.puts("&lt;"),
@@ -413,7 +433,7 @@ fn print_svgcomments(out: &mut Out, s1: &str, comments: &[crate::object::Comment
         if s1.starts_with("<!--") {
             // `--` may not occur inside an XML comment
             let mut prev = 0u8;
-            for &b in bytes {
+            for &b in strip_noncharacters(bytes).iter() {
                 if b == b'-' && prev == b'-' {
                     out.puts(" ");
                 }
@@ -1202,6 +1222,7 @@ fn xml_attr(s: &str) -> String {
             '"' => o.push_str("&quot;"),
             '\n' => o.push_str("&#10;"),
             c if (c as u32) < 0x20 => {}
+            '\u{fffe}' | '\u{ffff}' => {}
             c => o.push(c),
         }
     }

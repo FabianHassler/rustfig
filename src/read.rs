@@ -41,7 +41,16 @@ pub const MAXCOMMENTS: usize = 1_000_000;
 /// would overflow the stack here and in the drivers).
 pub const MAX_NESTING: usize = 200;
 /// Largest figure file read, in bytes (RustFig's limit; fig2dev has none).
-pub const MAX_FILE_BYTES: usize = 512 << 20;
+pub const MAX_FILE_BYTES: usize = 256 << 20;
+/// A file keeps at most this many comment lines in all (a comment line of two
+/// bytes costs about 100 bytes of memory), and at most [`MAX_COMMENT_BYTES`]
+/// bytes of them; the rest is dropped, as C drops all but 100 per object.
+pub const MAX_COMMENT_LINES: usize = 1_000_000;
+/// See [`MAX_COMMENT_LINES`].
+pub const MAX_COMMENT_BYTES: usize = 32 << 20;
+/// A file holds at most this many objects (each costs 100 bytes or more of
+/// memory for 15 bytes of file); more is an error.
+pub const MAX_OBJECTS: usize = 2_000_000;
 /// The longest paper size name (`PAPERSZ_LEN` − 1).
 const PAPERSZ_MAX: usize = 15;
 /// Points of a line before Fig 3.0, which ends at `9999` (`MAX_V2POINTS`).
@@ -96,6 +105,9 @@ pub fn readfp_fig(ctx: &mut Ctx, src: &[u8]) -> Result<Compound, i32> {
         // characters.
         file_is_utf8: std::str::from_utf8(src).is_ok() && !(ctx_editing && src.is_ascii()),
         nesting: 0,
+        comment_lines: 0,
+        comment_bytes: 0,
+        objects: 0,
     };
     if first == b'#' {
         r.read_objects()
@@ -119,6 +131,10 @@ struct Reader<'a, 'c> {
     file_is_utf8: bool,
     /// How deep compounds nest at the moment.
     nesting: usize,
+    /// Comment lines and their bytes kept so far, and the objects read.
+    comment_lines: usize,
+    comment_bytes: usize,
+    objects: usize,
 }
 
 /// The names of closed line types, from `T_BOX` (`obj_name[]`).
@@ -425,6 +441,15 @@ impl<'a> Reader<'a, '_> {
     /// object with a fill: `fix_depth` (0 to 999) and `fix_fillstyle` (no
     /// tint on black or the default colour, style within range).
     fn xfig_fix(&mut self, depth: &mut i32, fill_style: &mut i32, fill_color: i32) {
+        self.fix_depth(depth);
+        if (fill_color == 0 || fill_color == DEFAULT) && (NUMSHADES..NUMSHADES + NUMTINTS).contains(fill_style) {
+            *fill_style = UNFILLED;
+        }
+        *fill_style = (*fill_style).clamp(UNFILLED, NUMSHADES + NUMTINTS + NUMPATTERNS - 1);
+    }
+
+    /// xfig's `fix_depth`: a depth from 0 to 999.
+    fn fix_depth(&mut self, depth: &mut i32) {
         let line_no = self.line_no;
         if *depth > 999 {
             *depth = 999;
@@ -435,10 +460,6 @@ impl<'a> Reader<'a, '_> {
             *depth = 0;
             self.msg(format!("Depth < 0, setting to 0 in line {line_no}."));
         }
-        if (fill_color == 0 || fill_color == DEFAULT) && (NUMSHADES..NUMSHADES + NUMTINTS).contains(fill_style) {
-            *fill_style = UNFILLED;
-        }
-        *fill_style = (*fill_style).clamp(UNFILLED, NUMSHADES + NUMTINTS + NUMPATTERNS - 1);
     }
 
     /// `save_comment`: keep a comment line (without `#` and one blank)
@@ -449,11 +470,31 @@ impl<'a> Reader<'a, '_> {
         }
         let body = line.get(1..).unwrap_or_default();
         let body = body.strip_prefix(b" ").unwrap_or(body);
+        if self.comment_lines >= MAX_COMMENT_LINES || self.comment_bytes.saturating_add(body.len()) > MAX_COMMENT_BYTES
+        {
+            if self.comment_lines != usize::MAX {
+                self.comment_lines = usize::MAX;
+                self.msg("Too many comments: the rest of them is ignored");
+            }
+            return;
+        }
+        self.comment_lines += 1;
+        self.comment_bytes += body.len();
         let text = self.decode(body);
         self.comments.push(Comment {
             raw: body.to_vec(),
             text,
         });
+    }
+
+    /// Counts an object; true (after a message) when the file has too many.
+    pub(super) fn count_object(&mut self) -> bool {
+        self.objects += 1;
+        if self.objects > MAX_OBJECTS {
+            self.msg(format!("Too many objects in the figure (more than {MAX_OBJECTS})"));
+            return true;
+        }
+        false
     }
 
     /// `attach_comments`.
@@ -745,6 +786,9 @@ impl<'a> Reader<'a, '_> {
     /// Read an object of code `object` (its first line is `line`) into
     /// `com`. `Ok(false)` for an unknown code.
     fn read_object(&mut self, object: i32, line: &'a [u8], com: &mut Compound) -> R<bool> {
+        if self.count_object() {
+            return Err(-1);
+        }
         match object {
             OBJ_POLYLINE => {
                 if let Some(l) = self.read_lineobject(line)? {
@@ -1587,7 +1631,8 @@ impl<'a> Reader<'a, '_> {
                         }
                         let num = digits.iter().fold(0u32, |v, d| v * 8 + u32::from(d - b'0'));
                         out.push((num & 0xff) as u8);
-                        l += 3;
+                        // C skips three characters here, also when fewer are digits
+                        l += digits.len();
                     } else {
                         l += 1;
                         out.push(at(l));
@@ -1635,6 +1680,9 @@ impl<'a> Reader<'a, '_> {
             }
             t.height = t.height.max(0.0);
             t.length = t.length.max(0.0);
+            let mut depth = t.depth;
+            self.fix_depth(&mut depth);
+            t.depth = depth;
         }
         if text_invalid(&t) {
             self.invalid("text");

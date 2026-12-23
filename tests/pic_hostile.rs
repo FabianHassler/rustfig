@@ -13,6 +13,13 @@ use fig2dev::Ctx;
 // slow), and by running one test under `/usr/bin/time -l`
 // (maximum resident set size), as the changelog's numbers were taken.
 
+fn raster(p: fig2dev::util::readpics::LoadedPicture) -> figbase::image::RasterImage {
+    let fig2dev::util::readpics::LoadedPicture::Raster(r) = p else {
+        panic!("not a raster")
+    };
+    r
+}
+
 /// Runs `f`; returns its value and the time it took.
 fn measure<T>(f: impl FnOnce() -> T) -> (T, Duration) {
     let t = Instant::now();
@@ -45,8 +52,11 @@ fn pcx_header(w: u16, h: u16, planes: u8, byteline: u16) -> Vec<u8> {
 fn pcx_header_only_is_not_a_time_bomb() {
     let data = pcx_header(1, 65535, 1, 0xFFFF);
     let (r, d) = measure(|| load_picture_bytes(&mut Ctx::default(), "a.pcx", data));
-    assert!(r.is_ok() || r.is_err());
     assert!(d < Duration::from_secs(5), "PCX of 128 bytes took {d:?}");
+    // the picture is still read, as the missing data are 0xff as in C
+    let r = raster(r.unwrap());
+    assert_eq!((r.width, r.height), (1, 65535));
+    assert_eq!(r.rgba.len(), 65535 * 4);
 }
 
 #[test]
@@ -62,11 +72,11 @@ fn pcx_truncated_still_fills_with_ff() {
     data[65] = 1;
     data[66] = 4;
     data.extend_from_slice(&[7, 8, 9, 10]);
-    let p = load_picture_bytes(&mut Ctx::default(), "a.pcx", data).unwrap();
-    let fig2dev::util::readpics::LoadedPicture::Raster(r) = p else {
-        panic!("not a raster")
-    };
+    let r = raster(load_picture_bytes(&mut Ctx::default(), "a.pcx", data).unwrap());
     assert_eq!((r.width, r.height), (4, 2));
+    assert_eq!(r.rgba.len(), 4 * 2 * 4);
+    // the file has no palette and every pixel is 0xff (white), data or fill
+    assert!(r.rgba.iter().all(|&b| b == 255), "{:?}", r.rgba);
 }
 
 /// A 2 x 2*`strips` palette TIFF (`image` reads none: `palette_tiff` does), 2 rows a strip, every strip the same LZW data
@@ -140,15 +150,18 @@ fn lzw_tiff(n: usize, strips: u32) -> Vec<u8> {
 fn tiff_lzw_strip_is_capped() {
     let data = lzw_tiff(40 << 20, 1);
     assert!(data.len() < 1 << 20, "the bomb is small: {}", data.len());
-    let r = load_picture_bytes(&mut Ctx::default(), "a.tif", data.clone());
-    assert!(r.is_ok(), "{:?}", r.err());
+    let r = raster(load_picture_bytes(&mut Ctx::default(), "a.tif", data.clone()).unwrap());
+    // the strip is cut at the rows the picture has: 2 x 2, all palette entry 0
+    assert_eq!((r.width, r.height), (2, 2));
+    assert!(r.rgba.chunks(4).all(|p| p == [0, 0, 0, 255]));
 }
 
 #[test]
 fn tiff_lzw_many_strips_are_capped() {
     let data = lzw_tiff(8 << 20, 6);
-    let r = load_picture_bytes(&mut Ctx::default(), "a.tif", data.clone());
-    assert!(r.is_ok(), "{:?}", r.err());
+    let r = raster(load_picture_bytes(&mut Ctx::default(), "a.tif", data.clone()).unwrap());
+    assert_eq!((r.width, r.height), (2, 12));
+    assert!(r.rgba.chunks(4).all(|p| p == [0, 0, 0, 255]));
 }
 
 #[test]
@@ -156,6 +169,11 @@ fn epsi_preview_checks_before_allocating() {
     let ps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 65535 65535\n%%BeginPreview: 65535 65535 8 65535\n%FF\n%%EndPreview\n";
     let r = eps_preview(ps, 65535, 65535);
     assert!(r.is_none());
+    // a preview that is there reads: 2 x 1 pixels, 8 bits, two hex lines of one row
+    let ps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 2 1\n%%BeginPreview: 2 1 8 1\n%00ff\n%%EndPreview\n";
+    let img = eps_preview(ps, 2, 1).unwrap();
+    assert_eq!((img.width, img.height), (2, 1));
+    assert_eq!(img.rgba.len(), 8);
 }
 
 #[test]
@@ -165,23 +183,29 @@ fn xpm_ncolors_bounded_by_data() {
         data.extend_from_slice(b"\"\",\n");
     }
     let r = load_picture_bytes(&mut Ctx::default(), "a.xpm", data);
-    assert!(r.is_err());
+    assert_eq!(r.err().as_deref(), Some("a.xpm: Bad XPM format"));
 }
 
 #[test]
 fn xpm_still_reads() {
     let data = b"/* XPM */\nstatic char *a[] = {\n\"2 1 2 1\",\n\". c None\",\n\"# c #ff0000\",\n\".#\"};\n".to_vec();
-    assert!(load_picture_bytes(&mut Ctx::default(), "a.xpm", data).is_ok());
+    let r = raster(load_picture_bytes(&mut Ctx::default(), "a.xpm", data).unwrap());
+    assert_eq!((r.width, r.height), (2, 1));
+    assert_eq!(&r.rgba[4..8], [255, 0, 0, 255], "the second pixel is red");
 }
 
 #[test]
 fn ppm_reserves_only_what_the_data_can_fill() {
     let data = b"P3\n5000 5000\n255\n1 2 3\n".to_vec();
     let r = load_picture_bytes(&mut Ctx::default(), "a.ppm", data);
-    assert!(r.is_err());
+    assert_eq!(r.err().as_deref(), Some("a.ppm: Bad PPM format"));
     let data = b"P6\n5000 5000\n255\n123".to_vec();
     let r = load_picture_bytes(&mut Ctx::default(), "a.ppm", data);
-    assert!(r.is_err());
+    assert_eq!(r.err().as_deref(), Some("a.ppm: Bad PPM format"));
+    // a complete one reads
+    let data = b"P6\n2 1\n255\n\x01\x02\x03\x04\x05\x06".to_vec();
+    let r = raster(load_picture_bytes(&mut Ctx::default(), "a.ppm", data).unwrap());
+    assert_eq!(r.rgba, [1, 2, 3, 255, 4, 5, 6, 255]);
 }
 
 #[cfg(unix)]

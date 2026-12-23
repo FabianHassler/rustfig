@@ -95,9 +95,9 @@ fn hostile_values_dont_panic() {
     }
 }
 
-/// Opt-in: `cargo test -p fig2dev-rs-lib --test pic -- --ignored --nocapture`.
+/// Against the real fig2dev, where it is installed (0.1 s; it does nothing
+/// without it).
 #[test]
-#[ignore]
 fn same_as_fig2dev() {
     let mut extra = pic_common::FIGS.to_vec();
     extra.extend(HAND);

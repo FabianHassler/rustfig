@@ -153,10 +153,12 @@ fn texts_as_utf16_with_fonts() {
     let utf16 = |s: &str| s.bytes().flat_map(|c| [c, 0]).collect::<Vec<u8>>();
     assert!(b.windows(10).any(|w| w == utf16("Hello").as_slice()));
     assert!(b.windows(10).any(|w| w == utf16("Times").as_slice()));
-    // the bytes of an UTF-8 text, each sign-extended: 0xc3 0xa9 -> ffc3 ffa9
-    assert!(b.windows(4).any(|w| w == [0xc3, 0xff, 0xa9, 0xff]));
-    // fig2dev 3.2.9a's bytes but the turned texts' bounds (genemf.c's were wrong).
-    assert_eq!((fnv(&b), b.len()), (0x8e27_2129_df83_f1bf, 2136));
+    // "é" (UTF-8 in the file) is U+00E9; C sign-extends its two bytes: ffc3 ffa9
+    assert!(b.windows(2).any(|w| w == [0xe9, 0x00]));
+    assert!(!b.windows(4).any(|w| w == [0xc3, 0xff, 0xa9, 0xff]));
+    // fig2dev 3.2.9a's bytes but the turned texts' bounds (genemf.c's were wrong)
+    // and the "é" as one character.
+    assert_eq!((fnv(&b), b.len()), (0x60ac_83a2_f901_f391, 2136));
 }
 
 #[test]

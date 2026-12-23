@@ -47,6 +47,10 @@ fn convy(a: f64) -> f64 {
 /// `rtop`: rectangular to polar.
 pub(super) fn rtop(x: f64, y: f64) -> (f64, f64) {
     let r = x.mul_add(x, y * y).sqrt();
+    if r == 0.0 {
+        // C: acos(0/0) is NaN
+        return (0.0, 0.0);
+    }
     let th = (x / r).acos();
     (r, if y < 0.0 { 2.0 * PI - th } else { th })
 }
@@ -831,5 +835,14 @@ impl Driver for Pictex {
 
     fn text_include(&self) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod rtop_tests {
+    #[test]
+    fn rtop_at_the_origin_is_finite() {
+        let (r, th) = super::rtop(0.0, 0.0);
+        assert!(r == 0.0 && th == 0.0);
     }
 }

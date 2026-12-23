@@ -293,7 +293,7 @@ impl MaxSize {
             .trim()
             .parse::<f64>()
             .ok()
-            .filter(|v| v.is_finite() && *v > 0.0)
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= crate::gendev::MAX_MAGNIFICATION)
             .ok_or_else(|| format!("max_size must be a positive size, like 4, 4w or 4h (got {s:?})"))?;
         Ok(MaxSize { size, dim })
     }

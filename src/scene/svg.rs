@@ -31,6 +31,8 @@ fn esc(s: &str) -> String {
             '>' => o.push_str("&gt;"),
             '"' => o.push_str("&quot;"),
             c if (c as u32) < 0x20 && c != '\t' => {}
+            // not characters in XML
+            '\u{fffe}' | '\u{ffff}' => {}
             c => o.push(c),
         }
     }
@@ -484,6 +486,7 @@ fn sanitized(s: &str) -> String {
             '>' => o.push_str("&gt;"),
             '&' => o.push_str("&amp;"),
             c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
+            '\u{fffe}' | '\u{ffff}' => {}
             c => o.push(c),
         }
     }
@@ -504,6 +507,7 @@ fn attr(s: &str) -> String {
             '\r' => o.push_str("&#13;"),
             '\t' => o.push_str("&#9;"),
             c if (c as u32) < 0x20 => {}
+            '\u{fffe}' | '\u{ffff}' => {}
             c => o.push(c),
         }
     }

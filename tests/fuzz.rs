@@ -643,3 +643,108 @@ fn hostile_sizes_end_quickly() {
     }
     assert!(t.elapsed().as_secs() < 120, "{:?}", t.elapsed());
 }
+
+/// Figures of the older formats (1.4, 2.0, 2.1, 3.0, 3.1), mutated, through
+/// every driver: the readers of the old formats feed the same drivers.
+#[test]
+fn drivers_never_panic_on_old_format_figures() {
+    setup();
+    let seeds: Vec<Vec<u8>> = vec![
+        b"#FIG 1.4\n80 2\n2 1 0 1 -1 0 0 2 0.0 0 0\n10 10 50 10 50 50 9999 9999\n1 3 0 1 -1 0 0 1 0.0 1 0.0 100 100 30 30\n".to_vec(),
+        b"#FIG 2.0\n80 2\n4 0 0 12 0 -1 0 0.0 0 10 30 5 5 hi\x01\n2 1 0 1 -1 0 0 0 0.0 7 1 0\n0 0 100 100 9999 9999\n".to_vec(),
+        b"#FIG 2.1\n80 2\n2 4 0 1 -1 0 0 0 0.0 7 0 0\n0 0 50 0 50 50 0 50 0 0 9999 9999\n3 1 0 1 -1 0 0 0 0.0 0 0\n0 0 50 50 100 0 9999 9999\n0 1 0\n".to_vec(),
+        b"#FIG 3.0\nPortrait\nCenter\nMetric\n1200 2\n# c1\n2 1 0 1 -1 7 0 0 -1 0.000 0 0 -1 0 0 2\n\t 0 0 600 600\n1 3 0 1 0 7 50 0 -1 0.000 1 0.0000 600 600 300 200 600 600 900 800\n4 0 0 50 0 0 12 0.0000 4 150 405 300 2000 abc\\001\n".to_vec(),
+        b"#FIG 3.1\nLandscape\nCenter\nInches\n1200 2\n3 3 0 1 0 7 50 -1 -1 0.0 0 0 0 3\n 0 0 1200 0 0 600\n 1 2 3 4\n".to_vec(),
+    ];
+    let langs = languages();
+    for s in &seeds {
+        for &lang in &langs {
+            let _ = run(&["-L", lang], s);
+        }
+    }
+    let alphabet = b"0123456789 -+.\n\t#\\\x01eE9999-6\r\xff";
+    let mut rng = Rng::new(11);
+    for round in 0..30 * scale() {
+        let mut s = seeds[round % seeds.len()].clone();
+        mutate(&mut rng, &mut s, alphabet);
+        for &lang in &langs {
+            let _ = run(&["-L", lang], &s);
+        }
+    }
+}
+
+/// The reader as an editor uses it (`Ctx::editing`: values fixed up as xfig
+/// does, NULs in lines tolerated) and with the splines a driver keeps
+/// (`keep_splines`), then converted by a few drivers.
+#[test]
+fn editing_reader_and_kept_splines_never_panic() {
+    use fig2dev::{convert, drivers, read::readfp_fig};
+    setup();
+    let dir = temp_dir("edit");
+    let pic = dir.join("p.ppm");
+    std::fs::write(&pic, b"P6\n2 2\n255\n\x00\x10\x20\x30\x40\x50\x60\x70\x80\x90\xa0\xb0").unwrap();
+    let seed = rich_fig(&pic);
+    let alphabet = b"0123456789 -+.\n\t#\\\x01eE9999-6\r\0\xff";
+    let mut rng = Rng::new(13);
+    for round in 0..60 * scale() {
+        let mut s = seed.clone();
+        mutate(&mut rng, &mut s, alphabet);
+        for editing in [true, false] {
+            for keep in [true, false] {
+                let mut ctx = Ctx {
+                    editing,
+                    keep_splines: keep,
+                    ..Ctx::default()
+                };
+                let Ok(objects) = readfp_fig(&mut ctx, &s) else {
+                    continue;
+                };
+                let lang = ["eps", "svg", "tikz", "pic"][round % 4];
+                let mut c = Ctx {
+                    lang: lang.into(),
+                    editing,
+                    keep_splines: keep,
+                    ..Ctx::default()
+                };
+                let mut dev = drivers::driver(lang).unwrap();
+                c.keep_splines = dev.keeps_splines();
+                let _ = convert(&mut c, dev.as_mut(), &objects);
+            }
+        }
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Figures that are big in one way or another, through every driver: many
+/// points, coordinates and sizes at the ends of `int`.
+#[test]
+fn stress_sizes_never_panic() {
+    setup();
+    let mut many = HEAD.to_string();
+    many.push_str("2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 20000\n\t");
+    for i in 0..20000 {
+        many.push_str(&format!(" {} {}", (i * 7) % 9000, (i * 13) % 7000));
+    }
+    many.push('\n');
+    many.push_str("3 4 0 1 0 7 50 -1 -1 0.000 0 0 0 3000\n\t");
+    for i in 0..3000 {
+        many.push_str(&format!(" {} {}", (i * 17) % 9000, (i * 5) % 7000));
+    }
+    many.push_str("\n\t");
+    for i in 0..3000 {
+        many.push_str(if i % 2 == 0 { " 1.000" } else { " -1.000" });
+    }
+    many.push('\n');
+    let big = HEAD.to_string()
+        + "1 1 0 2147483647 0 7 50 -1 20 0.000 1 0.0000 2147483647 -2147483648 2147483647 2147483647 0 0 1 1\n\
+           2 2 0 1 0 7 50 -1 20 0.000 0 0 -1 0 0 5\n\t -2147483648 -2147483648 2147483647 -2147483648 2147483647 2147483647 -2147483648 2147483647 -2147483648 -2147483648\n\
+           5 1 0 1 0 7 50 -1 -1 0.000 0 1 0 0 0.000 0.000 -2147483648 0 0 2147483647 2147483647 0\n\
+           4 0 0 50 -1 0 100000000 0.0000 4 2147483647 2147483647 -2147483648 2147483647 big\\001\n";
+    for (name, fig) in [("many points", many), ("int limits", big)] {
+        for &lang in &languages() {
+            let t = std::time::Instant::now();
+            let _ = run(&["-L", lang], fig.as_bytes());
+            assert!(t.elapsed().as_secs() < 120, "{name} in {lang}: {:?}", t.elapsed());
+        }
+    }
+}

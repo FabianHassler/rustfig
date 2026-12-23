@@ -446,7 +446,11 @@ impl Driver for SceneDriver {
         let raw = match (ctx.llx > ctx.urx || ctx.lly > ctx.ury, special.is_empty()) {
             (true, false) => special,
             (false, false) => fig.union(&special),
-            _ => fig,
+            // Nothing counted (-K and -D dropped it all): C's "nothing yet" bounds
+            // are inverted (+-10,000,000), which gave a page of negative size
+            // here; an empty figure has the minimal page of gendev.
+            (true, true) => Rect::from_points([Point::ZERO, Point::new(100.0 * k, 100.0 * k)]),
+            (false, true) => fig,
         };
         // The magnification after -m or -Z, with the metric correction.
         let scale = if ctx.mag.is_finite() {

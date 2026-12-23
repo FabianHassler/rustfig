@@ -492,10 +492,15 @@ impl Driver for Tpic {
         Ok(())
     }
 
-    fn ellipse(&mut self, _ctx: &mut Ctx, out: &mut Out, e: &Ellipse) -> Result<(), String> {
+    fn ellipse(&mut self, ctx: &mut Ctx, out: &mut Out, e: &Ellipse) -> Result<(), String> {
         if self.failed {
             return Ok(());
         }
+        // A turned ellipse as a polygon, a quarter turn by swapping the
+        // radii (gentpic.c drew every ellipse unturned).
+        let Some((rx, ry)) = e.axis_radii() else {
+            return self.line(ctx, out, &e.to_polygon(72));
+        };
         print_comments(out, ".\\\" ", &e.comments, "");
 
         self.set_linewidth(out, e.thickness);
@@ -509,8 +514,8 @@ impl Driver for Tpic {
             " at {:.3},{:.3} wid {:.3} ht {:.3}",
             self.inch(e.center.x),
             convy(self.inch(e.center.y)),
-            self.inch(e.radiuses.x.wrapping_mul(2)),
-            self.inch(e.radiuses.y.wrapping_mul(2))
+            self.inch(rx.wrapping_mul(2)),
+            self.inch(ry.wrapping_mul(2))
         );
         if e.thickness == 0 {
             out.puts(" invis");

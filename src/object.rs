@@ -62,6 +62,18 @@ pub struct Arrow {
     pub ht: f64,
 }
 
+impl Arrow {
+    /// `ht / wid`; C divides by zero for a head of width 0 (NaN or inf, and
+    /// the line vanishes), here that ratio is 0.
+    pub fn ht_over_wid(&self) -> f64 {
+        if self.wid == 0.0 {
+            0.0
+        } else {
+            self.ht / self.wid
+        }
+    }
+}
+
 /// Ellipse types.
 pub const T_ELLIPSE_BY_RAD: i32 = 1;
 pub const T_ELLIPSE_BY_DIA: i32 = 2;

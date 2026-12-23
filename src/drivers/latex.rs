@@ -728,6 +728,11 @@ impl Driver for Latex {
     }
 
     fn ellipse(&mut self, ctx: &mut Ctx, out: &mut Out, e: &Ellipse) -> Result<(), String> {
+        // A turned ellipse as a polygon, a quarter turn by swapping the
+        // radii (genlatex.c drew every ellipse unturned).
+        let Some((rx, ry)) = e.axis_radii() else {
+            return self.line(ctx, out, &e.to_polygon(72));
+        };
         if self.verbose {
             out.puts("%\n% Fig ELLIPSE\n%\n");
         }
@@ -741,10 +746,9 @@ impl Driver for Latex {
             _ => ctx.warn("Unknown line style -- approximating with solid lines"),
         }
         let (x, y) = trans(e.center.x, e.center.y);
-        if (e.type_ == T_CIRCLE_BY_RAD || e.type_ == T_CIRCLE_BY_DIA)
-            && f64::from(e.radiuses.x) * self.unitlength <= MAXCIRCLERAD
+        if (e.type_ == T_CIRCLE_BY_RAD || e.type_ == T_CIRCLE_BY_DIA) && f64::from(rx) * self.unitlength <= MAXCIRCLERAD
         {
-            let d = e.radiuses.x.wrapping_mul(2);
+            let d = rx.wrapping_mul(2);
             if e.fill_style == BLACK_FILL {
                 fprintf!(out, "\\put({:3},{:3}){{\\circle*{{{}}}}}\n", x, y, d);
             } else {
@@ -754,8 +758,8 @@ impl Driver for Latex {
                 }
             }
         } else {
-            let dx = e.radiuses.x.wrapping_mul(2);
-            let dy = e.radiuses.y.wrapping_mul(2);
+            let dx = rx.wrapping_mul(2);
+            let dy = ry.wrapping_mul(2);
             fprintf!(out, "\\put({:3},{:3}){{\\oval({},{})}}\n", x, y, dx, dy);
             if e.fill_style != UNFILLED {
                 ctx.warn("Ellipse area fill not implemented");
