@@ -14,6 +14,6 @@ ReleaseDate: 2026-12-23
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/FabianHassler/rustfig/releases/download/v0.9.0-beta.12/rustfig-0.9.0-beta.12-windows.zip
-    InstallerSha256: 5DB60342E1C8F3115B80B441CEE3192BAA743AF7305D6994F7AD058887ECA479
+    InstallerSha256: 6B584E062E57836DCD9E52E8560B0799420CBAB62DE3EC10F1186AEE6264F03C
 ManifestType: installer
 ManifestVersion: 1.9.0
