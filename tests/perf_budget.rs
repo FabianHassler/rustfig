@@ -6,7 +6,7 @@
 //!
 //! Timing needs an optimized build, so the test is ignored by default:
 //! `cargo test --release -p fig2dev-rs-lib --test perf_budget -- --ignored --nocapture`
-//! (CI runs it). The budgets are four to five times the time on an Apple M4 (85, 494 and 28 ms for
+//! (CI runs it). The budgets are four to five times the time on an Apple M4 (75, 450 and 27 ms for
 //! 20,000 objects).
 
 use std::fmt::Write as _;

@@ -5,7 +5,9 @@
 
 use std::time::{Duration, Instant};
 
-use fig2dev::util::readpics::{eps_preview, load_picture_bytes, open_stream, read_eps, read_pdf};
+#[cfg(unix)]
+use fig2dev::util::readpics::open_stream;
+use fig2dev::util::readpics::{eps_preview, load_picture_bytes, read_eps, read_pdf};
 use fig2dev::Ctx;
 
 // The workspace forbids `unsafe`, so no counting allocator: a memory bound
