@@ -1,6 +1,6 @@
 # RustFig — instructions for agents
 
-RustFig is an open-source, Rust-native reimplementation of xfig: close to the original in look and behaviour, with modern alternatives where xfig's way no longer works (printing, for example). It runs natively on macOS, Windows and Linux, and on the web via WASM (the wasm build compiles; packaging and browser file I/O not yet done).
+RustFig is an open-source, Rust-native reimplementation of xfig: close to the original in look and behaviour, with modern alternatives where xfig's way no longer works (printing, for example). It runs natively on macOS, Windows and Linux, and on the web via WASM (`cargo xtask web` builds it, with browser file I/O; the checks in real browsers are still done by hand).
 
 ## Start every session here
 
@@ -35,7 +35,7 @@ Read when the task needs it:
 | L8 | `rustfig` | `apps/rustfig` | desktop/web app; also runs as `rustfig-cli` and `fig2dev` |
 | — | `xtask` | `xtask/` | `cargo xtask ci \| layers \| assets \| licences \| wasm \| source-audit` |
 
-Coordinates are Fig units (1200 per inch; metric 450 per cm), y grows downwards; line thickness is in 1/80 inch, drawn as fig2dev draws it (`geom::stroke_width`).
+Coordinates are Fig units (1200 per inch; metric 450 per cm), y grows downwards; line thickness is in 1/80 inch, drawn as fig2dev draws it (`figbase::geom::stroke_width`).
 
 ## Non-negotiables (details in `docs/agents/rules.md`)
 
