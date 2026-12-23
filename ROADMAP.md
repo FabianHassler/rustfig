@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | RV6: canvas input does not get stuck: a press whose release never reached the canvas (off the window, focus lost, space-pan, a second button, a long press) ends; a chord ends with the focus; a NaN wheel delta no longer blocks zooming; a failed render is not patched. |
 | 2026-12-23 | RV5: recovery copies are not lost: a running instance's copy is not discarded, the file name is written first and atomically, a restored drawing gets its own copy first, stale locks are swept; versions are kept only after a successful save, newest first, pruned, at most 200 files; a library object turned many times in hand keeps its place. |
 | 2026-12-23 | RV4: hostile input ends quickly: SVG data URIs take rasters only (no nested gzip bomb), LaTeX groups found in one pass and empty ids ignored, plot log steps, file masks, many names, library comment lines and folder links, the LaTeX preview's pending places, and transforms that would leave the figure's coordinates. |
 | 2026-12-23 | RV3: every figure RustFig saves reads back (values out of range and degenerate pictures, arc-boxes, lines and splines from scripts are repaired or left out); texts stay one line (edit panel, MCP; pasted lines become one text each, as in xfig); the name comment is no longer doubled; panels close on File New/Open; an empty Copy keeps the cut buffer; pictures turn only by quarter turns. |

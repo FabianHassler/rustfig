@@ -27,6 +27,8 @@ pub struct Chord {
     /// Buttons of an active chord still down (the middle release comes when
     /// both are up).
     chord_down: u8,
+    /// Where the active chord was pressed.
+    chord_pos: Pos2,
 }
 
 impl Chord {
@@ -72,6 +74,7 @@ impl Chord {
                         (Some((pb, ppos, pmods, t)), true) if pb != b && now - t <= CHORD_INTERVAL => {
                             self.pending = None;
                             self.chord_down = 2;
+                            self.chord_pos = ppos;
                             out.push(Event::PointerButton {
                                 pos: ppos,
                                 button: PointerButton::Middle,
@@ -90,6 +93,22 @@ impl Chord {
                             });
                         }
                     }
+                }
+                // The window lost the focus: the buttons' releases may never
+                // come. A chord ends with its middle release, a held-back press
+                // goes out as itself (and gets its own release or none).
+                Event::WindowFocused(false) => {
+                    self.flush_into(&mut out);
+                    if self.chord_down > 0 {
+                        self.chord_down = 0;
+                        out.push(Event::PointerButton {
+                            pos: self.chord_pos,
+                            button: PointerButton::Middle,
+                            pressed: false,
+                            modifiers: Modifiers::NONE,
+                        });
+                    }
+                    out.push(ev);
                 }
                 Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone => {
                     self.flush_into(&mut out);
@@ -310,6 +329,26 @@ mod tests {
             c.apply(&mut up2);
             assert_eq!(pressed(&up2), [(Middle, false)]);
         }
+    }
+
+    /// RV6: the window loses the focus inside a chord (the releases go
+    /// elsewhere): the middle button is released at once, and the next left
+    /// click is itself again (the chord swallowed it before).
+    #[test]
+    fn a_chord_ends_when_the_focus_goes() {
+        use PointerButton::{Middle, Primary, Secondary};
+        let mut c = Chord::default();
+        let mut a = at(1.0, vec![press(Primary, true)]);
+        c.apply(&mut a);
+        let mut b = at(1.02, vec![press(Secondary, true)]);
+        c.apply(&mut b);
+        assert_eq!(pressed(&b), [(Middle, true)]);
+        let mut gone = at(1.1, vec![Event::WindowFocused(false)]);
+        c.apply(&mut gone);
+        assert_eq!(pressed(&gone), [(Middle, false)]);
+        let mut click = at(3.0, vec![press(Primary, true), press(Primary, false)]);
+        c.apply(&mut click);
+        assert_eq!(pressed(&click), [(Primary, true), (Primary, false)]);
     }
 
     #[test]

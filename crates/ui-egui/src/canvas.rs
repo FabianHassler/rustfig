@@ -750,7 +750,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         // An edit in the same view: redraw only where the drawing changed
         // (gap 36: undo on 190,000 objects redrew the whole canvas).
         let region = match (&app.canvas.doc_key, &app.canvas.drawn, &app.canvas.doc_tex) {
-            (Some(k), Some(old), Some(_)) if !busy && k.same_view(&key) => {
+            // (Only into a texture of the canvas's size: a render that failed
+            // left a 1×1 one, which a region does not fit.)
+            (Some(k), Some(old), Some(tex)) if !busy && k.same_view(&key) && tex.size() == [w, h] => {
                 let new = shown_doc(app.engine.doc(), &key.hide);
                 changed_region(old, &new, &scene_opts, t, w, h).map(|r| (r, new))
             }
@@ -1289,12 +1291,28 @@ fn physical_button(b: egui::PointerButton, m: &egui::Modifiers) -> Option<Button
     }
 }
 
+/// End the press the canvas is waiting on (if any) with its release at `pos`.
+fn end_press(app: &mut App, pos: Point) {
+    if let Some((_, button)) = app.canvas.pressing.take() {
+        if let Err(e) = app.engine.tool_event(ToolEvent::Release { pos, button }) {
+            app.error(e.message);
+        }
+    }
+}
+
 fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect) {
     const BUTTONS: [egui::PointerButton; 3] = [
         egui::PointerButton::Primary,
         egui::PointerButton::Middle,
         egui::PointerButton::Secondary,
     ];
+    let (down, focused, latest) = ui.input(|i| {
+        (
+            BUTTONS.map(|b| i.pointer.button_down(b)),
+            i.focused,
+            i.pointer.latest_pos(),
+        )
+    });
     let (hover, pressed, released, any_down, double, triple, scroll, zoom, space) = ui.input(|i| {
         (
             i.pointer.hover_pos(),
@@ -1389,10 +1407,11 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
 
     // Zoom (pinch, or Ctrl+wheel in xfig's steps) and pan (scroll, space
     // drag, and the middle button when it isn't a tool button).
-    if !over {
+    if !over || !notches.is_finite() || !app.canvas.wheel_zoom.is_finite() {
+        // (A NaN delta would stick and swallow every later notch.)
         app.canvas.wheel_zoom = 0.0;
     }
-    if over {
+    if over && notches.is_finite() {
         app.canvas.wheel_zoom += notches;
         if app.canvas.wheel_zoom.abs() >= 1.0 {
             // xfig's wheel_inc_zoom/wheel_dec_zoom (w_indpanel.c): one
@@ -1421,7 +1440,18 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
             app.engine.view.pan_pixels(f64::from(scroll.x), f64::from(scroll.y));
         }
     }
+    let view1 = app.engine.view;
+    let last_fig = |app: &App| -> Option<Point> {
+        latest
+            .map(|p| view1.to_fig(Point::new(f64::from(p.x - rect.min.x), f64::from(p.y - rect.min.y))))
+            .or(app.canvas.last_sent)
+    };
     if space && (resp.dragged() || app.canvas.panning) && (over || app.canvas.panning) {
+        // A press in progress ends before the view pans (it never got its
+        // release before: the tool stayed mid-press).
+        if let Some(pos) = last_fig(app) {
+            end_press(app, pos);
+        }
         app.canvas.panning = true;
         let d = ui.input(|i| i.pointer.delta());
         app.engine.view.pan_pixels(f64::from(d.x), f64::from(d.y));
@@ -1442,9 +1472,10 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
     if let Some(p) = hover {
         let fp = to_fig(p);
         if let Some(p) = long_press {
-            // Cancel the pending left press, then press and release right.
-            app.canvas.pressing = None;
+            // The touch's left press ends where it began (the engine has it),
+            // then the right button is pressed and released there.
             let fp = to_fig(p);
+            end_press(app, fp);
             send(
                 app,
                 ToolEvent::Press {
@@ -1471,6 +1502,9 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
             }) else {
                 continue;
             };
+            // A second button while one is held: the first ends first, so the
+            // tool never waits for a release that is not coming.
+            end_press(app, fp);
             if button != Button::Right {
                 app.canvas.pressing = Some((*phys, button));
             }
@@ -1504,6 +1538,19 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
             send(app, ToolEvent::TripleClick { pos: fp });
         } else if over && double {
             send(app, ToolEvent::DoubleClick { pos: fp });
+        }
+    }
+    // The release came while the pointer was off the canvas or the window,
+    // or the window lost the focus: the press ends at the last place seen.
+    if let Some((phys, _)) = app.canvas.pressing {
+        let i = BUTTONS.iter().position(|b| *b == phys).unwrap_or(0);
+        let up = released.get(i).copied().unwrap_or(false) || !down.get(i).copied().unwrap_or(false);
+        if up || !focused {
+            if let Some(pos) = last_fig(app) {
+                end_press(app, pos);
+            } else {
+                app.canvas.pressing = None;
+            }
         }
     }
     if app.engine.tool_busy() {

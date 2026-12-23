@@ -4819,3 +4819,36 @@ fn window_areas_have_rects() {
         assert!(r.width() > 0.0 && r.height() > 0.0, "empty rect for {label}");
     }
 }
+
+/// RV6: a press whose release comes while the pointer is off the window
+/// ends there; the rubber band does not stay mid-drag.
+#[test]
+fn a_release_off_the_window_ends_the_press() {
+    let mut h = harness(app());
+    h.state_mut().engine.set_tool(ToolKind::Glue);
+    h.run_steps(2);
+    let none = egui::Modifiers::NONE;
+    let at = pos2(400.0, 400.0);
+    h.hover_at(at);
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: none,
+    });
+    h.run_steps(1);
+    h.hover_at(pos2(500.0, 500.0));
+    h.run_steps(1);
+    assert!(h.state().engine.tool_busy(), "the rubber band is drawn");
+    h.event(egui::Event::PointerGone);
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton {
+        pos: pos2(-5.0, -5.0),
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: none,
+    });
+    h.run_steps(2);
+    assert!(!h.state().engine.tool_busy(), "the press ended");
+}
