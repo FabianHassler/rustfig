@@ -29,6 +29,13 @@ use hayro::kurbo::{Affine, BezPath, Cap, Join, PathEl, Point, Rect};
 use smallvec::smallvec;
 use std::fmt::Write as _;
 
+/// The length of `/picstr` for rows of `n` bytes: a PostScript string holds at
+/// most 65535 bytes (wider images would fail with `limitcheck`); the image
+/// operators read the data in pieces of any length.
+fn picstr(n: usize) -> usize {
+    n.clamp(1, 65535)
+}
+
 /// Largest EPS written for one page, in bytes.
 const MAX_EPS_BYTES: usize = 256 << 20;
 /// Resolution of the image a page falls back to: points to pixels.
@@ -392,7 +399,7 @@ impl PsDevice {
         };
         let _ = writeln!(self.out, "gsave");
         self.matrix(transform);
-        let _ = writeln!(self.out, "/picstr {} string def", w as usize * comps as usize);
+        let _ = writeln!(self.out, "/picstr {} string def", picstr(w as usize * comps as usize));
         let op = if comps == 3 { "false 3 colorimage" } else { "image" };
         let _ = writeln!(self.out, "{w} {h} 8 [1 0 0 1 0 0] {source} {op}");
         self.out.push_str(&samples);
@@ -435,7 +442,7 @@ impl PsDevice {
              /ImageMatrix [1 0 0 1 0 0] /DataSource {source} >>\n\
              /MaskDict << /ImageType 1 /Width {w} /Height {h} /BitsPerComponent 8 /Decode [{MASK_DECODE}] \
              /ImageMatrix [1 0 0 1 0 0] >> >> image",
-            wu * (cu + 1)
+            picstr(wu * (cu + 1))
         );
         self.out.push_str(&samples);
         self.out.push_str("grestore\n");
@@ -748,7 +755,7 @@ impl<'a> Device<'a> for PsDevice {
                             return;
                         }
                         self.matrix(t);
-                        let _ = writeln!(self.out, "/picstr {row} string def");
+                        let _ = writeln!(self.out, "/picstr {} string def", picstr(row));
                         let _ = writeln!(self.out, "{w} {h} false [1 0 0 1 0 0] {source} imagemask");
                         self.out.push_str(&samples);
                         self.out.push_str("grestore\n");
@@ -826,7 +833,7 @@ fn raster_eps(p: &PdfPicture, head: &str, bw: i32, bh: i32) -> Option<PdfEps> {
         num(-h / f64::from(img.height)),
         num(h)
     );
-    let _ = writeln!(dev.out, "/picstr {} string def", img.width as usize * 3);
+    let _ = writeln!(dev.out, "/picstr {} string def", picstr(img.width as usize * 3));
     let _ = writeln!(
         dev.out,
         "{} {} 8 [1 0 0 1 0 0] {{currentfile picstr readhexstring pop}} false 3 colorimage",
@@ -859,5 +866,15 @@ mod tests {
         assert!(e.ps.contains("1 0 0 setrgbcolor"));
         assert!(e.ps.contains("lineto") && e.ps.contains("fill"));
         assert!(e.ps.contains("0 0 1 setrgbcolor") && e.ps.contains("stroke"));
+    }
+}
+
+#[cfg(test)]
+mod picstr_tests {
+    #[test]
+    fn picstr_fits_a_postscript_string() {
+        assert_eq!(super::picstr(30_000 * 3), 65535);
+        assert_eq!(super::picstr(300), 300);
+        assert_eq!(super::picstr(0), 1);
     }
 }
