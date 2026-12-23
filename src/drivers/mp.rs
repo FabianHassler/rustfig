@@ -906,9 +906,23 @@ impl Driver for Mp {
             out.puts(" etex;\n");
         } else {
             out.puts("  picture q;\n");
-            out.puts("  q=thelabel.urt(\"");
-            out.bytes(&s);
-            out.puts("\" infont ");
+            // A MetaPost string cannot hold a double quote: C ends the string
+            // (and the rest runs as MetaPost). `char 34` is the quote; the
+            // joined string goes in parentheses, as `infont` binds tighter
+            // than `&`. Text without a quote is written as C writes it.
+            let quoted = s.contains(&b'"');
+            out.puts(if quoted {
+                "  q=thelabel.urt((\""
+            } else {
+                "  q=thelabel.urt(\""
+            });
+            for (i, part) in s.split(|&b| b == b'"').enumerate() {
+                if i > 0 {
+                    out.puts("\" & char 34 & \"");
+                }
+                out.bytes(part);
+            }
+            out.puts(if quoted { "\") infont " } else { "\" infont " });
             if t.font < 0 {
                 out.puts("defaultfont");
             } else {

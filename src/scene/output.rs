@@ -276,7 +276,7 @@ pub fn write_with_notes(
                 text = preview::set_bbox(&text, bbox);
             }
             match page.preview {
-                None => text.into_bytes(),
+                None => text,
                 Some(kind) => {
                     let at = page
                         .layout
@@ -291,7 +291,7 @@ pub fn write_with_notes(
                         Err(e) => {
                             notes.push(e);
                             notes.push("No preview will be produced".into());
-                            text.into_bytes()
+                            text
                         }
                     }
                 }

@@ -233,12 +233,36 @@ pub fn ascii85_encode(out: &mut String, data: &[u8]) {
     }
 }
 
+/// `s` for the inside of a PostScript string: `(`, `)`, `\` and control
+/// characters escaped; everything else as it is.
+fn ps_string_body(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '(' | ')' | '\\' => {
+                o.push('\\');
+                o.push(c);
+            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
+                let _ = write!(o, "\\{:03o}", c as u32);
+            }
+            c => o.push(c),
+        }
+    }
+    o
+}
+
 /// `JPEGtoPS` in its ASCII85 mode: the EPS wrapper with the compressed
 /// data. `filename` is the picture's name in the figure, `date` the
 /// creation date (`None` leaves the line out), `version` the version
 /// fig2dev reports.
 pub fn jpeg_to_ps(info: &JpegInfo, filename: &str, date: Option<&str>, data: &[u8]) -> String {
     let mut o = String::with_capacity(data.len() / 4 * 5 + 1500);
+    // The name goes into a comment and into a PostScript string: a line end
+    // would end the comment, a parenthesis or backslash the string (the rest
+    // would run as PostScript). C writes the name as it is.
+    let filename = &filename.replace(['\r', '\n', '\x0c'], " ");
+    let in_string = ps_string_body(filename);
     let (w, h) = (info.width, info.height);
     let space = match info.components {
         1 => "Gray",
@@ -256,7 +280,7 @@ pub fn jpeg_to_ps(info: &JpegInfo, filename: &str, date: Option<&str>, data: &[u
     o.push_str("/languagelevel where {pop languagelevel 2 lt}{true} ifelse {\n");
     let _ = writeln!(
         o,
-        "  (JPEG file '{filename}' needs PostScript Level 2!\\n) dup print flush"
+        "  (JPEG file '{in_string}' needs PostScript Level 2!\\n) dup print flush"
     );
     o.push_str("  /Helvetica findfont 20 scalefont setfont 100 100 moveto show showpage stop\n} if\n");
     o.push_str("save\n/RawData currentfile /ASCII85Decode filter def\n");

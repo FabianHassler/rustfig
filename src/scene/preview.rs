@@ -108,19 +108,19 @@ pub fn user_bbox(b: UserBox<'_>, metric: bool, fllx: f64, flly: f64, furx: f64, 
 
 /// Replace the `%%BoundingBox` line of EPS text (and drop the hi-res one,
 /// which would contradict it).
-pub fn set_bbox(ps: &str, bb: [i32; 4]) -> String {
-    let mut out = String::with_capacity(ps.len());
+pub fn set_bbox(ps: &[u8], bb: [i32; 4]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(ps.len());
     let mut done = false;
-    for line in ps.split_inclusive('\n') {
-        if line.starts_with("%%HiResBoundingBox:") {
+    for line in ps.split_inclusive(|&b| b == b'\n') {
+        if line.starts_with(b"%%HiResBoundingBox:") {
             continue;
         }
-        if !done && line.starts_with("%%BoundingBox:") {
+        if !done && line.starts_with(b"%%BoundingBox:") {
             done = true;
-            out.push_str(&format!("%%BoundingBox: {} {} {} {}\n", bb[0], bb[1], bb[2], bb[3]));
+            out.extend_from_slice(format!("%%BoundingBox: {} {} {} {}\n", bb[0], bb[1], bb[2], bb[3]).as_bytes());
             continue;
         }
-        out.push_str(line);
+        out.extend_from_slice(line);
     }
     out
 }
@@ -487,23 +487,27 @@ fn tiff(width: u32, height: u32, color: bool, pixels: &[u8]) -> Vec<u8> {
 /// document) as `genps_end` does. The TIFF previews come with the DOS EPS
 /// header (`C5D0D3C6`, the PostScript part at byte 30), the PostScript up
 /// to its `%%Trailer`, the TIFF, a newline and then the trailer.
-pub fn attach(kind: PreviewKind, ps: &str, canvas: &Canvas, eps_flag: bool) -> Result<Vec<u8>, String> {
+pub fn attach(kind: PreviewKind, ps: &[u8], canvas: &Canvas, eps_flag: bool) -> Result<Vec<u8>, String> {
     match kind {
         PreviewKind::Ascii => {
             // After the header comments (after the setup of a PostScript
             // page document), ahead of the rest.
-            let marker = if eps_flag { "%%EndComments\n" } else { "%%EndSetup\n" };
-            let Some((head, rest)) = ps.find(marker).and_then(|i| ps.split_at_checked(i + marker.len())) else {
+            let marker: &[u8] = if eps_flag { b"%%EndComments\n" } else { b"%%EndSetup\n" };
+            let Some((head, rest)) = ps
+                .windows(marker.len())
+                .position(|w| w == marker)
+                .and_then(|i| ps.split_at_checked(i + marker.len()))
+            else {
                 return Err("no place for the preview in the PostScript".into());
             };
             let (w, h) = (canvas.width as i32 - 1, canvas.height as i32 - 1);
-            let mut out = String::with_capacity(ps.len() + canvas.rgb.len() / 8);
-            out.push_str(head);
-            out.push_str(&format!("%%BeginPreview: {w} {h} 1 {h}\n"));
-            out.push_str(&append_hex(&canvas.mono_bits(), w, h));
-            out.push_str("%%EndPreview\n");
-            out.push_str(rest);
-            Ok(out.into_bytes())
+            let mut out = Vec::with_capacity(ps.len() + canvas.rgb.len() / 8);
+            out.extend_from_slice(head);
+            out.extend_from_slice(format!("%%BeginPreview: {w} {h} 1 {h}\n").as_bytes());
+            out.extend_from_slice(append_hex(&canvas.mono_bits(), w, h).as_bytes());
+            out.extend_from_slice(b"%%EndPreview\n");
+            out.extend_from_slice(rest);
+            Ok(out)
         }
         PreviewKind::TiffMono | PreviewKind::TiffColor => {
             let color = kind == PreviewKind::TiffColor;
@@ -513,7 +517,11 @@ pub fn attach(kind: PreviewKind, ps: &str, canvas: &Canvas, eps_flag: bool) -> R
                 color,
                 &if color { canvas.rgb.clone() } else { canvas.mono_bits() },
             );
-            let cut = ps.rfind("%%Trailer\n").unwrap_or(ps.len());
+            let trailer_at = b"%%Trailer\n";
+            let cut = ps
+                .windows(trailer_at.len())
+                .rposition(|w| w == trailer_at)
+                .unwrap_or(ps.len());
             let (body, trailer) = ps.split_at(cut);
             let (epslen, tiflen) = (body.len() as u32, tif.len() as u32);
             let mut out = vec![0xC5, 0xD0, 0xD3, 0xC6];
@@ -524,10 +532,10 @@ pub fn attach(kind: PreviewKind, ps: &str, canvas: &Canvas, eps_flag: bool) -> R
             putword(&mut out, epslen.saturating_add(30));
             putword(&mut out, tiflen);
             out.extend_from_slice(&[0xFF, 0xFF]);
-            out.extend_from_slice(body.as_bytes());
+            out.extend_from_slice(body);
             out.extend_from_slice(&tif);
             out.push(b'\n');
-            out.extend_from_slice(trailer.as_bytes());
+            out.extend_from_slice(trailer);
             Ok(out)
         }
     }
@@ -644,7 +652,7 @@ mod tests {
         let mut c = Canvas::white(32, 14).unwrap();
         c.paste(&[0; 3], 1, 1, 5, 5);
         let ps = "%!PS-Adobe-3.0 EPSF-3.0\n%%EndComments\nshowpage\n%%Trailer\n%%EOF\n";
-        let out = attach(PreviewKind::TiffMono, ps, &c, true).unwrap();
+        let out = attach(PreviewKind::TiffMono, ps.as_bytes(), &c, true).unwrap();
         let w = |i: usize| u32::from_le_bytes([out[i], out[i + 1], out[i + 2], out[i + 3]]) as usize;
         assert_eq!(&out[..4], &[0xC5, 0xD0, 0xD3, 0xC6]);
         assert_eq!(w(4), 30);

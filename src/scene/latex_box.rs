@@ -12,7 +12,7 @@ pub fn to_box(comments: &[Vec<u8>], bounds: &Rect, scale: f64) -> Vec<u8> {
     let mut out = Vec::new();
     for c in comments {
         out.extend_from_slice(b"%  ");
-        out.extend_from_slice(c);
+        out.extend_from_slice(&crate::gendev::one_line(c));
         out.extend_from_slice(b" \n");
     }
     let inches = |d: f64| d * scale / FIG_PER_INCH;

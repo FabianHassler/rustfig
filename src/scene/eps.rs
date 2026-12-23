@@ -23,6 +23,9 @@ use std::fmt::Write as _;
 
 struct Ctx {
     out: String,
+    /// Bytes to insert into `out` as they are, at the offset given (an
+    /// embedded EPS file is not necessarily UTF-8).
+    raw: Vec<(usize, Vec<u8>)>,
     /// Fig units → points.
     k: f64,
     min_x: f64,
@@ -326,7 +329,7 @@ fn figure_comments(out: &mut String, meta: &Meta<'_>) {
     }
     out.push_str("%\n");
     for c in meta.comments {
-        let _ = writeln!(out, "%  {c} ");
+        let _ = writeln!(out, "%  {} ", crate::gendev::one_line_str(c));
     }
     out.push_str("%\n");
 }
@@ -871,7 +874,7 @@ pub fn to_eps(
     background: Option<Rgba>,
     meta: &Meta<'_>,
     embeds: &std::collections::BTreeMap<String, EmbeddedEps>,
-) -> String {
+) -> Vec<u8> {
     let b = if bounds.is_empty() {
         Rect::new(Point::ZERO, Point::new(1.0, 1.0))
     } else {
@@ -881,6 +884,7 @@ pub fn to_eps(
     let k = 72.0 / 1200.0 * scale;
     let mut c = Ctx {
         out: String::new(),
+        raw: Vec::new(),
         k,
         min_x: b.min.x,
         max_y: b.max.y,
@@ -894,6 +898,7 @@ pub fn to_eps(
     let (w, h) = (b.width() * k, b.height() * k);
     draw_prims(&mut c, scene, embeds);
     let body = std::mem::take(&mut c.out);
+    let body_raw = std::mem::take(&mut c.raw);
     c.out.push_str("%!PS-Adobe-3.0 EPSF-3.0\n");
     dsc_head(&mut c.out, meta);
     let _ = writeln!(c.out, "%%BoundingBox: 0 0 {} {}", w.ceil() as i64, h.ceil() as i64);
@@ -918,9 +923,27 @@ pub fn to_eps(
         c.rgb(bg);
         let _ = writeln!(c.out, "0 0 {} {} rectfill", n(w), n(h));
     }
+    let base = c.out.len();
+    c.raw = body_raw.into_iter().map(|(at, v)| (base + at, v)).collect();
     c.out.push_str(&body);
     c.out.push_str("restore\nshowpage\n%%Trailer\n%%EOF\n");
-    c.out
+    splice(&c.out, &c.raw)
+}
+
+/// `out` with the byte strings of `raw` inserted at their offsets (in
+/// ascending order, on character boundaries).
+fn splice(out: &str, raw: &[(usize, Vec<u8>)]) -> Vec<u8> {
+    let bytes = out.as_bytes();
+    let mut res = Vec::with_capacity(bytes.len() + raw.iter().map(|(_, v)| v.len()).sum::<usize>());
+    let mut last = 0;
+    for (at, v) in raw {
+        let at = (*at).clamp(last, bytes.len());
+        res.extend_from_slice(bytes.get(last..at).unwrap_or_default());
+        res.extend_from_slice(v);
+        last = at;
+    }
+    res.extend_from_slice(bytes.get(last..).unwrap_or_default());
+    res
 }
 
 /// Render a scene as a DSC PostScript document on `layout`'s pages:
@@ -935,7 +958,7 @@ pub fn to_ps(
     meta: &Meta<'_>,
     embeds: &std::collections::BTreeMap<String, EmbeddedEps>,
     layout: &PageLayout,
-) -> String {
+) -> Vec<u8> {
     let b = if bounds.is_empty() {
         Rect::new(Point::ZERO, Point::new(1.0, 1.0))
     } else {
@@ -945,6 +968,7 @@ pub fn to_ps(
     let k = 72.0 / 1200.0 * scale;
     let mut c = Ctx {
         out: String::new(),
+        raw: Vec::new(),
         k,
         min_x: b.min.x,
         max_y: b.max.y,
@@ -961,6 +985,8 @@ pub fn to_ps(
     }
     draw_prims(&mut c, scene, embeds);
     let body = std::mem::take(&mut c.out);
+    let body_raw = std::mem::take(&mut c.raw);
+    let mut raw = Vec::new();
     let lf = std::mem::take(&mut c.lf);
     let composite = c.composite;
     let (pw, ph) = (layout.width, layout.height);
@@ -1004,11 +1030,13 @@ pub fn to_ps(
             "newpath 0 0 moveto {pw} 0 lineto {pw} {ph} lineto 0 {ph} lineto closepath clip newpath"
         );
         let _ = writeln!(o, "{} {} translate", n(*tx), n(*ty));
+        let base = o.len();
+        raw.extend(body_raw.iter().map(|(at, v)| (base + at, v.clone())));
         o.push_str(&body);
         o.push_str("restore\nshowpage\n");
     }
     o.push_str("%%Trailer\n%%EOF\n");
-    c.out
+    splice(&c.out, &raw)
 }
 
 /// Embeds a PDF page converted to EPS (`%%BoundingBox: 0 0 w h`, the page
@@ -1074,15 +1102,17 @@ fn embed(c: &mut Ctx, corners: &[Point; 4], flipped: bool, e: &EmbeddedEps) {
     let [tl, _, br, _] = *corners;
     let jpeg = e.jpeg.as_ref();
     let date = c.date.clone();
+    // The name goes into comments: a line end in it would end the comment.
+    let title = e.title.replace(['\r', '\n', '\x0c'], " ");
     let o = &mut c.out;
     o.push_str("%\n% pen to black in case this eps object doesn't set color first\n0 0 0 setrgbcolor\n");
     if jpeg.is_some() {
         // readjpg.c's comment
-        let _ = writeln!(o, "% Begin Imported JPEG File: {}\n", e.title);
+        let _ = writeln!(o, "% Begin Imported JPEG File: {}\n", title);
         o.push_str("newpath gsave\n");
     } else {
-        let _ = writeln!(o, "% Begin Imported EPS File: {}", e.title);
-        let _ = writeln!(o, "%%BeginDocument: {}", e.title);
+        let _ = writeln!(o, "% Begin Imported EPS File: {}", title);
+        let _ = writeln!(o, "%%BeginDocument: {}", title);
         o.push_str("%\nnewpath gsave\n");
     }
     // Fig coordinates, as genps works in them.
@@ -1112,9 +1142,9 @@ fn embed(c: &mut Ctx, corners: &[Point; 4], flipped: bool, e: &EmbeddedEps) {
         // genps: the picture's size in bits, then JPEGtoPS's EPS
         o.push_str("% JPEG image follows:\n");
         let _ = writeln!(o, "{purx} {pury} sc");
-        o.push_str(&readjpg::jpeg_to_ps(&j.info, &e.title, date.as_deref(), &j.data));
+        o.push_str(&readjpg::jpeg_to_ps(&j.info, &title, date.as_deref(), &j.data));
         o.push_str("restore grestore\n%\n");
-        let _ = writeln!(o, "% End Imported PIC File: {}", e.title);
+        let _ = writeln!(o, "% End Imported PIC File: {}", title);
         o.push_str("%\n");
         return;
     }
@@ -1123,12 +1153,14 @@ fn embed(c: &mut Ctx, corners: &[Point; 4], flipped: bool, e: &EmbeddedEps) {
         "newpath {pllx} {plly} moveto {purx} {plly} lineto {purx} {pury} lineto {pllx} {pury} lineto closepath clip newpath"
     );
     o.push_str("countdictstack\nmark\n/showpage {} def\n/setpagedevice {pop} def\n% EPS file follows:\n");
-    o.push_str(&String::from_utf8_lossy(&e.ps));
-    if !o.ends_with('\n') {
+    // The file as it is: a Latin-1 or binary EPS must not pass through UTF-8.
+    c.raw.push((c.out.len(), e.ps.clone()));
+    let o = &mut c.out;
+    if e.ps.last().is_some_and(|&b| b != b'\n') {
         o.push('\n');
     }
     o.push_str("\ncleartomark\ncountdictstack exch sub { end } repeat\nrestore grestore\n%\n");
-    let _ = writeln!(o, "% End Imported PIC File: {}", e.title);
+    let _ = writeln!(o, "% End Imported PIC File: {}", title);
     o.push_str("%%EndDocument\n%\n");
 }
 

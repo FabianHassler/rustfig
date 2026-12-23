@@ -111,6 +111,21 @@ pub struct Pic {
     failed: bool,
 }
 
+/// A text inside a pic string. C writes it as it is, so a double quote ends
+/// the string (a syntax error, or the rest runs as pic). A quote becomes
+/// `\"`, which pic reads as a quote; a backslash directly before a quote or
+/// at the end of the text (it would swallow the closing quote) becomes
+/// troff's `\e`. Other backslashes stay: they are troff escapes (`\fB`).
+fn put_pic_string(out: &mut Out, text: &[u8]) {
+    for (i, &b) in text.iter().enumerate() {
+        match b {
+            b'"' => out.puts("\\\""),
+            b'\\' if matches!(text.get(i + 1), None | Some(b'"')) => out.puts("\\e"),
+            b => out.bytes(&[b]),
+        }
+    }
+}
+
 impl Default for Pic {
     fn default() -> Pic {
         Pic {
@@ -607,10 +622,10 @@ impl Driver for Pic {
         let x = self.inch(t.base_x);
         if self.opt_no_unps {
             out.puts("\"");
-            out.bytes(&t.raw);
+            put_pic_string(out, &t.raw);
             fprintf!(out, "\" at {x:.3},{y:.3} {tpos}\n.ft \n.ps \n");
         } else {
-            out.bytes(&t.raw);
+            put_pic_string(out, &t.raw);
             fprintf!(out, "\\fP\" at {x:.3},{y:.3} {tpos}\n");
         }
         Ok(())

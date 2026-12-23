@@ -332,7 +332,28 @@ fn put_sanitized_char(out: &mut Out, c: u8) {
         b'<' => out.puts("&lt;"),
         b'>' => out.puts("&gt;"),
         b'&' => out.puts("&amp;"),
+        // not allowed in XML 1.0 (C writes them, and the file does not parse)
+        0..=8 | 0x0b | 0x0c | 0x0e..=0x1f => {}
         c => out.bytes(&[c]),
+    }
+}
+
+/// `bytes` as the value of an attribute in double quotes: `& < > "` escaped,
+/// line ends as character references, other control characters left out.
+fn put_attr(out: &mut Out, bytes: &[u8]) {
+    for &c in bytes {
+        match c {
+            b'&' => out.puts("&amp;"),
+            b'<' => out.puts("&lt;"),
+            b'>' => out.puts("&gt;"),
+            b'"' => out.puts("&quot;"),
+            b'\'' => out.puts("&apos;"),
+            b'\n' => out.puts("&#10;"),
+            b'\r' => out.puts("&#13;"),
+            b'\t' => out.puts("&#9;"),
+            0..=0x1f => {}
+            c => out.bytes(&[c]),
+        }
     }
 }
 
@@ -388,7 +409,20 @@ fn installed_font(ctx: &mut Ctx, t: &Text, fig_family: &str) -> Option<(String, 
 fn print_svgcomments(out: &mut Out, s1: &str, comments: &[crate::object::Comment], s2: &str) {
     for c in comments {
         out.puts(s1);
-        put_sanitized(out, xml_bytes(&c.raw, &c.text));
+        let bytes = xml_bytes(&c.raw, &c.text);
+        if s1.starts_with("<!--") {
+            // `--` may not occur inside an XML comment
+            let mut prev = 0u8;
+            for &b in bytes {
+                if b == b'-' && prev == b'-' {
+                    out.puts(" ");
+                }
+                put_sanitized_char(out, b);
+                prev = b;
+            }
+        } else {
+            put_sanitized(out, bytes);
+        }
         out.puts(s2);
     }
 }
@@ -867,7 +901,7 @@ impl Driver for SvgDriver {
             };
             out.puts("<!-- Image -->\n");
             out.puts("<image xlink:href=\"file:");
-            out.bytes(xml_bytes(pic.name_bytes(), &pic.file));
+            put_attr(out, xml_bytes(pic.name_bytes(), &pic.file));
             out.puts("\" preserveAspectRatio=\"none\"\n");
             let (mut px, mut py) = (p1.x, p1.y);
             let mut width = p3.x.wrapping_sub(px);

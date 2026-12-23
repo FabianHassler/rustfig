@@ -413,6 +413,10 @@ fn rich_fig(pic: &std::path::Path) -> Vec<u8> {
     s.push_str("4 1 32 50 -1 2 14 0.5236 2 150 405 900 2400 $x^2$ \\\\textbf{y}\\001\n");
     s.push_str("4 2 0 50 -1 -1 10 1.5708 6 150 405 2400 2400 \u{e4}\u{f6}\u{df}\u{20ac} <&>\\001\n");
     s.push_str("4 0 0 50 -1 32 12 0.0000 4 150 405 300 2800 abc\\001\n");
+    // quotes, brackets, backslashes and a carriage return in a comment: the
+    // characters that end a string or a comment in the output languages
+    s.push_str("#  a\rb %%x \\input{y} -- --> ]]>\n");
+    s.push_str("4 0 0 50 -1 4 12 0.0000 4 150 405 300 3200 say \"hi\" [exec x] $y 'q' \\\\' \\\\\\001\n");
     s.push_str("-6\n");
     s.push_str(&format!(
         "2 5 0 1 0 -1 60 -1 -1 0.000 0 0 -1 0 0 5\n\t 0 {}\n\t 3000 0 4200 0 4200 900 3000 900 3000 0\n",

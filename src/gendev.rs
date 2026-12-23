@@ -783,12 +783,37 @@ fn convert_into(ctx: &mut Ctx, dev: &mut dyn Driver, objects: &Compound, out: &m
     dev.end(ctx, out)
 }
 
+/// A comment as one line of output: a carriage return, line feed or form
+/// feed inside it becomes a blank. C copies them, and TeX, PostScript and
+/// troff take a carriage return or form feed as the end of the comment, so
+/// the rest of the text would run as source (`\input`, `\write18`, PostScript
+/// operators). The reader already takes the carriage return of a DOS line
+/// end off, so ordinary comments come back unchanged.
+pub fn one_line(raw: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let bad = |b: &u8| matches!(b, b'\r' | b'\n' | 0x0c);
+    if !raw.iter().any(bad) {
+        return std::borrow::Cow::Borrowed(raw);
+    }
+    std::borrow::Cow::Owned(raw.iter().map(|b| if bad(b) { b' ' } else { *b }).collect())
+}
+
+/// [`one_line`] for text.
+pub fn one_line_str(s: &str) -> std::borrow::Cow<'_, str> {
+    match one_line(s.as_bytes()) {
+        std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Borrowed(s),
+        // only ASCII bytes changed, so the text stays UTF-8
+        std::borrow::Cow::Owned(v) => {
+            String::from_utf8(v).map_or(std::borrow::Cow::Borrowed(s), std::borrow::Cow::Owned)
+        }
+    }
+}
+
 /// Print the comments (`print_comments`): `"{pre} {comment} {post}"` per
 /// comment.
 pub fn print_comments(out: &mut Out, pre: &str, comments: &[crate::object::Comment], post: &str) {
     for c in comments {
         crate::fprintf!(out, "{pre} ");
-        out.bytes(&c.raw);
+        out.bytes(&one_line(&c.raw));
         crate::fprintf!(out, " {post}\n");
     }
 }

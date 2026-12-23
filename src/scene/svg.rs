@@ -481,6 +481,27 @@ fn sanitized(s: &str) -> String {
             '<' => o.push_str("&lt;"),
             '>' => o.push_str("&gt;"),
             '&' => o.push_str("&amp;"),
+            c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// `s` as the value of an attribute in double quotes.
+fn attr(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '"' => o.push_str("&quot;"),
+            '\'' => o.push_str("&apos;"),
+            '\n' => o.push_str("&#10;"),
+            '\r' => o.push_str("&#13;"),
+            '\t' => o.push_str("&#9;"),
+            c if (c as u32) < 0x20 => {}
             c => o.push(c),
         }
     }
@@ -522,7 +543,8 @@ fn linked_image(out: &mut String, file: &str, p1: (i32, i32), p3: (i32, i32), fl
     let cy = py.wrapping_add(height / 2);
     let _ = writeln!(
         out,
-        "<!-- Image -->\n<image xlink:href=\"file:{file}\" preserveAspectRatio=\"none\""
+        "<!-- Image -->\n<image xlink:href=\"file:{}\" preserveAspectRatio=\"none\"",
+        attr(file)
     );
     if flipped {
         let _ = writeln!(

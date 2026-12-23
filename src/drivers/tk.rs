@@ -1456,8 +1456,20 @@ impl Driver for Tk {
         } else {
             fprintf!(out, "{c} create text {x}i {y}i -text \"");
         }
-        for &b in bytes {
-            if b == quote {
+        // C only puts a backslash before the quote character. In a Tcl
+        // string, `[` and `$` run commands (`[exec ...]`) when the script is
+        // sourced, and a backslash starts an escape; in a Perl single-quoted
+        // string a backslash before the closing quote (or before another
+        // backslash) swallows the quote. Written so the text comes out as
+        // typed; text without these characters is unchanged.
+        for (i, &b) in bytes.iter().enumerate() {
+            let next = bytes.get(i + 1).copied();
+            let escape = if ptk {
+                b == quote || (b == b'\\' && matches!(next, None | Some(b'\\') | Some(b'\'')))
+            } else {
+                matches!(b, b'"' | b'\\' | b'$' | b'[')
+            };
+            if escape {
                 out.bytes(b"\\");
             }
             out.bytes(&[b]);
