@@ -187,6 +187,11 @@ pub struct FigurePreview {
 }
 
 impl FigurePreview {
+    /// The objects drawn, counting a compound's members.
+    pub fn leaves(&self) -> usize {
+        self.doc.leaf_count()
+    }
+
     /// The JSON the `file.preview` command returns.
     pub fn json(&self) -> Value {
         json!({

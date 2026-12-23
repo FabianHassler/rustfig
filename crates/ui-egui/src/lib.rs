@@ -905,9 +905,13 @@ impl App {
         }
         self.ui_open = control::open_state(self, ctx);
         let reqs = match &self.control {
-            Some(s) => s.drain(),
+            Some(s) => s.drain(MAX_REQUESTS_PER_FRAME),
             None => return,
         };
+        if reqs.len() == MAX_REQUESTS_PER_FRAME {
+            // More may be waiting: the next frame takes them.
+            ctx.request_repaint();
+        }
         for r in reqs {
             if r.method == "ui.screenshot" {
                 let path = r
@@ -947,6 +951,9 @@ impl App {
         }
     }
 }
+
+/// Control requests handled in one frame (#34 of the 2026-12-23 review).
+const MAX_REQUESTS_PER_FRAME: usize = 16;
 
 /// Tooltip delay with balloons on (xfig's `balloon_delay`, in ms; egui's
 /// default when unset) and a delay that never passes with them off.

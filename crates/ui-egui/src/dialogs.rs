@@ -206,6 +206,44 @@ pub struct ExportPreview {
     pub key: String,
     pub texture: Option<egui::TextureHandle>,
     pub error: Option<String>,
+    /// A changed key and when it was first seen: the picture is made once
+    /// the settings stay unchanged for [`PREVIEW_DELAY`] (each keystroke in
+    /// a field made a whole export on the UI thread).
+    pub pending: Option<(String, f64)>,
+}
+
+/// Seconds the settings must stay unchanged before a preview is made again.
+pub const PREVIEW_DELAY: f64 = 0.3;
+
+/// Whether a preview for `key` may be made now: at once when nothing is
+/// shown yet (`first`), else once `key` has been the same for
+/// [`PREVIEW_DELAY`]; until then the panel keeps the old picture and asks
+/// for a repaint when the time is up.
+pub(crate) fn preview_settled(
+    pending: &mut Option<(String, f64)>,
+    key: &str,
+    first: bool,
+    ctx: &egui::Context,
+) -> bool {
+    if first {
+        *pending = None;
+        return true;
+    }
+    let now = ctx.input(|i| i.time);
+    let since = match pending {
+        Some((k, t)) if k == key => *t,
+        _ => {
+            *pending = Some((key.to_string(), now));
+            now
+        }
+    };
+    let left = PREVIEW_DELAY - (now - since);
+    if left <= 0.0 {
+        *pending = None;
+        return true;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.clamp(0.0, PREVIEW_DELAY)));
+    false
 }
 
 impl std::fmt::Debug for ExportPreview {
@@ -3953,19 +3991,29 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
         app.dialogs.export.preview.key.clear();
         return;
     }
-    let st = app.dialogs.export.clone();
-    let key = format!(
-        "{}|{}|{}|{}|{:?}",
-        app.engine.revision(),
-        st.format,
-        st.magnification,
-        st.active_layers_only && st.whole_figure_bounds,
-        st.settings
-    );
-    if st.preview.key == key {
+    let key = {
+        // Read in place: the panel's state is cloned only when a new
+        // picture is made, not every frame.
+        let st = &app.dialogs.export;
+        format!(
+            "{}|{}|{}|{}|{:?}",
+            app.engine.revision(),
+            st.format,
+            st.magnification,
+            st.active_layers_only && st.whole_figure_bounds,
+            st.settings
+        )
+    };
+    let pv = &mut app.dialogs.export.preview;
+    if pv.key == key {
         return;
     }
-    app.dialogs.export.preview.key = key;
+    let first = pv.texture.is_none() && pv.error.is_none();
+    if !preview_settled(&mut pv.pending, &key, first, ctx) {
+        return;
+    }
+    pv.key = key;
+    let st = app.dialogs.export.clone();
     let units = app.engine.doc().settings.units;
     let (w, h, unit) = figure_size(&app.engine.doc_bounds(), units, st.magnification);
     let inches = w.max(h) / if unit == "cm" { 2.54 } else { 1.0 };
@@ -4820,5 +4868,41 @@ mod tests {
         ] {
             assert!(super::PICTURE_EXTS.contains(&ext), "{ext}");
         }
+    }
+}
+
+#[cfg(test)]
+mod preview_delay_tests {
+    use super::preview_settled;
+
+    /// RV13: a preview is made at once when nothing is shown, then only once
+    /// the settings stay unchanged for PREVIEW_DELAY (each keystroke made a
+    /// whole export on the UI thread before).
+    #[test]
+    fn previews_wait_for_the_settings_to_settle() {
+        let ctx = egui::Context::default();
+        let at = |t: f64| {
+            let input = egui::RawInput {
+                time: Some(t),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |_| {});
+        };
+        let mut pending = None;
+        at(0.0);
+        assert!(preview_settled(&mut pending, "a", true, &ctx), "the first at once");
+        assert!(!preview_settled(&mut pending, "b", false, &ctx));
+        at(0.1);
+        assert!(!preview_settled(&mut pending, "b", false, &ctx));
+        at(0.2);
+        assert!(
+            !preview_settled(&mut pending, "c", false, &ctx),
+            "changed again: the wait starts over"
+        );
+        at(0.45);
+        assert!(!preview_settled(&mut pending, "c", false, &ctx));
+        at(0.55);
+        assert!(preview_settled(&mut pending, "c", false, &ctx));
+        assert!(pending.is_none());
     }
 }

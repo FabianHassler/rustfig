@@ -94,15 +94,24 @@ impl FilePanel {
             .ok_or_else(|| "the file name is not text".to_string())
             .and_then(|p| file_panel::preview_figure(units, p).map_err(|e| e.message))
             .map(|fig| {
-                let tex = fig.render(PREVIEW as u32 * 2, PREVIEW as u32 * 2).map(|(w, h, rgba)| {
-                    let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-                    ctx.load_texture("file-panel-preview", img, egui::TextureOptions::LINEAR)
-                });
+                // A huge figure is not drawn: it would stall the panel on
+                // each click (its size and comments still show).
+                let tex = (fig.leaves() <= MAX_PREVIEW_LEAVES)
+                    .then(|| {
+                        fig.render(PREVIEW as u32 * 2, PREVIEW as u32 * 2).map(|(w, h, rgba)| {
+                            let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+                            ctx.load_texture("file-panel-preview", img, egui::TextureOptions::LINEAR)
+                        })
+                    })
+                    .flatten();
                 (fig, tex)
             });
         self.loaded = Some(Loaded { path, result });
     }
 }
+
+/// Largest figure (objects) the panel draws a preview of, as the Export panel.
+const MAX_PREVIEW_LEAVES: usize = 20_000;
 
 fn home() -> Option<String> {
     std::env::var_os("HOME")
@@ -432,13 +441,17 @@ fn preview_column(ui: &mut Ui, fp: &FilePanel) {
                 egui::Color32::WHITE,
             );
         }
-        Some(Ok((_, None))) => {
+        Some(Ok((f, None))) => {
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "(empty figure)",
+                if f.leaves() > MAX_PREVIEW_LEAVES {
+                    "(too large for a preview)"
+                } else {
+                    "(empty figure)"
+                },
                 egui::FontId::proportional(12.0),
-                egui::Color32::GRAY,
+                tk.muted,
             );
         }
         Some(Err(e)) => {

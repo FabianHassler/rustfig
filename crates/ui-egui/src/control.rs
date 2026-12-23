@@ -98,9 +98,11 @@ impl Server {
     }
 
     /// Pending requests (non-blocking).
-    pub fn drain(&self) -> Vec<Request> {
+    /// At most `max` queued requests, oldest first; the rest wait for the
+    /// next frame (all in one frame froze the window behind a flood).
+    pub fn drain(&self, max: usize) -> Vec<Request> {
         match self.rx.lock() {
-            Ok(rx) => rx.try_iter().collect(),
+            Ok(rx) => rx.try_iter().take(max).collect(),
             Err(_) => Vec::new(),
         }
     }
@@ -360,7 +362,7 @@ mod tests {
         let answered = Arc::new(AtomicUsize::new(0));
         let n = answered.clone();
         std::thread::spawn(move || loop {
-            for r in srv.drain() {
+            for r in srv.drain(usize::MAX) {
                 n.fetch_add(1, Ordering::SeqCst);
                 let _ = r.reply.send(json!({"id": r.id, "result": "pong"}).to_string());
             }

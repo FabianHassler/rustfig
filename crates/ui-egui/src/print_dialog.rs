@@ -32,6 +32,9 @@ pub struct PreviewState {
     page_key: String,
     pub texture: Option<egui::TextureHandle>,
     pub error: Option<String>,
+    /// A changed key waiting for the settings to settle (as the export
+    /// preview's, `crate::dialogs::PREVIEW_DELAY`).
+    pending: Option<(String, f64)>,
 }
 
 impl std::fmt::Debug for PreviewState {
@@ -343,7 +346,13 @@ fn refresh_preview(app: &mut App, ctx: &egui::Context) {
         (d.magnification, d.paper, d.orientation, d.center, d.multiple_pages),
         app.engine.doc().leaf_count()
     );
-    if st.preview.key != key {
+    let first = st.preview.pdf.is_empty() && st.preview.error.is_none();
+    let settle = st.preview.key != key;
+    if settle && !crate::dialogs::preview_settled(&mut app.dialogs.print.preview.pending, &key, first, ctx) {
+        return;
+    }
+    let st = &app.dialogs.print;
+    if settle {
         let settings = st.settings.clone();
         let p = &mut app.dialogs.print.preview;
         p.key = key;
