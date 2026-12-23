@@ -265,6 +265,15 @@ fn picture_seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("ppm-p3", b"P3\n2 2\n65535\n0 0 0 65535 1 2\n3 4 5 6 7 8\n".to_vec()),
         ("pcx", pcx()),
         ("pcx-planar", pcx_planar()),
+        // 128 bytes, a line far longer than the width, the rest read as 0xff
+        ("pcx-eof", {
+            let mut v = vec![0u8; 128];
+            v[..4].copy_from_slice(&[10, 5, 1, 1]);
+            v[10..12].copy_from_slice(&299u16.to_le_bytes());
+            v[65] = 1;
+            v[66..68].copy_from_slice(&0xffffu16.to_le_bytes());
+            v
+        }),
         ("xbm", b"#define a_width 9\n#define a_height 2\n#define a_x_hot 1\nstatic unsigned char a_bits[] = {\n 0x01, 0xff, 0x80, 0x0f };\n".to_vec()),
         ("xpm", b"/* XPM */\nstatic char *a[] = {\n\"3 2 3 1\",\n\". c None\",\n\"# c #ff0000\",\n\"+ c gray50\",\n\".#+\",\n\"+#.\"};\n".to_vec()),
         ("xpm-2", b"/* XPM */\nstatic char *b[] = {\"2 1 2 2\", \"aa c red\", \"bb s x c #0000FFFF0000\", \"aabb\"};".to_vec()),

@@ -157,6 +157,13 @@ pub fn open_stream_pic(ctx: &Ctx, pic: &Pic) -> Result<PicStream, String> {
 
 fn open_path(_ctx: &Ctx, wanted: PathBuf, name: &str) -> Result<PicStream, String> {
     let (path, compression) = file_on_disk(&wanted).ok_or_else(|| format!("{name}: No such picture file"))?;
+    // Only regular files (a symlink to one is fine): /dev/stdin or a FIFO
+    // would block, /dev/zero would be read up to the size cap.
+    match std::fs::metadata(&path) {
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(format!("{}: not a regular file", path.display())),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    }
     if let Some(program) = external_program(compression) {
         let data = run_uncompress(program, &path).map_err(|e| format!("{}: {e}", path.display()))?;
         return Ok(PicStream {
@@ -826,7 +833,9 @@ fn read_ppm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     let n = (width as usize) * (height as usize) * 3;
     let rnd = maxval / 2;
     let scale = |v: u32| (v.wrapping_mul(255).wrapping_add(rnd)) / maxval;
-    let mut samples: Vec<u8> = Vec::with_capacity(n);
+    // Reserve what the data can fill (a sample takes at least one byte of
+    // a P6 file and two of a P3 file), not what the header claims.
+    let mut samples: Vec<u8> = Vec::with_capacity(n.min(data.len()));
     // The values at the file's maxval, for netpbm's colour hash.
     let mut raw_values: Vec<u32> = Vec::new();
     if magic == 6 {
@@ -1093,22 +1102,29 @@ fn palette_tiff(data: &[u8]) -> Result<Option<RgbPixels>, String> {
     let offsets = d.get_tag_u64_vec(Tag::StripOffsets).map_err(bad)?;
     let counts = d.get_tag_u64_vec(Tag::StripByteCounts).map_err(bad)?;
     let row_bytes = (w as usize * bits as usize).div_ceil(8);
-    let mut pixels = Vec::with_capacity(w as usize * h as usize);
+    // Never reserve more than the file can fill: a strip holds at most a few
+    // thousand pixels per byte, and the vector grows as it is filled.
+    let total = w as usize * h as usize;
+    let mut pixels: Vec<[u8; 3]> = Vec::with_capacity(total.min(data.len().saturating_mul(8)));
     for (k, (off, len)) in offsets.iter().zip(&counts).enumerate() {
+        if pixels.len() >= total {
+            break;
+        }
         let start = usize::try_from(*off).map_err(|e| e.to_string())?;
         let end = start.saturating_add(usize::try_from(*len).map_err(|e| e.to_string())?);
         let raw = data
             .get(start..end.min(data.len()))
             .ok_or("Bad TIFF format: strip outside the file")?;
-        let rows = (h as usize)
-            .saturating_sub(k * rows_per_strip as usize)
-            .min(rows_per_strip as usize);
-        let want = rows * row_bytes;
+        let first_row = k.saturating_mul(rows_per_strip as usize);
+        let rows = (h as usize).saturating_sub(first_row).min(rows_per_strip as usize);
+        if rows == 0 {
+            break;
+        }
+        // At most the bytes the strip's rows need (a bomb stops there).
+        let want = rows.saturating_mul(row_bytes);
         let strip = match compression {
-            1 => raw.to_vec(),
-            5 => weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
-                .decode(raw)
-                .map_err(|e| format!("Bad TIFF format: {e}"))?,
+            1 => raw.get(..want.min(raw.len())).unwrap_or(raw).to_vec(),
+            5 => lzw_limited(raw, want)?,
             8 | 32946 => miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(raw, want)
                 .map_err(|e| format!("Bad TIFF format: {e:?}"))?,
             32773 => unpack_bits(raw, want),
@@ -1129,9 +1145,31 @@ fn palette_tiff(data: &[u8]) -> Result<Option<RgbPixels>, String> {
     Ok(Some((w, h, pixels)))
 }
 
+/// TIFF LZW (MSB first, early change), at most `limit` bytes of output:
+/// the decoder is fed in pieces and stops when the output is full, so a
+/// small strip cannot expand to gigabytes.
+fn lzw_limited(raw: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    let mut dec = weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8);
+    let mut out: Vec<u8> = Vec::with_capacity(limit.min(raw.len().saturating_mul(4)));
+    let mut input = raw;
+    let mut buf = vec![0u8; 1 << 16];
+    while out.len() < limit {
+        let r = dec.decode_bytes(input, &mut buf);
+        input = input.get(r.consumed_in..).unwrap_or(&[]);
+        out.extend_from_slice(buf.get(..r.consumed_out).unwrap_or(&[]));
+        match r.status {
+            Ok(weezl::LzwStatus::Ok) if r.consumed_in > 0 || r.consumed_out > 0 => {}
+            Ok(_) => break,
+            Err(e) => return Err(format!("Bad TIFF format: {e}")),
+        }
+    }
+    out.truncate(limit);
+    Ok(out)
+}
+
 /// PackBits (TIFF compression 32773), at most `limit` bytes.
 fn unpack_bits(src: &[u8], limit: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(limit);
+    let mut out = Vec::with_capacity(limit.min(src.len().saturating_mul(128)));
     let mut i = 0;
     while i < src.len() && out.len() < limit {
         let n = src.get(i).copied().unwrap_or(0) as i8;
@@ -1790,7 +1828,15 @@ fn epsi_preview(ps: &[u8]) -> Option<RasterImage> {
             return None;
         }
     }
+    // Check the size against the cap and against the data present before
+    // allocating (65535 x 65535 would ask for 17 GB; wasm panics on it).
+    if u64::from(w) * u64::from(h) > MAX_PIXELS {
+        return None;
+    }
     let row_bytes = (w as usize * depth as usize).div_ceil(8);
+    if row_bytes.checked_mul(h as usize)? > bytes.len() {
+        return None;
+    }
     let max = (1u32 << depth) - 1;
     let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
     for y in 0..h as usize {
@@ -1841,9 +1887,16 @@ pub fn read_eps(data: &[u8], pic: &mut Pic) -> Result<(i32, i32), String> {
                 .ok_or("Bad EPS file")?;
             // The whole points the box touches, as for PDF (readeps.c
             // truncated the size, a point short for a fractional box).
-            ll = (v[0].floor() as i32, v[1].floor() as i32);
+            let (llx, lly) = (v[0].floor() as i32, v[1].floor() as i32);
             let (ur_x, ur_y) = (v[2].ceil() as i32, v[3].ceil() as i32);
-            pic.bit_size = Point::new(ur_x.saturating_sub(ll.0), ur_y.saturating_sub(ll.1));
+            let size = Point::new(ur_x.saturating_sub(llx), ur_y.saturating_sub(lly));
+            // An empty or inverted box (`0 0 0 0` is common) would give an
+            // infinite scale later: it counts as a missing box, 10 x 10
+            // points at the origin, as above.
+            if size.x > 0 && size.y > 0 {
+                ll = (llx, lly);
+                pic.bit_size = size;
+            }
             break;
         } else if line.starts_with(b"%%Begin") {
             nested += 1;
@@ -1903,10 +1956,15 @@ pub fn read_pdf(data: &[u8], pic: &mut Pic) -> Result<(i32, i32), String> {
         }
     };
     let (llx, lly) = (v[0].floor() as i32, v[1].floor() as i32);
-    pic.bit_size = Point::new(
+    let size = Point::new(
         (v[2].ceil() as i32).saturating_sub(llx),
         (v[3].ceil() as i32).saturating_sub(lly),
     );
+    // An empty or inverted page box is as good as none.
+    if size.x <= 0 || size.y <= 0 {
+        return Err(fail());
+    }
+    pic.bit_size = size;
     Ok((llx, lly))
 }
 
@@ -2164,18 +2222,27 @@ pub fn read_xpm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
         return Err("bad XPM header".into());
     }
     let (w, h, ncolors, cpp) = (w as usize, h as usize, ncolors as usize, cpp as usize);
+    // Every colour line is at least `"` key ` c x` `"` and every row
+    // `"` w keys `"`: a header that claims more than the file holds is
+    // refused before anything is reserved for it.
+    let min_bytes = ncolors
+        .saturating_mul(cpp.saturating_add(5))
+        .saturating_add(h.saturating_mul(w.saturating_mul(cpp).saturating_add(2)));
+    if min_bytes > data.len() {
+        return Err("XPM file too short".into());
+    }
     let strings = c_strings(&text, 1 + ncolors + h);
     if strings.len() < 1 + ncolors + h {
         return Err("XPM file too short".into());
     }
-    let mut colors: HashMap<&[u8], [u8; 4]> = HashMap::with_capacity(ncolors);
+    let mut colors: HashMap<&[u8], [u8; 4]> = HashMap::with_capacity(ncolors.min(1 << 12));
     for def in strings.get(1..1 + ncolors).unwrap_or(&[]) {
         let key = def.as_bytes().get(..cpp).ok_or("bad XPM colour")?;
         let rest = def.get(cpp..).unwrap_or("");
         // xpmtoppm fails on a colour it cannot interpret
         colors.insert(key, xpm_color(rest).ok_or("bad XPM colour")?);
     }
-    let mut rgba = Vec::with_capacity(w * h * 4);
+    let mut rgba = Vec::with_capacity(w.saturating_mul(h).saturating_mul(4).min(data.len().saturating_mul(4)));
     for row in strings.get(1 + ncolors..1 + ncolors + h).unwrap_or(&[]) {
         let row = row.as_bytes();
         for x in 0..w {
@@ -2264,6 +2331,17 @@ fn pcx_dispbyte(buf: &mut [u8], st: &mut PcxState, c: u8, w: usize, h: usize, re
     }
 }
 
+/// One more `dispbyte` after the data's end: false when the budget is spent.
+fn pcx_eof_step(budget: &mut usize) -> bool {
+    match budget.checked_sub(1) {
+        Some(b) => {
+            *budget = b;
+            true
+        }
+        None => false,
+    }
+}
+
 /// `_read_pcx` (readpcx.c, public domain, from zgv): reads a PCX image,
 /// 1 bit per pixel in 1 to 4 planes, 8 bit indexed or 24 bit RGB; anything
 /// else is "unsupported". Ported literally: the scanline length for 8 and
@@ -2297,13 +2375,28 @@ pub fn read_pcx(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     let byteline = word(66);
     // dispbyte() seems to reach beyond a line: C allocates a bit more
     let mut bitmap = vec![0u8; w.max(8) * (h + 2) * bytepp];
-    let mut pos = 128usize;
-    let mut next = || -> u8 {
-        let b = data.get(pos).copied().unwrap_or(0xff);
-        pos += 1;
+    let pos = std::cell::Cell::new(128usize);
+    let next = || -> u8 {
+        let b = data.get(pos.get()).copied().unwrap_or(0xff);
+        pos.set(pos.get().saturating_add(1));
         b
     };
-    for yy in 0..h {
+    // Past the end of the data C reads `0xff` for ever, and a header with a
+    // line far longer than the width (`byteline` up to 65535) makes every
+    // row cost thousands of steps: 128 bytes could keep this busy for
+    // minutes. A truncated file gets as many of those bytes as it has
+    // pixels to fill (a short file of an ordinary shape is complete as in
+    // C); then the rest of the image stays blank.
+    // A row reads `byteline` bytes per plane: at most about twice its pixel
+    // bytes for any real file (padding to even, up to 4 planes of 1 bit),
+    // far less than the 65535 of a crafted header.
+    let mut eof_budget = w
+        .saturating_mul(bytepp)
+        .saturating_add(16)
+        .saturating_mul(2)
+        .saturating_mul(h)
+        .saturating_add(64);
+    'rows: for yy in 0..h {
         let mut st = PcxState {
             x: 0,
             y: yy,
@@ -2313,10 +2406,16 @@ pub fn read_pcx(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
         while st.y == yy {
             let b = next();
             if b < 192 {
+                if pos.get() > data.len() && !pcx_eof_step(&mut eof_budget) {
+                    break 'rows;
+                }
                 pcx_dispbyte(&mut bitmap, &mut st, b, w, h, real_bpp, byteline);
             } else {
                 let c = next();
                 for _ in 0..(b & 63) {
+                    if pos.get() > data.len() && !pcx_eof_step(&mut eof_budget) {
+                        break 'rows;
+                    }
                     pcx_dispbyte(&mut bitmap, &mut st, c, w, h, real_bpp, byteline);
                 }
             }
