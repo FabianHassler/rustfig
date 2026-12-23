@@ -428,6 +428,71 @@ fn real_tex_export_shares_fonts_and_fits_the_texts() {
     assert!(v[2] - v[0] > 7.0 * 900.0 * 72.0 / 1200.0 + 20.0, "{v:?}");
 }
 
+/// RV9, with a real TeX: an export of more texts than the canvas typesets
+/// in one run (64), one of them bad, still has each font once: the texts
+/// are one TeX run, and after the bad one is found the good ones are run
+/// together again (100 texts gave each font twice, a bad one up to a dozen
+/// times).
+#[test]
+#[ignore = "needs pdflatex or lualatex"]
+fn real_tex_export_of_many_texts_and_a_bad_one_has_fonts_once() {
+    let mut data = String::from("#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n");
+    for i in 0..100 {
+        let text = if i == 37 {
+            "$\\\\undefinedmacro$".to_string()
+        } else {
+            format!("$x_{{{i}}}+\\\\alpha_{{{i}}}$")
+        };
+        data.push_str(&format!(
+            "4 0 0 50 -1 0 12 0.0000 2 135 100 {} {} {text}\\001\n",
+            600 + (i % 10) * 900,
+            600 + (i / 10) * 400
+        ));
+    }
+    let mut e = Engine::new();
+    e.execute("file.open_data", &json!({"data": data})).unwrap();
+    assert!(e.latex.active(), "no TeX found");
+    let r = e
+        .execute("file.export_data", &json!({"format": "pdf", "typeset_latex": true}))
+        .unwrap();
+    let warnings = r["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    let pdf = rustfig_engine::base64_decode(r["base64"].as_str().unwrap());
+    let fonts = String::from_utf8_lossy(&pdf).matches("/FontFile").count();
+    assert!((1..=3).contains(&fonts), "{fonts} embedded font files for 99 texts");
+}
+
+/// RV9: an export keeps a text's TeX error: the next export reports it
+/// without running TeX again (a timeout cost 20 s on every export).
+#[test]
+fn an_export_runs_tex_once_for_a_failing_text() {
+    let dir = scratch("failonce");
+    let count = dir.join("count");
+    let script = dir.join("badtex");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\necho run >> '{}'\necho '! Undefined control sequence.' > doc.log\nexit 1\n",
+            count.display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut e = engine_with(&script);
+    e.execute("view.toggle_latex_preview", &json!({})).unwrap();
+    for _ in 0..2 {
+        let r = e
+            .execute("file.export_data", &json!({"format": "png", "typeset_latex": true}))
+            .unwrap();
+        let w = r["warnings"].as_array().unwrap();
+        assert!(w.iter().any(|m| m.as_str().unwrap().contains("Undefined")), "{w:?}");
+    }
+    let runs = std::fs::read_to_string(&count).unwrap().lines().count();
+    assert_eq!(runs, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A text TeX cannot typeset (an undefined macro) comes back as the
 /// export's warning, with TeX's error; the text shows as its source.
 #[test]

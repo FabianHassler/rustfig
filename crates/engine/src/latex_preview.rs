@@ -6,8 +6,12 @@
 //! source shows meanwhile (and when TeX is missing, off, or failed). Results
 //! are cached per text, font, size and color. The texts waiting are typeset
 //! together, one page each, in one TeX run (a figure's 40 labels cost one
-//! start of TeX, not 40); when that run fails, each is run alone so an error
-//! stays with its text. Nothing here touches the
+//! start of TeX, not 40); when that run fails, the preamble is tried alone
+//! (a bad preamble fails every text at once), then the halves, so an error
+//! stays with its text, and the texts that worked are typeset together again
+//! (pages of one file: an export has their fonts once). The runs of one batch
+//! share a time budget. LuaTeX runs with `--safer` (a figure's Lua code could
+//! otherwise write files). Nothing here touches the
 //! drawing or the exports. Native only: on wasm no job ever starts.
 
 use rustfig_render::{Typeset, TypesetRequest, Typesetter};
@@ -22,12 +26,19 @@ pub const MAX_TEX_SECONDS: u64 = 20;
 pub const MAX_TEXT_BYTES: usize = 4000;
 /// Longest extra preamble, in bytes.
 pub const MAX_PREAMBLE_BYTES: usize = 8000;
-/// Typeset pictures kept (oldest dropped first).
-pub const MAX_CACHE: usize = 512;
+/// Typeset pictures kept (oldest dropped first); an export's run fits.
+pub const MAX_CACHE: usize = 2048;
 /// Jobs waiting or running at once; further texts wait for the next frame.
 pub const MAX_PENDING: usize = 64;
-/// Most texts typeset in one TeX run.
+/// Most texts typeset in one TeX run of the canvas (an export's run may
+/// hold [`MAX_EXPORT_BATCH`]).
 pub const MAX_BATCH: usize = 64;
+/// Most texts of an export typeset in one TeX run (pages of one file share
+/// their fonts in the export).
+pub const MAX_EXPORT_BATCH: usize = MAX_CACHE;
+/// Largest `doc.dim` read back, in bytes.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_DIM_BYTES: u64 = 1 << 20;
 /// Largest PDF read back, in bytes.
 pub const MAX_PDF_BYTES: u64 = 8 << 20;
 
@@ -91,16 +102,49 @@ struct Cache {
     worker: bool,
     /// Errors not yet shown in the message panel.
     messages: Vec<String>,
+    /// Counts settings changes: a job started under another epoch drops its
+    /// result (the old preamble's picture must not land in the new cache).
+    epoch: u64,
 }
 
 impl Cache {
+    /// Keep a finished result of an export's run (a failure goes to the
+    /// message panel once).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn store(&mut self, key: Key, result: &Result<Typeset, String>) {
+        match result {
+            Ok(t) => self.put_done(key, Entry::Ready(t.clone())),
+            Err(m) => {
+                if !matches!(self.map.get(&key), Some(Entry::Failed(_))) {
+                    self.messages.push(m.clone());
+                }
+                self.put_done(key, Entry::Failed(m.clone()));
+            }
+        }
+        self.trim();
+    }
+
+    /// Drop the oldest entries beyond [`MAX_CACHE`].
+    fn trim(&mut self) {
+        while self.order.len() > MAX_CACHE {
+            if let Some(old) = self.order.pop_front() {
+                if let Some(Entry::Pending) = self.map.remove(&old) {
+                    self.pending = self.pending.saturating_sub(1);
+                }
+            }
+        }
+    }
+
     /// Store a finished `entry` for `key`; a pending entry it replaces no
     /// longer counts as pending (the worker's `finish` then finds it done
     /// and leaves the count alone, which leaked one per text before).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn put_done(&mut self, key: Key, entry: Entry) {
         match self.map.insert(key.clone(), entry) {
-            Some(Entry::Pending) => self.pending = self.pending.saturating_sub(1),
+            Some(Entry::Pending) => {
+                self.pending = self.pending.saturating_sub(1);
+                self.order.push_back(key);
+            }
             Some(_) => {}
             None => self.order.push_back(key),
         }
@@ -174,8 +218,18 @@ impl LatexPreview {
             c.messages.clear();
             c.queue.clear();
             c.pending = 0;
+            c.epoch = c.epoch.wrapping_add(1);
         }
         self.inner.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The settings with the epoch they belong to. The epoch is read first:
+    /// `configure` writes the settings before it moves the epoch, so settings
+    /// read after it are at least as new (a mismatch only drops a result).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    fn settings_and_epoch(&self) -> (PreviewSettings, u64) {
+        let epoch = lock(&self.inner.cache).epoch;
+        (self.settings(), epoch)
     }
 
     /// Use the open figure's preamble; a change drops the cache.
@@ -317,7 +371,8 @@ impl LatexPreview {
 
     #[cfg(target_arch = "wasm32")]
     fn spawn(&self, key: Key) {
-        self.finish(key, Err("TeX does not run in the browser".to_string()));
+        let epoch = lock(&self.inner.cache).epoch;
+        self.finish(key, Err("TeX does not run in the browser".to_string()), epoch);
     }
 
     /// The worker: typeset what is queued, one TeX run per batch, until
@@ -325,8 +380,9 @@ impl LatexPreview {
     #[cfg(not(target_arch = "wasm32"))]
     fn work(&self) {
         loop {
-            let batch: Vec<Key> = {
+            let (batch, epoch): (Vec<Key>, u64) = {
                 let mut c = lock(&self.inner.cache);
+                let epoch = c.epoch;
                 let take = c.queue.len().min(MAX_BATCH);
                 let queued: Vec<Key> = c.queue.drain(..take).collect();
                 // Dropped from the cache by a settings change while waiting?
@@ -338,12 +394,13 @@ impl LatexPreview {
                     c.worker = false;
                     return;
                 }
-                keys
+                (keys, epoch)
             };
             if batch.is_empty() {
                 continue;
             }
             let _one_at_a_time = lock(&self.inner.gate);
+            // Read after the epoch (see `settings_and_epoch`).
             let settings = self.settings();
             let results = match self.program() {
                 Some(p) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -358,14 +415,16 @@ impl LatexPreview {
                 None => batch.iter().map(|_| Err("no TeX program found".to_string())).collect(),
             };
             for (key, result) in batch.into_iter().zip(results) {
-                self.finish(key, result);
+                self.finish(key, result, epoch);
             }
         }
     }
 
-    fn finish(&self, key: Key, result: Result<Typeset, String>) {
+    /// Store a job's result, unless the settings changed since it started
+    /// (`epoch`) or its entry is no longer waiting.
+    fn finish(&self, key: Key, result: Result<Typeset, String>, epoch: u64) {
         let mut c = lock(&self.inner.cache);
-        if !matches!(c.map.get(&key), Some(Entry::Pending)) {
+        if c.epoch != epoch || !matches!(c.map.get(&key), Some(Entry::Pending)) {
             return;
         }
         c.pending = c.pending.saturating_sub(1);
@@ -379,11 +438,7 @@ impl LatexPreview {
         };
         c.map.insert(key.clone(), entry);
         c.order.push_back(key);
-        while c.order.len() > MAX_CACHE {
-            if let Some(old) = c.order.pop_front() {
-                c.map.remove(&old);
-            }
-        }
+        c.trim();
         drop(c);
         self.inner.generation.fetch_add(1, Ordering::Relaxed);
     }
@@ -421,7 +476,7 @@ impl LatexPreview {
             _ => {}
         }
         let program = self.program().ok_or(None)?;
-        let settings = self.settings();
+        let (settings, epoch) = self.settings_and_epoch();
         let result = {
             let _one_at_a_time = lock(&self.inner.gate);
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -430,25 +485,13 @@ impl LatexPreview {
             .unwrap_or_else(|_| Err("internal error while typesetting".to_string()))
         };
         let mut c = lock(&self.inner.cache);
-        match result {
-            Ok(t) => {
-                if !matches!(c.map.get(&key), Some(Entry::Pending)) {
-                    c.map.insert(key.clone(), Entry::Ready(t.clone()));
-                    c.order.push_back(key);
-                    while c.order.len() > MAX_CACHE {
-                        if let Some(old) = c.order.pop_front() {
-                            c.map.remove(&old);
-                        }
-                    }
-                }
-                Ok(t)
-            }
-            Err(e) => {
-                let m = failure(&key, &e);
-                c.messages.push(m.clone());
-                Err(Some(m))
-            }
+        let result = result.map_err(|e| failure(&key, &e));
+        // Kept, failures too: the next export of the figure does not run TeX
+        // again for a text that failed (a timeout cost 20 s each time).
+        if c.epoch == epoch {
+            c.store(key, &result);
         }
+        result.map_err(Some)
     }
 }
 
@@ -490,9 +533,10 @@ impl LatexPreview {
         let Some(program) = self.program() else {
             return;
         };
-        let settings = self.settings();
+        let (settings, epoch) = self.settings_and_epoch();
         let mut all = Vec::new();
-        for chunk in keys.chunks(MAX_BATCH) {
+        // One run for an export's texts (pages of one file share their fonts).
+        for chunk in keys.chunks(MAX_EXPORT_BATCH) {
             let results = {
                 let _one_at_a_time = lock(&self.inner.gate);
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -503,19 +547,12 @@ impl LatexPreview {
             all.extend(chunk.iter().cloned().zip(results));
         }
         let mut c = lock(&self.inner.cache);
-        for (key, result) in all {
-            // A failed text is left as it was: `typeset` runs it alone and
-            // reports its error.
-            if let Ok(t) = result {
-                c.put_done(key, Entry::Ready(t));
-            }
+        if c.epoch != epoch {
+            return;
         }
-        while c.order.len() > MAX_CACHE {
-            if let Some(old) = c.order.pop_front() {
-                if let Some(Entry::Pending) = c.map.remove(&old) {
-                    c.pending = c.pending.saturating_sub(1);
-                }
-            }
+        for (key, result) in all {
+            let result = result.map_err(|e| failure(&key, &e));
+            c.store(key, &result);
         }
     }
 }
@@ -740,36 +777,146 @@ fn parse_dim(s: &str) -> Option<(f64, f64, f64)> {
         .then_some((w * k, h * k, d * k))
 }
 
-/// Typeset `keys` in one TeX run; when that run fails (a text with an
-/// error stops TeX) or gives other pages than asked, each half again, so a
-/// bad text costs a few runs and fails alone (one result per key, in order).
+/// Seconds a TeX run of `pages` texts may take: [`MAX_TEX_SECONDS`], and a
+/// second more for every 20 texts beyond the first 20.
+#[cfg(not(target_arch = "wasm32"))]
+fn run_seconds(pages: usize) -> u64 {
+    MAX_TEX_SECONDS + (pages.saturating_sub(20) / 20) as u64
+}
+
+/// The time all runs of one batch may take together: three runs' worth, so
+/// a text that loops (or a bad preamble) costs seconds, not the minutes of
+/// one timeout per split.
+#[cfg(not(target_arch = "wasm32"))]
+fn batch_seconds(pages: usize) -> u64 {
+    3 * run_seconds(pages)
+}
+
+/// Typeset `keys` in one TeX run. When that run fails, the preamble is tried
+/// alone: a bad preamble fails every text with its error at once (each half
+/// would fail again, up to 127 runs for 64 texts). Otherwise each half is
+/// tried again, down to single texts, so an error stays with its text; the
+/// texts that worked are then typeset together once more, so that they are
+/// pages of one file again (an export has their fonts once). All runs share
+/// [`batch_seconds`]; texts not reached in time fail. One result per key, in
+/// order.
 #[cfg(not(target_arch = "wasm32"))]
 fn typeset_batch(program: &std::path::Path, preamble: &str, keys: &[Key]) -> Vec<Result<Typeset, String>> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(batch_seconds(keys.len()));
+    typeset_batch_until(program, preamble, keys, deadline)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn typeset_batch_until(
+    program: &std::path::Path,
+    preamble: &str,
+    keys: &[Key],
+    deadline: std::time::Instant,
+) -> Vec<Result<Typeset, String>> {
+    if let [key] = keys {
+        return vec![run_tex(program, preamble, key)];
+    }
+    if let Ok(v) = run_batch(program, preamble, keys) {
+        return v;
+    }
+    if let Err(e) = check_preamble(program, preamble) {
+        let m = format!("in the figure's LaTeX preamble: {e}");
+        return keys.iter().map(|_| Err(m.clone())).collect();
+    }
+    let (a, b) = keys.split_at(keys.len() / 2);
+    let mut v = split_batch(program, preamble, a, deadline);
+    v.extend(split_batch(program, preamble, b, deadline));
+    // The texts that worked, together again as pages of one file.
+    let good: Vec<usize> = v
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.is_ok())
+        .map(|(i, _)| i)
+        .collect();
+    let files = good
+        .iter()
+        .filter_map(|&i| v.get(i).and_then(|r| r.as_ref().ok()))
+        .collect::<Vec<_>>();
+    let one_file = files.windows(2).all(|w| w[0].pdf.shares_file(&w[1].pdf));
+    if good.len() >= 2 && !one_file && std::time::Instant::now() < deadline {
+        let again: Vec<Key> = good.iter().filter_map(|&i| keys.get(i).cloned()).collect();
+        if let Ok(r) = run_batch(program, preamble, &again) {
+            if r.iter().all(|t| t.is_ok()) {
+                for (&i, t) in good.iter().zip(r) {
+                    if let Some(slot) = v.get_mut(i) {
+                        *slot = t;
+                    }
+                }
+            }
+        }
+    }
+    v
+}
+
+/// One half of a failed batch: one run, its halves when that fails.
+#[cfg(not(target_arch = "wasm32"))]
+fn split_batch(
+    program: &std::path::Path,
+    preamble: &str,
+    keys: &[Key],
+    deadline: std::time::Instant,
+) -> Vec<Result<Typeset, String>> {
+    if std::time::Instant::now() >= deadline {
+        let m = "not typeset: TeX took too long for the figure's texts".to_string();
+        return keys.iter().map(|_| Err(m.clone())).collect();
+    }
     if let [key] = keys {
         return vec![run_tex(program, preamble, key)];
     }
     match run_batch(program, preamble, keys) {
-        Ok(v) if v.len() == keys.len() => v,
-        _ => {
+        Ok(v) => v,
+        Err(_) => {
             let (a, b) = keys.split_at(keys.len() / 2);
-            let mut v = typeset_batch(program, preamble, a);
-            v.extend(typeset_batch(program, preamble, b));
+            let mut v = split_batch(program, preamble, a, deadline);
+            v.extend(split_batch(program, preamble, b, deadline));
             v
         }
     }
 }
 
-/// A new work folder for one TeX run.
+/// Whether the preamble alone gets through TeX (a document without pages).
+#[cfg(not(target_arch = "wasm32"))]
+fn check_preamble(program: &std::path::Path, preamble: &str) -> Result<(), String> {
+    let dir = work_dir()?;
+    let tex = format!("{}{DOCUMENT_TAIL}", document_head(preamble));
+    let result = run_program(program, &dir, &tex, MAX_TEX_SECONDS);
+    // Best effort: a stray temp folder is harmless.
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+/// A new work folder for one TeX run: a name no one else made (it is
+/// created, never reused; on Unix only its owner may enter it).
 #[cfg(not(target_arch = "wasm32"))]
 fn work_dir() -> Result<PathBuf, String> {
-    let n = JOBS.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("rustfig-tex-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make a work folder: {e}"))?;
-    Ok(dir)
+    let base = std::env::temp_dir();
+    let mut last = String::new();
+    for _ in 0..16 {
+        let n = JOBS.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or_default();
+        let dir = base.join(format!("rustfig-tex-{}-{n}-{nanos:08x}", std::process::id()));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = e.to_string(),
+            Err(e) => return Err(format!("cannot make a work folder: {e}")),
+        }
+    }
+    Err(format!("cannot make a work folder: {last}"))
 }
 
 /// All `keys` as the pages of one document, each page cut out as a PDF of
-/// its own.
+/// its own. An error when TeX fails or gives other pages than asked.
 #[cfg(not(target_arch = "wasm32"))]
 fn run_batch(program: &std::path::Path, preamble: &str, keys: &[Key]) -> Result<Vec<Result<Typeset, String>>, String> {
     let dir = work_dir()?;
@@ -779,8 +926,8 @@ fn run_batch(program: &std::path::Path, preamble: &str, keys: &[Key]) -> Result<
             tex.push_str(&text_page(&k.text, k.font, k.postscript, k.size as f64 / 100.0, k.rgb));
         }
         tex.push_str(DOCUMENT_TAIL);
-        let pdf = run_document(program, &dir, &tex)?;
-        let dims = std::fs::read_to_string(dir.join("doc.dim")).unwrap_or_default();
+        let pdf = run_document(program, &dir, &tex, run_seconds(keys.len()))?;
+        let dims = read_dims(&dir);
         let dims: Vec<&str> = dims.lines().filter(|l| !l.trim().is_empty()).collect();
         let file = Arc::new(pdf);
         let doc = hayro::hayro_syntax::Pdf::new(file.clone()).map_err(|_| "TeX's PDF cannot be read".to_string())?;
@@ -808,18 +955,55 @@ fn run_batch(program: &std::path::Path, preamble: &str, keys: &[Key]) -> Result<
     result
 }
 
+/// `doc.dim` as TeX wrote it, at most [`MAX_DIM_BYTES`].
+#[cfg(not(target_arch = "wasm32"))]
+fn read_dims(dir: &std::path::Path) -> String {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    if let Ok(f) = std::fs::File::open(dir.join("doc.dim")) {
+        let _ = f.take(MAX_DIM_BYTES).read_to_end(&mut buf); // a short read gives no size: the run fails
+    }
+    String::from_utf8_lossy(&buf).into_owned()
+}
+
+/// TeX's command line. LuaTeX gets `--safer` and `--nosocket`: a figure's
+/// `\directlua` could otherwise write files and open connections
+/// (`openout_any` binds only TeX's own `\openout`).
+#[cfg(not(target_arch = "wasm32"))]
+fn tex_args(program: &std::path::Path) -> Vec<&'static str> {
+    let mut args = vec!["-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape"];
+    if is_luatex(program) {
+        args.extend(["--safer", "--nosocket"]);
+    }
+    args.push("doc.tex");
+    args
+}
+
+/// Whether `program` (or the file its links lead to) is a LuaTeX.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_luatex(program: &std::path::Path) -> bool {
+    let lua = |p: &std::path::Path| {
+        p.file_name()
+            .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().contains("lua"))
+    };
+    lua(program) || std::fs::canonicalize(program).is_ok_and(|p| lua(&p))
+}
+
 /// Run TeX on `tex` in `dir`: the PDF, or the first error of TeX's log.
 #[cfg(not(target_arch = "wasm32"))]
-fn run_document(program: &std::path::Path, dir: &std::path::Path, tex: &str) -> Result<Vec<u8>, String> {
+fn run_document(program: &std::path::Path, dir: &std::path::Path, tex: &str, seconds: u64) -> Result<Vec<u8>, String> {
+    run_program(program, dir, tex, seconds)?;
+    read_limited(&dir.join("doc.pdf")).ok_or_else(|| tex_error(&dir.join("doc.log")))
+}
+
+/// Run TeX on `tex` in `dir`, killed after `seconds`: an error unless it
+/// ends well.
+#[cfg(not(target_arch = "wasm32"))]
+fn run_program(program: &std::path::Path, dir: &std::path::Path, tex: &str, seconds: u64) -> Result<(), String> {
     use std::process::{Command, Stdio};
     std::fs::write(dir.join("doc.tex"), tex).map_err(|e| format!("cannot write the TeX file: {e}"))?;
     let mut child = Command::new(program)
-        .args([
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            "-no-shell-escape",
-            "doc.tex",
-        ])
+        .args(tex_args(program))
         .current_dir(dir)
         .env("openin_any", "p")
         .env("openout_any", "p")
@@ -832,17 +1016,20 @@ fn run_document(program: &std::path::Path, dir: &std::path::Path, tex: &str) -> 
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) if start.elapsed().as_secs() >= MAX_TEX_SECONDS => {
+            Ok(None) if start.elapsed().as_secs() >= seconds => {
                 let _ = child.kill(); // already failing; the wait below reaps it
                 let _ = child.wait(); // same
-                return Err(format!("TeX took longer than {MAX_TEX_SECONDS} s"));
+                return Err(format!("TeX took longer than {seconds} s"));
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
             Err(e) => return Err(format!("TeX did not finish: {e}")),
         }
     };
-    let pdf = status.success().then(|| read_limited(&dir.join("doc.pdf"))).flatten();
-    pdf.ok_or_else(|| tex_error(&dir.join("doc.log")))
+    if status.success() {
+        Ok(())
+    } else {
+        Err(tex_error(&dir.join("doc.log")))
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -851,8 +1038,8 @@ fn run_tex(program: &std::path::Path, preamble: &str, key: &Key) -> Result<Types
     let result = (|| {
         let size = key.size as f64 / 100.0;
         let tex = latex_document(preamble, &key.text, key.font, key.postscript, size, key.rgb);
-        let pdf = run_document(program, &dir, &tex)?;
-        let dim = std::fs::read_to_string(dir.join("doc.dim")).unwrap_or_default();
+        let pdf = run_document(program, &dir, &tex, MAX_TEX_SECONDS)?;
+        let dim = read_dims(&dir);
         let (w, h, d) = parse_dim(&dim).ok_or_else(|| format!("TeX gave no size ({:?})", shorten(dim.trim(), 40)))?;
         let pic = fig2dev::util::pdfpic::PdfPicture::open(pdf).ok_or("the TeX output cannot be shown")?;
         render_pdf(pic, (w, h, d), margin_pt(size))
@@ -871,15 +1058,27 @@ fn read_limited(p: &std::path::Path) -> Option<Vec<u8>> {
     (buf.len() as u64 <= MAX_PDF_BYTES).then_some(buf)
 }
 
-/// The first "! ..." line of TeX's log, or a general message.
+/// The first "! ..." line of TeX's log, or a general message. luaotfload
+/// refusing `--safer` gets the way out: xelatex has fontspec without Lua.
 #[cfg(not(target_arch = "wasm32"))]
 fn tex_error(log: &std::path::Path) -> String {
     let text = read_limited(log).map(|b| String::from_utf8_lossy(&b).into_owned());
+    if text
+        .as_deref()
+        .is_some_and(|t| t.contains("can't run with option --safer"))
+    {
+        return SAFER_HINT.to_string();
+    }
     text.as_deref()
         .and_then(|t| t.lines().find(|l| l.starts_with('!')))
         .map(|l| with_hint(&shorten(l.trim_start_matches('!').trim(), 80)))
         .unwrap_or_else(|| "TeX failed".to_string())
 }
+
+/// Why fontspec fails under LuaLaTeX here, and what to use instead.
+pub const SAFER_HINT: &str = "LuaLaTeX runs with --safer here (a figure's Lua code could otherwise \
+    write files), and its font loader (fontspec) refuses that: choose xelatex as the TeX program \
+    (Edit > Global settings > Drawing > LaTeX text)";
 
 /// A TeX error, with where the missing package goes when the error is an
 /// unknown command or environment (texts get no packages besides
@@ -942,5 +1141,137 @@ mod tests {
         c.put_done(key(1000), Entry::Failed(String::new()));
         assert_eq!(c.pending, 0);
         assert!(c.order.contains(&key(1000)));
+    }
+
+    /// RV9: LuaTeX runs with `--safer` (a preamble's `\directlua` wrote
+    /// files before), by its name or the name its link leads to.
+    #[cfg(unix)]
+    #[test]
+    fn luatex_runs_safer() {
+        let p = std::path::Path::new;
+        assert!(tex_args(p("/usr/bin/lualatex")).contains(&"--safer"));
+        assert!(tex_args(p("LuaHBTeX")).contains(&"--nosocket"));
+        assert!(!tex_args(p("/usr/bin/pdflatex")).contains(&"--safer"));
+        let dir = work_dir().unwrap();
+        std::fs::write(dir.join("luahbtex"), "").unwrap();
+        std::os::unix::fs::symlink(dir.join("luahbtex"), dir.join("latex")).unwrap();
+        assert!(tex_args(&dir.join("latex")).contains(&"--safer"));
+        std::fs::write(
+            dir.join("doc.log"),
+            "luaotfload can't run with option --safer. Aborting\n! Font",
+        )
+        .unwrap();
+        assert_eq!(tex_error(&dir.join("doc.log")), SAFER_HINT);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RV9: work folders are new each time and only their owner's.
+    #[cfg(unix)]
+    #[test]
+    fn work_folders_are_new_and_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let (a, b) = (work_dir().unwrap(), work_dir().unwrap());
+        assert_ne!(a, b);
+        assert_eq!(std::fs::metadata(&a).unwrap().permissions().mode() & 0o777, 0o700);
+        let _ = std::fs::remove_dir_all(&a);
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    /// RV9: a job started before a settings change drops its result; the
+    /// old preamble's picture (or error) landed on the text asked again
+    /// under the new one before.
+    #[test]
+    fn a_result_from_old_settings_is_dropped() {
+        let p = LatexPreview::new();
+        let k = key(1);
+        let old = {
+            let mut c = lock(&p.inner.cache);
+            c.map.insert(k.clone(), Entry::Pending);
+            c.pending += 1;
+            c.epoch
+        };
+        p.set_document_preamble("\\usepackage{amsmath}");
+        {
+            let mut c = lock(&p.inner.cache);
+            c.map.insert(k.clone(), Entry::Pending);
+            c.pending += 1;
+        }
+        p.finish(k.clone(), Err("old preamble".into()), old);
+        assert!(matches!(lock(&p.inner.cache).map.get(&k), Some(Entry::Pending)));
+        let new = lock(&p.inner.cache).epoch;
+        p.finish(k.clone(), Err("new preamble".into()), new);
+        assert!(matches!(lock(&p.inner.cache).map.get(&k), Some(Entry::Failed(_))));
+        assert_eq!(p.pending(), 0);
+    }
+
+    /// A script acting as TeX: counts its runs in `count`, sleeps `sleep`
+    /// seconds, fails on a document holding `BADPRE` (the preamble) or
+    /// `BAD` (a text), and succeeds without output otherwise.
+    #[cfg(unix)]
+    fn fake_tex(dir: &std::path::Path, sleep: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("tex");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho run >> '{}'\nsleep {sleep}\n\
+                 if grep -q BAD doc.tex; then echo '! Undefined control sequence.' > doc.log; exit 1; fi\nexit 0\n",
+                dir.join("count").display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    #[cfg(unix)]
+    fn runs(dir: &std::path::Path) -> usize {
+        std::fs::read_to_string(dir.join("count"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    }
+
+    /// RV9: a preamble TeX rejects fails every text after two runs (the
+    /// batch, the preamble alone); each half failed again before: 127 runs
+    /// for 64 texts.
+    #[cfg(unix)]
+    #[test]
+    fn a_bad_preamble_costs_two_runs() {
+        let dir = work_dir().unwrap();
+        let tex = fake_tex(&dir, "0");
+        let keys: Vec<Key> = (0..MAX_BATCH as i64).map(key).collect();
+        let r = typeset_batch(&tex, "\\BADPRE", &keys);
+        assert_eq!(runs(&dir), 2);
+        assert_eq!(r.len(), keys.len());
+        assert!(r.iter().all(|t| t
+            .as_ref()
+            .err()
+            .is_some_and(|e| e.contains("preamble") && e.contains("Undefined"))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RV9: the runs that look for the bad texts share a time budget; texts
+    /// not reached fail instead of running TeX on (every text bad: 127 runs).
+    #[cfg(unix)]
+    #[test]
+    fn finding_bad_texts_stops_at_the_budget() {
+        let dir = work_dir().unwrap();
+        let tex = fake_tex(&dir, "0.1");
+        let keys: Vec<Key> = (0..MAX_BATCH as i64)
+            .map(|n| Key {
+                text: format!("\\BAD{n}"),
+                ..key(n)
+            })
+            .collect();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(800);
+        let r = typeset_batch_until(&tex, "", &keys, deadline);
+        assert!(runs(&dir) < 16, "{} runs", runs(&dir));
+        assert_eq!(r.len(), keys.len());
+        assert!(r.iter().all(|t| t.is_err()));
+        assert!(r
+            .iter()
+            .any(|t| t.as_ref().err().is_some_and(|e| e.contains("too long"))));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
