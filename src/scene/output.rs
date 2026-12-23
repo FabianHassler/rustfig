@@ -226,7 +226,7 @@ fn preview_canvas(
     )?;
     let mut canvas = preview::Canvas::white(cw, ch).ok_or("preview too large")?;
     canvas.paste(
-        &bitmaps::rgb_over_white(&pm),
+        &bitmaps::rgb_over_white(&pm)?,
         fw,
         fh,
         at.0.round() as i64,
@@ -343,12 +343,7 @@ pub fn write_with_notes(
                 smoothing,
             )?;
             if format == ExportFormat::Png && page.opaque {
-                let rgb = bitmaps::rgb_over_white(&pm);
-                let mut rgba = Vec::with_capacity(rgb.len() / 3 * 4);
-                for p in rgb.as_chunks::<3>().0 {
-                    rgba.extend_from_slice(&[p[0], p[1], p[2], 255]);
-                }
-                raster::encode_rgba_png(pm.width(), pm.height(), &rgba)?
+                raster::encode_png_over_white(&pm)?
             } else if format == ExportFormat::Png {
                 raster::encode_png(&pm)?
             } else {

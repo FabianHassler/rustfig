@@ -17,7 +17,7 @@
 // Ported from fig2dev dev/readeps.c (`pdftops`: the command's role) (xfig
 // licence, see LICENSE-xfig).
 
-use super::pdfpic::PdfPicture;
+use super::pdfpic::{dash_ok, num, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::pattern::{Pattern, ShadingPattern, TilingPattern};
 use hayro::hayro_interpret::shading::{Shading, ShadingFunction, ShadingType};
@@ -57,18 +57,6 @@ pub struct PdfEps {
     pub height: i32,
     /// The page was drawn as an image (see the module's comment).
     pub raster: bool,
-}
-
-fn num(v: f64) -> String {
-    if !v.is_finite() {
-        return "0".into();
-    }
-    let r = (v * 10000.0).round() / 10000.0;
-    if r == 0.0 {
-        "0".into()
-    } else {
-        format!("{r}")
-    }
 }
 
 fn mat(m: Affine) -> String {
@@ -297,8 +285,12 @@ impl PsDevice {
             num(s.line_width.into()),
             num(s.miter_limit.max(1.0).into())
         );
-        let dash: Vec<String> = s.dash_array.iter().map(|d| num((*d).into())).collect();
-        let _ = writeln!(self.out, "[{}] {} setdash", dash.join(" "), num(s.dash_offset.into()));
+        if dash_ok(&s.dash_array) {
+            let dash: Vec<String> = s.dash_array.iter().map(|d| num((*d).into())).collect();
+            let _ = writeln!(self.out, "[{}] {} setdash", dash.join(" "), num(s.dash_offset.into()));
+        } else {
+            self.out.push_str("[] 0 setdash\n");
+        }
     }
 
     /// Fills and/or strokes `path` (given in the space `transform` maps to
@@ -391,6 +383,10 @@ impl PsDevice {
     /// An image whose pixel `(x, y)` is the unit square at `(x, y)` in the
     /// space `transform` maps to the page's.
     fn image_data(&mut self, transform: Affine, w: u32, h: u32, comps: u32, data: &[u8]) {
+        let n = (w as usize).saturating_mul(h as usize);
+        if w == 0 || h == 0 || n > MAX_PAGE_IMAGE_PIXELS || data.len() < n.saturating_mul(comps as usize) {
+            return;
+        }
         let Some((source, samples)) = self.image_source(data) else {
             return;
         };
@@ -407,7 +403,12 @@ impl PsDevice {
     /// color samples interleaved per pixel.
     fn masked_image(&mut self, transform: Affine, w: u32, h: u32, comps: u32, data: &[u8], alpha: &[u8]) {
         let (wu, hu, cu) = (w as usize, h as usize, comps as usize);
-        if data.len() < wu * hu * cu || alpha.len() < wu * hu {
+        if w == 0
+            || h == 0
+            || wu.saturating_mul(hu) > MAX_PAGE_IMAGE_PIXELS
+            || data.len() < wu * hu * cu
+            || alpha.len() < wu * hu
+        {
             return;
         }
         let mut px = Vec::with_capacity(wu * hu * (cu + 1));
@@ -780,7 +781,7 @@ pub(crate) fn to_eps(p: &PdfPicture) -> Option<PdfEps> {
             if level3 { "%%LanguageLevel: 3\n" } else { "" }
         )
     };
-    let device = p.with_pdf(|pdf| {
+    let device = p.with_page(|pdf| {
         let page = pdf.pages().get(p.page())?;
         let cache = InterpreterCache::new();
         let initial = page.initial_transform(false);

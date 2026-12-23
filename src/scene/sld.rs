@@ -280,12 +280,17 @@ pub const ACAD_COLORS: [[u8; 3]; 256] = [
 
 /// The slide `ppmtoacad -quiet` writes for an image of `w` x `h` pixels
 /// (`rgb`: three bytes per pixel, rows from the top).
-pub fn sld(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+pub fn sld(rgb: &[u8], w: u32, h: u32, max_bytes: usize) -> Result<Vec<u8>, String> {
     let (w, h) = (w as usize, h as usize);
     if w == 0 || h == 0 || rgb.len() < w.saturating_mul(h).saturating_mul(3) {
         return Err("image would be empty".into());
     }
-    let mut px: Vec<[u8; 3]> = rgb.as_chunks::<3>().0.iter().take(w * h).copied().collect();
+    // The slide's coordinates are 16 bits.
+    if w > 1 << 16 || h > 1 << 16 {
+        return Err("SLD slides are at most 65536 pixels wide and high".into());
+    }
+    let mut px: Vec<[u8; 3]> = super::raster::try_with_capacity(w * h)?;
+    px.extend(rgb.as_chunks::<3>().0.iter().take(w * h).copied());
 
     // ppm_computecolorhist fails above MAXHIST colours; ppmtoacad then
     // halves maxval (PPM_DEPTH) and tries again.
@@ -312,7 +317,7 @@ pub fn sld(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
 
     // Each distinct colour to its nearest AutoCAD colour (first wins ties).
     let mut cache: HashMap<[u8; 3], u8> = HashMap::new();
-    let mut mapped = Vec::with_capacity(px.len());
+    let mut mapped: Vec<u8> = super::raster::try_with_capacity(px.len())?;
     for p in &px {
         let c = *cache.entry(*p).or_insert_with(|| {
             let full = p.map(|v| {
@@ -369,6 +374,9 @@ pub fn sld(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
             for v in [start, ysize - y, x - 1, ysize - y] {
                 out.extend_from_slice(&(v as u16).to_le_bytes());
             }
+            if out.len() > max_bytes {
+                return Err("image is too detailed for an SLD file; use another format".into());
+            }
         }
     }
     out.extend_from_slice(&0xFC00u16.to_le_bytes()); // end of file
@@ -397,7 +405,7 @@ mod tests {
     fn header_runs_and_end_marker() {
         // 3 x 2: red red black / blue blue blue.
         let rgb = [255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 255, 0, 0, 255];
-        let b = sld(&rgb, 3, 2).unwrap();
+        let b = sld(&rgb, 3, 2, usize::MAX).unwrap();
         assert_eq!(&b[..17], b"AutoCAD Slide\r\n\x1a\0");
         assert_eq!(&b[17..19], &[86, 2]);
         // xsize 2, ysize 1, aspect 2/1 * 1e7, polygon fill 2, byte order.
@@ -410,8 +418,20 @@ mod tests {
     }
 
     #[test]
+    fn huge_or_detailed_images_are_refused() {
+        // 16-bit coordinates
+        assert!(sld(&vec![255; 70_000 * 3], 70_000, 1, usize::MAX).is_err());
+        // alternating colors: one run per pixel, over the byte cap
+        let rgb: Vec<u8> = (0..100 * 100)
+            .flat_map(|i| if i % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] })
+            .collect();
+        assert!(sld(&rgb, 100, 100, 10_000).is_err());
+        assert!(sld(&rgb, 100, 100, 1 << 20).is_ok());
+    }
+
+    #[test]
     fn black_image_is_only_the_header_and_marker() {
-        let b = sld(&[0; 12], 2, 2).unwrap();
+        let b = sld(&[0; 12], 2, 2, usize::MAX).unwrap();
         assert_eq!(b.len(), 31 + 2);
         assert_eq!(words(&b[31..]), [0xFC00]);
     }
@@ -419,19 +439,19 @@ mod tests {
     #[test]
     fn nearest_colour_first_wins() {
         // Mid grey: 118 (index 251) is nearer than 84 or 152.
-        let b = sld(&[120, 120, 120], 1, 1).unwrap();
+        let b = sld(&[120, 120, 120], 1, 1, usize::MAX).unwrap();
         assert_eq!(words(&b[31..]), [0xFF00 | 251, 0, 0, 0, 0, 0xFC00]);
     }
 
     #[test]
     fn degenerate_sizes_do_not_panic() {
-        assert!(sld(&[], 0, 0).is_err());
-        assert!(sld(&[1, 2, 3], 2, 2).is_err());
+        assert!(sld(&[], 0, 0, usize::MAX).is_err());
+        assert!(sld(&[1, 2, 3], 2, 2, usize::MAX).is_err());
         // 1 x 1: 0/0 aspect is NaN, written as 0 as on arm64.
-        let b = sld(&[255, 255, 255], 1, 1).unwrap();
+        let b = sld(&[255, 255, 255], 1, 1, usize::MAX).unwrap();
         assert_eq!(&b[23..27], &[0, 0, 0, 0]);
         // Wide and one pixel high: infinity saturates.
-        assert!(sld(&vec![255; 300], 100, 1).is_ok());
+        assert!(sld(&vec![255; 300], 100, 1, usize::MAX).is_ok());
     }
 
     #[test]
@@ -440,7 +460,7 @@ mod tests {
         for i in 0..40000u32 {
             rgb.extend_from_slice(&[(i % 256) as u8, ((i / 256) % 256) as u8, (i / 65536 * 90) as u8 + 3]);
         }
-        let b = sld(&rgb, 200, 200).unwrap();
+        let b = sld(&rgb, 200, 200, usize::MAX).unwrap();
         assert!(b.len() > 31);
     }
 
@@ -473,7 +493,7 @@ mod tests {
             };
             child.stdin.take().unwrap().write_all(&ppm).unwrap();
             let out = child.wait_with_output().unwrap();
-            assert!(out.stdout == sld(&rgb, w, h).unwrap(), "{w}x{h}");
+            assert!(out.stdout == sld(&rgb, w, h, usize::MAX).unwrap(), "{w}x{h}");
         }
     }
 }

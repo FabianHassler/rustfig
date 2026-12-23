@@ -18,7 +18,7 @@
 //
 // Original code for fig2dev-rs (modelled on util/pdfps.rs).
 
-use super::pdfpic::PdfPicture;
+use super::pdfpic::{dash_ok, num, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use super::pdfps::sample_function;
 use crate::scene::raster::write_png;
 use crate::scene::svg::base64;
@@ -53,18 +53,6 @@ pub struct PdfSvg {
     pub height: f64,
     /// The page was drawn as an image (see the module's comment).
     pub raster: bool,
-}
-
-fn num(v: f64) -> String {
-    if !v.is_finite() {
-        return "0".into();
-    }
-    let r = (v * 10000.0).round() / 10000.0;
-    if r == 0.0 {
-        "0".into()
-    } else {
-        format!("{r}")
-    }
 }
 
 fn hex(c: [f32; 3]) -> String {
@@ -170,7 +158,7 @@ impl SvgDevice {
             Join::Round => a.push_str(" stroke-linejoin=\"round\""),
             Join::Bevel => a.push_str(" stroke-linejoin=\"bevel\""),
         }
-        if !s.dash_array.is_empty() && s.dash_array.iter().all(|d| d.is_finite() && *d >= 0.0) {
+        if dash_ok(&s.dash_array) {
             let dash: Vec<String> = s.dash_array.iter().map(|d| num((*d).into())).collect();
             let _ = write!(a, " stroke-dasharray=\"{}\"", dash.join(" "));
             if s.dash_offset != 0.0 {
@@ -400,7 +388,7 @@ impl<'a> Device<'a> for SvgDevice {
                         let t = props.transform * Affine::scale_non_uniform(f64::from(sx), f64::from(sy));
                         let (w, h) = (data.width(), data.height());
                         let n = (w as usize).saturating_mul(h as usize);
-                        if w == 0 || h == 0 || n > 1 << 27 {
+                        if w == 0 || h == 0 || n > MAX_PAGE_IMAGE_PIXELS {
                             self.unsupported = true;
                             return;
                         }
@@ -437,7 +425,7 @@ impl<'a> Device<'a> for SvgDevice {
                             return;
                         };
                         let (w, h) = (luma.width as usize, luma.height as usize);
-                        if w == 0 || h == 0 || w.saturating_mul(h) > 1 << 27 || luma.data.len() < w * h {
+                        if w == 0 || h == 0 || w.saturating_mul(h) > MAX_PAGE_IMAGE_PIXELS || luma.data.len() < w * h {
                             return;
                         }
                         let rgb =
@@ -482,7 +470,7 @@ pub(crate) fn to_svg(p: &PdfPicture, id_prefix: &str) -> Option<PdfSvg> {
     let device = if p.is_gray() {
         None
     } else {
-        p.with_pdf(|pdf| {
+        p.with_page(|pdf| {
             let page = pdf.pages().get(p.page())?;
             let cache = InterpreterCache::new();
             let initial = page.initial_transform(true);

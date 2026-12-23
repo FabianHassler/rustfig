@@ -19,8 +19,55 @@ use tiny_skia::{
 
 /// Largest bitmap edge produced by exports, in pixels.
 pub const MAX_EDGE: u32 = 20_000;
-/// Largest bitmap area produced by exports, in pixels.
-pub const MAX_PIXELS: u64 = 200_000_000;
+/// Largest bitmap area produced by exports, in pixels. One limit for the whole
+/// pipeline (sizes, smoothing, encoders); on wasm32 it is lower, as memory is.
+pub const MAX_PIXELS: u64 = if cfg!(target_arch = "wasm32") {
+    1 << 26
+} else {
+    200_000_000
+};
+
+/// A vector of `len` copies of `value`, or an error (never an abort) when the memory
+/// is not there.
+pub(crate) fn try_vec<T: Clone>(len: usize, value: T) -> Result<Vec<T>, String> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(len)
+        .map_err(|_| "not enough memory for the image")?;
+    v.resize(len, value);
+    Ok(v)
+}
+
+/// An empty vector with room for `len` items, or an error.
+pub(crate) fn try_with_capacity<T>(len: usize) -> Result<Vec<T>, String> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(len)
+        .map_err(|_| "not enough memory for the image")?;
+    Ok(v)
+}
+
+/// A transparent pixmap, or an error when it is over [`MAX_PIXELS`] or its memory is not there.
+pub fn new_pixmap(w: u32, h: u32) -> Result<Pixmap, String> {
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > MAX_PIXELS {
+        return Err(format!("image too large or empty ({w}x{h} pixels)"));
+    }
+    let len = (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or("image too large")?;
+    let size = IntSize::from_wh(w, h).ok_or("cannot allocate image")?;
+    Pixmap::from_vec(try_vec(len, 0u8)?, size).ok_or_else(|| "cannot allocate image".to_string())
+}
+
+/// Most dashes a stroke is drawn with: finer ones (tiny-skia gives up at a
+/// million) are drawn solid, as the eye sees them.
+const MAX_DASHES: f64 = 200_000.0;
+
+/// Cache budgets in bytes: pictures as premultiplied pixmaps, and rendered
+/// PDF pages.
+const IMAGE_CACHE_BYTES: usize = 256 << 20;
+const PDF_CACHE_BYTES: usize = 256 << 20;
+/// Most pixels a PDF page is rendered with (the picture is then scaled up when drawn).
+const MAX_PDF_RENDER_PIXELS: u64 = 1 << 25;
 
 /// ghostscript's default `fill_adjust` (pixels): hard-edged shapes grow by
 /// this much on every side.
@@ -129,9 +176,9 @@ fn device_bbox(subpaths: &[SubPath], t: &Affine) -> Rect {
     r
 }
 
-fn sk_stroke(s: &Stroke, scale: f64, min_px: f64) -> tiny_skia::Stroke {
+fn sk_stroke(s: &Stroke, scale: f64, min_px: f64, dashed: bool) -> tiny_skia::Stroke {
     let width = (s.width * scale).max(min_px);
-    let dash = if s.dash.is_empty() {
+    let dash = if s.dash.is_empty() || !dashed {
         None
     } else {
         let d: Vec<f32> = s.dash.iter().map(|v| f((v * scale).max(0.01))).collect();
@@ -175,6 +222,38 @@ fn exclusion_mask(pm: &Pixmap, exclude: &[Vec<Point>], t: &Affine, aa: bool) -> 
     Some(mask)
 }
 
+/// The length of the subpaths' polylines in device pixels (a bound on what is dashed).
+fn device_length(subpaths: &[SubPath], t: &Affine) -> f64 {
+    let mut len = 0.0;
+    for s in subpaths {
+        let mut prev: Option<Point> = None;
+        for p in s.pts.iter().map(|p| t.apply(*p)) {
+            if let Some(q) = prev {
+                len += (p - q).len();
+            }
+            prev = Some(p);
+        }
+        if let (true, Some(first), Some(last)) = (s.closed, s.pts.first(), prev) {
+            len += (t.apply(*first) - last).len();
+        }
+    }
+    len
+}
+
+/// The pixels (`x`, `y`, `w`, `h`) of `view` that a shape with the device box `bb` can touch,
+/// `margin` pixels around it; `None` if that is all of `view`.
+fn touched_region(bb: &Rect, margin: f64, view: &Rect) -> Option<(u32, u32, u32, u32)> {
+    let r = bb.expand(margin).intersection_or_empty(view);
+    if r.is_empty() {
+        return None;
+    }
+    let (x0, y0) = (r.min.x.floor().max(0.0) as u32, r.min.y.floor().max(0.0) as u32);
+    let x1 = (r.max.x.ceil().min(view.max.x) as u32).max(x0 + 1);
+    let y1 = (r.max.y.ceil().min(view.max.y) as u32).max(y0 + 1);
+    let (w, h) = (x1 - x0, y1 - y0);
+    (f64::from(w) * f64::from(h) * 2.0 < view.max.x * view.max.y).then_some((x0, y0, w, h))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_path(
     pm: &mut Pixmap,
@@ -193,6 +272,47 @@ fn draw_path(
     if !bb.expand(sw + 2.0).intersects(&view) {
         return;
     }
+    let patterned = matches!(fill, Some(Fill::Pattern { .. }));
+    if exclude.is_empty() && !patterned {
+        paint_path(pm, subpaths, fill, stroke, exclude, opts, t, aa);
+        return;
+    }
+    // Masks as large as the whole canvas for every arrowed or patterned shape are too much on
+    // a big one: draw on the part of the canvas the shape can touch (the miter limit is 10),
+    // then put it back.
+    let margin = 5.0 * sw + 2.0 * opts.adjust_px + 4.0;
+    let Some((x, y, w, h)) = touched_region(&bb, margin, &view) else {
+        paint_path(pm, subpaths, fill, stroke, exclude, opts, t, aa);
+        return;
+    };
+    let Some(rect) = tiny_skia::IntRect::from_xywh(x as i32, y as i32, w, h) else {
+        return;
+    };
+    let Some(mut part) = pm.clone_rect(rect) else { return };
+    let local = t.then(&Affine::translate(-f64::from(x), -f64::from(y)));
+    paint_path(&mut part, subpaths, fill, stroke, exclude, opts, &local, aa);
+    let copy = PixmapPaint {
+        blend_mode: tiny_skia::BlendMode::Source,
+        quality: tiny_skia::FilterQuality::Nearest,
+        ..PixmapPaint::default()
+    };
+    pm.draw_pixmap(x as i32, y as i32, part.as_ref(), &copy, Transform::identity(), None);
+}
+
+/// `draw_path` on `pm`, which is the canvas or a part of it: `t` maps Fig units to `pm`'s pixels
+/// (`opts.transform` is the canvas's, the part's origin is the offset between them).
+#[allow(clippy::too_many_arguments)]
+fn paint_path(
+    pm: &mut Pixmap,
+    subpaths: &[SubPath],
+    fill: Option<&Fill>,
+    stroke: Option<&Stroke>,
+    exclude: &[Vec<Point>],
+    opts: &RasterOptions,
+    t: &Affine,
+    aa: bool,
+) {
+    let scale = t.mean_scale();
     let Some(path) = build_path(subpaths, t) else {
         return;
     };
@@ -212,6 +332,8 @@ fn draw_path(
                 }
                 if let Some(inv) = t.invert() {
                     // Pattern lines over the visible part of the shape, in Fig units.
+                    let view = Rect::new(Point::ZERO, Point::new(f64::from(pm.width()), f64::from(pm.height())));
+                    let bb = device_bbox(subpaths, t);
                     let vis = Rect::from_points(bb.intersection_or_empty(&view).corners().map(|p| inv.apply(p)));
                     let (lines, line_width) = coverage(*kind, &vis, &opts.pattern);
                     let subs: Vec<SubPath> = lines
@@ -235,7 +357,10 @@ fn draw_path(
         None => {}
     }
     if let Some(s) = stroke {
-        let mut st = sk_stroke(s, scale, opts.min_line_px);
+        // Dashes too fine to see are drawn solid; tiny-skia gives up on a million of them.
+        let period: f64 = s.dash.iter().map(|v| (v * scale).max(0.01)).sum();
+        let dashed = period > 0.0 && device_length(subpaths, t) / period <= MAX_DASHES;
+        let mut st = sk_stroke(s, scale, opts.min_line_px, dashed);
         st.width += f(2.0 * opts.adjust_px);
         pm.stroke_path(&path, &paint(s.color, aa), &st, Transform::identity(), clip);
     }
@@ -339,37 +464,49 @@ fn draw_text(pm: &mut Pixmap, t: &TextPrim, opts: &RasterOptions, aa: bool) {
     }
 }
 
-thread_local! {
-    static IMAGES: RefCell<HashMap<usize, (Arc<RasterImage>, Pixmap)>> = RefCell::new(HashMap::new());
+/// Premultiplied pixmaps of images, by identity, with their total size in bytes.
+#[derive(Default)]
+struct ImageCache {
+    entries: HashMap<usize, (Arc<RasterImage>, Arc<Pixmap>)>,
+    bytes: usize,
 }
 
-/// Premultiplied pixmap for an image (cached by identity).
-fn image_pixmap(img: &Arc<RasterImage>) -> Option<Pixmap> {
+thread_local! {
+    static IMAGES: RefCell<ImageCache> = RefCell::new(ImageCache::default());
+}
+
+/// Premultiplied pixmap for an image (cached by identity, up to [`IMAGE_CACHE_BYTES`]).
+fn image_pixmap(img: &Arc<RasterImage>) -> Option<Arc<Pixmap>> {
     let key = Arc::as_ptr(img) as usize;
-    IMAGES.with(|c| {
-        let mut c = c.borrow_mut();
-        if let Some((_, pm)) = c.get(&key) {
-            return Some(pm.clone());
-        }
-        let size = IntSize::from_wh(img.width, img.height)?;
-        let expected = (img.width as usize).checked_mul(img.height as usize)?.checked_mul(4)?;
-        if img.rgba.len() != expected {
-            return None;
-        }
-        let mut data = img.rgba.clone();
-        for [r, g, b, a] in data.as_chunks_mut::<4>().0.iter_mut() {
-            let al = u16::from(*a);
-            *r = ((u16::from(*r) * al + 127) / 255) as u8;
-            *g = ((u16::from(*g) * al + 127) / 255) as u8;
-            *b = ((u16::from(*b) * al + 127) / 255) as u8;
-        }
-        let pm = Pixmap::from_vec(data, size)?;
-        if c.len() > 64 {
-            c.clear();
-        }
-        c.insert(key, (img.clone(), pm.clone()));
-        Some(pm)
-    })
+    if let Some(pm) = IMAGES.with(|c| c.borrow().entries.get(&key).map(|e| e.1.clone())) {
+        return Some(pm);
+    }
+    let size = IntSize::from_wh(img.width, img.height)?;
+    let expected = (img.width as usize).checked_mul(img.height as usize)?.checked_mul(4)?;
+    if img.rgba.len() != expected {
+        return None;
+    }
+    let mut data = try_with_capacity::<u8>(expected).ok()?;
+    data.extend_from_slice(&img.rgba);
+    for [r, g, b, a] in data.as_chunks_mut::<4>().0.iter_mut() {
+        let al = u16::from(*a);
+        *r = ((u16::from(*r) * al + 127) / 255) as u8;
+        *g = ((u16::from(*g) * al + 127) / 255) as u8;
+        *b = ((u16::from(*b) * al + 127) / 255) as u8;
+    }
+    let pm = Arc::new(Pixmap::from_vec(data, size)?);
+    if expected <= IMAGE_CACHE_BYTES {
+        IMAGES.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.bytes + expected > IMAGE_CACHE_BYTES {
+                c.entries.clear();
+                c.bytes = 0;
+            }
+            c.bytes += expected;
+            c.entries.insert(key, (img.clone(), pm.clone()));
+        });
+    }
+    Some(pm)
 }
 
 fn draw_image(pm: &mut Pixmap, corners: &[Point; 4], img: &Arc<RasterImage>, flipped: bool, opts: &RasterOptions) {
@@ -401,20 +538,39 @@ fn draw_image(pm: &mut Pixmap, corners: &[Point; 4], img: &Arc<RasterImage>, fli
         },
         ..PixmapPaint::default()
     };
-    pm.draw_pixmap(0, 0, src.as_ref(), &paint, ts, None);
+    pm.draw_pixmap(0, 0, src.as_ref().as_ref(), &paint, ts, None);
 }
 
-/// A rendered PDF picture: (file id, width, height) and the pixels.
-type PdfPage = ((u64, u32, u32), Arc<RasterImage>);
+/// A rendered PDF picture: (file id, width, height, hard edges) and the pixels.
+type PdfPage = ((u64, u32, u32, bool), Arc<RasterImage>);
 
 thread_local! {
-    /// Rendered PDF pictures, by file, pixel size and nothing else (the
-    /// canvas draws the same page every frame).
+    /// Rendered PDF pictures, by file, pixel size and edges (the canvas draws the same page
+    /// every frame), up to [`PDF_CACHE_BYTES`] in all. The same `Arc` comes back for every draw,
+    /// so [`image_pixmap`] finds its premultiplied copy too.
     static PDF_PAGES: RefCell<Vec<PdfPage>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A PDF picture: its first page rendered to the box's size in pixels, then
-/// drawn like an image.
+fn page_bytes(img: &RasterImage) -> usize {
+    img.rgba.len()
+}
+
+fn cache_page(key: (u64, u32, u32, bool), img: &Arc<RasterImage>) {
+    if page_bytes(img) > PDF_CACHE_BYTES {
+        return;
+    }
+    PDF_PAGES.with(|c| {
+        let mut c = c.borrow_mut();
+        let mut total: usize = c.iter().map(|e| page_bytes(&e.1)).sum::<usize>() + page_bytes(img);
+        while total > PDF_CACHE_BYTES && !c.is_empty() {
+            total -= page_bytes(&c.remove(0).1);
+        }
+        c.push((key, img.clone()));
+    });
+}
+
+/// A PDF picture: its first page rendered to the box's size in pixels (at most
+/// [`MAX_PDF_RENDER_PIXELS`]), then drawn like an image.
 fn draw_pdf(pm: &mut Pixmap, corners: &[Point; 4], flipped: bool, pdf: &Arc<PdfPicture>, opts: &RasterOptions) {
     let t = &opts.transform;
     let view = Rect::new(Point::ZERO, Point::new(f64::from(pm.width()), f64::from(pm.height())));
@@ -429,40 +585,50 @@ fn draw_pdf(pm: &mut Pixmap, corners: &[Point; 4], flipped: bool, pdf: &Arc<PdfP
     };
     let px = |v: f64| {
         if v.is_finite() {
-            v.abs().ceil().clamp(1.0, 16_000.0) as u32
+            v.abs().ceil().clamp(1.0, 16_000.0)
         } else {
-            1
+            1.0
         }
     };
-    let (w, h) = (px(ex.len()), px(ey.len()));
-    let key = (pdf.id(), w, h);
-    let cached = PDF_PAGES.with(|c| c.borrow().iter().find(|e| e.0 == key).map(|e| e.1.clone()));
-    let img = match cached {
-        Some(i) => i,
-        None => {
-            let Some(i) = pdf.render(w, h) else { return };
-            let i = Arc::new(i);
-            PDF_PAGES.with(|c| {
-                let mut c = c.borrow_mut();
-                if c.len() >= 6 {
-                    c.remove(0);
-                }
-                c.push((key, i.clone()));
-            });
-            i
+    let (mut w, mut h) = (px(ex.len()), px(ey.len()));
+    if w * h > MAX_PDF_RENDER_PIXELS as f64 {
+        let k = (MAX_PDF_RENDER_PIXELS as f64 / (w * h)).sqrt();
+        w = (w * k).floor().max(1.0);
+        h = (h * k).floor().max(1.0);
+    }
+    let (w, h) = (w as u32, h as u32);
+    let hard = opts.adjust_px > 0.0;
+    let find = |key| PDF_PAGES.with(|c| c.borrow().iter().find(|e| e.0 == key).map(|e| e.1.clone()));
+    let Some(img) = find((pdf.id(), w, h, hard)).or_else(|| {
+        let soft = match find((pdf.id(), w, h, false)) {
+            Some(i) => i,
+            None => {
+                let i = Arc::new(pdf.render(w, h)?);
+                cache_page((pdf.id(), w, h, false), &i);
+                i
+            }
+        };
+        if !hard {
+            return Some(soft);
         }
-    };
-    if opts.adjust_px <= 0.0 {
-        draw_image(pm, corners, &img, flipped, opts);
-    } else {
         // Hard edges, as ghostscript draws the embedded picture: almost
         // every pixel the picture's shapes touch is black.
-        let mut hard = (*img).clone();
-        for px in hard.rgba.as_chunks_mut::<4>().0.iter_mut() {
+        let mut data = try_with_capacity::<u8>(soft.rgba.len()).ok()?;
+        data.extend_from_slice(&soft.rgba);
+        for px in data.as_chunks_mut::<4>().0.iter_mut() {
             px[3] = if px[3] >= HARD_EDGE_MIN_ALPHA { 255 } else { 0 };
         }
-        draw_image(pm, corners, &Arc::new(hard), flipped, opts);
-    }
+        let i = Arc::new(RasterImage {
+            width: soft.width,
+            height: soft.height,
+            rgba: data,
+        });
+        cache_page((pdf.id(), w, h, true), &i);
+        Some(i)
+    }) else {
+        return;
+    };
+    draw_image(pm, corners, &img, flipped, opts);
 }
 
 /// Draw a scene onto a pixmap, antialiased.
@@ -587,7 +753,7 @@ pub fn render_sized(
             "image too large to smooth ({w}x{h} pixels at {k}x); lower the resolution or the smoothing"
         ));
     }
-    let mut pm = Pixmap::new(kw, kh).ok_or("cannot allocate image")?;
+    let mut pm = new_pixmap(kw, kh)?;
     if let Some(bg) = background {
         pm.fill(color(bg));
     }
@@ -618,7 +784,7 @@ pub fn render_sized(
 
 /// Average `k`×`k` blocks of premultiplied pixels into a `w`×`h` pixmap.
 fn downsample(src: &Pixmap, k: u32, w: u32, h: u32) -> Result<Pixmap, String> {
-    let mut out = Pixmap::new(w, h).ok_or("cannot allocate image")?;
+    let mut out = new_pixmap(w, h)?;
     let sw = src.width() as usize;
     let data = src.data();
     let (k, w) = (k as usize, w as usize);
@@ -648,19 +814,31 @@ fn downsample(src: &Pixmap, k: u32, w: u32, h: u32) -> Result<Pixmap, String> {
 }
 
 /// Un-premultiplied RGBA bytes of a pixmap.
-pub fn pixmap_rgba(pm: &Pixmap) -> Vec<u8> {
-    let mut out = Vec::with_capacity(pm.data().len());
+pub fn pixmap_rgba(pm: &Pixmap) -> Result<Vec<u8>, String> {
+    let mut out = try_with_capacity(pm.data().len())?;
     for p in pm.pixels() {
         let c = p.demultiply();
         out.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
     }
-    out
+    Ok(out)
 }
 
 /// Encode a pixmap as PNG: RGB (colour type 2) when every pixel is opaque,
-/// RGBA otherwise; see [`write_png`].
+/// RGBA otherwise; see [`write_png`]. One copy of the pixels at most.
 pub fn encode_png(pm: &Pixmap) -> Result<Vec<u8>, String> {
-    write_png(pm.width(), pm.height(), &pixmap_rgba(pm))
+    if pm.data().as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
+        let mut rgb = try_with_capacity(pm.data().len() / 4 * 3)?;
+        for p in pm.data().as_chunks::<4>().0 {
+            rgb.extend_from_slice(&[p[0], p[1], p[2]]);
+        }
+        return png_bytes(pm.width(), pm.height(), true, &rgb);
+    }
+    png_bytes(pm.width(), pm.height(), false, &pixmap_rgba(pm)?)
+}
+
+/// Encode the pixmap composed over white as an RGB PNG.
+pub fn encode_png_over_white(pm: &Pixmap) -> Result<Vec<u8>, String> {
+    png_bytes(pm.width(), pm.height(), true, &super::bitmaps::rgb_over_white(pm)?)
 }
 
 /// Writes straight RGBA pixels as a PNG: colour type RGB when no pixel is
@@ -675,26 +853,24 @@ pub fn write_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String
     if width == 0 || height == 0 || rgba.len() != expected {
         return Err("pixel buffer has the wrong size".into());
     }
-    let opaque = rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
+    if rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
+        let mut rgb = try_with_capacity(rgba.len() / 4 * 3)?;
+        for p in rgba.as_chunks::<4>().0 {
+            rgb.extend_from_slice(&[p[0], p[1], p[2]]);
+        }
+        return png_bytes(width, height, true, &rgb);
+    }
+    png_bytes(width, height, false, rgba)
+}
+
+/// The PNG of `data`: RGB or RGBA 8-bit pixels, best compression with an adaptive filter.
+fn png_bytes(width: u32, height: u32, rgb: bool, data: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let mut enc = png::Encoder::new(&mut out, width, height);
     enc.set_depth(png::BitDepth::Eight);
     enc.set_compression(png::Compression::High);
     enc.set_filter(png::Filter::Adaptive);
-    let rgb: Vec<u8>;
-    let data = if opaque {
-        enc.set_color(png::ColorType::Rgb);
-        rgb = rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|p| [p[0], p[1], p[2]])
-            .collect();
-        &rgb[..]
-    } else {
-        enc.set_color(png::ColorType::Rgba);
-        rgba
-    };
+    enc.set_color(if rgb { png::ColorType::Rgb } else { png::ColorType::Rgba });
     let mut w = enc.write_header().map_err(|e| e.to_string())?;
     w.write_image_data(data).map_err(|e| e.to_string())?;
     w.finish().map_err(|e| e.to_string())?;
@@ -736,6 +912,153 @@ mod tests {
         r.next_frame(&mut buf).unwrap();
         assert_eq!(buf, clear);
         assert!(write_png(2, 2, &[0; 4]).is_err());
+    }
+
+    fn square_path(
+        x: f64,
+        y: f64,
+        side: f64,
+        fill: Option<Fill>,
+        stroke: Option<Stroke>,
+        exclude: Vec<Vec<Point>>,
+    ) -> Prim {
+        Prim::Path {
+            subpaths: vec![SubPath {
+                pts: vec![
+                    Point::new(x, y),
+                    Point::new(x + side, y),
+                    Point::new(x + side, y + side),
+                    Point::new(x, y + side),
+                ],
+                closed: true,
+                curve: None,
+            }],
+            fill,
+            stroke,
+            exclude,
+        }
+    }
+
+    fn opts_at(scale: f64, shift: f64) -> RasterOptions {
+        RasterOptions {
+            transform: Affine::translate(shift, shift).then(&Affine::scale(scale, scale)),
+            min_line_px: 1.0,
+            adjust_px: 0.0,
+            pattern: PatternFrame::screen(),
+        }
+    }
+
+    #[test]
+    fn masked_paths_use_a_part_of_the_canvas() {
+        let view = Rect::new(Point::ZERO, Point::new(4000.0, 4000.0));
+        let bb = Rect::new(Point::new(100.0, 100.0), Point::new(160.0, 160.0));
+        let (x, y, w, h) = touched_region(&bb, 10.0, &view).expect("a part");
+        assert!(w * h < 100 * 100 && x <= 100 && y <= 100, "{x} {y} {w} {h}");
+        // a shape over the canvas is the canvas
+        let all = Rect::new(Point::ZERO, Point::new(4000.0, 4000.0));
+        assert!(touched_region(&all, 10.0, &view).is_none());
+    }
+
+    /// The part-of-the-canvas drawing gives the pixels of the whole-canvas drawing.
+    #[test]
+    fn part_drawing_equals_whole_canvas_drawing() {
+        let stroke = Stroke {
+            width: 30.0,
+            color: Rgba::opaque(Rgb::new(0, 0, 200)),
+            dash: Vec::new(),
+            cap: CapStyle::Butt,
+            join: JoinStyle::Miter,
+        };
+        let fill = Fill::Pattern {
+            kind: 45,
+            fg: Rgba::opaque(Rgb::new(200, 0, 0)),
+            bg: Rgba::opaque(Rgb::new(250, 250, 0)),
+            nonzero: false,
+        };
+        let hole = vec![
+            Point::new(100.0, 100.0),
+            Point::new(200.0, 100.0),
+            Point::new(200.0, 200.0),
+        ];
+        let prim = square_path(300.0, 300.0, 1500.0, Some(fill), Some(stroke), vec![hole]);
+        let scene = Scene {
+            typeset: Vec::new(),
+            prims: vec![prim],
+        };
+        // 0.1 px per unit: the square covers (30..180)² of a 400x400 canvas (a part), and the same
+        // shape alone on a 220x220 canvas (the canvas)
+        let (mut big, mut small) = (Pixmap::new(400, 400).unwrap(), Pixmap::new(220, 220).unwrap());
+        rasterize(&scene, &mut big, &opts_at(0.1, 0.0));
+        rasterize(&scene, &mut small, &opts_at(0.1, 0.0));
+        for y in 0..220 {
+            for x in 0..220 {
+                assert_eq!(big.pixel(x, y), small.pixel(x, y), "({x}, {y})");
+            }
+        }
+        // nothing outside the part was touched
+        assert_eq!(big.pixel(300, 300).map(|p| p.alpha()), Some(0));
+        assert!(big.pixel(100, 100).is_some_and(|p| p.alpha() == 255));
+    }
+
+    /// Dashes too fine for tiny-skia (over a million) are drawn solid, not dropped.
+    #[test]
+    fn a_long_finely_dashed_line_is_drawn() {
+        let stroke = Stroke {
+            width: 40.0,
+            color: Rgba::opaque(Rgb::new(0, 0, 0)),
+            dash: vec![1.0, 1.0],
+            cap: CapStyle::Butt,
+            join: JoinStyle::Miter,
+        };
+        let line = Prim::Path {
+            subpaths: vec![SubPath {
+                pts: vec![Point::new(0.0, 500.0), Point::new(5.0e6, 500.0)],
+                closed: false,
+                curve: None,
+            }],
+            fill: None,
+            stroke: Some(stroke),
+            exclude: Vec::new(),
+        };
+        let scene = Scene {
+            typeset: Vec::new(),
+            prims: vec![line],
+        };
+        let mut pm = Pixmap::new(100, 100).unwrap();
+        rasterize(&scene, &mut pm, &opts_at(0.1, 0.0));
+        assert!(pm.pixel(50, 50).is_some_and(|p| p.alpha() > 200));
+    }
+
+    #[test]
+    fn allocations_over_the_cap_are_errors() {
+        assert!(new_pixmap(20_000, 20_000).is_err());
+        assert!(new_pixmap(0, 5).is_err());
+        assert!(new_pixmap(10, 10).is_ok());
+        assert!(try_vec::<u8>(usize::MAX, 0).is_err());
+        assert!(checked_size(20_001.0, 5.0).is_err());
+    }
+
+    #[test]
+    fn pictures_are_cached_by_bytes_and_shared() {
+        let img = Arc::new(RasterImage {
+            width: 2,
+            height: 2,
+            rgba: vec![255; 16],
+        });
+        let a = image_pixmap(&img).unwrap();
+        let b = image_pixmap(&img).unwrap();
+        assert!(Arc::ptr_eq(&a, &b), "the cached pixmap is shared, not cloned");
+        IMAGES.with(|c| assert!(c.borrow().bytes <= IMAGE_CACHE_BYTES));
+    }
+
+    #[test]
+    fn opaque_png_encodes_without_a_second_copy_of_the_pixels() {
+        let mut pm = Pixmap::new(8, 8).unwrap();
+        pm.fill(Color::from_rgba8(10, 20, 30, 255));
+        let a = encode_png(&pm).unwrap();
+        assert_eq!(color_type(&a), png::ColorType::Rgb);
+        assert_eq!(a, encode_png_over_white(&pm).unwrap());
+        assert_eq!(a, write_png(8, 8, &pixmap_rgba(&pm).unwrap()).unwrap());
     }
 
     /// Drawing a subset draws those primitives, as the whole scene draws them.
@@ -938,6 +1261,6 @@ mod miter_tests {
             cap: CapStyle::Butt,
             join: JoinStyle::Miter,
         };
-        assert!((sk_stroke(&s, 1.0, 0.0).miter_limit - 10.0).abs() < f32::EPSILON);
+        assert!((sk_stroke(&s, 1.0, 0.0, true).miter_limit - 10.0).abs() < f32::EPSILON);
     }
 }

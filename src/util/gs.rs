@@ -84,12 +84,26 @@ pub fn eps_to_pdf(eps: &[u8]) -> Result<Arc<Vec<u8>>, String> {
     let exe = find().ok_or_else(|| MISSING_MESSAGE.to_string())?;
     let pdf = Arc::new(run(&exe, eps)?);
     if let Ok(mut c) = cache().lock() {
-        if c.len() >= 16 {
-            c.remove(0);
-        }
-        c.push((key.0, key.1, pdf.clone()));
+        remember(&mut c, (key.0, key.1, pdf.clone()));
     }
     Ok(pdf)
+}
+
+/// Most entries and most bytes of PDF the cache keeps.
+const CACHE_ENTRIES: usize = 16;
+const CACHE_BYTES: usize = 128 << 20;
+
+/// Adds `entry`, dropping the oldest while the cache is over its limits; an entry over the byte
+/// limit alone is not kept.
+fn remember(cache: &mut Vec<CacheEntry>, entry: CacheEntry) {
+    if entry.2.len() > CACHE_BYTES {
+        return;
+    }
+    let mut total: usize = cache.iter().map(|e| e.2.len()).sum::<usize>() + entry.2.len();
+    while !cache.is_empty() && (cache.len() >= CACHE_ENTRIES || total > CACHE_BYTES) {
+        total -= cache.remove(0).2.len();
+    }
+    cache.push(entry);
 }
 
 fn run(exe: &PathBuf, eps: &[u8]) -> Result<Vec<u8>, String> {
@@ -178,5 +192,27 @@ mod tests {
             return;
         }
         let _ = eps_to_pdf(b"%!PS\n(((( unbalanced\n");
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn cache_is_bounded_by_bytes() {
+        let mut c: Vec<CacheEntry> = Vec::new();
+        for i in 0..4u64 {
+            remember(&mut c, (i, 0, Arc::new(vec![0; CACHE_BYTES / 3])));
+        }
+        let total: usize = c.iter().map(|e| e.2.len()).sum();
+        assert!(
+            total <= CACHE_BYTES && c.len() == 3,
+            "{} entries, {total} bytes",
+            c.len()
+        );
+        assert_eq!(c.last().map(|e| e.0), Some(3));
+        remember(&mut c, (9, 0, Arc::new(vec![0; CACHE_BYTES + 1])));
+        assert_eq!(c.len(), 3, "an oversized entry is not kept");
     }
 }

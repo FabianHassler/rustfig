@@ -226,7 +226,8 @@ fn step_computing(k: i32, seg: &Segment, precision: f32) -> f32 {
     } else {
         precision / number_of_steps as f32
     };
-    if step as f64 > MAX_SPLINE_STEP || step == 0.0 || !step.is_finite() {
+    // A zero, negative or NaN precision would never reach t = 1.
+    if step as f64 > MAX_SPLINE_STEP || step <= 0.0 || !step.is_finite() {
         step = MAX_SPLINE_STEP as f32;
     }
     step
@@ -569,6 +570,10 @@ fn spline_segments(s: &Spline) -> Option<Vec<(i32, Segment)>> {
     Some(v)
 }
 
+/// The most points `spline_to_bezier` accepts (a segment splits into up to
+/// 64 Béziers, so this bounds the path at about 6M of them).
+const MAX_BEZIER_POINTS: usize = 100_000;
+
 /// The X-spline `s` as a path of cubic Béziers: one per segment between
 /// two of its points (a segment is split in halves, up to six times, while
 /// the cubic strays more than `tol` from the curve). The ends of a segment
@@ -594,6 +599,9 @@ pub fn spline_to_bezier(s: &Spline, tol: BezierTolerance) -> Option<BezierPath> 
             closed,
             splits: 0,
         });
+    }
+    if s.points.len() > MAX_BEZIER_POINTS {
+        return None;
     }
     let segs = spline_segments(s)?;
     let (k0, first) = segs.first()?;
@@ -777,6 +785,43 @@ mod tests {
             spline(T_OPEN_XSPLINE, &six, &[0.0, 1.0, 0.0, -1.0, 1.0, 0.0]),
             spline(T_CLOSED_XSPLINE, &six, &[0.5, 1.0, 0.0, -1.0, 0.3, -0.5]),
         ]
+    }
+
+    #[test]
+    fn step_is_positive_for_any_precision() {
+        let seg = Segment {
+            p: [
+                Point::new(0, 0),
+                Point::new(0, 0),
+                Point::new(1000, 0),
+                Point::new(1000, 0),
+            ],
+            s1: 1.0,
+            s2: 1.0,
+        };
+        for precision in [0.0f32, -1.0, f32::NAN, f32::NEG_INFINITY, 1e-30] {
+            let step = step_computing(1, &seg, precision);
+            assert!(step > 0.0 && step.is_finite(), "precision {precision}: step {step}");
+        }
+    }
+
+    #[test]
+    fn too_many_points_are_refused_by_spline_to_bezier() {
+        use crate::object::{Control, Point, Spline};
+        let n = MAX_BEZIER_POINTS + 1;
+        let mut s = Spline {
+            type_: T_OPEN_XSPLINE,
+            points: (0..n as i32).map(|i| Point::new(i, i % 7)).collect(),
+            ..Spline::default()
+        };
+        s.controls = vec![
+            Control {
+                s: 1.0,
+                ..Control::default()
+            };
+            n
+        ];
+        assert!(spline_to_bezier(&s, BezierTolerance { abs: 6.0, rel: 0.02 }).is_none());
     }
 
     #[test]

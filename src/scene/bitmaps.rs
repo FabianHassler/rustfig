@@ -46,7 +46,7 @@ impl Default for Encoding {
 /// Encode a rendered pixmap in one of genbitmaps' languages.
 pub fn encode(format: ExportFormat, pm: &Pixmap, enc: &Encoding) -> Result<Vec<u8>, String> {
     let (w, h) = (pm.width(), pm.height());
-    let rgb = rgb_over_white(pm);
+    let rgb = rgb_over_white(pm)?;
     match format {
         ExportFormat::Gif => gif(&rgb, w, h, enc.transparent),
         ExportFormat::Jpeg => {
@@ -70,9 +70,9 @@ pub fn encode(format: ExportFormat, pm: &Pixmap, enc: &Encoding) -> Result<Vec<u
         }
         ExportFormat::Ppm => Ok(ppm(&rgb, w, h)),
         ExportFormat::Pcx => pcx(&rgb, w, h),
-        ExportFormat::Sld => super::sld::sld(&rgb, w, h),
+        ExportFormat::Sld => super::sld::sld(&rgb, w, h, MAX_TEXT_BYTES),
         ExportFormat::Xbm => Ok(xbm(&rgb, w, h).into_bytes()),
-        ExportFormat::Xpm => Ok(xpm(&rgb, w, h).into_bytes()),
+        ExportFormat::Xpm => Ok(xpm(&rgb, w, h)?.into_bytes()),
         other => Err(format!(
             "{} is not one of fig2dev's bitmap languages",
             other.extension()
@@ -81,18 +81,18 @@ pub fn encode(format: ExportFormat, pm: &Pixmap, enc: &Encoding) -> Result<Vec<u
 }
 
 /// The pixmap's RGB bytes, composed over white.
-pub fn rgb_over_white(pm: &Pixmap) -> Vec<u8> {
-    let mut out = Vec::with_capacity(pm.data().len() / 4 * 3);
+pub fn rgb_over_white(pm: &Pixmap) -> Result<Vec<u8>, String> {
+    let mut out = super::raster::try_with_capacity(pm.data().len() / 4 * 3)?;
     for &[r, g, b, a] in pm.data().as_chunks::<4>().0 {
         // Premultiplied colour over white: c + (1 − a) · 255.
         let rest = 255 - a;
         out.extend_from_slice(&[r.saturating_add(rest), g.saturating_add(rest), b.saturating_add(rest)]);
     }
-    out
+    Ok(out)
 }
 
 fn gif(rgb: &[u8], w: u32, h: u32, transparent: Option<Rgb>) -> Result<Vec<u8>, String> {
-    let mut rgba = Vec::with_capacity(rgb.len() / 3 * 4);
+    let mut rgba = super::raster::try_with_capacity(rgb.len() / 3 * 4)?;
     for p in rgb.as_chunks::<3>().0 {
         let clear = transparent.is_some_and(|t| *p == [t.r, t.g, t.b]);
         rgba.extend_from_slice(p);
@@ -316,28 +316,44 @@ fn xbm(rgb: &[u8], w: u32, h: u32) -> String {
 const XPM_CHARS: &[u8] =
     b"!#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~";
 
+/// Largest XPM or SLD file written, in bytes: a photo as text is hundreds of megabytes.
+pub(crate) const MAX_TEXT_BYTES: usize = 256 << 20;
+/// Most colours an XPM file lists.
+const MAX_XPM_COLORS: usize = 1 << 20;
+
 /// X11 pixmap (XPM 3), colours in order of first use.
-fn xpm(rgb: &[u8], w: u32, h: u32) -> String {
+fn xpm(rgb: &[u8], w: u32, h: u32) -> Result<String, String> {
+    xpm_capped(rgb, w, h, MAX_TEXT_BYTES)
+}
+
+fn xpm_capped(rgb: &[u8], w: u32, h: u32, max_bytes: usize) -> Result<String, String> {
     use std::fmt::Write as _;
+    let too_big = || "image has too many colors for XPM; use another format or reduce the colors".to_string();
     let mut index: HashMap<[u8; 3], u32> = HashMap::new();
     let mut colors: Vec<[u8; 3]> = Vec::new();
-    let pixels: Vec<u32> = rgb
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|&c| {
-            *index.entry(c).or_insert_with(|| {
-                colors.push(c);
-                u32::try_from(colors.len() - 1).unwrap_or(u32::MAX)
-            })
-        })
-        .collect();
+    for &c in rgb.as_chunks::<3>().0 {
+        if let std::collections::hash_map::Entry::Vacant(e) = index.entry(c) {
+            if colors.len() >= MAX_XPM_COLORS {
+                return Err(too_big());
+            }
+            e.insert(u32::try_from(colors.len()).unwrap_or(u32::MAX));
+            colors.push(c);
+        }
+    }
     let base = XPM_CHARS.len();
     let mut cpp = 1;
     let mut capacity = base;
     while capacity < colors.len() {
         cpp += 1;
         capacity = capacity.saturating_mul(base);
+    }
+    let pixels = rgb.len() / 3;
+    let size = pixels
+        .saturating_mul(cpp)
+        .saturating_add(colors.len().saturating_mul(cpp + 16))
+        .saturating_add((h as usize).saturating_mul(4));
+    if size > max_bytes {
+        return Err(too_big());
     }
     let name = |mut i: usize| -> String {
         let mut s = String::with_capacity(cpp);
@@ -356,12 +372,13 @@ fn xpm(rgb: &[u8], w: u32, h: u32) -> String {
     }
     s.push_str("/* pixels */\n");
     let w = w as usize;
-    let rows = pixels.chunks(w.max(1));
+    let rows = rgb.as_chunks::<3>().0.chunks(w.max(1));
     let last = rows.len();
     for (i, row) in rows.enumerate() {
         s.push('"');
-        for p in row {
-            s.push_str(names.get(*p as usize).map_or("!", String::as_str));
+        for c in row {
+            let n = index.get(c).and_then(|&p| names.get(p as usize));
+            s.push_str(n.map_or("!", String::as_str));
         }
         s.push('"');
         if i + 1 < last {
@@ -370,7 +387,7 @@ fn xpm(rgb: &[u8], w: u32, h: u32) -> String {
         s.push('\n');
     }
     s.push_str("};\n");
-    s
+    Ok(s)
 }
 
 #[cfg(test)]
@@ -422,7 +439,7 @@ mod tests {
 
     #[test]
     fn transparent_pixels_become_white() {
-        let rgb = rgb_over_white(&sample());
+        let rgb = rgb_over_white(&sample()).unwrap();
         assert_eq!(rgb.len(), 11 * 5 * 3);
         assert_eq!(rgb.get(..3), Some(&[255, 0, 0][..]));
         assert_eq!(rgb.get(3 * 10..3 * 11), Some(&[255, 255, 255][..]));
@@ -629,7 +646,7 @@ mod tests {
         for (i, p) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
             p.copy_from_slice(&[i as u8, 0, 0, 255]);
         }
-        let s = xpm(&rgb_over_white(&pm), 200, 1);
+        let s = xpm(&rgb_over_white(&pm).unwrap(), 200, 1).unwrap();
         let header = s.lines().find_map(|l| l.strip_prefix('"')).unwrap();
         assert_eq!(header, "200 1 200 2\",");
     }
@@ -637,5 +654,19 @@ mod tests {
     #[test]
     fn vector_formats_are_refused() {
         assert!(encode(ExportFormat::Svg, &sample(), &Encoding::default()).is_err());
+    }
+
+    #[test]
+    fn photo_like_images_are_refused_by_xpm() {
+        // every pixel a different color: over MAX_XPM_COLORS
+        let n = MAX_XPM_COLORS + 1;
+        let rgb: Vec<u8> = (0..n as u32)
+            .flat_map(|i| [i as u8, (i >> 8) as u8, (i >> 16) as u8])
+            .collect();
+        assert!(xpm(&rgb, n as u32, 1).is_err());
+        // few colors but a small byte cap
+        let rgb: Vec<u8> = (0..400).flat_map(|i| [i as u8 % 3, 0, 0]).collect();
+        assert!(xpm_capped(&rgb, 20, 20, 100).is_err());
+        assert!(xpm_capped(&rgb, 20, 20, 1 << 20).is_ok());
     }
 }

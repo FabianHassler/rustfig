@@ -617,3 +617,29 @@ fn option_parser_never_panics() {
         let _ = run_args(args, fig.as_bytes());
     }
 }
+
+/// Hostile sizes (FX4): millions of line breaks in one text, many huge ellipses, a long line with
+/// hairline dashes and a huge dotted polygon with a pattern fill; each ends in a bounded time,
+/// without a panic or an abort, in the drawn and the written languages.
+#[test]
+fn hostile_sizes_end_quickly() {
+    setup();
+    let mut fig = String::from(HEAD);
+    // text of 300,000 line breaks
+    fig.push_str("4 0 0 50 -1 0 12 0.0 4 100 100 100 100 a");
+    fig.push_str(&"\\012".repeat(300_000));
+    fig.push_str("b\\001\n");
+    for i in 0..2000 {
+        fig.push_str(&format!(
+            "1 3 0 1 0 7 50 -1 -1 0.000 1 0.3 {i} {i} 900000 700000 0 0 900000 700000\n"
+        ));
+    }
+    // 0.001-inch dashes along 30,000 inches, and a patterned arrowed polygon as large
+    fig.push_str("2 1 1 1 0 7 50 -1 -1 0.001 0 0 -1 1 0 2\n\t1 1 1.00 60.00 120.00\n\t 0 0 36000000 600\n");
+    fig.push_str("2 3 0 1 0 7 50 -1 45 0.000 0 0 -1 0 0 4\n\t 0 0 36000000 0 36000000 36000000 0 36000000\n");
+    let t = std::time::Instant::now();
+    for lang in ["eps", "pdf", "svg", "png", "pstex", "tikz"] {
+        let _ = run(&["-L", lang, "-m", "0.0001"], fig.as_bytes());
+    }
+    assert!(t.elapsed().as_secs() < 120, "{:?}", t.elapsed());
+}

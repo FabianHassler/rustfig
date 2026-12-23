@@ -23,10 +23,16 @@ const TWO_SEVENTY_DEG: f64 = PI + FRAC_PI_2;
 /// fig2dev's "nothing yet" bounds.
 const BIG: i32 = 10_000_000;
 const EMPTY: Bounds = (BIG, BIG, -BIG, -BIG);
-/// Above this many scan lines, `ellipse_bound` uses the closed form
-/// instead of fig2dev's row-by-row scan (which takes one step per Fig unit
-/// of height, too slow for hostile radii).
-const MAX_ELLIPSE_ROWS: i64 = 1 << 20;
+/// Up to this many scan lines `ellipse_bound` runs fig2dev's row-by-row scan whole; above it only
+/// windows of [`WINDOW`] rows around the rows that can hold an extreme (see there).
+const FULL_SCAN_ROWS: i64 = 1024;
+/// Rows scanned on each side of an extreme row. The extremes are at the analytic rows within a
+/// row or two (rounding of the floor and ceil of the half widths).
+const WINDOW: i64 = 64;
+/// Rows over which the scan's running sums are added up one by one between windows.
+const EXACT_ROWS: i64 = 1 << 17;
+/// Above this many rows the box comes in closed form (hostile radii).
+const MAX_ELLIPSE_ROWS: f64 = 1.0e9;
 
 /// The arrowhead shapes (`struct _arrow_shape`, `arrow_shapes[]`): one table in figbase, shared
 /// with the scene's arrowheads.
@@ -214,9 +220,31 @@ pub fn arc_bound(ctx: &Ctx, arc: &Arc) -> Bounds {
     b
 }
 
+/// The box of a rotated ellipse in closed form (half width
+/// `sqrt(a^2 cos^2 + b^2 sin^2)`, half height `sqrt(a^2 sin^2 + b^2 cos^2)`),
+/// plus half the line thickness.
+fn ellipse_closed_form(e: &Ellipse) -> Bounds {
+    let xcen = e.center.x as f32 as f64;
+    let ycen = e.center.y as f32 as f64;
+    let (a, b) = (e.radiuses.x as f32 as f64, e.radiuses.y as f32 as f64);
+    let (c, s) = (e.angle.cos(), e.angle.sin());
+    let hw = (a * a * c * c + b * b * s * s).sqrt().ceil();
+    let hh = (a * a * s * s + b * b * c * c).sqrt().ceil();
+    let r = (trunc(xcen - hw), trunc(ycen - hh), trunc(xcen + hw), trunc(ycen + hh));
+    pad(r, e.thickness.saturating_add(1) / 2)
+}
+
 /// `ellipse_bound` (from xfig 2.1.8): scans the ellipse row by row, then
-/// adds half the line thickness.
+/// adds half the line thickness. The row scan of a large ellipse (one step per Fig unit of
+/// height: minutes for 100,000 hostile ones) is cut to the rows that matter, with the same result:
+/// the half width of a row is concave in the row, so the box's x extremes lie at the two rows where
+/// its slope is zero (found in closed form) or at the first row, and its y extremes at the first
+/// and the last row.
 pub fn ellipse_bound(e: &Ellipse) -> Bounds {
+    ellipse_bound_with(e, true)
+}
+
+fn ellipse_bound_with(e: &Ellipse, windowed: bool) -> Bounds {
     // fig2dev computes in float here.
     let xcen = e.center.x as f32 as f64;
     let ycen = e.center.y as f32 as f64;
@@ -238,12 +266,8 @@ pub fn ellipse_bound(e: &Ellipse) -> Bounds {
     let yymax_f = c3.sqrt();
     let half_wd = e.thickness.saturating_add(1) / 2;
 
-    if !yymax_f.is_finite() || yymax_f as i64 > MAX_ELLIPSE_ROWS {
-        // The closed form, for radii too large to scan.
-        let hw = (asqr * cphisqr + bsqr * sphisqr).sqrt().ceil();
-        let hh = yymax_f.ceil();
-        let r = (trunc(xcen - hw), trunc(ycen - hh), trunc(xcen + hw), trunc(ycen + hh));
-        return pad(r, half_wd);
+    if !yymax_f.is_finite() || yymax_f > MAX_ELLIPSE_ROWS {
+        return ellipse_closed_form(e);
     }
     let yymax = yymax_f as i32;
     let c4 = (a * b) as f64 / c3;
@@ -251,12 +275,15 @@ pub fn ellipse_bound(e: &Ellipse) -> Bounds {
     let mut v1 = c4 * c4;
     let c6 = 2.0 * v1;
     c3 = c3.mul_add(v1, -v1);
+    let (c4sq, c3s, c2s) = (v1, c3, c2);
 
-    // fig2dev's min and max mix ints and doubles; the result is truncated.
+    // fig2dev's min and max mix ints and doubles; the result is truncated. All the values are
+    // whole numbers, so the order of the rows does not matter.
     let (mut xmin, mut ymin, mut xmax, mut ymax) = (BIG, BIG, -BIG, -BIG);
     let lo = |m: i32, v: f64| if (m as f64) < v { m } else { trunc(v) };
     let hi = |m: i32, v: f64| if (m as f64) > v { m } else { trunc(v) };
     let mut yy = 0.0;
+    let mut first_row = 0i64;
     // odd first points
     if yymax % 2 != 0 {
         let d = c3.sqrt();
@@ -266,25 +293,78 @@ pub fn ellipse_bound(e: &Ellipse) -> Bounds {
         ymax = hi(ymax, ycen);
         c5 = c2;
         yy = 1.0;
+        first_row = 1;
     }
-    while c3 >= 0.0 {
-        let d = c3.sqrt();
-        let xleft = c5 - d;
-        let xright = c5 + d;
-        xmin = lo(xmin, xcen + xleft.floor());
-        xmax = hi(xmax, xcen + xleft.ceil());
-        ymax = hi(ymax, ycen + yy);
-        xmin = lo(xmin, xcen + xright.floor());
-        xmax = hi(xmax, xcen + xright.ceil());
-        xmin = lo(xmin, xcen - xright.ceil());
-        xmax = hi(xmax, xcen - xright.floor());
-        ymin = lo(ymin, ycen - yy);
-        xmin = lo(xmin, xcen - xleft.ceil());
-        xmax = hi(xmax, xcen - xleft.floor());
-        c5 += c2;
-        v1 += c6;
-        c3 -= v1;
-        yy += 1.0;
+    // Row `m` of the loop is the ellipse's row `first_row + m`, with c3 = c3s - c4^2 (m^2 + 2m)
+    // and c5 = c2 * (first_row + m).
+    let mut windows: Vec<(i64, i64)> = Vec::new();
+    // `R / c4^2` is (m + 1)^2 at the last row (c3 = 0).
+    let r = c3s + c4sq;
+    let last = if c4sq > 0.0 { (r / c4sq).sqrt() - 1.0 } else { f64::NAN };
+    if !windowed || !last.is_finite() || last < FULL_SCAN_ROWS as f64 {
+        windows.push((0, i64::MAX));
+    } else {
+        let last = last as i64;
+        // the rows where x reaches its extremes: slope zero, u = m + 1 = |c2| sqrt(R) / (c4 sqrt(c4^2 + c2^2))
+        let u = c2s.abs() * r.sqrt() / (c4sq.sqrt() * (c4sq + c2s * c2s).sqrt());
+        let at = if u.is_finite() {
+            (u as i64 - 1).clamp(0, last)
+        } else {
+            0
+        };
+        windows.push((0, WINDOW));
+        windows.push((at - WINDOW, at + WINDOW));
+        windows.push((last - WINDOW, last + WINDOW));
+        windows.sort_unstable();
+    }
+    // The state is fig2dev's own sums: they are added up row by row (three additions a row) up to
+    // the next window, as the sign of c3 at the last row, where it is zero in theory, decides
+    // whether that row counts. Past EXACT_ROWS the formulas jump (nobody draws such an ellipse).
+    let mut m = 0i64;
+    for (w0, w1) in windows {
+        let m0 = w0.max(m);
+        if m0 > w1 {
+            continue;
+        }
+        if m0 - m <= EXACT_ROWS {
+            while m < m0 && c3 >= 0.0 {
+                c5 += c2s;
+                v1 += c6;
+                c3 -= v1;
+                yy += 1.0;
+                m += 1;
+            }
+        } else {
+            let mf = m0 as f64;
+            m = m0;
+            v1 = c4sq * (1.0 + 2.0 * mf);
+            c3 = c3s - c4sq * (mf * mf + 2.0 * mf);
+            c5 = c2s * (first_row as f64 + mf);
+            yy = first_row as f64 + mf;
+        }
+        while c3 >= 0.0 && m <= w1 {
+            let d = c3.sqrt();
+            let xleft = c5 - d;
+            let xright = c5 + d;
+            xmin = lo(xmin, xcen + xleft.floor());
+            xmax = hi(xmax, xcen + xleft.ceil());
+            ymax = hi(ymax, ycen + yy);
+            xmin = lo(xmin, xcen + xright.floor());
+            xmax = hi(xmax, xcen + xright.ceil());
+            xmin = lo(xmin, xcen - xright.ceil());
+            xmax = hi(xmax, xcen - xright.floor());
+            ymin = lo(ymin, ycen - yy);
+            xmin = lo(xmin, xcen - xleft.ceil());
+            xmax = hi(xmax, xcen - xleft.floor());
+            c5 += c2s;
+            v1 += c6;
+            c3 -= v1;
+            yy += 1.0;
+            m += 1;
+        }
+        if c3 < 0.0 {
+            break;
+        }
     }
     pad((xmin, ymin, xmax, ymax), half_wd)
 }
@@ -861,6 +941,75 @@ mod tests {
         let mut a = arc((0.0, 0.0), [(1000, -100), (900, -400), (700, -700)], 1);
         a.type_ = T_PIE_WEDGE_ARC;
         assert_eq!(arc_bound(&c, &a), (0, -700, 1000, 0));
+    }
+
+    /// The windowed scan gives the box of fig2dev's full scan, exactly.
+    #[test]
+    fn windowed_scan_equals_the_full_scan() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        for i in 0..1500 {
+            // radii from 1 to 60000, often very different, any angle
+            let (a, b) = match i % 3 {
+                0 => (1 + next(60_000) as i32, 1 + next(60_000) as i32),
+                1 => (2_000 + next(58_000) as i32, 1 + next(300) as i32),
+                _ => (1 + next(300) as i32, 2_000 + next(58_000) as i32),
+            };
+            let angle = if i % 5 == 0 {
+                0.0
+            } else {
+                next(6_283) as f64 / 1000.0 - 3.1
+            };
+            let e = Ellipse {
+                thickness: next(40) as i32,
+                center: Point::new(next(20_000) as i32 - 10_000, next(20_000) as i32 - 10_000),
+                radiuses: Point::new(a, b),
+                angle,
+                ..Ellipse::default()
+            };
+            assert_eq!(ellipse_bound(&e), ellipse_bound_with(&e, false), "{a}x{b} at {angle}");
+        }
+    }
+
+    /// Ellipses of the corpus with a radius over 16384 (xfig's libraries).
+    #[test]
+    fn large_ellipses_of_the_libraries_keep_their_bounds() {
+        for (a, b, angle) in [
+            (20_000, 20_000, 0.0),
+            (31_000, 17_000, 0.0),
+            (45_000, 16_500, 1.57),
+            (16_385, 3, 0.2),
+        ] {
+            let e = Ellipse {
+                thickness: 2,
+                center: Point::new(6000, 3000),
+                radiuses: Point::new(a, b),
+                angle,
+                ..Ellipse::default()
+            };
+            assert_eq!(ellipse_bound(&e), ellipse_bound_with(&e, false), "{a}x{b}");
+        }
+    }
+
+    #[test]
+    fn many_huge_ellipses_take_no_scan() {
+        let e = Ellipse {
+            center: Point::new(6000, 3000),
+            radiuses: Point::new(500_000, 400_000),
+            angle: 0.3,
+            ..Ellipse::default()
+        };
+        let t = std::time::Instant::now();
+        let mut sum = 0i64;
+        for _ in 0..2000 {
+            sum += i64::from(ellipse_bound(&e).0);
+        }
+        assert!(sum != 0 && t.elapsed().as_secs() < 2, "{:?}", t.elapsed());
     }
 
     #[test]

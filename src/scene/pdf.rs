@@ -658,6 +658,8 @@ fn text(c: &mut Ctx, t: &TextPrim) {
 }
 
 struct PendingImage {
+    /// The image and its JPEG data by identity: placements of one picture share an XObject.
+    key: (usize, usize),
     name: String,
     rgb: Vec<u8>,
     alpha: Option<Vec<u8>>,
@@ -681,14 +683,37 @@ fn image(
     if w == 0 || h == 0 || img.rgba.len() != expected {
         return;
     }
-    let name = format!("Im{}", images.len());
-    let mut rgb = Vec::with_capacity(expected / 4 * 3);
-    let mut alpha = Vec::with_capacity(expected / 4);
-    for &[r, g, b, a] in img.rgba.as_chunks::<4>().0 {
-        rgb.extend_from_slice(&[r, g, b]);
-        alpha.push(a);
-    }
-    let opaque = alpha.iter().all(|a| *a == 255);
+    let key = (
+        img as *const RasterImage as usize,
+        jpeg.map_or(0, |j| j as *const _ as usize),
+    );
+    let name = match images.iter().find(|p| p.key == key) {
+        Some(p) => p.name.clone(),
+        None => {
+            let name = format!("Im{}", images.len());
+            // A JPEG goes out as it is: no pixels are needed.
+            let (mut rgb, mut alpha) = (Vec::new(), Vec::new());
+            if jpeg.is_none() {
+                rgb.reserve(expected / 4 * 3);
+                alpha.reserve(expected / 4);
+                for &[r, g, b, a] in img.rgba.as_chunks::<4>().0 {
+                    rgb.extend_from_slice(&[r, g, b]);
+                    alpha.push(a);
+                }
+            }
+            let opaque = alpha.iter().all(|a| *a == 255);
+            images.push(PendingImage {
+                key,
+                name: name.clone(),
+                rgb,
+                alpha: if opaque { None } else { Some(alpha) },
+                w,
+                h,
+                jpeg: jpeg.cloned(),
+            });
+            name
+        }
+    };
     let [tl, tr, _, bl] = corners.map(|p| {
         let (x, y) = c.p(p);
         Point::new(f64::from(x), f64::from(y))
@@ -703,14 +728,6 @@ fn image(
     c.c.transform([f(ex.x), f(ex.y), f(-ey.x), f(-ey.y), f(tl.x + ey.x), f(tl.y + ey.y)]);
     c.c.x_object(Name(name.as_bytes()));
     c.c.restore_state();
-    images.push(PendingImage {
-        name,
-        rgb,
-        alpha: if opaque { None } else { Some(alpha) },
-        w,
-        h,
-        jpeg: jpeg.cloned(),
-    });
 }
 
 /// A PDF picture used on the page: the name of its XObject.
@@ -1322,7 +1339,8 @@ fn flate_stream(pdf: &mut Pdf, id: Ref, data: &[u8]) {
 fn xmp_packet(meta: &Meta<'_>) -> String {
     fn esc(s: &str) -> String {
         s.chars()
-            .filter(|c| !c.is_control() || *c == '\t')
+            // XML 1.0 has no U+FFFE and U+FFFF
+            .filter(|c| (!c.is_control() || *c == '\t') && !matches!(c, '\u{fffe}' | '\u{ffff}'))
             .map(|c| match c {
                 '&' => "&amp;".to_string(),
                 '<' => "&lt;".to_string(),
@@ -1380,6 +1398,50 @@ mod tests {
         assert!(text.contains("/MediaBox [0 0 120 60]"), "{text}");
         assert!(text.contains("/Type /Metadata"));
         assert!(text.contains("<dc:title><rdf:Alt><rdf:li xml:lang='x-default'>A&amp;B</rdf:li>"));
+    }
+
+    #[test]
+    fn xmp_drops_characters_xml_forbids() {
+        let b = Rect::new(Point::ZERO, Point::new(2000.0, 1000.0));
+        let pdf = to_pdf(
+            &Scene::default(),
+            &b,
+            1.0,
+            None,
+            Some("a\u{ffff}b\u{fffe}c\u{85}d\u{1}e"),
+        );
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.contains("x-default'>abcde</rdf:li>"), "{text}");
+    }
+
+    /// One picture placed many times is written once.
+    #[test]
+    fn a_picture_placed_often_is_one_xobject() {
+        use std::sync::Arc;
+        let img = Arc::new(RasterImage {
+            width: 4,
+            height: 4,
+            rgba: (0..64).map(|i| if i % 4 == 3 { 255 } else { (i * 7) as u8 }).collect(),
+        });
+        let place = |x: f64| Prim::Image {
+            corners: [
+                Point::new(x, 0.0),
+                Point::new(x + 400.0, 0.0),
+                Point::new(x + 400.0, 400.0),
+                Point::new(x, 400.0),
+            ],
+            image: img.clone(),
+            flipped: false,
+            dct: None,
+        };
+        let scene = Scene {
+            typeset: Vec::new(),
+            prims: vec![place(0.0), place(500.0), place(1000.0)],
+        };
+        let b = Rect::new(Point::ZERO, Point::new(1500.0, 400.0));
+        let pdf = to_pdf(&scene, &b, 1.0, None, None);
+        let text = String::from_utf8_lossy(&pdf);
+        assert_eq!(text.matches("/Subtype /Image").count(), 1, "one image object");
     }
 
     /// The x of the `Tm` operator of each text line in a PDF.

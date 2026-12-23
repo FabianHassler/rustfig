@@ -29,13 +29,43 @@ use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use hayro_write::pdf_writer::{Chunk, Ref};
 use hayro_write::{ChunkSettings, ExtractionQuery};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Largest edge of a rendered page, in pixels (the pixmap's size is a
 /// `u16`).
 pub const MAX_RENDER_EDGE: u32 = 16_000;
 /// Largest rendered page, in pixels.
 pub const MAX_RENDER_PIXELS: u64 = 1 << 27;
+
+/// The most calls into a device one page may make (paths, clips, glyph runs, images, groups): a
+/// dense map has a million; a file whose forms call forms a thousand times over, to the nesting
+/// limit of 50, has more than the universe can count.
+pub const MAX_PAGE_OPS: u64 = 5_000_000;
+/// The longest the check of a page's operations may take (not on wasm, which has no clock).
+#[cfg(not(target_arch = "wasm32"))]
+pub const MAX_PAGE_SECONDS: u64 = 20;
+/// Largest image a PDF page's converters decode, in pixels.
+pub const MAX_PAGE_IMAGE_PIXELS: usize = 1 << 25;
+
+/// A dash array PostScript and SVG accept: finite, not negative, not all zero (`setdash` gives a
+/// `rangecheck` for the others; they mean a solid line).
+pub(crate) fn dash_ok(dash: &[f32]) -> bool {
+    !dash.is_empty() && dash.iter().all(|d| d.is_finite() && *d >= 0.0) && dash.iter().any(|d| *d > 0.0)
+}
+
+/// A number as PostScript and SVG write it: no more than four decimals, no exponent, and
+/// bounded (PostScript reals reach 1e38, but nothing on a page needs more than 1e9).
+pub(crate) fn num(v: f64) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    let r = (v.clamp(-1.0e9, 1.0e9) * 10000.0).round() / 10000.0;
+    if r == 0.0 {
+        "0".into()
+    } else {
+        format!("{r}")
+    }
+}
 
 /// Run `f`, turning a panic of the PDF crates into `None`.
 pub(crate) fn guarded<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
@@ -56,6 +86,9 @@ pub struct PdfPicture {
     height: f64,
     /// Rendered in grey (fig2dev's `-N`); the file is the same.
     gray: bool,
+    /// Whether the page's operations are within [`MAX_PAGE_OPS`] (found out once, shared by the
+    /// copies of the picture).
+    in_budget: Arc<OnceLock<bool>>,
 }
 
 impl std::fmt::Debug for PdfPicture {
@@ -108,6 +141,7 @@ impl PdfPicture {
             width,
             height,
             gray: false,
+            in_budget: Arc::new(OnceLock::new()),
         })
     }
 
@@ -166,6 +200,36 @@ impl PdfPicture {
             let pdf = Pdf::new(self.data.clone()).ok()?;
             f(&pdf)
         })
+    }
+
+    /// Runs `f` on the parsed file if the page draws within [`MAX_PAGE_OPS`] operations: what
+    /// renders or converts it would take forever otherwise.
+    pub(crate) fn with_page<T>(&self, f: impl FnOnce(&Pdf) -> Option<T>) -> Option<T> {
+        if !*self.in_budget.get_or_init(|| self.count_ops(MAX_PAGE_OPS)) {
+            return None;
+        }
+        self.with_pdf(f)
+    }
+
+    /// Interprets the page with a device that only counts, and stops it past the budget.
+    fn count_ops(&self, max_ops: u64) -> bool {
+        self.with_pdf(|pdf| {
+            let page = pdf.pages().get(self.page)?;
+            let (w, h) = page.render_dimensions();
+            let cache = hayro::hayro_interpret::InterpreterCache::new();
+            let mut ctx = hayro::hayro_interpret::Context::new(
+                hayro::hayro_interpret::TransformExt::to_kurbo(&page.initial_transform(false)),
+                hayro::kurbo::Rect::new(0.0, 0.0, f64::from(w), f64::from(h)),
+                &cache,
+                page.xref(),
+                InterpreterSettings::default(),
+            );
+            let mut counter = counting::Counter::new(max_ops);
+            // The counter ends the interpretation by unwinding (see `counting`).
+            hayro::hayro_interpret::interpret_page(page, &mut ctx, &mut counter);
+            Some(())
+        })
+        .is_some()
     }
 
     /// The page as a Form XObject: the objects to add to the output
@@ -232,7 +296,7 @@ impl PdfPicture {
         {
             return None;
         }
-        self.with_pdf(|pdf| {
+        self.with_page(|pdf| {
             let page = pdf.pages().get(self.page)?;
             let (pw, ph) = page.render_dimensions();
             let settings = PixmapSettings {
@@ -279,6 +343,78 @@ impl PdfPicture {
     /// (see [`super::pdfsvg`]); `id_prefix` starts the ids it defines.
     pub fn to_svg(&self, id_prefix: &str) -> Option<super::pdfsvg::PdfSvg> {
         super::pdfsvg::to_svg(self, id_prefix)
+    }
+}
+
+/// The device that counts a page's operations.
+mod counting {
+    use hayro::hayro_interpret::font::GlyphRun;
+    use hayro::hayro_interpret::{BlendMode, ClipPath, Device, DrawMode, DrawProps, Image, ImageDrawProps, SoftMask};
+    use hayro::kurbo::BezPath;
+
+    /// Marks the unwinding that ends an interpretation past its budget.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    struct OverBudget;
+
+    pub(super) struct Counter {
+        ops: u64,
+        max_ops: u64,
+        #[cfg(not(target_arch = "wasm32"))]
+        started: std::time::Instant,
+    }
+
+    impl Counter {
+        pub(super) fn new(max_ops: u64) -> Counter {
+            Counter {
+                ops: 0,
+                max_ops,
+                #[cfg(not(target_arch = "wasm32"))]
+                started: std::time::Instant::now(),
+            }
+        }
+
+        /// Counts one call. Past the budget the interpretation is ended by unwinding
+        /// (`resume_unwind` runs no panic hook and prints nothing), which [`super::guarded`]
+        /// catches: the interpreter has no other way to stop. On wasm, where a panic aborts the
+        /// program, nothing is stopped.
+        fn tick(&mut self) {
+            self.ops += 1;
+            #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+            let mut over = self.ops > self.max_ops;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                over |= self.ops.is_multiple_of(4096) && self.started.elapsed().as_secs() >= super::MAX_PAGE_SECONDS;
+                if over {
+                    std::panic::resume_unwind(Box::new(OverBudget));
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = over;
+        }
+    }
+
+    impl<'a> Device<'a> for Counter {
+        fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {
+            self.tick();
+        }
+        fn push_clip_path(&mut self, _: &ClipPath) {
+            self.tick();
+        }
+        fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {
+            self.tick();
+        }
+        fn draw_glyph_run(&mut self, _: &GlyphRun<'_, 'a>, _: DrawProps<'a>, _: &DrawMode) {
+            self.tick();
+        }
+        fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {
+            self.tick();
+        }
+        fn pop_clip(&mut self) {
+            self.tick();
+        }
+        fn pop_transparency_group(&mut self) {
+            self.tick();
+        }
     }
 }
 
@@ -351,6 +487,86 @@ pub(crate) mod tests {
         };
         assert_eq!(at(25, 35), [255, 0, 0, 255]);
         assert_eq!(at(1, 1)[3], 0);
+    }
+
+    /// A page whose forms call forms a hundred times over, four deep: 10^8 calls.
+    fn fan_out_pdf() -> Vec<u8> {
+        let mut objs: Vec<Vec<u8>> = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R \
+              /Resources << /XObject << /F 5 0 R >> >> >>"
+                .to_vec(),
+        ];
+        let stream = |dict: &str, body: &[u8]| {
+            [
+                format!("<< {dict} /Length {} >>\nstream\n", body.len()).as_bytes(),
+                body,
+                b"\nendstream",
+            ]
+            .concat()
+        };
+        objs.push(stream("", b"/F Do"));
+        for level in 0..5 {
+            let body: Vec<u8> = if level < 4 {
+                b"/F Do ".repeat(100)
+            } else {
+                b"0 0 10 10 re f".to_vec()
+            };
+            let res = if level < 4 {
+                format!("/Resources << /XObject << /F {} 0 R >> >>", 6 + level)
+            } else {
+                String::new()
+            };
+            objs.push(stream(
+                &format!("/Type /XObject /Subtype /Form /BBox [0 0 100 100] {res}"),
+                &body,
+            ));
+        }
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+            out.extend_from_slice(o);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for o in &offs {
+            out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
+        out
+    }
+
+    #[test]
+    fn a_page_with_too_many_operations_is_refused_quickly() {
+        let t = std::time::Instant::now();
+        let p = PdfPicture::open(fan_out_pdf()).expect("opens");
+        assert!(!p.count_ops(10_000), "10^8 calls are over any budget");
+        assert!(t.elapsed().as_secs() < 10, "{:?}", t.elapsed());
+        let ok = PdfPicture::open(sample_pdf()).expect("opens");
+        assert!(ok.count_ops(MAX_PAGE_OPS));
+        assert!(!ok.count_ops(1), "the counter counts");
+        assert!(ok.render(10, 10).is_some());
+    }
+
+    #[test]
+    fn dashes_and_numbers_are_safe_for_postscript() {
+        assert!(dash_ok(&[3.0, 2.0]) && dash_ok(&[0.0, 2.0]));
+        assert!(!dash_ok(&[]) && !dash_ok(&[0.0, 0.0]) && !dash_ok(&[-1.0, 2.0]) && !dash_ok(&[f32::NAN]));
+        assert_eq!(num(1.5), "1.5");
+        assert_eq!(num(f64::INFINITY), "0");
+        assert_eq!(num(1e300), "1000000000");
+        assert_eq!(num(-1e300), "-1000000000");
+        assert!(num(f64::MAX).len() < 20);
     }
 
     #[test]
