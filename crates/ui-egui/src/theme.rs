@@ -27,6 +27,12 @@ pub struct Tokens {
     /// Warnings in the message history.
     pub warning: Color32,
     pub muted: Color32,
+    /// The Update mode's mark on an attribute (xfig's red).
+    pub update_mark: Color32,
+    /// A favorite's filled star.
+    pub favorite: Color32,
+    /// Figure comments in the file panel.
+    pub comment_text: Color32,
     /// Buttons are bevelled (the "3D" button style) rather than flat.
     pub bevel: bool,
     /// Button face: top and bottom of the soft shading, hovered, pressed.
@@ -84,6 +90,9 @@ impl Tokens {
                 error: Color32::from_rgb(255, 120, 110),
                 warning: Color32::from_rgb(235, 190, 70),
                 muted: Color32::from_gray(150),
+                update_mark: Color32::from_rgb(235, 70, 60),
+                favorite: Color32::from_rgb(240, 185, 50),
+                comment_text: Color32::from_rgb(130, 160, 255),
                 bevel: true,
                 face_top: Color32::from_gray(74),
                 face_bottom: Color32::from_gray(58),
@@ -116,6 +125,9 @@ impl Tokens {
                 error: Color32::from_rgb(190, 30, 20),
                 warning: Color32::from_rgb(170, 105, 0),
                 muted: Color32::from_gray(110),
+                update_mark: Color32::from_rgb(220, 30, 30),
+                favorite: Color32::from_rgb(235, 170, 20),
+                comment_text: Color32::from_rgb(0, 0, 200),
                 bevel: true,
                 face_top: Color32::from_gray(246),
                 face_bottom: Color32::from_gray(224),

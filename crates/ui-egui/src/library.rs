@@ -356,7 +356,7 @@ fn star_button(ui: &mut egui::Ui, on: bool, enabled: bool, label: &str) -> egui:
     let col = ui.visuals().text_color();
     let col = if enabled { col } else { ui.visuals().weak_text_color() };
     let fill = if on {
-        Color32::from_rgb(235, 170, 20)
+        crate::theme::Tokens::for_dark(ui.visuals().dark_mode).favorite
     } else {
         Color32::TRANSPARENT
     };

@@ -1204,11 +1204,11 @@ fn web_restore_dialog(app: &mut App, ctx: &egui::Context) {
         }));
     let Some(restore) = restore else { return };
     if restore {
-        let name = saved.name.clone().unwrap_or_else(|| "figure.fig".to_string());
+        // Its name as it was (none for an untitled drawing), marked unsaved.
         let ok = app
             .run(
                 "file.open_data",
-                json!({"base64": rustfig_engine::base64(saved.data.as_bytes()), "name": name}),
+                json!({"base64": rustfig_engine::base64(saved.data.as_bytes()), "name": saved.name, "recovered": true}),
             )
             .is_some();
         if !ok {
@@ -1217,8 +1217,6 @@ fn web_restore_dialog(app: &mut App, ctx: &egui::Context) {
             web_clear_copy(app);
             return;
         }
-        app.engine.set_path(saved.name.clone());
-        app.engine.set_modified(true);
         app.info("Restored the unsaved drawing");
     } else {
         web_clear_copy(app);
@@ -4651,7 +4649,8 @@ fn picture_rows(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut App, st: &mut 
     if let Some(i) = &info {
         if !i.exists {
             rl(ui, "");
-            ui.colored_label(egui::Color32::RED, "File not found: use Relink, or drop a file here");
+            let tk = crate::theme::Tokens::for_dark(ui.visuals().dark_mode);
+            ui.colored_label(tk.error, "File not found: use Relink, or drop a file here");
             ui.end_row();
         }
         rl(ui, "Type");

@@ -382,7 +382,7 @@ fn update_control(app: &mut App, ui: &mut Ui, tk: &Tokens) {
         let resp = ui.interact(r, ui.id().with(("update_control", i)), Sense::click());
         crate::bevel::paint(ui.painter(), r, tk, crate::bevel::State::of(&resp, false, false));
         let inner = r.shrink(3.0);
-        let red = Color32::from_rgb(220, 30, 30);
+        let red = tk.update_mark;
         let p = ui.painter();
         match kind {
             2 => {
@@ -419,7 +419,7 @@ fn update_box(app: &mut App, ui: &mut Ui, button: Rect, a: Attr, flag: UpdateFla
         r,
         0.0,
         if on {
-            Color32::from_rgb(220, 30, 30)
+            crate::theme::Tokens::for_dark(ui.visuals().dark_mode).update_mark
         } else {
             ui.visuals().extreme_bg_color
         },
@@ -1719,6 +1719,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
             egui::Grid::new(("colors", field))
                 .spacing(vec2(2.0, 2.0))
                 .show(ui, |ui| {
+                    let muted = crate::theme::Tokens::for_dark(ui.visuals().dark_mode).muted;
                     for (i, c) in doc_colors.iter().enumerate() {
                         let col = color32(app.engine.doc(), *c);
                         let name = color_name(*c);
@@ -1730,7 +1731,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                                     egui::Align2::CENTER_CENTER,
                                     "Def",
                                     egui::FontId::proportional(9.0),
-                                    Color32::GRAY,
+                                    muted,
                                 );
                             }
                         }) {

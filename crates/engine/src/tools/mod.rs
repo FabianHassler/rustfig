@@ -892,6 +892,8 @@ impl Engine {
             self.set_status(e.message);
         }
         self.tool_state = ToolState::Idle;
+        // A refused Ctrl+click's release belongs to the old mode.
+        self.ignore_release = false;
         self.locate = None;
         // Choosing Rotate or Flip erases any center / anchor (`rotate_cw_selected`).
         self.set_point = None;
@@ -910,6 +912,7 @@ impl Engine {
     /// the rotate/flip center, the selection), (3) leave the mode. Returns
     /// what was done.
     pub fn escape(&mut self) -> Result<&'static str, EngineError> {
+        self.ignore_release = false;
         if std::mem::take(&mut self.copy_pick) {
             self.set_status("Copy as picture canceled.");
             return Ok("canceled");
@@ -1099,6 +1102,11 @@ impl Engine {
         }
         if matches!(ev, ToolEvent::Release { .. }) && std::mem::take(&mut self.ignore_release) {
             return Ok(());
+        }
+        if matches!(ev, ToolEvent::Press { .. }) {
+            // A new press: the refused click's release is not coming (it was
+            // lost), and this press's own release must reach the tool.
+            self.ignore_release = false;
         }
         if let ToolEvent::Press { pos, button, shift } = ev {
             if self.locate_mode() && pos.is_finite() {
@@ -1559,7 +1567,11 @@ impl Engine {
         pts.dedup_by(|a, b| a.dist(*b) < 1e-6);
         // xfig `create_splineobject`: too few points gives a message and the
         // drawing goes on; polygons never finish before their third point.
-        if self.tool != ToolKind::Arc && pts.len() < self.min_points() {
+        // An arc needs its three points (or a center and two): Enter or a
+        // double click before that keeps drawing, as xfig has no way to
+        // finish early.
+        let arc_short = self.tool == ToolKind::Arc && center.is_none() && pts.len() < 3;
+        if arc_short || (self.tool != ToolKind::Arc && pts.len() < self.min_points()) {
             if self.tool.spline_kind().is_some() {
                 self.set_status("Not enough points for spline".to_string());
             }
@@ -1581,6 +1593,11 @@ impl Engine {
                     self.commit_object(o)
                 }
             },
+            None if self.tool == ToolKind::Arc => {
+                // xfig `create_arcobject`: three points on a line.
+                self.set_status("Invalid ARC geometry");
+                Ok(())
+            }
             None => Ok(()),
         }
     }
@@ -1751,20 +1768,6 @@ impl Engine {
                     }
                 ) {
                     return Ok(());
-                }
-                if let ToolState::Drag {
-                    start,
-                    dragged: false,
-                    kind: ToolKind::Plot,
-                    button: b,
-                    ..
-                } = self.tool_state
-                {
-                    if b == button {
-                        self.tool_state = ToolState::Idle;
-                        let size = Point::new(crate::cmd::plot::DEFAULT_W, crate::cmd::plot::DEFAULT_H);
-                        return self.finish_drag(ToolKind::Plot, start, start + size, false);
-                    }
                 }
                 if let ToolState::Drag {
                     start,

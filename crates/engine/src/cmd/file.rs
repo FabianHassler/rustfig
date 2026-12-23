@@ -57,7 +57,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Open from data",
             menu: "",
             shortcut: "",
-            params: "{\"data\": string | \"base64\": string, \"name\"?: string, \"page\"?: number, \"vectors\"?: bool}  — open a document from its text, or from its bytes in base64 (a Fig file, a PDF, SVG or PNG export with the figure embedded, or any other PDF as Fig objects: page, vectors as in file.open); the browser's Open and drag-and-drop use this",
+            params: "{\"data\": string | \"base64\": string, \"name\"?: string, \"page\"?: number, \"vectors\"?: bool, \"recovered\"?: bool}  — open a document from its text, or from its bytes in base64 (a Fig file, a PDF, SVG or PNG export with the figure embedded, or any other PDF as Fig objects: page, vectors as in file.open); the browser's Open and drag-and-drop use this",
             mutates: false,
             enabled: always,
             run: open_data,
@@ -518,6 +518,10 @@ fn open_data(e: &mut Engine, p: &Value) -> CmdResult {
     warnings.extend(vet_export_on_save(&mut doc, None));
     let count = doc.objects.len();
     e.replace_document(doc, opt_str(p, "name")?.map(str::to_string));
+    if opt_bool(p, "recovered")?.unwrap_or(false) {
+        // A copy kept from an earlier session (the browser's): unsaved work.
+        e.set_modified(true);
+    }
     let r = e.doc_bounds();
     e.view.fit(&r);
     Ok(json!({"objects": count, "warnings": warnings}))

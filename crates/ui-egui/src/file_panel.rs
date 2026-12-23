@@ -342,7 +342,7 @@ fn left_column(ui: &mut Ui, fp: &mut FilePanel, act: &mut Act, modified: bool, o
         }
     });
     if let Some((Err(e), _)) = &fp.listing {
-        ui.colored_label(egui::Color32::from_rgb(200, 0, 0), e);
+        ui.colored_label(crate::theme::Tokens::for_dark(ui.visuals().dark_mode).error, e);
     }
     ui.label("Directories");
     let dirs: Vec<String> = match &fp.listing {
@@ -407,9 +407,10 @@ fn preview_column(ui: &mut Ui, fp: &FilePanel) {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
     );
+    let tk = crate::theme::Tokens::for_dark(ui.visuals().dark_mode);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Figure preview"));
-    ui.painter().rect_filled(rect, 0.0, egui::Color32::WHITE);
+    ui.painter().rect_filled(rect, 0.0, tk.paper);
     ui.painter().rect_stroke(
         rect,
         0.0,
@@ -446,9 +447,9 @@ fn preview_column(ui: &mut Ui, fp: &FilePanel) {
                 egui::Align2::CENTER_CENTER,
                 "cannot read",
                 egui::FontId::proportional(12.0),
-                egui::Color32::GRAY,
+                tk.muted,
             );
-            ui.colored_label(egui::Color32::from_rgb(200, 0, 0), e);
+            ui.colored_label(tk.error, e);
         }
         None => {}
     }
@@ -462,7 +463,7 @@ fn preview_column(ui: &mut Ui, fp: &FilePanel) {
         .max_height(80.0)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let r = ui.label(egui::RichText::new(&comments).color(egui::Color32::from_rgb(0, 0, 200)));
+            let r = ui.label(egui::RichText::new(&comments).color(tk.comment_text));
             r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Figure comments"));
         });
 }
