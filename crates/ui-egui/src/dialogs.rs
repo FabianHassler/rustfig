@@ -1159,8 +1159,14 @@ fn recovery_dialog(app: &mut App, ctx: &egui::Context) {
             }
             let ok = !restore || app.run("file.recover", json!({ "id": id })).is_some();
             if ok {
-                // The restored drawing is this instance's now (its own
-                // copy follows); the old files go.
+                // The restored drawing is this instance's now: its own copy is
+                // written at once, then the old files go (no moment without one).
+                #[cfg(not(target_arch = "wasm32"))]
+                if restore {
+                    if let Some(a) = &mut app.autosave {
+                        a.save_now(&app.engine);
+                    }
+                }
                 app.run("file.discard_recovery", json!({ "id": id }));
                 app.recoverable.remove(i);
             }

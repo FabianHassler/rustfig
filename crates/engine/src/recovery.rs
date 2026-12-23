@@ -71,6 +71,7 @@ impl Recovery {
             .ok()
             .and_then(|()| File::create(dir.join(format!("{id}.lock"))).ok())
             .filter(|f| f.try_lock().is_ok());
+        sweep(&dir, &id);
         Recovery { dir, id, lock }
     }
 
@@ -91,17 +92,19 @@ impl Recovery {
     pub fn save(&self, doc: &Document, original: Option<&str>) -> Result<(), EngineError> {
         std::fs::create_dir_all(&self.dir).map_err(|e| io(e, &self.dir))?;
         let text = rustfig_format::write(doc, FileFormat::Native).map_err(|e| EngineError::format(e.to_string()))?;
-        let f = self.file("rustfig");
-        crate::cmd::file::write_atomic(&f.to_string_lossy(), text.as_bytes())?;
+        // The file name first, each file replaced whole: a crash between the
+        // two leaves the old copy with the new name, never a new copy that a
+        // stale name would save over another file.
         let p = self.file("path");
         match original {
-            Some(o) => std::fs::write(&p, o.as_bytes()).map_err(|e| io(e, &p)),
+            Some(o) => crate::cmd::file::write_atomic(&p.to_string_lossy(), o.as_bytes())?,
             None => {
                 // No original: a stale path file from an earlier drawing goes.
                 let _ = std::fs::remove_file(&p); // absent is fine
-                Ok(())
             }
         }
+        let f = self.file("rustfig");
+        crate::cmd::file::write_atomic(&f.to_string_lossy(), text.as_bytes())
     }
 
     /// The drawing is saved (or discarded): no copy is needed.
@@ -174,10 +177,37 @@ pub fn orphans(dir: &Path, except: Option<&str>) -> Vec<Orphan> {
     out
 }
 
-/// Remove an orphan's files.
-pub fn discard(dir: &Path, id: &str) {
+/// Remove an orphan's files. False, removing nothing, when the instance
+/// `id` still runs: its copy protects its unsaved work.
+pub fn discard(dir: &Path, id: &str) -> bool {
+    if running(dir, id) {
+        return false;
+    }
     for ext in ["rustfig", "path", "lock"] {
         let _ = std::fs::remove_file(dir.join(format!("{id}.{ext}"))); // absent is fine
+    }
+    true
+}
+
+/// Remove the lock and path files of instances that stopped without a copy
+/// to recover (they were never swept before). `own` is this instance.
+fn sweep(dir: &Path, own: &str) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.flatten().take(10_000) {
+        let file = e.path();
+        let ext = file.extension().and_then(|x| x.to_str());
+        if !matches!(ext, Some("lock" | "path")) {
+            continue;
+        }
+        let Some(id) = file.file_stem().and_then(|x| x.to_str()) else {
+            continue;
+        };
+        if id == own || dir.join(format!("{id}.rustfig")).exists() || running(dir, id) {
+            continue;
+        }
+        let _ = std::fs::remove_file(&file); // best effort
     }
 }
 
@@ -209,19 +239,31 @@ fn path_key(path: &str) -> String {
     format!("{h:016x}")
 }
 
+/// The folder of `path`'s versions: keyed by the file's canonical path, so
+/// `a/../b.fig` and `b.fig` share their versions.
 fn versions_dir(dir: &Path, path: &str) -> PathBuf {
-    dir.join("versions").join(path_key(path))
+    let key = std::fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned());
+    dir.join("versions").join(path_key(&key))
 }
 
 /// Versions of `path` in `dir`, newest first (at most [`MAX_VERSIONS`]).
 pub fn versions(dir: &Path, path: &str) -> Vec<Version> {
+    let mut v = all_versions(dir, path);
+    v.truncate(MAX_VERSIONS);
+    v
+}
+
+/// Every version of `path` in `dir` (up to 10,000 read), newest first.
+fn all_versions(dir: &Path, path: &str) -> Vec<Version> {
     let vd = versions_dir(dir, path);
     let Ok(rd) = std::fs::read_dir(&vd) else {
         return Vec::new();
     };
+    // All are read and sorted before the newest are taken (taking first hid
+    // the newest behind older leftovers); a folder of thousands is hostile.
     let mut out: Vec<Version> = rd
         .flatten()
-        .take(MAX_VERSIONS * 4)
+        .take(10_000)
         .filter_map(|e| {
             let file = e.path();
             let id = file.file_stem()?.to_str()?.to_string();
@@ -239,7 +281,6 @@ pub fn versions(dir: &Path, path: &str) -> Vec<Version> {
         })
         .collect();
     out.sort_by(|a, b| b.id.len().cmp(&a.id.len()).then_with(|| b.id.cmp(&a.id)));
-    out.truncate(MAX_VERSIONS);
     out
 }
 
@@ -248,43 +289,115 @@ pub fn version_file(dir: &Path, path: &str, id: &str) -> Option<PathBuf> {
     versions(dir, path).into_iter().find(|v| v.id == id).map(|v| v.file)
 }
 
-/// Keep the file at `path` (about to be overwritten by a save) as a version
-/// in `dir`, then drop all but the newest `keep` (0 keeps none and removes
-/// the old ones). No file yet: nothing to keep. Returns a failure message.
-pub fn keep_version(dir: &Path, path: &str, keep: usize) -> Option<String> {
-    let keep = keep.min(MAX_VERSIONS);
-    let vd = versions_dir(dir, path);
-    if keep == 0 {
-        let _ = std::fs::remove_dir_all(&vd); // absent is fine
-        return None;
+/// The copy of a file about to be saved over, until the save succeeds
+/// ([`stage_version`], [`commit_version`]).
+#[derive(Debug)]
+pub struct StagedVersion {
+    temp: PathBuf,
+    dest: PathBuf,
+}
+
+/// Most version folders (one per file) kept in the recovery folder: the
+/// folders of files not saved for longest go first.
+const MAX_VERSION_FOLDERS: usize = 200;
+
+/// Copy the file at `path` (about to be overwritten by a save) to a hidden
+/// name in its versions folder. Nothing to keep (no file yet, too big,
+/// `keep` 0): `Ok(None)`. The copy becomes a version only through
+/// [`commit_version`] after the save wrote the file.
+pub fn stage_version(dir: &Path, path: &str, keep: usize) -> Result<Option<StagedVersion>, String> {
+    if keep.min(MAX_VERSIONS) == 0 {
+        return Ok(None);
     }
-    let meta = std::fs::metadata(path).ok()?;
+    let Ok(meta) = std::fs::metadata(path) else {
+        return Ok(None);
+    };
     if !meta.is_file() || meta.len() > MAX_VERSION_BYTES {
-        return None;
+        return Ok(None);
     }
+    let vd = versions_dir(dir, path);
     let ext = Path::new(path)
         .extension()
         .and_then(|x| x.to_str())
         .filter(|x| x.len() <= 8 && x.chars().all(|c| c.is_ascii_alphanumeric()))
         .unwrap_or("fig");
-    let result = (|| -> Result<(), String> {
-        std::fs::create_dir_all(&vd).map_err(|e| format!("{}: {e}", vd.display()))?;
-        let mut nanos = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        // Strictly newer than the newest kept version, whatever the clock.
-        if let Some(newest) = versions(dir, path).first().and_then(|v| v.id.parse::<u128>().ok()) {
-            nanos = nanos.max(newest + 1);
-        }
-        let dest = vd.join(format!("{nanos:020}.{ext}"));
-        std::fs::copy(path, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-        Ok(())
-    })();
-    for old in versions(dir, path).into_iter().skip(keep) {
+    std::fs::create_dir_all(&vd).map_err(|e| format!("{}: {e}", vd.display()))?;
+    let mut nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    // Strictly newer than the newest kept version, whatever the clock.
+    if let Some(newest) = versions(dir, path).first().and_then(|v| v.id.parse::<u128>().ok()) {
+        nanos = nanos.max(newest + 1);
+    }
+    let dest = vd.join(format!("{nanos:020}.{ext}"));
+    // A name `versions` does not list until it is complete.
+    let temp = vd.join(format!(".{nanos:020}.{ext}.tmp"));
+    std::fs::copy(path, &temp).map_err(|e| {
+        let _ = std::fs::remove_file(&temp);
+        format!("{}: {e}", temp.display())
+    })?;
+    Ok(Some(StagedVersion { temp, dest }))
+}
+
+/// The save succeeded: the staged copy becomes the newest version, and all
+/// but the newest `keep` go. `saved` false (the save failed): the copy goes,
+/// the versions stay as they were. Returns a failure message.
+pub fn commit_version(dir: &Path, path: &str, staged: StagedVersion, keep: usize, saved: bool) -> Option<String> {
+    if !saved {
+        let _ = std::fs::remove_file(&staged.temp); // best effort
+        return None;
+    }
+    let err = std::fs::rename(&staged.temp, &staged.dest)
+        .err()
+        .map(|e| format!("{}: {e}", staged.dest.display()));
+    for old in all_versions(dir, path).into_iter().skip(keep.min(MAX_VERSIONS)) {
         let _ = std::fs::remove_file(old.file); // best effort: a leftover is pruned next time
     }
-    result.err()
+    prune_version_folders(dir);
+    err
+}
+
+/// Keep the file at `path` (about to be overwritten) as a version at once,
+/// then drop all but the newest `keep` (0 keeps none and removes the old
+/// ones). Returns a failure message.
+pub fn keep_version(dir: &Path, path: &str, keep: usize) -> Option<String> {
+    if keep.min(MAX_VERSIONS) == 0 {
+        let _ = std::fs::remove_dir_all(versions_dir(dir, path)); // absent is fine
+        return None;
+    }
+    match stage_version(dir, path, keep) {
+        Ok(Some(s)) => commit_version(dir, path, s, keep, true),
+        Ok(None) => None,
+        Err(e) => Some(e),
+    }
+}
+
+/// At most [`MAX_VERSION_FOLDERS`] files keep versions: the folders changed
+/// longest ago go.
+fn prune_version_folders(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir.join("versions")) else {
+        return;
+    };
+    let mut folders: Vec<(SystemTime, PathBuf)> = rd
+        .flatten()
+        .take(100_000)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| {
+            let t = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            (t, e.path())
+        })
+        .collect();
+    if folders.len() <= MAX_VERSION_FOLDERS {
+        return;
+    }
+    folders.sort_by_key(|a| std::cmp::Reverse(a.0));
+    for (_, f) in folders.into_iter().skip(MAX_VERSION_FOLDERS) {
+        let _ = std::fs::remove_dir_all(f); // best effort
+    }
 }
 
 #[cfg(test)]
@@ -338,7 +451,7 @@ mod tests {
         let text = std::fs::read_to_string(&found[0].file).unwrap();
         let back = rustfig_format::read_any(text.as_bytes()).unwrap();
         assert_eq!(back.objects.len(), 1);
-        discard(&dir, &found[0].id);
+        assert!(discard(&dir, &found[0].id));
         assert!(b.orphans().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -362,5 +475,77 @@ mod tests {
             assert!(d.to_string_lossy().to_lowercase().contains("rustfig"));
             assert!(d.ends_with("recovery"));
         }
+    }
+
+    /// RV5: a running instance's copy and lock are not discarded.
+    #[test]
+    fn a_running_instance_is_not_discarded() {
+        let dir = tmp("running");
+        let a = Recovery::new(dir.clone());
+        a.save(&doc(), None).unwrap();
+        assert!(!discard(&dir, a.id()));
+        assert!(dir.join(format!("{}.rustfig", a.id())).exists());
+        assert!(dir.join(format!("{}.lock", a.id())).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RV5: lock and path files of stopped instances without a copy are swept
+    /// at the next start; those with a copy stay for recovery.
+    #[test]
+    fn stale_locks_and_paths_are_swept() {
+        let dir = tmp("sweep");
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in [
+            "1-dead-0.lock",
+            "1-dead-0.path",
+            "2-kept-0.lock",
+            "2-kept-0.path",
+            "2-kept-0.rustfig",
+        ] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        let _a = Recovery::new(dir.clone());
+        assert!(!dir.join("1-dead-0.lock").exists());
+        assert!(!dir.join("1-dead-0.path").exists());
+        assert!(dir.join("2-kept-0.path").exists());
+        assert!(dir.join("2-kept-0.rustfig").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RV5: many leftovers do not hide the newest versions (they were taken
+    /// before sorting), a failed save leaves the versions as they were, and
+    /// two spellings of one path share their versions.
+    #[test]
+    fn versions_are_kept_after_a_successful_save_only() {
+        let dir = tmp("versions-rv5");
+        let work = tmp("versions-rv5-work");
+        std::fs::create_dir_all(work.join("sub")).unwrap();
+        let fig = work.join("a.fig");
+        let path = fig.to_string_lossy().into_owned();
+        std::fs::write(&fig, "one").unwrap();
+        let vd = versions_dir(&dir, &path);
+        std::fs::create_dir_all(&vd).unwrap();
+        for k in 0..300u32 {
+            std::fs::write(vd.join(format!("{:020}.fig", 1000 + k)), "old").unwrap();
+        }
+        assert!(keep_version(&dir, &path, 5).is_none());
+        let v = versions(&dir, &path);
+        assert_eq!(v.len(), 5);
+        assert_eq!(std::fs::read_to_string(&v[0].file).unwrap(), "one");
+        // A failed save: staged, not committed.
+        std::fs::write(&fig, "two").unwrap();
+        let st = stage_version(&dir, &path, 5).unwrap().unwrap();
+        assert!(versions(&dir, &path).len() == 5, "a staged copy is no version");
+        assert!(commit_version(&dir, &path, st, 5, false).is_none());
+        let after = versions(&dir, &path);
+        assert_eq!(after, v);
+        assert!(std::fs::read_dir(&vd)
+            .unwrap()
+            .all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+        // Another spelling of the same file.
+        let other = work.join("sub/../a.fig").to_string_lossy().into_owned();
+        assert_eq!(versions(&dir, &other), after);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&work);
     }
 }

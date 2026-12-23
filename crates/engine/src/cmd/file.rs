@@ -482,7 +482,11 @@ fn restore_version(_: &mut Engine, _: &Value) -> CmdResult {
 #[cfg(not(target_arch = "wasm32"))]
 fn discard_recovery(e: &mut Engine, p: &Value) -> CmdResult {
     let (dir, id) = recovery_id(e, p)?;
-    crate::recovery::discard(&dir, &id);
+    if !crate::recovery::discard(&dir, &id) {
+        return Err(EngineError::bad_params(
+            "that drawing belongs to a RustFig that is still running; it is not discarded",
+        ));
+    }
     Ok(json!({}))
 }
 
@@ -1049,19 +1053,31 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
     } else {
         None
     };
-    // W10-14: the version saved over stays in the recovery folder.
+    // W10-14: the version saved over stays in the recovery folder, once the
+    // save has written the file (a failed save keeps the versions as they were).
+    // Only where a recovery folder is set (the app's), so scripts and tests
+    // do not write into the user's own folder.
     #[cfg(not(target_arch = "wasm32"))]
-    let backup_error = {
+    let (backup_error, staged) = {
         let keep = usize::try_from(e.prefs.int("save_versions").unwrap_or(5).max(0)).unwrap_or(0);
-        // Only where a recovery folder is set (the app's), so scripts and tests
-        // do not write into the user's own folder.
-        let version_error = e
-            .recovery_dir
-            .clone()
-            .and_then(|dir| crate::recovery::keep_version(&dir, &path, keep));
-        backup_error.or(version_error)
+        match e.recovery_dir.clone() {
+            Some(dir) if keep == 0 => (backup_error.or(crate::recovery::keep_version(&dir, &path, 0)), None),
+            Some(dir) => match crate::recovery::stage_version(&dir, &path, keep) {
+                Ok(st) => (backup_error, st.map(|st| (dir, st, keep))),
+                Err(m) => (backup_error.or(Some(m)), None),
+            },
+            None => (backup_error, None),
+        }
     };
-    write_atomic(&path, &data)?;
+    let written = write_atomic(&path, &data);
+    #[cfg(not(target_arch = "wasm32"))]
+    let backup_error = match staged {
+        Some((dir, st, keep)) => {
+            backup_error.or(crate::recovery::commit_version(&dir, &path, st, keep, written.is_ok()))
+        }
+        None => backup_error,
+    };
+    written?;
     if let Some(f) = &rebase {
         if !part {
             rebase_pictures_doc(e.doc_mut(), f);

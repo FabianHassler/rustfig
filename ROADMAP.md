@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | RV5: recovery copies are not lost: a running instance's copy is not discarded, the file name is written first and atomically, a restored drawing gets its own copy first, stale locks are swept; versions are kept only after a successful save, newest first, pruned, at most 200 files; a library object turned many times in hand keeps its place. |
 | 2026-12-23 | RV4: hostile input ends quickly: SVG data URIs take rasters only (no nested gzip bomb), LaTeX groups found in one pass and empty ids ignored, plot log steps, file masks, many names, library comment lines and folder links, the LaTeX preview's pending places, and transforms that would leave the figure's coordinates. |
 | 2026-12-23 | RV3: every figure RustFig saves reads back (values out of range and degenerate pictures, arc-boxes, lines and splines from scripts are repaired or left out); texts stay one line (edit panel, MCP; pasted lines become one text each, as in xfig); the name comment is no longer doubled; panels close on File New/Open; an empty Copy keeps the cut buffer; pictures turn only by quarter turns. |
 | 2026-12-23 | RV2: a figure from elsewhere can no longer make Save export over any file (its export-on-save path must stay in its folder); PDF previews write nothing and PDF images never overwrite files; exports never overwrite the figure or its pictures; Save Part keeps the figure unsaved; saving keeps links and permissions. |

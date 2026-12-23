@@ -808,3 +808,21 @@ fn bundled_gzipped_figures_are_listed_and_read() {
     let doc = rustfig_engine::library::read_figure(&dir, "africa").unwrap();
     assert_eq!(doc.objects.len(), 1);
 }
+
+/// RV5: a library object turned many times in hand stays where it was (the
+/// oldest of 64 changes was dropped, so after 65 turns it was turned back).
+#[test]
+fn many_changes_in_hand_keep_the_object() {
+    let user = scratch("ops");
+    let mut e = engine_with_user_dir(&user);
+    e.execute("library.hand", &json!({"library": "Computers", "name": "floppy_lg"}))
+        .unwrap();
+    let start = e.library_in_hand().map(|(_, _, o)| o.to_vec()).unwrap();
+    for _ in 0..65 {
+        e.execute("library.transform", &json!({"op": "rotate_cw"})).unwrap();
+    }
+    e.execute("library.transform", &json!({"op": "rotate_ccw"})).unwrap();
+    // 64 turns: where it began.
+    assert_eq!(e.library_in_hand().map(|(_, _, o)| o.to_vec()).unwrap(), start);
+    let _ = std::fs::remove_dir_all(&user);
+}

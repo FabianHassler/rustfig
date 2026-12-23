@@ -659,6 +659,60 @@ fn absolutize_pictures(objs: &mut [std::sync::Arc<Object>], dir: &Path) {
     }
 }
 
+/// Most changes kept for the object in hand (`library.place` takes 256).
+const MAX_HAND_OPS: usize = 200;
+
+/// A turn or flip as its 2×2 matrix (y down: `rotate_cw` takes x to -y).
+fn op_matrix(op: LibOp) -> Option<[[i8; 2]; 2]> {
+    Some(match op {
+        LibOp::RotateCw => [[0, 1], [-1, 0]],
+        LibOp::RotateCcw => [[0, -1], [1, 0]],
+        LibOp::FlipH => [[-1, 0], [0, 1]],
+        LibOp::FlipV => [[1, 0], [0, -1]],
+        LibOp::Smaller | LibOp::Larger => return None,
+    })
+}
+
+fn mat_mul(a: [[i8; 2]; 2], b: [[i8; 2]; 2]) -> [[i8; 2]; 2] {
+    let at = |r: usize, c: usize| a[r][0] * b[0][c] + a[r][1] * b[1][c];
+    [[at(0, 0), at(0, 1)], [at(1, 0), at(1, 1)]]
+}
+
+/// `ops` in their shortest equal form: the size changes in their order
+/// (uniform scales commute with turns and flips), then at most one flip and
+/// three turns.
+pub fn simplify_ops(ops: &[LibOp]) -> Vec<LibOp> {
+    const ID: [[i8; 2]; 2] = [[1, 0], [0, 1]];
+    let mut m = ID;
+    let mut out: Vec<LibOp> = Vec::new();
+    for &op in ops {
+        match op_matrix(op) {
+            Some(o) => m = mat_mul(o, m),
+            None => out.push(op),
+        }
+    }
+    let of = |seq: &[LibOp]| {
+        seq.iter()
+            .filter_map(|o| op_matrix(*o))
+            .fold(ID, |acc, o| mat_mul(o, acc))
+    };
+    for flip in [false, true] {
+        for turns in 0..4 {
+            let mut seq = Vec::new();
+            if flip {
+                seq.push(LibOp::FlipH);
+            }
+            seq.extend(std::iter::repeat_n(LibOp::RotateCw, turns));
+            if of(&seq) == m {
+                out.extend(seq);
+                return out;
+            }
+        }
+    }
+    // Every product of turns and flips is one of the eight above.
+    out
+}
+
 /// The compound with `ops` applied about its center (xfig applies them about
 /// the pointer, which is the same up to where the result is placed).
 pub fn with_ops(obj: &Object, ops: &[LibOp]) -> Object {
@@ -787,11 +841,18 @@ impl Engine {
         else {
             return Err(EngineError::bad_params("no library object in hand"));
         };
-        ops.push(op);
-        // Keep the list short: four turns are none, two flips are none.
-        if ops.len() > 64 {
-            ops.remove(0);
+        // The list is kept in its shortest form (turns and flips as one of
+        // eight orientations), so no change is ever dropped: dropping the
+        // oldest made the object jump.
+        let mut next = ops.clone();
+        next.push(op);
+        let next = simplify_ops(&next);
+        if next.len() > MAX_HAND_OPS {
+            return Err(EngineError::bad_params(
+                "the object in hand cannot be scaled any further",
+            ));
         }
+        *ops = next;
         **hand = with_ops(orig, ops);
         *nw = nw_of(hand);
         Ok(())
@@ -1014,5 +1075,33 @@ mod tests {
         assert_eq!(figure_stem(".fig.gz"), None);
         assert_eq!(figure_stem("x.gz"), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RV5: turns and flips in any order reduce to the same orientation.
+    #[test]
+    fn ops_simplify_to_the_same_orientation() {
+        use LibOp::*;
+        assert!(simplify_ops(&[RotateCw; 4]).is_empty());
+        assert!(simplify_ops(&[FlipH, FlipH]).is_empty());
+        assert!(simplify_ops(&[FlipV, FlipH, RotateCw, RotateCw]).is_empty());
+        assert_eq!(simplify_ops(&[RotateCcw]), [RotateCw, RotateCw, RotateCw]);
+        assert_eq!(simplify_ops(&[Larger, RotateCw, Smaller]), [Larger, Smaller, RotateCw]);
+        let obj = Object::new(rustfig_model::ObjectKind::Polyline(rustfig_model::Polyline::new(
+            rustfig_model::PolyKind::Polyline,
+            rustfig_model::Style::default(),
+            vec![Point::new(0.0, 0.0), Point::new(1200.0, 0.0), Point::new(1200.0, 300.0)],
+        )));
+        for seq in [
+            vec![FlipV, RotateCw],
+            vec![RotateCcw, FlipH, Larger],
+            vec![FlipH, RotateCw, FlipV, Smaller, RotateCw],
+        ] {
+            let a = with_ops(&obj, &seq);
+            let b = with_ops(&obj, &simplify_ops(&seq));
+            let (pa, pb) = (a.points().unwrap(), b.points().unwrap());
+            for (p, q) in pa.iter().zip(pb) {
+                assert!(p.dist(*q) < 1e-6, "{seq:?}: {p:?} {q:?}");
+            }
+        }
     }
 }

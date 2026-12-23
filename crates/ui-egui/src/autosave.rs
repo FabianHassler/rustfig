@@ -74,6 +74,12 @@ impl AutoSave {
         }
     }
 
+    /// Write a copy now, if there is unsaved work (a drawing just restored
+    /// from another instance's copy, before that copy goes).
+    pub fn save_now(&mut self, engine: &Engine) {
+        self.emergency(engine);
+    }
+
     /// Write a copy now (after an internal error), if there is unsaved work.
     pub fn emergency(&mut self, engine: &Engine) {
         if engine.is_modified() {
