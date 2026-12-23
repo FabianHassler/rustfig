@@ -77,7 +77,8 @@ fn masked(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     for line in bytes.split(|b| *b == b'\n') {
         let l = String::from_utf8_lossy(line);
-        if !(l.contains("CreationDate") || l.contains("ModDate") || l.contains("/ID [")) {
+        // `CreateDate` is the XMP packet's line (PDF), which holds the time too.
+        if !(l.contains("CreationDate") || l.contains("ModDate") || l.contains("CreateDate") || l.contains("/ID [")) {
             out.extend_from_slice(line);
         }
         out.push(b'\n');
