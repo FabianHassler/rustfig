@@ -16,6 +16,7 @@ use super::pattern::{coverage, PatternFrame};
 use super::ps_cmap::{XFIG_CMAP1, XFIG_CMAP2, XFIG_CMAP3};
 use super::{EmbeddedEps, PageLayout};
 use super::{Fill, Prim, Rgba, Scene, Stroke, SubPath, TextPrim};
+use crate::util::pdfpic::GlyphDefs;
 use crate::util::readjpg;
 use figbase::geom::{Point, Rect, Seg};
 use figbase::style::{CapStyle, JoinStyle, Justify};
@@ -41,6 +42,9 @@ struct Ctx {
     lf: Vec<GlyphSet>,
     /// Installed fonts drawn as outlines (their subset can't be written).
     lf_outline: std::collections::BTreeSet<String>,
+    /// The glyphs of the typeset texts (PDF pages), each a procedure of
+    /// the prolog, so a glyph used by many texts is written once.
+    glyphs: GlyphDefs,
     /// `-j` and the locale's composite fonts.
     composite: Option<super::composite::Composite>,
 }
@@ -803,7 +807,7 @@ fn draw_prims(c: &mut Ctx, scene: &Scene, embeds: &std::collections::BTreeMap<St
             // a PDF page left in the scene is a typeset special text)
             Prim::LinkedImage { .. } => {}
             Prim::PdfPicture { corners, pdf, .. } => {
-                if let Some(e) = pdf.to_eps() {
+                if let Some(e) = pdf.to_eps_shared(&mut c.glyphs) {
                     embed_page(c, corners, pdf.size(), &e.ps);
                 }
             }
@@ -919,6 +923,7 @@ pub fn to_eps(
         lf: Vec::new(),
         lf_outline: Default::default(),
         composite: meta.composite.filter(|_| needs_cmap(scene)),
+        glyphs: GlyphDefs::new(),
     };
     (c.lf, c.lf_outline) = plan_local_fonts(scene);
     let (w, h) = (b.width() * k, b.height() * k);
@@ -936,6 +941,7 @@ pub fn to_eps(
     c.out.push_str("%%BeginProlog\n");
     utf8_cmap(&mut c.out, &fonts);
     prolog(&mut c.out);
+    c.out.push_str(&c.glyphs.ps_prolog());
     utf8_composefonts(&mut c.out, &fonts);
     if let Some(comp) = c.composite {
         c.out.push_str(comp.prolog);
@@ -1003,6 +1009,7 @@ pub fn to_ps(
         lf: Vec::new(),
         lf_outline: Default::default(),
         composite: meta.composite.filter(|_| needs_cmap(scene)),
+        glyphs: GlyphDefs::new(),
     };
     (c.lf, c.lf_outline) = plan_local_fonts(scene);
     // The body is shared by all pages; the first page places the patterns.
@@ -1014,6 +1021,7 @@ pub fn to_ps(
     let body_raw = std::mem::take(&mut c.raw);
     let mut raw = Vec::new();
     let lf = std::mem::take(&mut c.lf);
+    let glyphs = std::mem::take(&mut c.glyphs);
     let composite = c.composite;
     let (pw, ph) = (layout.width, layout.height);
     let o = &mut c.out;
@@ -1034,6 +1042,7 @@ pub fn to_ps(
     o.push_str("%%BeginProlog\n");
     utf8_cmap(o, &fonts);
     prolog(o);
+    o.push_str(&glyphs.ps_prolog());
     utf8_composefonts(o, &fonts);
     if let Some(comp) = composite {
         o.push_str(comp.prolog);

@@ -12,7 +12,7 @@ use super::output::{Meta, CREATOR};
 use super::pattern::{coverage, PatternFrame};
 use super::{Fill, Prim, Rgba, Scene, Stroke, SubPath, TextPrim};
 use crate::drivers::dxf::fmt_g;
-use crate::util::pdfpic::PdfPicture;
+use crate::util::pdfpic::{GlyphDefs, PdfPicture};
 use figbase::geom::{Point, Rect, Seg};
 use figbase::image::RasterImage;
 use figbase::style::{CapStyle, JoinStyle, Justify};
@@ -330,6 +330,9 @@ pub fn to_svg_page(
     for c in meta.comments {
         let _ = writeln!(out, "<desc>{}</desc>", sanitized(c));
     }
+    // the typeset texts' glyphs go here once all are drawn
+    let defs_at = out.len();
+    let mut glyphs = GlyphDefs::new();
     out.push_str("<g fill=\"none\">\n");
     if let Some(bg) = background {
         let _ = writeln!(
@@ -409,7 +412,7 @@ pub fn to_svg_page(
             Prim::PictureRef { .. } => {}
             Prim::PdfPicture { corners, flipped, pdf } => {
                 pdf_id += 1;
-                pdf_picture(&mut out, corners, *flipped, pdf, pdf_id);
+                pdf_picture(&mut out, corners, *flipped, pdf, pdf_id, &mut glyphs);
             }
             Prim::LinkedImage { file, p1, p3, flipped } => {
                 linked_image(&mut out, file, *p1, *p3, *flipped);
@@ -447,14 +450,24 @@ pub fn to_svg_page(
         }
     }
     out.push_str("</g>\n</svg>\n");
+    out.insert_str(defs_at, &glyphs.svg_defs());
     out
 }
 
 /// A PDF picture: the first page as SVG markup (vectors where it can),
 /// its box mapped onto the corners as the PDF writer and the rasteriser do
 /// (`flipped` mirrors it along the box's diagonal).
-pub(crate) fn pdf_picture(out: &mut String, corners: &[Point; 4], flipped: bool, pdf: &PdfPicture, id: u32) {
-    let Some(page) = pdf.to_svg(&format!("pdf{id}_")) else {
+/// Its glyphs are `<use>`s of the paths of `glyphs`, which the file
+/// defines once ([`GlyphDefs::svg_defs`]).
+pub(crate) fn pdf_picture(
+    out: &mut String,
+    corners: &[Point; 4],
+    flipped: bool,
+    pdf: &PdfPicture,
+    id: u32,
+    glyphs: &mut GlyphDefs,
+) {
+    let Some(page) = pdf.to_svg_shared(&format!("pdf{id}_"), glyphs) else {
         return;
     };
     let [tl, tr, _, bl] = *corners;
@@ -579,6 +592,41 @@ mod tests {
     #[test]
     fn escapes() {
         assert_eq!(esc("a<b>&\"c\u{1}"), "a&lt;b&gt;&amp;&quot;c");
+    }
+
+    /// FX6: typeset pages share their glyphs: one `<defs>` at the top, each
+    /// glyph once, drawn by `<use>` in every page.
+    #[test]
+    fn pdf_pages_share_their_glyphs() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pdf_pictures/rich.pdf");
+        let pdf = std::sync::Arc::new(PdfPicture::open(std::fs::read(path).unwrap()).unwrap());
+        let page = |y: f64| Prim::PdfPicture {
+            corners: [
+                Point::new(0.0, y),
+                Point::new(1200.0, y),
+                Point::new(1200.0, y + 600.0),
+                Point::new(0.0, y + 600.0),
+            ],
+            flipped: false,
+            pdf: pdf.clone(),
+        };
+        let svg = |n: usize| {
+            let scene = Scene {
+                prims: (0..n).map(|i| page(i as f64 * 1000.0)).collect(),
+                typeset: Vec::new(),
+            };
+            to_svg(&scene, &Rect::new(Point::ZERO, Point::new(2000.0, 4000.0)), 1.0, None)
+        };
+        let (one, three) = (svg(1), svg(3));
+        let defs = one.matches("<path id=\"rfglyph").count();
+        assert!(defs > 3, "{defs}");
+        assert_eq!(three.matches("<path id=\"rfglyph").count(), defs);
+        let uses = |s: &str| s.matches("<use xlink:href=\"#rfglyph").count();
+        assert_eq!(uses(&three), 3 * uses(&one));
+        assert!(
+            three.find("<defs>").unwrap() < three.find("<use ").unwrap(),
+            "defined before use"
+        );
     }
 }
 

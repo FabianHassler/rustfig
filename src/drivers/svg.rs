@@ -168,6 +168,8 @@ pub struct SvgDriver {
     arrows: ArrowState,
     /// Typeset texts drawn so far (their SVG ids).
     typeset: u32,
+    /// The typeset texts' glyphs, defined once at the end of the file.
+    glyphs: crate::util::pdfpic::GlyphDefs,
 }
 
 impl SvgDriver {
@@ -202,7 +204,14 @@ impl SvgDriver {
         .map(|p| figbase::geom::Point::new(origin.x + p.x * k, origin.y + p.y * k));
         self.typeset += 1;
         let mut svg = String::new();
-        crate::scene::svg::pdf_picture(&mut svg, &corners, false, &ts.pdf, 1_000_000 + self.typeset);
+        crate::scene::svg::pdf_picture(
+            &mut svg,
+            &corners,
+            false,
+            &ts.pdf,
+            1_000_000 + self.typeset,
+            &mut self.glyphs,
+        );
         if svg.is_empty() {
             return false;
         }
@@ -234,6 +243,7 @@ pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
             clipno: -1,
             arrows: ArrowState::default(),
             typeset: 0,
+            glyphs: crate::util::pdfpic::GlyphDefs::new(),
         }) as Box<dyn Driver>
     })
 }
@@ -1150,7 +1160,10 @@ impl Driver for SvgDriver {
 
     /// `gensvg_end`.
     fn end(&mut self, _ctx: &mut Ctx, out: &mut Out) -> Result<i32, String> {
-        out.puts("</g>\n</svg>\n");
+        out.puts("</g>\n");
+        // the typeset texts' glyphs (used above: SVG allows the reference first)
+        out.puts(&self.glyphs.svg_defs());
+        out.puts("</svg>\n");
         Ok(0)
     }
 

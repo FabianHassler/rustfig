@@ -18,7 +18,7 @@
 //
 // Original code for fig2dev-rs (modelled on util/pdfps.rs).
 
-use super::pdfpic::{dash_ok, num, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
+use super::pdfpic::{dash_ok, num, GlyphDefs, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use super::pdfps::sample_function;
 use crate::scene::raster::write_png;
 use crate::scene::svg::base64;
@@ -96,8 +96,10 @@ fn path_data(p: &BezPath) -> String {
     d
 }
 
-struct SvgDevice {
+struct SvgDevice<'g> {
     out: String,
+    /// The output file's shared glyphs (`None`: each drawn in place).
+    glyphs: Option<&'g mut GlyphDefs>,
     prefix: String,
     /// Something the device can't express; the page is drawn as an image.
     unsupported: bool,
@@ -105,7 +107,7 @@ struct SvgDevice {
     depth: u32,
 }
 
-impl SvgDevice {
+impl SvgDevice<'_> {
     fn over(&mut self) -> bool {
         if self.defs > MAX_DEFS {
             self.unsupported = true;
@@ -207,6 +209,37 @@ impl SvgDevice {
             matrix(transform),
             path_data(path)
         );
+    }
+
+    /// Fills a glyph `outline` (in glyph space, `transform` to the page's)
+    /// by a `<use>` of its shared path; `false` when it can't (no shared
+    /// glyphs, a paint that is not a colour, a full table).
+    fn use_glyph(&mut self, outline: &BezPath, transform: Affine, paint: &Paint<'_>, rule: FillRule) -> bool {
+        if !matches!(paint, Paint::Color(_)) {
+            return false;
+        }
+        let Some(glyphs) = self.glyphs.as_deref_mut() else {
+            return false;
+        };
+        let Some(id) = glyphs.id(path_data(outline)) else {
+            return false;
+        };
+        let Some((color, opacity)) = self.color(paint) else {
+            return true;
+        };
+        let _ = write!(
+            self.out,
+            "<use xlink:href=\"#rfglyph{id}\" transform=\"{}\" fill=\"{color}\"",
+            matrix(transform)
+        );
+        if opacity < 0.999 {
+            let _ = write!(self.out, " fill-opacity=\"{}\"", num(opacity.into()));
+        }
+        if rule == FillRule::EvenOdd {
+            self.out.push_str(" fill-rule=\"evenodd\"");
+        }
+        self.out.push_str("/>\n");
+        true
     }
 
     /// Fills `path` (in page space) with an axial or radial shading as a
@@ -316,7 +349,7 @@ impl SvgDevice {
     }
 }
 
-impl<'a> Device<'a> for SvgDevice {
+impl<'a> Device<'a> for SvgDevice<'_> {
     fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, mode: &DrawMode) {
         if !self.props_ok(&props) {
             return;
@@ -361,7 +394,12 @@ impl<'a> Device<'a> for SvgDevice {
                 Glyph::Outline(o) => {
                     let outline = o.outline();
                     match mode {
-                        DrawMode::Fill(_) => self.paint_path(&outline, props.transform * gt, &props.paint, mode),
+                        DrawMode::Fill(rule) => {
+                            let t = props.transform * gt;
+                            if !self.use_glyph(&outline, t, &props.paint, *rule) {
+                                self.paint_path(&outline, t, &props.paint, mode);
+                            }
+                        }
                         _ => self.paint_path(&(gt * outline), props.transform, &props.paint, mode),
                     }
                 }
@@ -455,7 +493,7 @@ impl<'a> Device<'a> for SvgDevice {
 
 /// The page as SVG (`PdfPicture::to_svg`). `id_prefix` starts every `id`
 /// the markup defines, so several pictures in one document don't clash.
-pub(crate) fn to_svg(p: &PdfPicture, id_prefix: &str) -> Option<PdfSvg> {
+pub(crate) fn to_svg(p: &PdfPicture, id_prefix: &str, glyphs: Option<&mut GlyphDefs>) -> Option<PdfSvg> {
     let (w, h) = p.size();
     let wrap = |body: &str| {
         format!(
@@ -481,8 +519,10 @@ pub(crate) fn to_svg(p: &PdfPicture, id_prefix: &str) -> Option<PdfSvg> {
                 page.xref(),
                 InterpreterSettings::default(),
             );
+            let mark = glyphs.as_deref().map(GlyphDefs::mark);
             let mut dev = SvgDevice {
                 out: String::new(),
+                glyphs,
                 prefix: id_prefix.to_string(),
                 unsupported: false,
                 defs: 0,
@@ -493,7 +533,14 @@ pub(crate) fn to_svg(p: &PdfPicture, id_prefix: &str) -> Option<PdfSvg> {
                 dev.out.push_str("</g>\n");
                 dev.depth -= 1;
             }
-            (!dev.over()).then_some(dev.out)
+            if dev.over() {
+                // drawn as an image: its glyphs are not used
+                if let (Some(g), Some(m)) = (dev.glyphs.as_deref_mut(), mark) {
+                    g.rollback(m);
+                }
+                return None;
+            }
+            Some(dev.out)
         })
     };
     match device {
@@ -538,7 +585,7 @@ mod tests {
     #[test]
     fn page_becomes_vector_svg() {
         let p = PdfPicture::open(sample_pdf()).expect("opens");
-        let s = to_svg(&p, "t_").expect("converts");
+        let s = to_svg(&p, "t_", None).expect("converts");
         assert!(!s.raster && !s.svg.contains("<image"));
         assert_eq!((s.width, s.height), (100.0, 100.0));
         assert!(s.svg.contains("id=\"t_page\""));
@@ -556,7 +603,7 @@ mod tests {
     #[test]
     fn grey_pictures_are_rendered() {
         let p = PdfPicture::open(sample_pdf()).expect("opens").grayed();
-        let s = to_svg(&p, "t_").expect("converts");
+        let s = to_svg(&p, "t_", None).expect("converts");
         assert!(s.raster && s.svg.contains("data:image/png;base64,"));
     }
 }

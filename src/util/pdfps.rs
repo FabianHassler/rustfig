@@ -17,7 +17,7 @@
 // Ported from fig2dev dev/readeps.c (`pdftops`: the command's role) (xfig
 // licence, see LICENSE-xfig).
 
-use super::pdfpic::{dash_ok, num, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
+use super::pdfpic::{dash_ok, num, GlyphDefs, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::pattern::{Pattern, ShadingPattern, TilingPattern};
 use hayro::hayro_interpret::shading::{Shading, ShadingFunction, ShadingType};
@@ -95,8 +95,10 @@ fn rgb8(sh: &Shading, comps: &[f32]) -> Option<[u8; 3]> {
     Some([r, g, b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))
 }
 
-struct PsDevice {
+struct PsDevice<'g> {
     out: String,
+    /// The output file's shared glyphs (`None`: each drawn in place).
+    glyphs: Option<&'g mut GlyphDefs>,
     /// Something the device can't express; the page is drawn as an image.
     unsupported: bool,
     /// A Level 3 operator or resource (`shfill`, shadings, masked images)
@@ -110,10 +112,11 @@ struct PsDevice {
     groups: Vec<bool>,
 }
 
-impl PsDevice {
-    fn new(inline: bool) -> PsDevice {
+impl<'g> PsDevice<'g> {
+    fn new(inline: bool, glyphs: Option<&'g mut GlyphDefs>) -> PsDevice<'g> {
         PsDevice {
             out: String::new(),
+            glyphs,
             unsupported: false,
             level3: false,
             inline,
@@ -135,24 +138,61 @@ impl PsDevice {
     }
 
     fn path(&mut self, p: &BezPath) {
-        self.out.push_str("newpath\n");
+        path_ops(&mut self.out, p);
+    }
+
+    /// Fills a glyph `outline` (in glyph space, `transform` to the page's)
+    /// by its shared procedure; `false` when it can't (no shared glyphs, a
+    /// paint that is not a colour, a full table).
+    fn fill_glyph(&mut self, outline: &BezPath, transform: Affine, paint: &Paint<'_>, rule: FillRule) -> bool {
+        if !matches!(paint, Paint::Color(_)) {
+            return false;
+        }
+        if self.over() || self.hidden() || Self::invisible(paint) {
+            return true;
+        }
+        let Some(glyphs) = self.glyphs.as_deref_mut() else {
+            return false;
+        };
+        let mut ops = String::new();
+        path_ops(&mut ops, outline);
+        let Some(id) = glyphs.id(ops) else {
+            return false;
+        };
+        let start = self.out.len();
+        self.out.push_str("gsave\n");
+        if !self.set_paint(paint, false) {
+            self.out.truncate(start);
+            return true;
+        }
+        self.matrix(transform);
+        let fill = if rule == FillRule::EvenOdd { "eofill" } else { "fill" };
+        let _ = writeln!(self.out, "RFg{id} {fill}\ngrestore");
+        true
+    }
+}
+
+/// `p` as PostScript path operators, from `newpath`.
+fn path_ops(out: &mut String, p: &BezPath) {
+    {
+        out.push_str("newpath\n");
         let mut cur = (0.0, 0.0);
         for el in p.elements() {
             match *el {
                 PathEl::MoveTo(q) => {
                     cur = (q.x, q.y);
-                    let _ = writeln!(self.out, "{} {} moveto", num(q.x), num(q.y));
+                    let _ = writeln!(out, "{} {} moveto", num(q.x), num(q.y));
                 }
                 PathEl::LineTo(q) => {
                     cur = (q.x, q.y);
-                    let _ = writeln!(self.out, "{} {} lineto", num(q.x), num(q.y));
+                    let _ = writeln!(out, "{} {} lineto", num(q.x), num(q.y));
                 }
                 PathEl::QuadTo(c, q) => {
                     // the quadratic as the cubic with the same curve
                     let c1 = (cur.0 + 2.0 / 3.0 * (c.x - cur.0), cur.1 + 2.0 / 3.0 * (c.y - cur.1));
                     let c2 = (q.x + 2.0 / 3.0 * (c.x - q.x), q.y + 2.0 / 3.0 * (c.y - q.y));
                     let _ = writeln!(
-                        self.out,
+                        out,
                         "{} {} {} {} {} {} curveto",
                         num(c1.0),
                         num(c1.1),
@@ -166,7 +206,7 @@ impl PsDevice {
                 PathEl::CurveTo(a, b, q) => {
                     cur = (q.x, q.y);
                     let _ = writeln!(
-                        self.out,
+                        out,
                         "{} {} {} {} {} {} curveto",
                         num(a.x),
                         num(a.y),
@@ -176,11 +216,13 @@ impl PsDevice {
                         num(q.y)
                     );
                 }
-                PathEl::ClosePath => self.out.push_str("closepath\n"),
+                PathEl::ClosePath => out.push_str("closepath\n"),
             }
         }
     }
+}
 
+impl PsDevice<'_> {
     /// `paint` draws nothing (opacity 0, an empty shading).
     fn invisible(paint: &Paint<'_>) -> bool {
         match paint {
@@ -247,7 +289,7 @@ impl PsDevice {
     /// `PaintProc`, its colors fixed (an uncolored pattern's color is part
     /// of the cell, as `hayro-interpret` draws it).
     fn tiling_pattern(&mut self, tp: &TilingPattern<'_>, stroke: bool) -> bool {
-        let mut cell = PsDevice::new(true);
+        let mut cell = PsDevice::new(true, None);
         if tp.interpret(&mut cell, Affine::IDENTITY, stroke).is_none() {
             return false;
         }
@@ -622,7 +664,7 @@ pub(super) fn sample_function(
     Some(data)
 }
 
-impl<'a> Device<'a> for PsDevice {
+impl<'a> Device<'a> for PsDevice<'_> {
     fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, mode: &DrawMode) {
         if props.soft_mask.is_some() || props.blend_mode != BlendMode::Normal {
             if !self.hidden() {
@@ -672,7 +714,12 @@ impl<'a> Device<'a> for PsDevice {
                 Glyph::Outline(o) => {
                     let outline = o.outline();
                     match mode {
-                        DrawMode::Fill(_) => self.paint_path(&outline, props.transform * gt, &props.paint, mode),
+                        DrawMode::Fill(rule) => {
+                            let t = props.transform * gt;
+                            if !self.fill_glyph(&outline, t, &props.paint, *rule) {
+                                self.paint_path(&outline, t, &props.paint, mode);
+                            }
+                        }
                         _ => self.paint_path(&(gt * outline), props.transform, &props.paint, mode),
                     }
                 }
@@ -778,7 +825,7 @@ impl<'a> Device<'a> for PsDevice {
 }
 
 /// The page as EPS (`PdfPicture::to_eps`).
-pub(crate) fn to_eps(p: &PdfPicture) -> Option<PdfEps> {
+pub(crate) fn to_eps(p: &PdfPicture, glyphs: Option<&mut GlyphDefs>) -> Option<PdfEps> {
     let (w, h) = p.size();
     let (bw, bh) = (w.ceil() as i32, h.ceil() as i32);
     let head = |level3: bool| {
@@ -799,8 +846,15 @@ pub(crate) fn to_eps(p: &PdfPicture) -> Option<PdfEps> {
             page.xref(),
             InterpreterSettings::default(),
         );
-        let mut dev = PsDevice::new(false);
+        let mark = glyphs.as_deref().map(GlyphDefs::mark);
+        let mut dev = PsDevice::new(false, glyphs);
         interpret_page(page, &mut ctx, &mut dev);
+        if dev.over() {
+            // drawn as an image: its glyphs are not used
+            if let (Some(g), Some(m)) = (dev.glyphs.as_deref_mut(), mark) {
+                g.rollback(m);
+            }
+        }
         (!dev.over() || dev.unsupported).then_some((dev.out, dev.unsupported, dev.level3))
     });
     match device {
@@ -819,7 +873,7 @@ fn raster_eps(p: &PdfPicture, head: &str, bw: i32, bh: i32) -> Option<PdfEps> {
     let (w, h) = p.size();
     let s = RASTER_SCALE.min(RASTER_EDGE / w.max(h));
     let img = p.render((w * s).ceil() as u32, (h * s).ceil() as u32)?;
-    let mut dev = PsDevice::new(false);
+    let mut dev = PsDevice::new(false, None);
     let rgb = img.rgba.as_chunks::<4>().0.iter().flat_map(|px| {
         let a = u16::from(px[3]);
         let over = |c: u8| ((u16::from(c) * a + 255 * (255 - a) + 127) / 255) as u8;
@@ -857,7 +911,7 @@ mod tests {
     #[test]
     fn page_becomes_vector_eps() {
         let p = PdfPicture::open(sample_pdf()).expect("opens");
-        let e = to_eps(&p).expect("converts");
+        let e = to_eps(&p, None).expect("converts");
         assert!(!e.raster);
         assert_eq!((e.width, e.height), (100, 100));
         assert!(e

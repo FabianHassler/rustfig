@@ -228,3 +228,49 @@ fn texts_are_prepared_together_and_share_their_fonts() {
         "one font object for both pages"
     );
 }
+
+/// FX6: the glyphs of typeset texts are defined once per file and drawn by
+/// reference (a procedure in EPS, `<use>` in SVG): three texts write each
+/// glyph's outline once, not three times (6 KB of EPS per text before).
+#[test]
+fn typeset_glyphs_are_defined_once() {
+    const THREE: &str = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
+4 0 0 50 -1 0 12 0.0000 2 150 300 1200 1200 $a$\\001\n\
+4 0 0 50 -1 0 12 0.0000 2 150 300 1200 2400 $b$\\001\n\
+4 0 0 50 -1 0 12 0.0000 2 150 300 1200 3600 $c$\\001\n";
+    let convert_with = |lang: &str, fig: &str| {
+        let mut ctx = Ctx {
+            lang: lang.into(),
+            typesetter: Some(Arc::new(Fixed::default()) as Arc<dyn TextTypesetter>),
+            ..Ctx::default()
+        };
+        let mut dev = drivers::driver(lang).unwrap();
+        let objects = readfp_fig(&mut ctx, fig.as_bytes()).map_err(|_| "read").unwrap();
+        String::from_utf8_lossy(&convert(&mut ctx, dev.as_mut(), &objects).unwrap().output).into_owned()
+    };
+    let count = |s: &str, pat: &str| s.matches(pat).count();
+    let (eps1, eps3) = (convert_with("eps", FIG), convert_with("eps", THREE));
+    let defs = count(&eps1, "} bind def\n/RFg") + 1;
+    assert!(defs > 3, "the page's glyphs are procedures ({defs})");
+    assert_eq!(count(&eps3, "} bind def\n/RFg") + 1, defs, "each glyph defined once");
+    let uses = |s: &str| {
+        s.lines()
+            .filter(|l| l.starts_with("RFg") && l.ends_with(" fill"))
+            .count()
+    };
+    assert_eq!(uses(&eps3), 3 * uses(&eps1));
+    let glyphs = |s: &str| {
+        let from = s.find("/RFg0 {").unwrap();
+        s[from..].split("%%EndProlog").next().unwrap().to_string()
+    };
+    assert_eq!(glyphs(&eps3), glyphs(&eps1), "the same outlines, once");
+    let (svg1, svg3) = (convert_with("svg", FIG), convert_with("svg", THREE));
+    let defs = count(&svg1, "<path id=\"rfglyph");
+    assert!(defs > 3, "the page's glyphs are shared paths ({defs})");
+    assert_eq!(count(&svg3, "<path id=\"rfglyph"), defs);
+    assert_eq!(
+        count(&svg3, "<use xlink:href=\"#rfglyph"),
+        3 * count(&svg1, "<use xlink:href=\"#rfglyph")
+    );
+    assert!(svg3.len() < eps3.len());
+}

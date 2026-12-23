@@ -336,13 +336,121 @@ impl PdfPicture {
     /// box `0 0 W H` with W and H the page's size rounded up; `None` when
     /// the page can't be converted.
     pub fn to_eps(&self) -> Option<super::pdfps::PdfEps> {
-        super::pdfps::to_eps(self)
+        super::pdfps::to_eps(self, None)
+    }
+
+    /// [`Self::to_eps`], its glyphs drawn by the procedures of `glyphs`
+    /// (`RFg<n>`), which the output file defines in its prolog
+    /// ([`GlyphDefs::ps_prolog`]): a glyph used by many typeset texts is
+    /// written once.
+    pub fn to_eps_shared(&self, glyphs: &mut GlyphDefs) -> Option<super::pdfps::PdfEps> {
+        super::pdfps::to_eps(self, Some(glyphs))
     }
 
     /// The page as SVG markup in points (y down), vectors where it can
     /// (see [`super::pdfsvg`]); `id_prefix` starts the ids it defines.
     pub fn to_svg(&self, id_prefix: &str) -> Option<super::pdfsvg::PdfSvg> {
-        super::pdfsvg::to_svg(self, id_prefix)
+        super::pdfsvg::to_svg(self, id_prefix, None)
+    }
+
+    /// [`Self::to_svg`], its glyphs drawn by `<use>` of the paths of
+    /// `glyphs` (ids `rfglyph<n>`), which the output file defines
+    /// ([`GlyphDefs::svg_defs`]).
+    pub fn to_svg_shared(&self, id_prefix: &str, glyphs: &mut GlyphDefs) -> Option<super::pdfsvg::PdfSvg> {
+        super::pdfsvg::to_svg(self, id_prefix, Some(glyphs))
+    }
+}
+
+/// Most glyphs one output file defines; further ones are drawn in place.
+const MAX_GLYPHS: usize = 100_000;
+/// Most bytes of glyph outlines one output file defines.
+const MAX_GLYPH_BYTES: usize = 64 << 20;
+/// Longest outline defined as one glyph, in bytes (a PostScript procedure
+/// holds at most 65535 objects).
+const MAX_GLYPH_LEN: usize = 64 << 10;
+
+/// The glyph outlines of the PDF pages (typeset texts) of one output file,
+/// each defined once and drawn by reference: every text of a figure used to
+/// write each of its glyphs in full (about 6 KB of EPS per text). The key is
+/// the outline as the format writes it (in glyph space), so the same glyph
+/// of two TeX runs is one entry. Ids count from 0 in the order of first use.
+#[derive(Debug, Default)]
+pub struct GlyphDefs {
+    ids: std::collections::HashMap<String, usize>,
+    bytes: usize,
+}
+
+impl GlyphDefs {
+    pub fn new() -> GlyphDefs {
+        GlyphDefs::default()
+    }
+
+    /// Whether no glyph is defined.
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    /// The id of `outline`, defined now if new; `None` when it is too long
+    /// or the table is full (the caller draws it in place).
+    pub(crate) fn id(&mut self, outline: String) -> Option<usize> {
+        if let Some(&i) = self.ids.get(&outline) {
+            return Some(i);
+        }
+        if outline.len() > MAX_GLYPH_LEN
+            || self.ids.len() >= MAX_GLYPHS
+            || self.bytes.saturating_add(outline.len()) > MAX_GLYPH_BYTES
+        {
+            return None;
+        }
+        let i = self.ids.len();
+        self.bytes += outline.len();
+        self.ids.insert(outline, i);
+        Some(i)
+    }
+
+    /// The number of glyphs defined: a mark for [`Self::rollback`].
+    pub(crate) fn mark(&self) -> usize {
+        self.ids.len()
+    }
+
+    /// Forget the glyphs defined since `mark` (their page was drawn as an
+    /// image after all).
+    pub(crate) fn rollback(&mut self, mark: usize) {
+        if self.ids.len() > mark {
+            self.ids.retain(|_, i| *i < mark);
+            self.bytes = self.ids.keys().map(String::len).sum();
+        }
+    }
+
+    /// The outlines in id order.
+    fn in_order(&self) -> Vec<&str> {
+        let mut v: Vec<(usize, &str)> = self.ids.iter().map(|(k, &i)| (i, k.as_str())).collect();
+        v.sort_unstable_by_key(|(i, _)| *i);
+        v.into_iter().map(|(_, k)| k).collect()
+    }
+
+    /// The PostScript procedures (`/RFg<n> {newpath ...} def`), for the
+    /// prolog of the file whose pages used them.
+    pub fn ps_prolog(&self) -> String {
+        let mut out = String::new();
+        for (i, path) in self.in_order().into_iter().enumerate() {
+            out.push_str(&format!("/RFg{i} {{\n{path}}} bind def\n"));
+        }
+        out
+    }
+
+    /// The SVG paths (`<path id="rfglyph<n>" d="..."/>`), for a `<defs>`
+    /// of the file whose pages used them; empty when there are none.
+    pub fn svg_defs(&self) -> String {
+        if self.is_empty() {
+            return String::new();
+        }
+        let mut out = String::from("<defs>\n");
+        for (i, d) in self.in_order().into_iter().enumerate() {
+            out.push_str(&format!("<path id=\"rfglyph{i}\" d=\"{d}\"/>\n"));
+        }
+        out.push_str("</defs>\n");
+        out
     }
 }
 
