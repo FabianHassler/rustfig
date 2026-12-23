@@ -109,15 +109,20 @@ fn tk_picture_names_are_quoted() {
     let (t2, _) = conv("tk", HDR32, &body(&plain), &[]);
     let _ = std::fs::remove_dir_all(&dir);
     let name = gif.display().to_string();
+    // Tcl in double quotes escapes \ $ { }; Perl in single quotes doubles \
+    // (Windows paths have backslashes).
+    let tcl = |s: &str| {
+        s.replace('\\', "\\\\")
+            .replace('$', "\\$")
+            .replace('{', "\\{")
+            .replace('}', "\\}")
+    };
     assert!(!t.contains(&format!("-file {name}")), "unquoted:\n{t}");
+    assert!(t.contains(&format!("-file \"{}\"", tcl(&name))), "{t}");
     assert!(
-        t.contains(&format!(
-            "-file \"{}\"",
-            name.replace('$', "\\$").replace('{', "\\{").replace('}', "\\}")
-        )),
-        "{t}"
+        pt.contains(&format!("-file => '{}'", name.replace('\\', "\\\\"))),
+        "{pt}"
     );
-    assert!(pt.contains(&format!("-file => '{name}'")), "{pt}");
     // the image name is a plain word
     let l = t.lines().find(|l| l.starts_with("image create photo ")).unwrap();
     let n = l.split_whitespace().nth(3).unwrap();
@@ -127,7 +132,11 @@ fn tk_picture_names_are_quoted() {
     );
     // an ordinary name is written as before
     let name2 = plain.display().to_string();
-    assert!(t2.contains(&format!("-file {name2}\n")), "{t2}");
+    if name2.contains('\\') {
+        assert!(t2.contains(&format!("-file \"{}\"\n", tcl(&name2))), "{t2}");
+    } else {
+        assert!(t2.contains(&format!("-file {name2}\n")), "{t2}");
+    }
 }
 
 // ---- 2. pstricks -------------------------------------------------------
