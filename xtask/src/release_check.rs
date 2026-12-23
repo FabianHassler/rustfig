@@ -2,8 +2,9 @@
 //! section per step in `target/release-check/index.html`. A step not written yet is listed as such
 //! and fails the check, so a release cannot pass by leaving steps out.
 //!
-//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`) and step 12 (the Rust
-//! fig2dev against C fig2dev 3.2.9a). Step 12 runs both programs on the corpus sample
+//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), step 12 (the Rust
+//! fig2dev against C fig2dev 3.2.9a) and step 13 (RustFig's canvas against xfig's, R1, in
+//! `release_xfig.rs`; its cutoff and accept list still to be set). Step 12 runs both programs on the corpus sample
 //! (`plan/corpus-sample.txt`) and fig2dev's own test figures for every language both write byte
 //! for byte (not PDF and the bitmaps, which C makes through ghostscript, nor PostScript, which
 //! the port writes from its scene: C-bug list entries 69 and 70),
@@ -59,6 +60,8 @@ use std::time::{Duration, Instant};
 
 #[path = "release_drawn.rs"]
 mod drawn;
+#[path = "release_xfig.rs"]
+mod xfig;
 
 /// The steps of P10, by number; `None`: not written yet.
 const STEPS: &[(u32, &str)] = &[
@@ -74,6 +77,7 @@ const STEPS: &[(u32, &str)] = &[
     (10, "website"),
     (11, "xfig reads RustFig's files"),
     (12, "Rust fig2dev = C fig2dev, differences in the C-bug list"),
+    (13, "RustFig shows what xfig shows, differences explained"),
 ];
 
 const C_FIG2DEV: &str = "/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev";
@@ -143,6 +147,7 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         let (passed, html) = match n {
             1 => step_ci(root),
             12 => step_fig2dev(root, &out, cargo_like(&cargo))?,
+            13 => xfig::step(root, &out, cargo_like(&cargo))?,
             _ => (false, "<p>Not written yet (plan P10).</p>".to_string()),
         };
         println!("release-check: step {n}: {}", if passed { "passed" } else { "FAILED" });

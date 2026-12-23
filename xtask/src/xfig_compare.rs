@@ -2445,24 +2445,38 @@ pub(crate) fn numbers_after(s: &str, key: &str, n: usize) -> Option<Vec<f64>> {
 
 impl Rf {
     pub(crate) fn start(bin: &Path, port: u16, dir: &Path, file: &Path) -> Result<Rf, String> {
+        Self::start_with(bin, port, dir, file, true)
+    }
+
+    /// As [`Rf::start`]; `builtin_fonts`: draw with the built-in fonts (`FIG2DEV_BUILTIN_FONTS`).
+    pub(crate) fn start_with(
+        bin: &Path,
+        port: u16,
+        dir: &Path,
+        file: &Path,
+        builtin_fonts: bool,
+    ) -> Result<Rf, String> {
         // A settings file of its own, so the first start takes nothing from the user's ~/.xfigrc.
         let settings = dir.join("settings");
         if !settings.join("settings.toml").exists() {
             std::fs::create_dir_all(&settings).map_err(|e| e.to_string())?;
             std::fs::write(settings.join("settings.toml"), "").map_err(|e| e.to_string())?;
         }
-        let child = Command::new(bin)
-            .args([
-                "--control",
-                &port.to_string(),
-                "--background",
-                "-geometry",
-                &format!("{WIN_W}x{WIN_H}+0+0"),
-            ])
-            .arg(file)
-            .env("RUSTFIG_SETTINGS_DIR", dir.join("settings"))
-            .env("RUSTFIG_RECOVERY_DIR", dir.join("recovery"))
-            .env("FIG2DEV_BUILTIN_FONTS", "1")
+        let mut cmd = Command::new(bin);
+        cmd.args([
+            "--control",
+            &port.to_string(),
+            "--background",
+            "-geometry",
+            &format!("{WIN_W}x{WIN_H}+0+0"),
+        ])
+        .arg(file)
+        .env("RUSTFIG_SETTINGS_DIR", dir.join("settings"))
+        .env("RUSTFIG_RECOVERY_DIR", dir.join("recovery"));
+        if builtin_fonts {
+            cmd.env("FIG2DEV_BUILTIN_FONTS", "1");
+        }
+        let child = cmd
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()

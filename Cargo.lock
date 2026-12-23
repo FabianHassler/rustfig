@@ -5281,6 +5281,7 @@ dependencies = [
  "flate2",
  "image",
  "pulldown-cmark",
+ "rustfig-engine",
  "rustfig-format",
  "rustfig-geom",
  "rustfig-model",

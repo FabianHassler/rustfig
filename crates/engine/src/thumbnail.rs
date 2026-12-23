@@ -65,10 +65,8 @@ fn drop_hidden_texts(objects: &mut Vec<Arc<rustfig_model::Object>>) {
     }
 }
 
-fn draw_png(input: &Path, size: u32) -> Result<Vec<u8>, String> {
-    if !(1..=MAX_SIZE).contains(&size) {
-        return Err(format!("size must be 1 to {MAX_SIZE}"));
-    }
+/// The figure as `file.open` reads it: texts fixed, pictures loaded beside it.
+fn open_doc(input: &Path) -> Result<rustfig_model::Document, String> {
     let name = input.display().to_string();
     let bytes = std::fs::read(input).map_err(|e| format!("{name}: {e}"))?;
     let bytes = rustfig_format::unpack_file(&bytes, &name).map_err(|e| format!("{name}: {e}"))?;
@@ -77,7 +75,66 @@ fn draw_png(input: &Path, size: u32) -> Result<Vec<u8>, String> {
         crate::fix_texts(Arc::make_mut(o));
     }
     let _ = crate::import::load_all_pictures(&mut doc, input.parent()); // a missing picture draws as its box
-                                                                        // The drawing's box as fig2dev frames it (what the exports did before).
+    Ok(doc)
+}
+
+/// Premultiplied RGBA over white, opaque.
+fn over_white(data: &[u8]) -> Vec<u8> {
+    data.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, a]| {
+            let back = 255 - a;
+            [
+                r.saturating_add(back),
+                g.saturating_add(back),
+                b.saturating_add(back),
+                255,
+            ]
+        })
+        .collect()
+}
+
+/// The canvas's drawing of `input` at zoom 1 (80 points per inch, xfig's
+/// `DISPLAY_PIX_PER_INCH`; `ppp` pixels per point) with the Fig origin at
+/// the top-left pixel, `w` x `h` pixels, opaque RGBA over white: what the app's canvas shows
+/// with the default view, without the page, grid or markers, and LaTeX texts
+/// as their source (no typesetter). Release-check step 13 compares it with
+/// xfig's canvas.
+pub fn canvas_rgba(input: &Path, w: u32, h: u32, ppp: f64) -> Result<Vec<u8>, String> {
+    if !(1..=MAX_SIZE).contains(&w) || !(1..=MAX_SIZE).contains(&h) {
+        return Err(format!("size must be 1 to {MAX_SIZE}"));
+    }
+    if !(ppp.is_finite() && (0.25..=8.0).contains(&ppp)) {
+        return Err("pixels per point must be 0.25 to 8".into());
+    }
+    crate::guard::catch(|| {
+        let doc = open_doc(input)?;
+        let scene = rustfig_render::build_scene(
+            &doc,
+            &SceneOptions {
+                screen: true,
+                ..SceneOptions::default()
+            },
+        );
+        let opts = RasterOptions {
+            transform: Affine::scale(ppp / 15.0, ppp / 15.0),
+            min_line_px: 1.0,
+            adjust_px: 0.0,
+            pattern: rustfig_render::pattern::PatternFrame::screen(),
+        };
+        let pm = rustfig_render::rasterize_banded(&scene, w, h, &opts).ok_or("the canvas is too large")?;
+        Ok(over_white(pm.data()))
+    })
+    .and_then(|r| r)
+}
+
+fn draw_png(input: &Path, size: u32) -> Result<Vec<u8>, String> {
+    if !(1..=MAX_SIZE).contains(&size) {
+        return Err(format!("size must be 1 to {MAX_SIZE}"));
+    }
+    let mut doc = open_doc(input)?;
+    // The drawing's box as fig2dev frames it (what the exports did before).
     let mut ctx = rustfig_format::bridge::from_model::context(&doc);
     let r = doc.objects.iter().fold(Rect::EMPTY, |r, o| {
         r.union(&rustfig_format::bridge::object_bounds(o, &mut ctx))
@@ -106,22 +163,7 @@ fn draw_png(input: &Path, size: u32) -> Result<Vec<u8>, String> {
         pattern: rustfig_render::pattern::PatternFrame::screen(),
     };
     let pm = rustfig_render::rasterize_banded(&scene, w, h, &opts).ok_or("the thumbnail is too large")?;
-    // Premultiplied RGBA over white.
-    let rgba: Vec<u8> = pm
-        .data()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|&[r, g, b, a]| {
-            let back = 255 - a;
-            [
-                r.saturating_add(back),
-                g.saturating_add(back),
-                b.saturating_add(back),
-                255,
-            ]
-        })
-        .collect();
+    let rgba = over_white(pm.data());
     raster::write_png(w, h, &rgba)
 }
 
@@ -150,6 +192,35 @@ mod tests {
 
     /// A hidden text is framed (fig2dev's bounds count it) but not drawn, as
     /// in fig2dev's exports; the canvas would show it.
+    /// The canvas drawing puts Fig (0,0) at the top-left pixel at 80 dpi times `ppp`.
+    #[test]
+    fn canvas_rgba_draws_at_zoom_one_from_the_origin() {
+        let dir = std::env::temp_dir().join(format!("rf-canvas-rgba-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("box.fig");
+        // a black filled box from (1500,750) to (3000,1500): pixels 100..200 x 50..100 at 80 dpi
+        std::fs::write(
+            &path,
+            "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
+             2 2 0 0 0 0 50 -1 20 0.000 0 0 -1 0 0 5\n\t 1500 750 3000 750 3000 1500 1500 1500 1500 750\n",
+        )
+        .unwrap();
+        for ppp in [1.0, 2.0] {
+            let (w, h) = ((300.0 * ppp) as u32, (150.0 * ppp) as u32);
+            let rgba = canvas_rgba(&path, w, h, ppp).unwrap();
+            let at = |x: f64, y: f64| {
+                let i = ((y * ppp) as usize * w as usize + (x * ppp) as usize) * 4;
+                rgba[i]
+            };
+            assert_eq!(at(150.0, 75.0), 0, "inside at ppp {ppp}");
+            assert_eq!(at(95.0, 75.0), 255, "left of it");
+            assert_eq!(at(150.0, 45.0), 255, "above it");
+            assert_eq!(at(205.0, 75.0), 255, "right of it");
+        }
+        assert!(canvas_rgba(&path, 10, 10, f64::NAN).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn hidden_texts_are_not_drawn() {
         crate::text::set_builtin_fonts(true);

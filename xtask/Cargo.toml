@@ -20,3 +20,4 @@ fig2dev.workspace = true
 rustfig-geom.workspace = true
 rustfig-model.workspace = true
 rustfig-format.workspace = true
+rustfig-engine.workspace = true
