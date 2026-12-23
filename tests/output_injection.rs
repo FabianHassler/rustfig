@@ -101,6 +101,8 @@ fn embedded_eps_is_inserted_unchanged() {
 }
 
 /// A picture's name goes into comments: a line end in it ends the comment.
+// Windows refuses such file names.
+#[cfg(unix)]
 #[test]
 fn picture_name_with_a_carriage_return_stays_in_its_comment() {
     let d = dir("name");
@@ -134,6 +136,8 @@ fn jpeg_name_cannot_leave_its_string() {
 }
 
 /// The SVG link: `& < > "` in the name are escaped, so the file stays XML.
+// Windows refuses such file names.
+#[cfg(unix)]
 #[test]
 fn svg_picture_name_is_escaped() {
     let d = dir("svg");
