@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV14: fuzz tests for native JSON, the decompressors, the settings file, library lists, plot tables, file masks and recovery folders. |
 | 2026-12-24 | RV13: the Export and Print previews wait until the settings settle (0.3 s) instead of exporting on each keystroke; no file-panel preview of huge figures; the control channel takes 16 requests a frame. |
 | 2026-12-24 | RV12: a refused Ctrl+click no longer swallows a later release; an arc is not dropped before its third point ("Invalid ARC geometry" for three on a line); the browser's restore goes through a command; UI colors from the theme. |
 | 2026-12-23 | RV11: a plot's total computation is capped, the PDF import checks its pixel budget before copying an image, Copy array makes at most 200,000 objects, NaN or huge pointer positions are refused, an export magnification fig2dev would ignore is an error. |
