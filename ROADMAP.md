@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | **v0.9.0-beta.12**: the code review's fixes (RV1–RV6: no remote programs, file writes stay put, round trips, hostile input, recovery, stuck input), MCP feedback (Q12, Q13), arrowheads clipped as in xfig (R10), PDF fonts and vector PDF pictures (FD1, FD2), xfig's test suite (XT1); fig2dev 0.9.21. |
 | 2026-12-23 | Q13: MCP feedback on beta.11: a boxed LaTeX text's box fits the typeset text; plot colors as #rrggbb; a tick step makes the ticks manual; the y label clears LaTeX numbers; a font size per plot (dialog and plot.add); rustfig_execute runs a list of commands. |
 | 2026-12-23 | RV6: canvas input does not get stuck: a press whose release never reached the canvas (off the window, focus lost, space-pan, a second button, a long press) ends; a chord ends with the focus; a NaN wheel delta no longer blocks zooming; a failed render is not patched. |
 | 2026-12-23 | RV5: recovery copies are not lost: a running instance's copy is not discarded, the file name is written first and atomically, a restored drawing gets its own copy first, stale locks are swept; versions are kept only after a successful save, newest first, pruned, at most 200 files; a library object turned many times in hand keeps its place. |

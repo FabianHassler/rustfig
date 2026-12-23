@@ -110,12 +110,11 @@ pub fn show_mouse_sheet(app: &mut App, ctx: &egui::Context) {
 
 /// The "What's new" text: a few lines per release, newest first.
 pub const WHATS_NEW: &str = "\
-Plots: axes crossing at the origin, minor and styled grids, tick label formats (x10^n, decimal comma, own labels), bars, stems and error bars, filled areas between curves, and polar, implicit, derivative, integral and field-line curves.
-Arrowheads partway along a line (Arrow Mode: middle); boxed text and a vertical text anchor (Text Flags, Text Just); Angle measure draws the angle with Shift and the middle or right button.
-View > Bounding box: a figure can keep its own box, edited on the canvas; every export is cut to it.
-A figure typesets with its own LaTeX preamble only; rustfig-cli convert writes what File > Export writes.
-The help shows the window in pictures, and Getting started has a movie of drawing an inclined plane. Mode icons sit beside the manual's headings; Tools > Go to mode… finds every mode, also those without a button.
-Mouse: the Control key is xfig's Ctrl on every system; on macOS Cmd+click is the right button and Option+click the middle one.
+Plots: tick numbers on the opposite edge or on both; Edit plot moves and resizes a plot and keeps what you did not change; data files are found beside the figure; a font size per plot; the y label keeps clear of LaTeX numbers.
+Arrowheads cut the line as xfig does: a thick line no longer runs under its head. PDF export embeds every PostScript font as the canvas draws it, and PDF pictures in PostScript and EPS exports stay vectors in more cases.
+Your work is safer: recovery copies and saved versions are no longer lost, every figure RustFig saves reads back, a figure from elsewhere cannot make Save write outside its folder, and damaged or hostile files and pictures can no longer hang or stop the program.
+A press whose release never reached the canvas (off the window, after switching windows) no longer leaves a tool stuck mid-drag. Positioning follows decimal-inch rulers and the user scale, and Export and picture import remember their own folders, as in xfig.
+For scripts and AI assistants: rustfig_execute runs a list of commands in one call, plots take colors as #rrggbb, and a boxed LaTeX text gets a box of its typeset size.
 Command search: Ctrl+Shift+K (Cmd+Shift+K on macOS). F1 opens the manual page for what is under the pointer. Help > What's new shows this page again.";
 
 /// Whether the page is shown at start: when the version last seen is not
