@@ -23,18 +23,29 @@ impl Default for Server {
     }
 }
 
+/// The most commands one `rustfig_execute` call runs.
+const MAX_BATCH: usize = 1000;
+
 fn tools() -> Value {
     json!([
         {
             "name": "rustfig_execute",
-            "description": "Run a RustFig command on the current drawing. Use rustfig_commands to list commands and their parameters. Coordinates are Fig units (1200 per inch, y grows downwards).",
+            "description": "Run a RustFig command on the current drawing, or several in one call (\"commands\": they run in order and stop at the first error; each is its own undo step). Use rustfig_commands to list commands and their parameters. Coordinates are Fig units (1200 per inch, y grows downwards).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "command": {"type": "string", "description": "Command id, e.g. shape.rectangle"},
-                    "params": {"type": "object", "description": "Command parameters"}
-                },
-                "required": ["command"]
+                    "params": {"type": "object", "description": "Command parameters"},
+                    "commands": {
+                        "type": "array",
+                        "description": "Instead of command and params: a list of {command, params} (at most 1000). Returns {results: [...]}; on an error also {error: {index, message}}, the commands before it stay done.",
+                        "items": {
+                            "type": "object",
+                            "properties": {"command": {"type": "string"}, "params": {"type": "object"}},
+                            "required": ["command"]
+                        }
+                    }
+                }
             }
         },
         {
@@ -72,11 +83,42 @@ impl Server {
         Server::default()
     }
 
+    /// `rustfig_execute` with a list of commands: in order, up to the first
+    /// error.
+    fn execute_list(&mut self, list: &Value) -> Value {
+        let Some(list) = list.as_array() else {
+            return error_result("\"commands\" must be a list of {command, params}");
+        };
+        if list.len() > MAX_BATCH {
+            return error_result(&format!("at most {MAX_BATCH} commands in one call"));
+        }
+        let mut results = Vec::with_capacity(list.len());
+        for (index, item) in list.iter().enumerate() {
+            let Some(command) = item.get("command").and_then(Value::as_str) else {
+                let v = json!({"results": results, "error": {"index": index, "message": "missing \"command\""}});
+                return json!({"content": [{"type": "text", "text": v.to_string()}], "isError": true});
+            };
+            let params = item.get("params").cloned().unwrap_or_else(|| json!({}));
+            match self.engine.execute_remote(command, &params) {
+                Ok(v) => results.push(v),
+                Err(e) => {
+                    let message = format!("{command}: {} ({})", e.message, e.code);
+                    let v = json!({"results": results, "error": {"index": index, "message": message}});
+                    return json!({"content": [{"type": "text", "text": v.to_string()}], "isError": true});
+                }
+            }
+        }
+        text_result(&json!({ "results": results }))
+    }
+
     fn call_tool(&mut self, name: &str, args: &Value) -> Value {
         match name {
             "rustfig_execute" => {
+                if let Some(list) = args.get("commands") {
+                    return self.execute_list(list);
+                }
                 let Some(command) = args.get("command").and_then(Value::as_str) else {
-                    return error_result("missing \"command\"");
+                    return error_result("missing \"command\" (or \"commands\")");
                 };
                 let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
                 match self.engine.execute_remote(command, &params) {
@@ -301,6 +343,49 @@ mod tests {
         assert!(s
             .handle(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
             .is_none());
+    }
+
+    #[test]
+    fn a_list_of_commands_in_one_call() {
+        let mut s = Server::new();
+        let call = |s: &mut Server, cmds: Value| {
+            let r = s
+                .handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "rustfig_execute", "arguments": {"commands": cmds}}}))
+                .unwrap();
+            let text = r["result"]["content"][0]["text"].as_str().unwrap();
+            let text: Value = serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.into()));
+            (r["result"].get("isError").is_some(), text)
+        };
+        let (err, v) = call(
+            &mut s,
+            json!([{"command": "shape.circle", "params": {"cx": 600, "cy": 600, "r": 300}},
+                   {"command": "shape.rectangle", "params": {"x": 0, "y": 0, "width": 600, "height": 600}}]),
+        );
+        assert!(!err, "{v}");
+        assert_eq!(v["results"].as_array().unwrap().len(), 2);
+        assert_eq!(s.engine.doc().objects.len(), 2);
+        // Stops at the first error; what ran before stays.
+        let (err, v) = call(
+            &mut s,
+            json!([{"command": "shape.circle", "params": {"cx": 0, "cy": 0, "r": 100}},
+                   {"command": "no.such"},
+                   {"command": "shape.circle", "params": {"cx": 0, "cy": 0, "r": 100}}]),
+        );
+        assert!(err);
+        assert_eq!(v["error"]["index"], 1);
+        assert_eq!(v["results"].as_array().unwrap().len(), 1);
+        assert_eq!(s.engine.doc().objects.len(), 3);
+        // Remote limits hold in a list too.
+        let (err, v) = call(
+            &mut s,
+            json!([{"command": "prefs.set", "params": {"resource": "browser", "value": "x"}}]),
+        );
+        assert!(
+            err && v["error"]["message"].as_str().unwrap().contains("forbidden"),
+            "{v}"
+        );
+        let (err, _) = call(&mut s, json!("shape.circle"));
+        assert!(err);
     }
 
     #[test]

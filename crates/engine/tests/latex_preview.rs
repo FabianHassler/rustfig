@@ -533,3 +533,46 @@ fn an_unknown_command_points_to_the_figure_preamble() {
     assert!(with_hint("LaTeX Error: Environment align undefined.").contains("Page setup"));
     assert_eq!(with_hint("Missing $ inserted."), "Missing $ inserted.");
 }
+
+/// The box of a boxed LaTeX text is as wide as the typeset text, not its
+/// source: TeX runs at once when the text is not typeset yet.
+#[test]
+fn a_boxed_special_text_gets_the_typeset_width() {
+    let dir = scratch("boxed");
+    let pdf = dir.join("in.pdf");
+    std::fs::write(&pdf, some_pdf()).unwrap();
+    let tex = fake_tex(&dir, &pdf, true);
+    let mut e = engine_with(&tex);
+    let r = e
+        .execute(
+            "shape.text",
+            &json!({"x": 1200, "y": 1200, "text": "$-\\kappa_j$", "special": true, "size": 12, "box": {"margin": 0}}),
+        )
+        .unwrap();
+    let id = rustfig_model::ObjectId(r["id"].as_u64().unwrap());
+    let o = e.doc().get(id).unwrap();
+    let rustfig_model::ObjectKind::Compound(c) = &o.kind else {
+        panic!("not a compound")
+    };
+    let b = c
+        .objects
+        .iter()
+        .find_map(|m| match &m.kind {
+            rustfig_model::ObjectKind::Polyline(p) => Some(p),
+            _ => None,
+        })
+        .expect("a box");
+    let xs: Vec<f64> = b.points.iter().map(|p| p.x).collect();
+    let w = xs.iter().cloned().fold(f64::MIN, f64::max) - xs.iter().cloned().fold(f64::MAX, f64::min);
+    // As wide as the typeset picture (the fake TeX's page), not the source.
+    let text = c
+        .objects
+        .iter()
+        .find(|m| matches!(m.kind, rustfig_model::ObjectKind::Text(_)))
+        .unwrap();
+    let (corners, _) = e.typeset_box(text).expect("typeset by now");
+    let tw = (corners[1].x - corners[0].x).abs();
+    assert!((w - tw).abs() < 2.0, "box {w}, typeset {tw}");
+    assert!((w - text.geometry_bbox().width()).abs() > 100.0, "{w}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

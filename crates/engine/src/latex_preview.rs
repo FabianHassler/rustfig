@@ -227,6 +227,22 @@ impl LatexPreview {
         }
     }
 
+    /// The typeset text, running TeX now when it is not cached yet (a
+    /// command that needs the size at once: the box of `shape.text`).
+    pub fn typeset_wait(&self, req: &TypesetRequest<'_>) -> Option<Typeset> {
+        if !self.acceptable(req) {
+            return None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.typeset_now(req).ok()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            None
+        }
+    }
+
     fn base_key(req: &TypesetRequest<'_>) -> Key {
         Key {
             text: req.text.to_string(),

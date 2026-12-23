@@ -10,7 +10,7 @@ RustFig is an xfig replacement. Its MCP server, `rustfig-cli mcp`, holds one dra
 ## Tools
 
 - `rustfig_commands {"filter": "shape."}`: commands and their parameters. Always pass a filter (the full list is about 50 KB). It comes from the running program, so trust it over this file.
-- `rustfig_execute {"command": "shape.circle", "params": {"cx": 2400, "cy": 1800, "r": 600}}`: run one command (one undo step).
+- `rustfig_execute {"command": "shape.circle", "params": {"cx": 2400, "cy": 1800, "r": 600}}`: run one command (one undo step). Several at once: `{"commands": [{"command": ..., "params": ...}, ...]}` (in order, stops at the first error).
 - `rustfig_render`: the drawing as PNG (`dpi`, default 100; `crop: true` shows the drawing's bounds instead of the page), with LaTeX typeset when TeX is installed and warnings as text.
 - `rustfig_document`: the drawing as Fig text.
 

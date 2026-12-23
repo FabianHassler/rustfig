@@ -55,7 +55,7 @@ runs on the user's computer over stdio.
 | Tool | Purpose |
 |---|---|
 | `rustfig_commands` | list commands and their parameters (`filter`: a substring of the id or label; the full list is about 50 KB) |
-| `rustfig_execute` | run a command: `{"command": "shape.circle", "params": {"cx": 600, "cy": 600, "r": 300}}` |
+| `rustfig_execute` | run a command: `{"command": "shape.circle", "params": {"cx": 600, "cy": 600, "r": 300}}`, or several: `{"commands": [{"command": …, "params": …}, …]}` (in order, stops at the first error) |
 | `rustfig_render` | the drawing as a PNG image (`dpi`, default 100; `latex`, default true: LaTeX texts typeset by TeX when one is installed, else shown as their source, with the page fitted to the source; TeX's errors, such as an undefined macro, come back as warnings next to the image; `crop`, default false: the drawing's content bounds plus a margin instead of the page, as View > Bounding box > Fit to drawing, without changing the figure's box) |
 | `rustfig_document` | the drawing as Fig 3.2 text (or `format: "rustfig"`) |
 
@@ -162,6 +162,7 @@ Sizes and work are capped; hostile expressions end in an error or a plot.
 | 2026-11-11 | Q7: `mid_arrows` on shape.polyline, spline and arc. |
 | 2026-11-11 | Q8: `shape.text` `box` and `anchor`. |
 | 2026-11-11 | Q9: `object.annotate_angle`, `shape.dimension_line` `label_along`. |
+| 2026-12-23 | Q13: `rustfig_execute` takes `commands` (a list, in order, up to the first error); `plot.add`/`plot.update` take colors as text (`#rrggbb`, X11 names) and `font_size`, make ticks with `first`/`step`/`count` manual (a warning when `manual` is false); `shape.text` with `special` and `box` sizes the box by the typeset text. |
 | 2026-12-23 | RV5: `file.discard_recovery` refuses the drawing of a RustFig that still runs (`bad_params`); `library.transform` keeps the changes in their shortest form and refuses one more size change past 200. |
 | 2026-12-23 | RV4: a transform, paste or duplicate whose result would lie outside ±1e9 Fig units is refused (`bad_params`) and changes nothing. |
 | 2026-12-23 | RV3: `object.set_attributes` refuses a `text` or `texts` with a newline (`shape.text` makes one text per line); `edit.copy`/`edit.cut` with nothing chosen keep the cut buffer; `transform.rotate` refuses angles other than quarter turns for pictures. |

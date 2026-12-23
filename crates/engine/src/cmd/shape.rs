@@ -689,7 +689,7 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
         let mut l = t.clone();
         l.text.clone_from(line);
         let dy = step_len * i as f64;
-        let r = local_rect(e, &l);
+        let r = local_rect(e, &l, boxed.is_some());
         block = block.union(&Rect::new(
             Point::new(r.min.x, r.min.y + dy),
             Point::new(r.max.x, r.max.y + dy),
@@ -818,15 +818,16 @@ fn text_box(e: &mut Engine, p: &Value) -> Result<Option<TextBox>, EngineError> {
 }
 
 /// A text's rectangle in its own frame (origin at the first baseline, x
-/// along the text, y down, justification applied): as TeX typeset it where
-/// the picture is known (plan Q8), else the stored size.
-fn local_rect(e: &Engine, t: &rustfig_model::Text) -> Rect {
+/// along the text, y down, justification applied): as TeX typesets it when
+/// TeX is there (plan Q8; for a box run now if need be), else the stored size.
+fn local_rect(e: &Engine, t: &rustfig_model::Text, wait: bool) -> Rect {
     let mut u = t.clone();
     u.angle = 0.0;
     u.origin = Point::ZERO;
     crate::fix_text_metrics(&mut u);
     let o = Object::new(ObjectKind::Text(u));
-    match e.typeset_box(&o) {
+    let typeset = if wait { e.typeset_box_now(&o) } else { e.typeset_box(&o) };
+    match typeset {
         Some((c, _)) => Rect::from_points(c),
         None => o.geometry_bbox(),
     }

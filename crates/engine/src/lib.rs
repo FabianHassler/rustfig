@@ -925,17 +925,32 @@ impl Engine {
     /// height above the baseline. Only the canvas, picking and markers use it;
     /// the file, the exports and fig2dev's bounds keep the stored size.
     pub fn typeset_box(&self, o: &Object) -> Option<([Point; 4], f64)> {
+        self.typeset_box_with(o, false)
+    }
+
+    /// [`Engine::typeset_box`], running TeX now when the text is not
+    /// typeset yet.
+    pub(crate) fn typeset_box_now(&self, o: &Object) -> Option<([Point; 4], f64)> {
+        self.typeset_box_with(o, true)
+    }
+
+    fn typeset_box_with(&self, o: &Object, wait: bool) -> Option<([Point; 4], f64)> {
         let ObjectKind::Text(t) = &o.kind else { return None };
         if !t.is_special() || t.is_hidden() || !self.latex.active() {
             return None;
         }
-        let ts = self.latex.peek(&render::TypesetRequest {
+        let req = render::TypesetRequest {
             text: &t.text,
             font: t.font,
             postscript: t.is_postscript(),
             size: t.size,
             color: render::Rgba::opaque(self.doc.rgb(t.color)),
-        })?;
+        };
+        let ts = if wait {
+            self.latex.typeset_wait(&req)
+        } else {
+            self.latex.peek(&req)
+        }?;
         let corners = render::typeset_corners(t.origin, t.angle, t.justify, &ts, 0.0);
         Some((corners, (ts.height_pt - ts.depth_pt) * rustfig_geom::FIG_PER_POINT))
     }

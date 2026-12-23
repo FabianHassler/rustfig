@@ -21,6 +21,19 @@ proptest! {
     }
 
     #[test]
+    fn random_command_lists(cmds in proptest::collection::vec(("[a-z_.]{0,20}", -1e12f64..1e12), 0..8), junk in "[ -~]{0,20}") {
+        let mut s = Server::new();
+        let mut list: Vec<serde_json::Value> = cmds
+            .iter()
+            .map(|(c, n)| serde_json::json!({"command": c, "params": {"x": n, "y": n, "width": n, "height": n, "r": n}}))
+            .collect();
+        list.push(serde_json::json!(junk));
+        let msg = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "rustfig_execute", "arguments": {"commands": list}}});
+        let r = s.handle(&msg).unwrap();
+        prop_assert!(r.get("result").is_some());
+    }
+
+    #[test]
     fn random_bytes_never_end_the_server(bytes in proptest::collection::vec(any::<u8>(), 0..400)) {
         // Whatever arrives, the stream is served to its end, and a request after it is answered.
         let mut input = bytes;

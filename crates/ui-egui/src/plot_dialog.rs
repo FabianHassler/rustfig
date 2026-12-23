@@ -46,6 +46,8 @@ pub struct PlotDialog {
     pub ylabel: String,
     pub latex: bool,
     pub latex_numbers: bool,
+    /// Points; empty: the attribute panel's font size.
+    pub font_size: String,
     pub xticks: TickFields,
     pub yticks: TickFields,
     /// The curve's filled area (Q3).
@@ -388,6 +390,7 @@ impl Default for PlotDialog {
             ylabel: String::new(),
             latex: false,
             latex_numbers: false,
+            font_size: String::new(),
             xticks: TickFields::from_spec(&TickSpec::default()),
             yticks: TickFields::from_spec(&TickSpec::default()),
             fill: FillFields::default(),
@@ -437,6 +440,7 @@ impl PlotDialog {
         self.ylabel = s.ylabel.clone();
         self.latex = s.latex;
         self.latex_numbers = s.latex_numbers;
+        self.font_size = s.font_size.map(|f| num(Some(f))).unwrap_or_default();
         self.xticks = TickFields::from_spec(&s.xticks);
         self.yticks = TickFields::from_spec(&s.yticks);
         self.error.clear();
@@ -512,6 +516,18 @@ impl PlotDialog {
         }
     }
 
+    /// The font size field: empty is the attribute panel's (`null`).
+    fn font_size_value(&self) -> Result<Value, String> {
+        let t = self.font_size.trim();
+        if t.is_empty() {
+            return Ok(Value::Null);
+        }
+        match t.parse::<f64>() {
+            Ok(v) if (6.0..=72.0).contains(&v) => Ok(json!(v)),
+            _ => Err("Font size: points from 6 to 72, or empty for the attribute panel's".into()),
+        }
+    }
+
     fn whole(text: &str, name: &str) -> Result<u64, String> {
         text.trim()
             .parse()
@@ -564,6 +580,7 @@ impl PlotDialog {
             "ylabel": self.ylabel,
             "latex": self.latex,
             "latex_numbers": self.latex_numbers,
+            "font_size": self.font_size_value()?,
             "xticks": self.xticks.params("x")?,
             "yticks": self.yticks.params("y")?,
         });
@@ -956,9 +973,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                             ui.checkbox(&mut d.latex_numbers, "numbers");
                         });
                         ui.end_row();
+                        ui.label("Font size:");
+                        ui.horizontal(|ui| {
+                            field(ui, "Plot font size", &mut d.font_size, 50.0);
+                            ui.weak("points (numbers 80%); empty: the attribute panel's");
+                        });
+                        ui.end_row();
                     });
                 ui.add_space(4.0);
-                ui.weak("Line style, depth and font are the current ones in the attribute panel.");
+                ui.weak("Line style, depth and font (and the font size, unless given) are the attribute panel's.");
                 if !d.error.is_empty() {
                     ui.colored_label(ui.visuals().error_fg_color, &d.error);
                 }
@@ -1028,6 +1051,12 @@ mod tests {
         assert!(d.params().is_err());
         d.samples = "10".into();
         d.xmin = "1/0".into();
+        assert!(d.params().is_err());
+        d.xmin = String::new();
+        assert!(d.params().unwrap()["font_size"].is_null());
+        d.font_size = "14".into();
+        assert_eq!(d.params().unwrap()["font_size"], 14.0);
+        d.font_size = "200".into();
         assert!(d.params().is_err());
     }
 }

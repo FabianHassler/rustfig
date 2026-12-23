@@ -712,6 +712,9 @@ pub struct PlotSpec {
     pub thickness: Option<i32>,
     pub line: Option<String>,
     pub style_val: Option<f64>,
+    /// Size of the axis labels in points, the tick numbers 80% of it
+    /// (`None`: the indicator's font size).
+    pub font_size: Option<f64>,
 }
 
 /// The mark drawn at each point of a curve.
@@ -1011,6 +1014,7 @@ impl Default for PlotSpec {
             thickness: None,
             line: None,
             style_val: None,
+            font_size: None,
         }
     }
 }
@@ -1079,6 +1083,12 @@ impl PlotSpec {
     fn check(&self) -> Result<(), String> {
         self.xticks.check("x")?;
         self.yticks.check("y")?;
+        if self
+            .font_size
+            .is_some_and(|f| !(f.is_finite() && (6.0..=72.0).contains(&f)))
+        {
+            return Err("font_size must be between 6 and 72 points".into());
+        }
         let nums = [self.xmin, self.xmax, self.ymin, self.ymax, self.tmin, self.tmax];
         if nums.iter().flatten().any(|v| !v.is_finite() || v.abs() > BIG) {
             return Err("ranges must be finite numbers".into());
@@ -2218,6 +2228,33 @@ pub fn latex_number(l: &str) -> String {
     }
 }
 
+/// The width of a tick number in ems: as typed (0.55 em a character), or
+/// as TeX sets [`latex_number`]'s math (Computer Modern: a minus sign
+/// 0.778 em, digits 0.5, a point 0.278, exponents at 70%).
+fn number_width_em(l: &str, latex: bool) -> f64 {
+    if !latex {
+        return l.chars().count() as f64 * 0.55;
+    }
+    let chars = |s: &str| -> f64 {
+        s.chars()
+            .map(|c| match c {
+                '-' | '\u{2212}' => 0.778,
+                '.' | ',' => 0.278,
+                '\u{3c0}' => 0.57,
+                _ => 0.5,
+            })
+            .sum()
+    };
+    match l.split_once('e') {
+        // 10^n, -10^n
+        Some(("1", exp)) => 1.0 + 0.7 * chars(exp),
+        Some(("-1", exp)) => 0.778 + 1.0 + 0.7 * chars(exp),
+        // m \times 10^n: the sign with its spaces 1.222 em
+        Some((m, exp)) => chars(m) + 1.222 + 1.0 + 0.7 * chars(exp),
+        None => chars(l),
+    }
+}
+
 /// A tick: the position in plot coordinates, its number (major ticks only).
 struct Tick {
     at: f64,
@@ -2593,7 +2630,7 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
         push_part(&mut members, "axis", Object::new(ObjectKind::Polyline(ya)));
     }
 
-    let size = look.font_size.clamp(6.0, 72.0);
+    let size = spec.font_size.unwrap_or(look.font_size).clamp(6.0, 72.0);
     let tick_size = (size * 0.8).max(6.0);
     let unit = 1200.0 / 72.0;
     let text = |s: &str, justify: Justify, origin: Point, angle: f64, size: f64, special: bool| {
@@ -2773,7 +2810,7 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
                     continue;
                 }
                 let a = yt.rotate.to_radians();
-                let w = l.chars().count() as f64 * tick_size * unit * 0.55;
+                let w = number_width_em(l, spec.latex_numbers && !t.own) * tick_size * unit;
                 left_width = left_width.max(w * a.cos().abs() + tick_h * a.sin().abs());
                 let justify = if s > 0.0 { Justify::Right } else { Justify::Left };
                 push_part(
@@ -2899,7 +2936,9 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
                 let x = if y_right {
                     rect.max.x + yout + gap + left_width + gap + label_h
                 } else {
-                    rect.min.x - yout - gap - left_width - gap
+                    // The glyphs' descent (y, a subscript) lies on the
+                    // numbers' side of the baseline.
+                    rect.min.x - yout - gap - left_width - gap - 0.3 * label_h
                 };
                 push_part(
                     &mut members,
@@ -2922,6 +2961,13 @@ pub fn build(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook) -
     let mut markers = 0;
     let mut bars = 0;
     let mut warnings = Vec::new();
+    for (axis, t) in [("xticks", &spec.xticks), ("yticks", &spec.yticks)] {
+        if !t.manual && t.labels.is_empty() && (t.first.is_some() || t.step.is_some() || t.count.is_some()) {
+            warnings.push(format!(
+                "{axis}: first, step and count apply only with \"manual\": true"
+            ));
+        }
+    }
     let several = curves.len() > 1;
     // Every curve cut at the window: what leaves it ends on its edge.
     let clipped: Vec<Vec<Vec<P>>> = pieces.iter().map(|p| clip_pieces(p, &r)).collect();

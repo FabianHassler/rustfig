@@ -47,7 +47,7 @@ The dialog has four groups: **Function** (the mode, its fields, samples), **Rang
 
 **x axis tick settings** and **y axis tick settings** (collapsible, under Axes) set the details of each axis:
 
-- **Manual**: the first tick, the step (or a count of intervals); empty fields stay automatic. Without Manual the ticks are chosen for you, as in plots made earlier.
+- **Manual**: the first tick, the step (or a count of intervals); empty fields stay automatic. Without Manual the ticks are chosen for you, as in plots made earlier. (A script that gives `first`, `step` or `count` without `manual` gets manual ticks.)
 - **Minor per major** (0 to 9) and the **length** of the ticks (Fig units, 1200 per inch; minor ticks are half as long), their **direction** (in, out or both).
 - **Side**: the edge of the frame the ticks and numbers stand on: bottom or top for x, left or right for y, or both edges (a scale on the right of a color bar, a second scale on top). The axis label and the scale factor move with the numbers when these stand on the other edge alone. Axes crossing at the origin keep their one place.
 - **Number format**: automatic, a fixed number of **decimals**, **scientific**, or **multiples of pi** (0, pi/2, pi, 3pi/2; the automatic step is then pi/2).
@@ -59,7 +59,7 @@ The dialog has four groups: **Function** (the mode, its fields, samples), **Rang
 
 Too many ticks, a step of zero or less, and similar values are refused with an error. The settings are kept in the plot's comment like the rest.
 
-The line style, thickness, color, depth and the font of the numbers and labels are the current ones in the attribute panel; set them before you plot.
+The line style, thickness, color, depth and the font of the numbers and labels are the current ones in the attribute panel; set them before you plot. **Font size** (6 to 72 points) sets the labels' size for this plot instead, the numbers at 80% of it; empty takes the attribute panel's. The y label keeps clear of the numbers, LaTeX numbers measured as TeX sets them (a minus sign is wider than a hyphen).
 
 Expressions use `+ - * / ^` (also × ÷ and `**`), parentheses, the constants `pi` and `e`, and the functions sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, exp, ln (also log: natural), log10, log2, sqrt, abs, floor, ceil, sign, heaviside (0, 0.5 at 0, 1), the special functions gamma, lgamma (ln |Γ|), erf, erfc and the Bessel functions j0, j1, y0, y1 (ordinary: J, Y) and i0, i1, k0, k1 (modified: I, K), and with two arguments atan2(y, x), min(a, b), max(a, b), pow(a, b) and the Bessel functions of integer order jn(n, x), yn(n, x), in(n, x), kn(n, x) (n is rounded; |n| up to 1000). y, k and their orders are not defined for x < 0 (the curve stops), gamma not at 0 and the negative integers. `-x^2` means -(x^2) and `2^3^2` is 2^(3^2). An expression of up to 500 characters and nested up to 64 deep is accepted; an error names the position.
 
