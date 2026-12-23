@@ -226,9 +226,15 @@ fn ellipse_length(e: &Ellipse) -> (&'static str, f64) {
     )
 }
 
-/// An arc box's corner radius in Fig units.
+/// An arc box's corner radius in Fig units, at most half the shorter side, as it is drawn.
 fn corner_radius(l: &Polyline) -> f64 {
-    l.radius.max(0) as f64 * FIG_PER_STYLE_UNIT
+    let (mut lo, mut hi) = (Point::new(f64::MAX, f64::MAX), Point::new(f64::MIN, f64::MIN));
+    for p in &l.points {
+        lo = Point::new(lo.x.min(p.x), lo.y.min(p.y));
+        hi = Point::new(hi.x.max(p.x), hi.y.max(p.y));
+    }
+    let half = ((hi.x - lo.x).min(hi.y - lo.y) / 2.0).max(0.0);
+    (f64::from(l.radius.max(0)) * FIG_PER_STYLE_UNIT).min(half)
 }
 
 /// What kind of thing a length or an area was measured of, and the value
@@ -239,8 +245,9 @@ pub(crate) fn length_of(o: &Object) -> Option<(&'static str, f64)> {
             let len = poly_length(l);
             Some(match l.kind {
                 PolyKind::Box | PolyKind::Picture => ("box", len),
-                // xfig takes off one circle's circumference for the corners.
-                PolyKind::ArcBox => ("arcbox", len - PI * corner_radius(l) * 2.0),
+                // Each corner trades 2r of the box for a quarter circle. xfig takes off a
+                // whole circumference instead (e_measure.c), too short by 8r - 4πr.
+                PolyKind::ArcBox => ("arcbox", len - (8.0 - 2.0 * PI) * corner_radius(l)),
                 PolyKind::Polygon => ("polygon", len),
                 PolyKind::Polyline => ("polyline", len),
             })
@@ -257,13 +264,13 @@ pub(crate) fn area_of(o: &Object) -> Option<(&'static str, f64)> {
         ObjectKind::Polyline(l) if l.kind != PolyKind::Polyline => {
             let area = poly_area(l);
             Some(match l.kind {
-                PolyKind::Box => ("box", area),
+                PolyKind::Box | PolyKind::Picture => ("box", area),
                 PolyKind::ArcBox => {
                     let r = corner_radius(l);
-                    // xfig subtracts the corners from the signed area, which
-                    // adds them for a box whose points turn the other way;
-                    // here they always come off the magnitude.
-                    ("arcbox", area - area.signum() * PI * r * r)
+                    // Each corner cuts off r² - πr²/4. xfig takes off a whole disc
+                    // (e_measure.c), and from the signed area, which adds it for a box whose
+                    // points turn the other way; here the corners come off the magnitude.
+                    ("arcbox", area - area.signum() * (4.0 - PI) * r * r)
                 }
                 _ => ("polygon", area),
             })

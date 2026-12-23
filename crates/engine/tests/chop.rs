@@ -291,3 +291,66 @@ fn the_mode_requires_an_axe_before_chopping() {
     assert_eq!(snapshot(&e), before);
     assert!(e.status().contains("axe"), "{}", e.status());
 }
+
+/// RV8: a cut through a vertex is one intersection, not one on each of the two segments
+/// that meet there. A line touching a square at a corner is one intersection (refused,
+/// nothing changes; it gave the square back as a turned copy); the diagonal through two
+/// corners splits it into two triangles.
+#[test]
+fn a_cut_at_a_vertex_counts_once() {
+    let square = [(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0)];
+    let mut e = engine();
+    let log = polygon(&mut e, &square);
+    let axe = line(&mut e, &[(1000.0, 1000.0), (2000.0, 2000.0)]);
+    let before = snapshot(&e);
+    let err = chop(&mut e, log, &[axe]).unwrap_err();
+    assert!(err.message.contains("two or more"), "{}", err.message);
+    assert_eq!(snapshot(&e), before);
+
+    let mut e = engine();
+    let log = polygon(&mut e, &square);
+    let axe = line(&mut e, &[(-500.0, -500.0), (1500.0, 1500.0)]);
+    let r = chop(&mut e, log, &[axe]).unwrap();
+    let ids = pieces(&r);
+    assert_eq!(ids.len(), 2);
+    for id in &ids {
+        let mut pts = poly(&e, *id).points;
+        pts.dedup();
+        if pts.first() == pts.last() {
+            pts.pop();
+        }
+        assert_eq!(pts.len(), 3, "a triangle: {pts:?}");
+    }
+
+    // An open polyline cut at its middle vertex: two pieces, no empty one between.
+    let mut e = engine();
+    let log = line(&mut e, &[(0.0, 0.0), (1000.0, 0.0), (2000.0, 0.0)]);
+    let axe = line(&mut e, &[(1000.0, -500.0), (1000.0, 500.0)]);
+    let ids = pieces(&chop(&mut e, log, &[axe]).unwrap());
+    assert_eq!(ids.len(), 2);
+    assert_eq!(poly(&e, ids[0]).points, vec![p(0.0, 0.0), p(1000.0, 0.0)]);
+    assert_eq!(poly(&e, ids[1]).points, vec![p(1000.0, 0.0), p(2000.0, 0.0)]);
+}
+
+/// RV8: a tangent touches a circle once: Chop refuses (a tangent circle gave the point twice,
+/// and the circle became one degenerate full-circle arc from the point to itself) and the
+/// circle stays. Lines and circles, outside and inside.
+#[test]
+fn a_tangent_does_not_chop_a_circle() {
+    let tangents: [fn(&mut Engine) -> ObjectId; 4] = [
+        |e| line(e, &[(0.0, 500.0), (2000.0, 500.0)]),
+        // Near-tangent: two points 0.4 apart, rounded to one.
+        |e| line(e, &[(0.0, 500.00002), (2000.0, 500.00002)]),
+        |e| circle(e, 2000.0, 1000.0, 500.0),
+        |e| circle(e, 1200.0, 1000.0, 300.0),
+    ];
+    for t in tangents {
+        let mut e = engine();
+        let log = circle(&mut e, 1000.0, 1000.0, 500.0);
+        let axe = t(&mut e);
+        let before = snapshot(&e);
+        let err = chop(&mut e, log, &[axe]).unwrap_err();
+        assert!(err.message.contains("two or more"), "{}", err.message);
+        assert_eq!(snapshot(&e), before);
+    }
+}

@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-23 | RV8: Chop counts a cut through a vertex once (a corner touch no longer turns a polygon) and a near-tangent once; Measure gives an arc box's exact length and area. |
 | 2026-12-23 | RV7: `cargo xtask` checks fail instead of passing unchecked: assets and licences over git's file list, layers from `cargo metadata` (renamed and table dependencies), release-check step 12 never excuses a RustFig failure and fails when nothing was compared, stderr drained while a conversion runs (the LaTeX drivers' warnings blocked it), packaging needs a version (and on CI the icon and `.deb`), Xvfb stopped on every return. |
 | 2026-12-23 | **v0.9.0-beta.12**: the code review's fixes (RV1–RV6: no remote programs, file writes stay put, round trips, hostile input, recovery, stuck input), MCP feedback (Q12, Q13), arrowheads clipped as in xfig (R10), PDF fonts and vector PDF pictures (FD1, FD2), xfig's test suite (XT1); fig2dev 0.9.21. |
 | 2026-12-23 | Q13: MCP feedback on beta.11: a boxed LaTeX text's box fits the typeset text; plot colors as #rrggbb; a tick step makes the ticks manual; the y label clears LaTeX numbers; a font size per plot (dialog and plot.add); rustfig_execute runs a list of commands. |

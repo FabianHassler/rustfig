@@ -211,7 +211,48 @@ pub(super) fn outline_cuts(segs: &[(Point, Point)], axes: &[Object]) -> Result<V
             return Err(bad("too many intersections"));
         }
     }
-    Ok(out)
+    Ok(vertex_once(segs, out))
+}
+
+/// A cut through a vertex is found on both segments that meet there: one of the two goes
+/// (the later segment's). xfig counts it twice, so a line touching a polygon at a corner made
+/// "two intersections" and gave the polygon back turned (copy intent, not the bug). Cuts at
+/// the same point on segments that do not meet there (a figure crossing itself) all stay.
+fn vertex_once(segs: &[(Point, Point)], cuts: Vec<Isect>) -> Vec<Isect> {
+    let n = segs.len();
+    // Segment j starts where segment i ends: i + 1 == j, or the last and the first of a closed
+    // outline.
+    let closed = n > 2
+        && segs
+            .first()
+            .zip(segs.last())
+            .is_some_and(|(f, l)| round(f.0) == round(l.1));
+    let meet = |i: usize, j: usize| j == i + 1 || (closed && i + 1 == n && j == 0);
+    let key = |p: Point| (p.x as i64, p.y as i64);
+    let mut at: std::collections::HashMap<(i64, i64), Vec<usize>> = std::collections::HashMap::new();
+    for (k, c) in cuts.iter().enumerate() {
+        at.entry(key(c.point)).or_default().push(k);
+    }
+    let mut drop = vec![false; cuts.len()];
+    for ks in at.values().filter(|ks| ks.len() > 1) {
+        for &a in ks {
+            for &b in ks {
+                let (Some(ca), Some(cb)) = (cuts.get(a), cuts.get(b)) else {
+                    continue;
+                };
+                let vertex = segs.get(ca.seg_idx).map(|s| round(s.1));
+                if a != b && meet(ca.seg_idx, cb.seg_idx) && vertex == Some(ca.point) && drop.get(a) == Some(&false) {
+                    if let Some(d) = drop.get_mut(b) {
+                        *d = true;
+                    }
+                }
+            }
+        }
+    }
+    cuts.into_iter()
+        .zip(drop)
+        .filter_map(|(c, d)| (!d).then_some(c))
+        .collect()
 }
 
 /// All intersections of the log segments with one axe object.
@@ -598,19 +639,21 @@ pub(super) fn chop_circle(e: &Ellipse, axes: &[Object], pie: bool) -> Result<Vec
             return Err(bad("too many intersections"));
         }
     }
-    if points.len() < 2 {
+    let mut angles: Vec<(f64, Point)> = points
+        .into_iter()
+        .map(|p| ((p.y - e.center.y).atan2(p.x - e.center.x), p))
+        .collect();
+    angles.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // A tangent axe touches at one point, found twice (rounded to the same point): counted
+    // after the duplicates go, or a full-circle arc from a point to itself would come out.
+    angles.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9 || a.1 == b.1);
+    if angles.len() < 2 {
         return if pie {
             Err(bad("Closed figures require two or more intersects."))
         } else {
             Ok(Vec::new())
         };
     }
-    let mut angles: Vec<(f64, Point)> = points
-        .into_iter()
-        .map(|p| ((p.y - e.center.y).atan2(p.x - e.center.x), p))
-        .collect();
-    angles.sort_by(|a, b| a.0.total_cmp(&b.0));
-    angles.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-9);
     if let Some(first) = angles.first().copied() {
         angles.push((first.0 + TAU, first.1));
     }

@@ -175,7 +175,7 @@ fn lengths_of_curves_and_metric_units() {
     let r = len(&mut e, a, false);
     assert_eq!(r["kind"], "arc");
     near(&r["length"], 1571.0, 8.0);
-    // An arc box gives up the corners' circle.
+    // An arc box: each corner trades 2r for a quarter circle.
     let ab = add(
         &mut e,
         "shape.rectangle",
@@ -183,7 +183,19 @@ fn lengths_of_curves_and_metric_units() {
     );
     let r = len(&mut e, ab, false);
     assert_eq!(r["kind"], "arcbox");
-    near(&r["length"], 7200.0 - std::f64::consts::PI * 240.0, 1e-6);
+    near(&r["length"], 7200.0 - (8.0 - 2.0 * std::f64::consts::PI) * 120.0, 1e-6);
+    // The radius is at most half the shorter side, as drawn: a 1200 x 1200 box with radius
+    // 100 (1500 units) is a circle of radius 600.
+    let round = add(
+        &mut e,
+        "shape.rectangle",
+        json!({"x": 0, "y": 0, "width": 1200, "height": 1200, "radius": 100}),
+    );
+    near(
+        &len(&mut e, round, false)["length"],
+        2.0 * std::f64::consts::PI * 600.0,
+        1e-6,
+    );
     // Metric: 450 per cm.
     run(&mut e, "doc.set_units", json!({"units": "metric"}));
     let b = add(
@@ -255,7 +267,21 @@ fn areas_with_sign_and_total() {
     );
     let r = area(&mut e, ab, false);
     assert_eq!(r["kind"], "arcbox");
-    near(&r["area"], 2880000.0 - std::f64::consts::PI * 120.0 * 120.0, 1e-6);
+    near(
+        &r["area"],
+        2880000.0 - (4.0 - std::f64::consts::PI) * 120.0 * 120.0,
+        1e-6,
+    );
+    let round = add(
+        &mut e,
+        "shape.rectangle",
+        json!({"x": 0, "y": 0, "width": 1200, "height": 1200, "radius": 100}),
+    );
+    near(
+        &area(&mut e, round, false)["area"].as_f64().unwrap().abs().into(),
+        std::f64::consts::PI * 600.0 * 600.0,
+        1e-3,
+    );
     // Metric: three decimals.
     run(&mut e, "doc.set_units", json!({"units": "metric"}));
     assert_eq!(text(&area(&mut e, b, false)), "Area of box is 14.222 square cm");
