@@ -452,6 +452,53 @@ impl Engine {
         self.bump_revision();
     }
 
+    /// Run a command for a remote client (MCP, control channel): like
+    /// [`Engine::execute`], but refuses what would let a client run a program
+    /// of its choice (see [`Engine::check_remote`]).
+    pub fn execute_remote(&mut self, id: &str, params: &Value) -> Result<Value, EngineError> {
+        Self::check_remote(id, params)?;
+        self.execute(id, params)
+    }
+
+    /// Refuse commands that name a program to run later: a preference that
+    /// holds a program or a shell command line (`image_editor`,
+    /// `spellcheckcommand`, `browser`, `pdf_viewer`) and the TeX program. Only
+    /// the local UI (menus, Global settings) may set those; removing the value
+    /// (null, or an empty TeX program) is allowed.
+    pub fn check_remote(id: &str, params: &Value) -> Result<(), EngineError> {
+        let refuse = |what: &str| {
+            Err(EngineError::new(
+                "forbidden",
+                format!(
+                    "{what} names a program to run; it can only be changed in the app's own settings, not remotely"
+                ),
+            ))
+        };
+        match id {
+            "prefs.set" => {
+                let name = params.get("resource").and_then(Value::as_str).unwrap_or("");
+                let value_set = !matches!(params.get("value"), None | Some(Value::Null));
+                if value_set
+                    && prefs::PROGRAM_RESOURCES
+                        .iter()
+                        .any(|r| r.eq_ignore_ascii_case(name.trim()))
+                {
+                    return refuse(&format!("preference {name:?}"));
+                }
+                Ok(())
+            }
+            "view.set_latex_program" => {
+                let program = params.get("program").and_then(Value::as_str).unwrap_or("");
+                if program.trim().is_empty() {
+                    Ok(())
+                } else {
+                    refuse("the LaTeX program")
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Run a command by id. Mutating commands are atomic and undoable; a
     /// failure leaves the document untouched.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value, EngineError> {

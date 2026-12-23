@@ -21,14 +21,37 @@
 
 use crate::App;
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read as _, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Longest request line accepted, in bytes.
 pub const MAX_LINE: usize = 64 << 20;
+/// Most clients served at once.
+pub const MAX_CONNECTIONS: usize = 8;
+/// A connection that sends nothing for this long is closed.
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// What the server accepts from its clients.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub max_line: usize,
+    pub max_connections: usize,
+    pub idle_timeout: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits {
+            max_line: MAX_LINE,
+            max_connections: MAX_CONNECTIONS,
+            idle_timeout: IDLE_TIMEOUT,
+        }
+    }
+}
 
 pub struct Request {
     pub id: Value,
@@ -44,17 +67,30 @@ pub struct Server {
 impl Server {
     pub fn start(port: u16, ctx: egui::Context) -> Result<Server, String> {
         let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+        Self::start_on(listener, ctx, Limits::default())
+    }
+
+    pub fn start_on(listener: TcpListener, ctx: egui::Context, limits: Limits) -> Result<Server, String> {
         let (tx, rx) = channel::<Request>();
         let tx = Arc::new(Mutex::new(tx));
+        let open = Arc::new(AtomicUsize::new(0));
         std::thread::Builder::new()
             .name("rustfig-control".into())
             .spawn(move || {
                 for stream in listener.incoming().flatten() {
+                    if open.fetch_add(1, Ordering::SeqCst) >= limits.max_connections {
+                        open.fetch_sub(1, Ordering::SeqCst);
+                        continue; // too many clients: this one is closed
+                    }
+                    let slot = Slot(open.clone());
                     let tx = tx.clone();
                     let ctx = ctx.clone();
                     let _ = std::thread::Builder::new()
                         .name("rustfig-control-conn".into())
-                        .spawn(move || serve(stream, tx, ctx)); // a failed spawn drops just this connection
+                        .spawn(move || {
+                            let _slot = slot;
+                            serve(stream, tx, ctx, limits)
+                        }); // a failed spawn drops just this connection
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -70,23 +106,73 @@ impl Server {
     }
 }
 
-fn serve(stream: TcpStream, tx: Arc<Mutex<Sender<Request>>>, ctx: egui::Context) {
+/// One connection's place among the open ones; freed on drop.
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn error_line(id: &Value, code: &str, message: &str) -> String {
+    json!({"id": id, "error": {"code": code, "message": message}}).to_string()
+}
+
+/// Whether the line is the start of an HTTP request (a web page posting to
+/// this port): such a client is not one of ours.
+fn looks_like_http(line: &str) -> bool {
+    const METHODS: [&str; 9] = [
+        "GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD", "CONNECT", "TRACE",
+    ];
+    let word = line.trim_start().split([' ', '\t']).next().unwrap_or("");
+    METHODS.contains(&word) || line.contains(" HTTP/")
+}
+
+fn serve(stream: TcpStream, tx: Arc<Mutex<Sender<Request>>>, ctx: egui::Context, limits: Limits) {
+    let _ = stream.set_read_timeout(Some(limits.idle_timeout));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
     let Ok(read) = stream.try_clone() else { return };
     let mut writer = stream;
     let mut reader = BufReader::new(read);
     loop {
-        let mut line = String::new();
-        let mut limited = (&mut reader).take(MAX_LINE as u64);
-        match limited.read_line(&mut line) {
+        // One byte more than allowed: a line that fills it is too long.
+        let mut raw = Vec::new();
+        match (&mut reader)
+            .take(limits.max_line as u64 + 1)
+            .read_until(b'\n', &mut raw)
+        {
             Ok(0) | Err(_) => return,
             Ok(_) => {}
         }
+        if raw.len() > limits.max_line {
+            let msg = format!("request line longer than {} bytes", limits.max_line);
+            let _ = writer.write_all(format!("{}\n", error_line(&Value::Null, "too_large", &msg)).as_bytes());
+            return;
+        }
+        let line = String::from_utf8_lossy(&raw);
         if line.trim().is_empty() {
             continue;
         }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            Err(e) => json!({"id": null, "error": {"code": "parse", "message": e.to_string()}}).to_string(),
-            Ok(v) => {
+        // Anything that is not a JSON object closes the connection.
+        let parsed = if looks_like_http(&line) {
+            Err("this is a JSON-lines port, not an HTTP server".to_string())
+        } else {
+            match serde_json::from_str::<Value>(&line) {
+                Ok(v @ Value::Object(_)) => Ok(v),
+                Ok(_) => Err("a request is a JSON object".to_string()),
+                Err(e) => Err(e.to_string()),
+            }
+        };
+        let v = match parsed {
+            Ok(v) => v,
+            Err(m) => {
+                let _ = writer.write_all(format!("{}\n", error_line(&Value::Null, "parse", &m)).as_bytes());
+                return;
+            }
+        };
+        let reply = {
+            {
                 let id = v.get("id").cloned().unwrap_or(Value::Null);
                 let method = v.get("method").and_then(Value::as_str).unwrap_or("").to_string();
                 let params = v.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -109,9 +195,7 @@ fn serve(stream: TcpStream, tx: Arc<Mutex<Sender<Request>>>, ctx: egui::Context)
                 ctx.request_repaint();
                 match rrx.recv_timeout(Duration::from_secs(60)) {
                     Ok(r) => r,
-                    Err(_) => {
-                        json!({"id": id, "error": {"code": "timeout", "message": "the app did not answer"}}).to_string()
-                    }
+                    Err(_) => error_line(&id, "timeout", "the app did not answer"),
                 }
             }
         };
@@ -121,8 +205,6 @@ fn serve(stream: TcpStream, tx: Arc<Mutex<Sender<Request>>>, ctx: egui::Context)
     }
 }
 
-use std::io::Read as _;
-
 /// Handle one request on the UI thread.
 pub fn handle(app: &mut App, method: &str, p: &Value) -> Result<Value, (&'static str, String)> {
     let command = || p.get("command").and_then(Value::as_str).unwrap_or("").to_string();
@@ -131,9 +213,13 @@ pub fn handle(app: &mut App, method: &str, p: &Value) -> Result<Value, (&'static
         "app.ping" => Ok(json!("pong")),
         "engine.execute" => app
             .engine
-            .execute(&command(), &params())
+            .execute_remote(&command(), &params())
             .map_err(|e| (e.code, e.message)),
-        "ui.run" => app.try_run(&command(), &params()).map_err(|m| ("failed", m)),
+        "ui.run" => {
+            // Remote clients may not set what names a program to run.
+            rustfig_engine::Engine::check_remote(&command(), &params()).map_err(|e| (e.code, e.message))?;
+            app.try_run(&command(), &params()).map_err(|m| ("failed", m))
+        }
         "ui.file_answers" => {
             let answers: Vec<String> = p
                 .get("answers")
@@ -257,5 +343,119 @@ pub fn input_steps(app: &App, method: &str, p: &Value) -> Result<(Vec<crate::inj
             let steps = inject::pointer_steps(&Value::Object(q))?;
             Ok((steps, json!({"label": w.label, "role": w.role, "x": c.x, "y": c.y})))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    /// A server on a free port whose requests are answered "pong" by a helper
+    /// thread (standing in for the UI thread).
+    fn server(limits: Limits) -> (std::net::SocketAddr, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let srv = Server::start_on(listener, egui::Context::default(), limits).unwrap();
+        let answered = Arc::new(AtomicUsize::new(0));
+        let n = answered.clone();
+        std::thread::spawn(move || loop {
+            for r in srv.drain() {
+                n.fetch_add(1, Ordering::SeqCst);
+                let _ = r.reply.send(json!({"id": r.id, "result": "pong"}).to_string());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        });
+        (addr, answered)
+    }
+
+    fn connect(addr: std::net::SocketAddr) -> TcpStream {
+        let s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        s
+    }
+
+    fn read_all(mut s: TcpStream) -> String {
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        out
+    }
+
+    #[test]
+    fn a_web_page_posting_is_closed_without_running_anything() {
+        let (addr, answered) = server(Limits::default());
+        let mut s = connect(addr);
+        s.write_all(b"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n\r\n{\"id\":1,\"method\":\"app.ping\"}\n")
+            .unwrap();
+        let out = read_all(s);
+        assert!(!out.contains("pong"), "{out}");
+        assert!(out.contains("parse"), "{out}");
+        assert_eq!(answered.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn garbage_closes_but_json_lines_work() {
+        let (addr, _) = server(Limits::default());
+        let mut s = connect(addr);
+        s.write_all(b"{\"id\":1,\"method\":\"app.ping\"}\n\n{\"id\":2,\"method\":\"app.ping\"}\nnot json\n{\"id\":3,\"method\":\"app.ping\"}\n")
+            .unwrap();
+        let out = read_all(s);
+        assert!(out.contains("\"id\":1") && out.contains("\"id\":2"), "{out}");
+        assert!(out.contains("parse"), "{out}");
+        assert!(!out.contains("\"id\":3"), "{out}");
+    }
+
+    #[test]
+    fn a_long_line_is_refused_and_not_read_as_requests() {
+        let (addr, answered) = server(Limits {
+            max_line: 1000,
+            ..Limits::default()
+        });
+        let mut s = connect(addr);
+        let mut data = vec![b'a'; 1500];
+        data.extend_from_slice(b"{\"id\":9,\"method\":\"app.ping\"}\n");
+        s.write_all(&data).unwrap();
+        let out = read_all(s);
+        assert!(out.contains("too_large"), "{out}");
+        assert!(!out.contains("pong"), "{out}");
+        assert_eq!(answered.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn too_many_connections_are_closed() {
+        let (addr, _) = server(Limits {
+            max_connections: 2,
+            ..Limits::default()
+        });
+        let ping = b"{\"id\":1,\"method\":\"app.ping\"}\n";
+        let mut a = connect(addr);
+        let mut b = connect(addr);
+        for s in [&mut a, &mut b] {
+            s.write_all(ping).unwrap();
+            let mut buf = [0u8; 64];
+            assert!(s.read(&mut buf).unwrap() > 0);
+        }
+        let mut c = connect(addr);
+        let _ = c.write_all(ping);
+        assert!(read_all(c).is_empty());
+        // A freed slot is reused.
+        drop(a);
+        std::thread::sleep(Duration::from_millis(300));
+        let mut d = connect(addr);
+        d.write_all(ping).unwrap();
+        let mut buf = [0u8; 64];
+        assert!(d.read(&mut buf).unwrap() > 0);
+    }
+
+    #[test]
+    fn an_idle_connection_times_out() {
+        let (addr, _) = server(Limits {
+            idle_timeout: Duration::from_millis(200),
+            ..Limits::default()
+        });
+        let s = connect(addr);
+        let t = std::time::Instant::now();
+        assert!(read_all(s).is_empty());
+        assert!(t.elapsed() < Duration::from_secs(4));
     }
 }

@@ -19,4 +19,14 @@ proptest! {
         let r = s.handle(&msg).unwrap();
         prop_assert!(r.get("result").is_some());
     }
+
+    #[test]
+    fn random_bytes_never_end_the_server(bytes in proptest::collection::vec(any::<u8>(), 0..400)) {
+        // Whatever arrives, the stream is served to its end, and a request after it is answered.
+        let mut input = bytes;
+        input.extend_from_slice(b"\n{\"id\":7,\"method\":\"ping\"}\n");
+        let mut out = Vec::new();
+        Server::new().serve(&input[..], &mut out).unwrap();
+        prop_assert!(String::from_utf8(out).unwrap().contains("\"id\":7"));
+    }
 }

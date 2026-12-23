@@ -79,7 +79,7 @@ impl Server {
                     return error_result("missing \"command\"");
                 };
                 let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
-                match self.engine.execute(command, &params) {
+                match self.engine.execute_remote(command, &params) {
                     Ok(v) => text_result(&v),
                     Err(e) => error_result(&format!("{} ({})", e.message, e.code)),
                 }
@@ -198,17 +198,72 @@ impl Server {
 
     /// Serve over stdin/stdout until end of input.
     pub fn serve_stdio(&mut self) -> std::io::Result<()> {
-        let stdin = std::io::stdin();
-        let mut out = std::io::stdout();
-        for line in stdin.lock().lines() {
-            let line = line?;
-            if let Some(reply) = self.handle_line(&line) {
+        self.serve(std::io::stdin().lock(), std::io::stdout())
+    }
+
+    /// Serve one message per line from `input` to `out` until end of input.
+    pub fn serve<R: BufRead, W: Write>(&mut self, mut input: R, mut out: W) -> std::io::Result<()> {
+        let mut buf = Vec::new();
+        loop {
+            let reply = match read_line_capped(&mut input, &mut buf, MAX_MESSAGE)? {
+                Line::Eof => return Ok(()),
+                Line::TooLong => Some(rpc_error(Value::Null, -32600, "message too large").to_string()),
+                // Bad UTF-8 turns into U+FFFD: the JSON parser then answers with a parse error.
+                Line::Ok => self.handle_line(String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n'])),
+            };
+            if let Some(reply) = reply {
                 out.write_all(reply.as_bytes())?;
                 out.write_all(b"\n")?;
                 out.flush()?;
             }
         }
-        Ok(())
+    }
+}
+
+enum Line {
+    Eof,
+    Ok,
+    TooLong,
+}
+
+/// Read one line (without limit on what the peer sends, but at most `max`
+/// bytes kept): a longer line is skipped to its end and reported as `TooLong`.
+fn read_line_capped<R: BufRead>(input: &mut R, buf: &mut Vec<u8>, max: usize) -> std::io::Result<Line> {
+    buf.clear();
+    let mut too_long = false;
+    let mut any = false;
+    loop {
+        let chunk = match input.fill_buf() {
+            Ok(c) => c,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        if chunk.is_empty() {
+            return Ok(if !any {
+                Line::Eof
+            } else if too_long {
+                Line::TooLong
+            } else {
+                Line::Ok
+            });
+        }
+        any = true;
+        let (take, done) = match chunk.iter().position(|&b| b == b'\n') {
+            Some(i) => (i + 1, true),
+            None => (chunk.len(), false),
+        };
+        if !too_long {
+            if buf.len() + take > max.saturating_add(1) {
+                too_long = true;
+                buf.clear();
+            } else {
+                buf.extend_from_slice(&chunk[..take]);
+            }
+        }
+        input.consume(take);
+        if done {
+            return Ok(if too_long { Line::TooLong } else { Line::Ok });
+        }
     }
 }
 
@@ -258,5 +313,66 @@ mod tests {
             .handle_line("{\"id\":1,\"method\":\"nope\"}")
             .unwrap()
             .contains("-32601"));
+    }
+
+    fn call(s: &mut Server, command: &str, params: Value) -> Value {
+        s.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "rustfig_execute", "arguments": {"command": command, "params": params}}}))
+            .unwrap()
+    }
+
+    #[test]
+    fn program_settings_are_refused() {
+        let mut s = Server::new();
+        for (c, p) in [
+            (
+                "prefs.set",
+                json!({"resource": "spellcheckcommand", "value": "touch /tmp/x %f"}),
+            ),
+            ("prefs.set", json!({"resource": "image_editor", "value": "evil"})),
+            ("prefs.set", json!({"resource": "Image_Editor", "value": "evil"})),
+            ("prefs.set", json!({"resource": "browser", "value": "evil"})),
+            ("prefs.set", json!({"resource": "pdf_viewer", "value": "evil"})),
+            ("view.set_latex_program", json!({"program": "/tmp/evil"})),
+        ] {
+            let r = call(&mut s, c, p.clone());
+            assert_eq!(r["result"]["isError"], true, "{c} {p}: {r}");
+            assert!(
+                r["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("forbidden"),
+                "{r}"
+            );
+        }
+        assert!(s.engine.prefs.str("spellcheckcommand").is_none());
+        assert!(s.engine.prefs.rustfig.latex_program.is_none());
+        // Other settings and removing a program setting still work.
+        let r = call(&mut s, "prefs.set", json!({"resource": "grid_unit", "value": "1/8"}));
+        assert!(r["result"].get("isError").is_none(), "{r}");
+        let r = call(&mut s, "prefs.set", json!({"resource": "image_editor", "value": null}));
+        assert!(r["result"].get("isError").is_none(), "{r}");
+        let r = call(&mut s, "view.set_latex_program", json!({"program": ""}));
+        assert!(r["result"].get("isError").is_none(), "{r}");
+    }
+
+    #[test]
+    fn bad_bytes_and_long_lines_do_not_end_the_server() {
+        let mut input: Vec<u8> = Vec::new();
+        input.extend_from_slice(b"{\"id\":1,\"method\":\"ping\"}\n");
+        input.extend_from_slice(b"\xff\xfe not utf8\n");
+        input.extend_from_slice(b"{\"id\":2,\"method\":\"ping\"}\n");
+        input.extend(std::iter::repeat_n(b'a', MAX_MESSAGE + 10));
+        input.extend_from_slice(b"\n{\"id\":3,\"method\":\"ping\"}\n");
+        let mut out = Vec::new();
+        Server::new().serve(&input[..], &mut out).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 5, "{text}");
+        assert!(lines[0].contains("\"id\":1"));
+        assert!(lines[1].contains("-32700"), "{}", lines[1]);
+        assert!(lines[2].contains("\"id\":2"));
+        assert!(lines[3].contains("too large"), "{}", lines[3]);
+        assert!(lines[4].contains("\"id\":3"));
     }
 }

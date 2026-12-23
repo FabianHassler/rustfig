@@ -343,6 +343,17 @@ Asked 2026-11-15 after the comparison "choose Ipe for geometric precision (a cir
 | I5 | **Presentation PDF.** Export the pages and views as one PDF, a page per view (Ipe's presentations), with PDF page labels, optional transitions and a fit-to-slide page size; `rustfig-cli convert --views`. | The PDF opens in any viewer with one page per view and incremental reveals; LaTeX texts typeset once for the whole file. | 12 |
 | I6 | **Ipe import.** Open Ipe's XML (`.ipe`) and Ipe-written PDF (its embedded XML): paths, marks, text (LaTeX kept as LaTeX), symbols, layers to depths, views to I4's views. Fuzz-tested as every importer. | Ipe's sample files open with their objects and texts; malformed input never panics. | 18 |
 
+## Phase RV: fixes from the code review of 2026-12-23 (asked 2026-12-23: "start fixing the top findings with agents… make sure the fixes really fix something and don't introduce regressions")
+
+A full review of RustFig and fig2dev by agents (findings in the local `plan/review-2026-12-23.md`). Each fix starts with a test that fails before it; one task at a time, reviewed, `cargo xtask ci`, one commit each. fig2dev's share is fixed in its own repository (FX1–FX3).
+
+| Id | Task | Acceptance | Hours |
+|----|------|------------|------:|
+| RV1 | ✅ 2026-12-23: **No program chosen remotely.** MCP and the control channel could set a preference that names a program (`spellcheckcommand` runs through `sh -c`, `image_editor`, `browser`, `pdf_viewer`) or the TeX program, and run it: `Engine::execute_remote` refuses them (`forbidden`); only the app's own settings change them. The control channel closes a connection on a line that is not a JSON object (a web page posting to the port) or longer than 64 MiB, serves 8 clients at most and drops idle ones after 5 minutes; MCP over stdio answers bad bytes and over-long lines with an error instead of exiting. | Tests that failed before: `program_settings_are_refused`, `remote_commands`, `control_remote`, five `control::tests`, `bad_bytes_and_long_lines_do_not_end_the_server`, proptest `random_bytes_never_end_the_server`. | 3 |
+| RV2 | **File writes stay where the user put them.** A figure's export-on-save setting may write anywhere; PDF previews and PDF imports write next to the file and may overwrite one; an export may overwrite the figure or its pictures; Save Part renames the figure; saving replaces links and permissions. | Tests that fail before. | 3 |
+| RV3 | **Texts and files survive a round trip.** A newline typed into a text, files RustFig itself cannot read back (values from native JSON or MCP, rotated pictures, zero-size boxes), the name comment doubled by the edit panel, dialogs left open across File > New/Open. | Tests that fail before. | 4 |
+| RV4 | **No hang or abort from hostile input.** Plot log step overflow, SVG import (gzip in a nested data URI, quadratic scan, empty id), the LaTeX preview's pending counter. | Tests that fail before. | 3 |
+
 ## fig2dev: design notes for A8 and B0
 
 fig2dev (3.2.9a at the time of writing; Homebrew, apt and most TeX

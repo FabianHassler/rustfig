@@ -70,6 +70,11 @@ names that stand for a hollow or filled head also set the style, an explicit
 `arrow_style` wins); `shape.text` with `\n` writes one text per line, spaced
 as Return does in Text mode (separate texts, `{"ids": [...]}`); `shape.polyline`, `shape.spline` and `shape.arc` take `mid_arrows: [0.5]` (fractions of the line's length, ascending): an arrowhead centered at each position, the line cut into pieces glued into a compound (reply `{"id": compound}`). `shape.text` also takes `anchor` (`top`, `middle`, `baseline`: what the point `x, y` is on the text) and `box` (`true` or `{margin, fill_color, area_fill, pen_color, thickness}`: a filled box one depth behind the text, glued into a compound). `object.annotate_angle` draws a measured angle (an arc with its label, or `mark: "right"`); `shape.dimension_line` takes `label_along`.
 
+Settings that name a program to run (`spellcheckcommand`, `image_editor`,
+`browser`, `pdf_viewer` through `prefs.set`, and `view.set_latex_program`)
+are refused with the error code `forbidden`: only the app's own settings
+change them. Removing the value (`null`) is allowed.
+
 Coordinates are Fig units: 1200 per inch, y grows downwards. Open and save
 files with `file.open` / `file.save` through `rustfig_execute`.
 
@@ -157,3 +162,4 @@ Sizes and work are capped; hostile expressions end in an error or a plot.
 | 2026-11-11 | Q7: `mid_arrows` on shape.polyline, spline and arc. |
 | 2026-11-11 | Q8: `shape.text` `box` and `anchor`. |
 | 2026-11-11 | Q9: `object.annotate_angle`, `shape.dimension_line` `label_along`. |
+| 2026-12-23 | Program settings refused (`forbidden`); bad bytes and over-long lines answered with an error, the server keeps running (RV1). |

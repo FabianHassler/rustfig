@@ -198,6 +198,10 @@ pub const RESOURCES: &[Resource] = &[
     r("zoom", Float, "1.0", "-zoom", Applied),
 ];
 
+/// Resources that name a program or shell command line to run; remote
+/// clients may not set them ([`crate::Engine::check_remote`]).
+pub const PROGRAM_RESOURCES: &[&str] = &["image_editor", "spellcheckcommand", "browser", "pdf_viewer"];
+
 impl Resource {
     /// Whether the settings windows list it: only resources that change
     /// something in RustFig. The others stay accepted on the command line, in
