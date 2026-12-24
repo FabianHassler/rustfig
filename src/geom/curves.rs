@@ -54,7 +54,7 @@ pub fn ellipse_path(center: Point, rx: f64, ry: f64, angle: f64) -> Vec<Seg> {
 }
 
 /// A circular arc (as `flatten_arc` approximates it), closed through the
-/// centre for a pie wedge.
+/// center for a pie wedge.
 pub fn arc_path(arc: &ArcGeom, pie: bool) -> Vec<Seg> {
     let mut out = vec![Seg::Move(arc.point_at(arc.start))];
     out.extend(elliptic_arc(

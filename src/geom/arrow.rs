@@ -2,7 +2,7 @@
 //
 // Ported from fig2dev bound.c (`arrow_shapes`, `calc_arrow`) and the arrow
 // painting in dev/genps.c, and the clip area of xfig's u_draw.c (`calc_arrow`,
-// `clip_arrows`) (xfig licence, see LICENSE-xfig).
+// `clip_arrows`) (xfig license, see LICENSE-xfig).
 
 use crate::geom::{stroke_width, Point};
 
@@ -13,7 +13,7 @@ pub enum ArrowFill {
     None,
     /// Filled with white ("hollow" arrows).
     White,
-    /// Filled with the pen colour.
+    /// Filled with the pen color.
     Pen,
 }
 
@@ -40,7 +40,7 @@ pub struct ArrowShape {
     /// Whether the outline is stroked as a closed path.
     pub closed: bool,
     pub fill: ArrowFill,
-    /// A part filled with the pen colour on top of a white fill (types 9).
+    /// A part filled with the pen color on top of a white fill (types 9).
     pub pen_part: Option<Vec<Point>>,
     /// Where the line should end so it does not poke through the head, for code that splits
     /// lines (the drawing clips with [`ArrowShape::clip`] instead).
@@ -327,7 +327,7 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
         let radius = len / 2.0;
         // Type 5 moves the tip back by half the outline (a blunt end).
         let end = if a.kind == 5 { tip - d * (thk / 2.0) } else { tip };
-        let (centre, sweep) = if a.kind == 5 {
+        let (center, sweep) = if a.kind == 5 {
             (end - d * radius, std::f64::consts::TAU)
         } else {
             (end, std::f64::consts::PI)
@@ -337,14 +337,14 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
         let outline = (0..40)
             .map(|i| {
                 let t = start + sweep * f64::from(i) / 39.0;
-                centre + d * (radius * t.cos()) + n * (radius * t.sin())
+                center + d * (radius * t.cos()) + n * (radius * t.sin())
             })
             .collect();
-        // xfig's clip: a box from the centre forward, as wide as the circle or the line.
+        // xfig's clip: a box from the center forward, as wide as the circle or the line.
         let halfthick = line_thk / 2.0 + CLIP_MARGIN;
         let r = radius + thk / 2.0;
         let (miny, maxy) = ((-halfthick).min(-r), halfthick.max(r));
-        let at = |x: f64, y: f64| centre + d * x + n * y;
+        let at = |x: f64, y: f64| center + d * x + n * y;
         let clip = vec![
             at(0.0, -r),
             at(0.0, miny),
@@ -357,7 +357,7 @@ pub fn arrowhead(tip: Point, from: Point, a: &ArrowSpec, line_thickness: f64) ->
             closed: a.kind == 5,
             fill,
             pen_part: None,
-            line_end: if a.kind == 5 { centre } else { centre - d * radius },
+            line_end: if a.kind == 5 { center } else { center - d * radius },
             clip,
         });
     }
@@ -443,7 +443,7 @@ mod tests {
             .all(|p| p.x <= 100.0 + 22.5 + CLIP_MARGIN + FIG_PER_PIXEL + 1e-9));
         // The filled stick (a placeholder in xfig) clips as the stick.
         assert_eq!(arrowhead(tip, Point::ZERO, &spec(0, 1), 4.0).unwrap().clip, a.clip);
-        // xfig does not clip at a reverse triangle; circles get a box from the centre.
+        // xfig does not clip at a reverse triangle; circles get a box from the center.
         assert!(arrowhead(tip, Point::ZERO, &spec(8, 0), 4.0).unwrap().clip.is_empty());
         assert_eq!(arrowhead(tip, Point::ZERO, &spec(5, 1), 4.0).unwrap().clip.len(), 5);
     }

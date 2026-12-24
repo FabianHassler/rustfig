@@ -1,8 +1,8 @@
-//! Colours: RGB values, the 32 standard Fig colours, area-fill shading and
-//! X11 colour names.
+//! Colors: RGB values, the 32 standard Fig colors, area-fill shading and
+//! X11 color names.
 //
-// The standard colours and area-fill shading follow xfig src/u_colors.c and
-// fig2dev colors.c (xfig licence, see LICENSE-xfig).
+// The standard colors and area-fill shading follow xfig src/u_colors.c and
+// fig2dev colors.c (xfig license, see LICENSE-xfig).
 
 mod xcolors;
 
@@ -10,7 +10,7 @@ pub use xcolors::{x_color, x_color_names};
 
 use serde::{Deserialize, Serialize};
 
-/// An sRGB colour.
+/// An sRGB color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Rgb {
     pub r: u8,
@@ -48,7 +48,7 @@ impl Rgb {
     }
 }
 
-/// The 32 standard Fig colours, by colour number.
+/// The 32 standard Fig colors, by color number.
 pub const STANDARD_COLORS: [Rgb; 32] = [
     Rgb::new(0, 0, 0),       // 0 black
     Rgb::new(0, 0, 255),     // 1 blue
@@ -84,16 +84,16 @@ pub const STANDARD_COLORS: [Rgb; 32] = [
     Rgb::new(255, 215, 0),   // 31 gold
 ];
 
-/// Display names of the standard colours.
+/// Display names of the standard colors.
 pub const STANDARD_COLOR_NAMES: [&str; 32] = [
     "Black", "Blue", "Green", "Cyan", "Red", "Magenta", "Yellow", "White", "Blue4", "Blue3", "Blue2", "LtBlue",
     "Green4", "Green3", "Green2", "Cyan4", "Cyan3", "Cyan2", "Red4", "Red3", "Red2", "Magenta4", "Magenta3",
     "Magenta2", "Brown4", "Brown3", "Brown2", "Pink4", "Pink3", "Pink2", "Pink", "Gold",
 ];
 
-/// The solid colour produced by an area-fill value (0–40) applied to a fill
-/// colour, following the Fig format's shade/tint rules. `is_default_or_black`
-/// selects the grey-scale interpretation used for black and default colours,
+/// The solid color produced by an area-fill value (0–40) applied to a fill
+/// color, following the Fig format's shade/tint rules. `is_default_or_black`
+/// selects the gray-scale interpretation used for black and default colors,
 /// `is_white` the inverted one used for white. Returns `None` for "no fill"
 /// and for patterns (41 and up).
 pub fn area_fill_color(color: Rgb, is_default_or_black: bool, is_white: bool, fill: i32) -> Option<Rgb> {

@@ -1,7 +1,7 @@
 //! Unicode of each Fig Symbol and ZapfDingbats code (gensvg.c tables).
 
 // Ported from fig2dev dev/gensvg.c (`symbolchar`, `dingbatchar`) (xfig
-// licence, see LICENSE-xfig).
+// license, see LICENSE-xfig).
 
 /// gensvg.c `symbolchar[256]`: Unicode of each Fig Symbol code, 0 where none.
 pub const SYMBOL_CHAR: [u32; 256] = [

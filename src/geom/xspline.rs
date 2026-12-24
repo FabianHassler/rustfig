@@ -131,7 +131,7 @@ pub fn flatten_xspline(points: &[Point], shapes: &[f64], closed: bool, tolerance
     };
 
     // Control polygon with its shape factors, extended so that every segment
-    // has four neighbours.
+    // has four neighbors.
     let mut cp: Vec<(Point, f64)> = Vec::with_capacity(n + 3);
     if closed {
         for i in 0..n + 3 {

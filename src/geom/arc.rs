@@ -72,7 +72,7 @@ pub fn arc_from_three_points(p1: Point, p2: Point, p3: Point) -> Option<ArcGeom>
     Some(arc_with_center(center, p1, p2, p3))
 }
 
-/// Arc around a given centre from the direction of `p1` via `p2` to `p3`.
+/// Arc around a given center from the direction of `p1` via `p2` to `p3`.
 pub(crate) fn arc_with_center(center: Point, p1: Point, p2: Point, p3: Point) -> ArcGeom {
     let ang = |p: Point| (p.y - center.y).atan2(p.x - center.x);
     let (a1, a2, a3) = (ang(p1), ang(p2), ang(p3));

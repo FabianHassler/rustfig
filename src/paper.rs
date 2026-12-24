@@ -1,7 +1,7 @@
 //! The paper sizes of the Fig format, as fig2dev knows them (`paperdef[]`, gendev.c), in points.
 //! xfig offers the same 29 sizes (`resources.c` `paper_sizes`), B10 last instead of before B9.
 //
-// Ported from fig2dev dev/gendev.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gendev.c (xfig license, see LICENSE-xfig).
 
 /// Paper sizes in points (`paperdef[]`): name, width, height (portrait).
 pub const PAPERDEF: &[(&str, i32, i32)] = &[

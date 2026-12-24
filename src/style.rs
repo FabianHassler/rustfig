@@ -2,7 +2,7 @@
 //! cap and join styles, text justification.
 //
 // Ported in parts from fig2dev dev/genps.c (`set_style` dash patterns)
-// (xfig licence, see LICENSE-xfig).
+// (xfig license, see LICENSE-xfig).
 
 use serde::{Deserialize, Serialize};
 
@@ -77,7 +77,7 @@ impl LineKind {
     /// line width. Empty for solid lines. Dots are zero-length dashes, meant
     /// to be drawn with round caps.
     /// Dash array in Fig units for a style value in 1/80 inch.
-    // Ported from fig2dev dev/genps.c `set_style` (xfig licence, see LICENSE-xfig).
+    // Ported from fig2dev dev/genps.c `set_style` (xfig license, see LICENSE-xfig).
     pub fn dash_pattern(self, style_val: f64, _width: f64) -> Vec<f64> {
         let unit = crate::geom::FIG_PER_STYLE_UNIT;
         let v = if style_val.is_finite() && style_val > 0.0 {
