@@ -185,25 +185,29 @@ fn split_at(e: &mut Engine, p: &Value) -> CmdResult {
 
 fn cut_all(e: &mut Engine, p: &Value) -> CmdResult {
     let ids = e.target_ids(p)?;
-    let mut set: Vec<ObjectId> = Vec::new();
-    for id in ids {
-        if !set.contains(&id) {
-            set.push(id);
-        }
-    }
+    let mut seen = std::collections::HashSet::new();
+    let set: Vec<ObjectId> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
     if set.len() < 2 {
         return Err(bad("select at least two objects to cut against each other"));
     }
     // Everyone is cut against the original drawing, so the order of the
     // objects does not matter.
     let objs: Vec<Object> = set.iter().filter_map(|id| e.doc().get(*id).cloned()).collect();
+    // Only objects whose boxes meet can cut each other: the others are left
+    // out at once (every object was cut against every other one, so a whole
+    // drawing selected took minutes). The box is the flattened geometry's,
+    // a little larger for the rounding of the cut.
+    let boxes: Vec<_> = objs.iter().map(|o| o.geometry_bbox().expand(2.0)).collect();
     let pie = e.indicator.pie_arc;
     let (mut new_ids, mut cut_count) = (Vec::new(), 0usize);
     let mut selection = Vec::new();
-    for log in &objs {
+    for (i, log) in objs.iter().enumerate() {
         let mut axes = Vec::new();
-        for o in objs.iter().filter(|o| o.id != log.id) {
-            leaf_objects(o, &mut axes, 0);
+        let here = boxes.get(i).copied().unwrap_or(rustfig_geom::Rect::EMPTY);
+        for (o, b) in objs.iter().zip(&boxes) {
+            if o.id != log.id && here.intersects(b) {
+                leaf_objects(o, &mut axes, 0);
+            }
         }
         let cut = match &log.kind {
             ObjectKind::Text(_) => Cut::Unchanged,
