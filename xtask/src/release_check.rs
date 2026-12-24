@@ -47,8 +47,12 @@
 //! `order-only` accepts outputs that have the same lines in another order (the order of equal
 //! depths, entry 63; for figures too large to renumber their depths) after the rules.
 //!
+//! The error behavior (`release_errors.rs`) is compared as well: exit codes, messages and outputs for a
+//! missing file, bad options and figures, a missing picture, stdin and stdout.
+//!
 //! Environment: `FIG2DEV_C` (default the Homebrew C fig2dev 3.2.9a), `FIG2DEV_DIR` (default
-//! `../fig2dev`), `RELEASE_CHECK_FILTER=substring` limits step 12 to figures whose path has it.
+//! `../fig2dev`), `RELEASE_CHECK_FILTER=substring` limits step 12 to figures whose path has it,
+//! `RELEASE_CHECK_LANGS=mp,tk` to these languages.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -60,6 +64,8 @@ use std::time::{Duration, Instant};
 
 #[path = "release_drawn.rs"]
 mod drawn;
+#[path = "release_errors.rs"]
+mod errors;
 #[path = "release_xfig.rs"]
 mod xfig;
 
@@ -262,7 +268,25 @@ const WHEN_KINDS: &[&str] = &[
     "hollow-fork",
     "latin1-text",
     "arrow",
+    "tcl-text",
+    "quote-text",
+    "thickness-0",
 ];
+
+/// The string of a text line (object 4): what follows the 13th field and one blank, without the
+/// closing `\001`.
+fn text_string(line: &str) -> Option<&str> {
+    if !line.starts_with('4') {
+        return None;
+    }
+    let mut rest = line;
+    for _ in 0..13 {
+        rest = rest.trim_start();
+        rest = rest.find(' ').map_or("", |i| &rest[i..]);
+    }
+    let t = rest.strip_prefix(' ')?;
+    Some(t.strip_suffix("\\001").unwrap_or(t))
+}
 
 fn is_kind(kind: &str, line: &str) -> bool {
     let f: Vec<&str> = line.split_whitespace().collect();
@@ -330,6 +354,14 @@ fn is_kind(kind: &str, line: &str) -> bool {
                     .is_some_and(|t| t.starts_with(' ') || t.starts_with('\t'))
             }
         }
+        // A text with `$`, `[` or a backslash, which C leaves unescaped in Tcl and Perl strings
+        // (entry 83).
+        "tcl-text" => text_string(line).is_some_and(|t| t.contains(['$', '[', '\\'])),
+        // A text with a double quote, which ends C's pic and MetaPost strings (entries 82, 84).
+        "quote-text" => text_string(line).is_some_and(|t| t.contains('"')),
+        // A line, spline, ellipse or arc of thickness 0 (field 4), which C's Tk and Perl/Tk draw
+        // as a hairline (entry 101).
+        "thickness-0" => matches!(o, Some("1" | "2" | "3" | "5")) && f.get(3) == Some(&"0"),
         // An area fill of 41 to 62 (field 8 of lines, splines, ellipses and arcs).
         "pattern" => {
             matches!(o, Some("1" | "2" | "3" | "5"))
@@ -897,10 +929,13 @@ fn figures(root: &Path) -> Result<Vec<String>, String> {
         }
         let mut more = Vec::new();
         figures_in(root, &root.join("old/fig2dev-3.2.9a/fig2dev/tests/data"), &mut more)?;
+        figures_in(root, &root.join("xtask/fixtures"), &mut more)?;
         v.extend(more);
     } else {
         for dir in [
             "crates/engine/tests/fixtures",
+            // Figures for what the corpus lacks (shape comments, which `-L shape` needs).
+            "xtask/fixtures",
             "old/fig2dev-3.2.9a/fig2dev/tests/data",
             "old/xfig-3.2.9a",
             "libraries",
@@ -1214,6 +1249,7 @@ const MATRIX_FIGURES: &[&str] = &[
     "crates/engine/tests/fixtures/lines.fig",
     "crates/engine/tests/fixtures/arcs.fig",
     "crates/engine/tests/fixtures/text.fig",
+    "xtask/fixtures/shape.fig",
 ];
 
 /// The general options (C's help, "General Options (all drivers)"), run on every language, with
@@ -1242,48 +1278,89 @@ const MAN_EXAMPLES: &[(&str, &[&str])] = &[
     ("pstricks", &["-n", "3"]),
 ];
 
-/// A sample value for an option's argument, by the name C's help gives it; `None` for an
-/// argument that needs a file or an environment (pen, pattern and font files, a directory).
-fn sample_arg(lang: &str, letter: char, name: &str) -> Option<&'static str> {
+/// The files the matrix's file arguments name, in `dir`: font, pattern and pen tables for dxf and
+/// ibmgl (C's `fscanf` formats, one line per entry), a header and an input for mp, and `dir`
+/// itself for the picture folders.
+fn matrix_files(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let lines = |line: &str, n: usize| line.repeat(n);
+    for (name, text) in [
+        ("fonts.txt", lines("1 2 10.0 1.2 0.9\n", 40)),
+        ("patterns.txt", lines("2 0.1 3 0.2 30\n", 40)),
+        ("pens.txt", lines("3 0.5\n", 40)),
+        (
+            "header.mp",
+            "% a header\nverbatimtex %&latex\n\\documentclass{article}\n\\begin{document}\netex\n".to_string(),
+        ),
+        ("input.mp", "% an input\n".to_string()),
+    ] {
+        std::fs::write(dir.join(name), text).map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// A sample value for an option's argument, by the name C's help gives it; files from
+/// [`matrix_files`] in `files`; `None` for an argument of unknown kind.
+fn sample_arg(lang: &str, letter: char, name: &str, files: &Path) -> Option<String> {
+    let file = |f: &str| Some(files.join(f).to_string_lossy().into_owned());
+    match name {
+        "fontfile" => return file("fonts.txt"),
+        "pattfile" => return file("patterns.txt"),
+        "penfile" => return file("pens.txt"),
+        "file" if letter == 'd' => return file("header.mp"),
+        "file" => return file("input.mp"),
+        "dir" => return Some(files.to_string_lossy().into_owned()),
+        _ => {}
+    }
     let tex = matches!(
         lang,
         "latex" | "epic" | "eepic" | "eepicemu" | "pictex" | "pict2e" | "tikz" | "pstricks" | "pstex_t" | "pdftex_t"
     );
-    Some(match name {
-        "width" | "lwidth" | "num" | "number" | "weight" | "overlap" | "dimen" | "dmag" | "pen_mag" => "2",
-        "mag" => "2",
-        "size" | "maxdim" => "3",
-        "scale" if matches!(lang, "epic" | "eepic" | "eepicemu") && letter == 'S' => "10",
-        "scale" => "2",
-        "stretch" => "20",
-        "dummyarg" => "1",
-        "color" => "red",
-        "font" | "fontname" if tex => "bf",
-        "font" | "fontname" => "Helvetica-Bold",
-        "papersize" => "A4",
-        "offset" => "10,10",
-        "marginsize" | "position" | "top" => "10",
-        "rotate" => "90",
-        "xmax" | "xmin" | "ymin" => "5",
-        "smooth" => "4",
-        "quality" => "50",
-        "name" => "fig",
-        "lang" => "latex",
-        "speed" => "2",
-        "symbol" => "Symbol",
-        "precede" | "select" | "mode" | "ext" | "print" | "version" | "old" | "only" | "honor" | "center"
-        | "include" | "remove" | "put" => "1",
-        "xll,yll,xur,yur" => "0,0,100,100",
-        "pagemode," | "multipage," => "1",
-        _ => return None,
-    })
+    Some(
+        match name {
+            "width" | "lwidth" | "num" | "number" | "weight" | "overlap" | "dimen" | "dmag" | "pen_mag" => "2",
+            "mag" => "2",
+            "size" | "maxdim" => "3",
+            "scale" if matches!(lang, "epic" | "eepic" | "eepicemu") && letter == 'S' => "10",
+            "scale" => "2",
+            "stretch" => "20",
+            "dummyarg" => "1",
+            "color" => "red",
+            "font" | "fontname" if tex => "bf",
+            "font" | "fontname" => "Helvetica-Bold",
+            "papersize" => "A4",
+            "offset" => "10,10",
+            "marginsize" | "position" | "top" => "10",
+            "rotate" => "90",
+            "xmax" | "xmin" | "ymin" => "5",
+            "smooth" => "4",
+            "quality" => "50",
+            "name" => "fig",
+            "lang" => "latex",
+            "speed" => "2",
+            "symbol" => "Symbol",
+            "precede" | "select" | "mode" | "ext" | "print" | "version" | "old" | "only" | "honor" | "center"
+            | "include" | "remove" | "put" => "1",
+            "xll,yll,xur,yur" => "0,0,100,100",
+            "pagemode," | "multipage," => "1",
+            "[mm|in]" => "mm",
+            "[pos|neg]" => "neg",
+            "<x" => "2x3+100+200",
+            "<n" => "4.2",
+            "0|1|2" => "1",
+            "\"Wx" => "4 3 1 1",
+            "code" => "40",
+            _ => return None,
+        }
+        .to_string(),
+    )
 }
 
 /// The option matrix: for each language, one option set per option letter C's help lists
 /// (`fig2dev -L lang -h`, the language's section), with a sample argument, then the general
 /// options and the man page's examples ([`GENERAL_OPTIONS`], [`MAN_EXAMPLES`]); and the options
 /// left out (an argument that needs a file, or one of unknown kind), as `lang -X name`.
-fn option_matrix(c_bin: &Path, langs: &[&str]) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+fn option_matrix(c_bin: &Path, langs: &[&str], files: &Path) -> (Vec<(String, Vec<String>)>, Vec<String>) {
     let (mut matrix, mut skipped) = (Vec::new(), Vec::new());
     for lang in langs {
         let Ok(out) = Command::new(c_bin).args(["-L", lang, "-h"]).output() else {
@@ -1314,8 +1391,8 @@ fn option_matrix(c_bin: &Path, langs: &[&str]) -> (Vec<(String, Vec<String>)>, V
             }
             let mut opts = vec![format!("-{letter}")];
             if let Some(name) = arg {
-                match sample_arg(lang, letter, name) {
-                    Some(v) => opts.push(v.to_string()),
+                match sample_arg(lang, letter, name, files) {
+                    Some(v) => opts.push(v),
                     None => {
                         skipped.push(format!("{lang} -{letter} {name}"));
                         continue;
@@ -1676,11 +1753,17 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let cache = Cache::new(out.join("c-cache"), &c_bin);
     // C's own bitmaps are not the reference (its EPS is), so C's xbm, which some netpbm builds
     // turn white in `pgmtopbm` (seen on macOS, 2026-11-14), does not matter.
+    // `RELEASE_CHECK_LANGS=mp,tk`: only these languages (to recheck accept entries quickly).
+    let only = std::env::var("RELEASE_CHECK_LANGS").ok();
     let langs: Vec<&str> = LANGUAGES
         .iter()
         .map(|l| l.0)
         .chain(drawn::DRAWN.iter().map(|d| d.0))
+        .filter(|l| only.as_ref().is_none_or(|o| o.split(',').any(|x| x == *l)))
         .collect();
+    if langs.is_empty() {
+        return Err(format!("RELEASE_CHECK_LANGS={only:?} names no language"));
+    }
     let mut jobs: Vec<(usize, &str, Vec<String>)> = figs
         .iter()
         .enumerate()
@@ -1688,7 +1771,9 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         .collect();
     // The option matrix: every option of every language C's help lists, once, with a sample
     // value, on a few fixtures.
-    let (matrix, skipped_options) = option_matrix(&c_bin, &langs);
+    let files = out.join("fig2dev-args");
+    matrix_files(&files)?;
+    let (matrix, skipped_options) = option_matrix(&c_bin, &langs, &files);
     let mut figs = figs;
     for f in MATRIX_FIGURES {
         let i = figs.iter().position(|g| g == f).unwrap_or_else(|| {
@@ -1834,6 +1919,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     if matrix.is_empty() {
         unchecked.push("the option matrix is empty (C's help listed no options)".into());
     }
+    let (errors_same, errors_html) = errors::check(&c_bin, &r_bin, &out.join("fig2dev-errors"));
     let tsv_path = out.join("fig2dev.tsv");
     std::fs::write(&tsv_path, tsv).map_err(|e| format!("{}: {e}", tsv_path.display()))?;
     let stale: Vec<&Accept> = accepts.iter().filter(|a| a.used.load(Ordering::Relaxed) == 0).collect();
@@ -1923,7 +2009,8 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         stale.len(),
         unchecked.len()
     );
-    Ok((failing.is_empty() && unchecked.is_empty(), h))
+    h.push_str(&errors_html);
+    Ok((failing.is_empty() && unchecked.is_empty() && errors_same, h))
 }
 
 fn esc(s: &str) -> String {
@@ -2190,6 +2277,23 @@ mod tests {
         let c = lines("  colrtable 1\n\t0 0 0\ncolrtable 38 0 -710636352 0;");
         assert!(explains(&[&anchored], false, &c, &lines("  colrtable 1\n\t0 0 0")));
         assert!(!explains(&[&anchored], false, &c, &lines("  colrtable 2\n\t0 0 0")));
+    }
+
+    /// The text and thickness conditions read the right fields.
+    #[test]
+    fn text_and_thickness_kinds() {
+        let text = |t: &str| format!("4 0 0 50 -1 0 12 0.0000 4 135 405 1200 1200 {t}\\001");
+        assert!(is_kind("tcl-text", &text("$p+k$")));
+        assert!(is_kind("tcl-text", &text("a[1]")));
+        assert!(!is_kind("tcl-text", &text("plain")));
+        assert!(is_kind("quote-text", &text("13'4\"")));
+        assert!(!is_kind("quote-text", &text("13'4")));
+        assert!(is_kind("thickness-0", "2 3 0 0 0 7 50 -1 20 0.000 0 0 -1 0 0 5"));
+        assert!(!is_kind("thickness-0", "2 3 0 1 0 7 50 -1 20 0.000 0 0 -1 0 0 5"));
+        assert!(!is_kind(
+            "thickness-0",
+            "4 0 0 50 -1 0 12 0.0000 4 135 405 1200 1200 x\\001"
+        ));
     }
 
     #[test]
