@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | fig2dev 0.9.23: TeX color numbers of 544 or more close their group (FX7), a too large negative `-b` border is an error (FX8), American spelling in its messages (FX9). |
 | 2026-12-24 | RV41: typed coordinates are whole Fig units, as xfig's edit panel stores them. |
 | 2026-12-24 | RV40: fuzz tests for the browser's library index and the figure embedded in an export. |
 | 2026-12-24 | RV39: a .rustfig document holds at most 2,000,000 objects, as a Fig file. |
