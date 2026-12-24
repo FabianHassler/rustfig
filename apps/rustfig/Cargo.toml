@@ -28,7 +28,7 @@ winit = "0.30"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["Window", "Document", "HtmlCanvasElement", "Element"] }
+web-sys = { workspace = true, features = ["Window", "Document", "HtmlCanvasElement", "Element", "Location"] }
 
 [dev-dependencies]
 fig2dev.workspace = true

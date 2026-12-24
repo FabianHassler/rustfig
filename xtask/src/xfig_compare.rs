@@ -2583,6 +2583,29 @@ impl Rf {
         Ok(())
     }
 
+    /// Left clicks at these points (Fig units), the pointer moving between them, as xfig's
+    /// modes take their points.
+    pub(crate) fn clicks(&mut self, points: &[(f64, f64)]) -> Result<(), String> {
+        for &(x, y) in points {
+            self.pointer("move", x, y, Btn::L)?;
+            self.pointer("click", x, y, Btn::L)?;
+        }
+        Ok(())
+    }
+
+    /// File > Quit; whether the program ended within `secs` seconds (else it is killed).
+    pub(crate) fn quit(&mut self, secs: u64) -> bool {
+        let _ = self.call("ui.run", r#"{"command":"app.quit","params":{}}"#);
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(secs) {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return true;
+            }
+            sleep_ms(100);
+        }
+        false
+    }
+
     pub(crate) fn click_label(&mut self, label: &str) -> Result<(), String> {
         let r = self.call("ui.click_label", &format!(r#"{{"label":{}}}"#, json_str(label)))?;
         if r.contains("\"error\"") {

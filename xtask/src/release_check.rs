@@ -2,10 +2,13 @@
 //! section per step in `target/release-check/index.html`. A step not written yet is listed as such
 //! and fails the check, so a release cannot pass by leaving steps out.
 //!
-//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), steps 6, 7 and 9 (help
-//! and manual size, spelling, documentation: R4, in `release_docs.rs`; the previous tag is the
-//! argument, else the newest tag), step 11 (xfig reads
-//! what RustFig writes, R3, in `release_reads.rs`), step 12 (the Rust
+//! Every step is written: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), steps 2, 3
+//! and 4 (no regression against the previous tag: corpus sample, fig2dev's suite and byte counts,
+//! perf and bench; `release_regress.rs`), step 5 (the release app over the control channel,
+//! `release_app.rs`), steps 6, 7 and 9 (help and manual size, spelling, documentation: R4, in
+//! `release_docs.rs`; the previous tag is the argument, else the newest tag), step 8 (MCP,
+//! `release_mcp.rs`), step 10 (the site and the web app in headless Chrome, `release_site.rs`),
+//! step 11 (xfig reads what RustFig writes, R3, in `release_reads.rs`), step 12 (the Rust
 //! fig2dev against C fig2dev 3.2.9a) and step 13 (RustFig's canvas against xfig's, R1, in
 //! `release_xfig.rs`; its cutoff and accept list still to be set). Step 12 runs both programs on the corpus sample
 //! (`plan/corpus-sample.txt`) and fig2dev's own test figures for every language both write byte
@@ -65,14 +68,22 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[path = "release_app.rs"]
+mod app;
 #[path = "release_docs.rs"]
 mod docs;
 #[path = "release_drawn.rs"]
 mod drawn;
 #[path = "release_errors.rs"]
 mod errors;
+#[path = "release_mcp.rs"]
+mod mcp;
 #[path = "release_reads.rs"]
 mod reads;
+#[path = "release_regress.rs"]
+mod regress;
+#[path = "release_site.rs"]
+mod site;
 #[path = "release_xfig.rs"]
 mod xfig;
 
@@ -159,9 +170,32 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         println!("release-check: step {n}: {title}");
         let (passed, html) = match n {
             1 => step_ci(root),
+            2 => {
+                let tag = docs::previous_tag(root)?;
+                let prev = regress::previous_build(root, &tag, cargo_like(&cargo))?;
+                regress::step2(root, &out, &prev, &rustfig_cli(root, cargo_like(&cargo))?, &tag)?
+            }
+            3 => {
+                let tag = docs::previous_tag(root)?;
+                let prev = regress::previous_build(root, &tag, cargo_like(&cargo))?;
+                let cur = rustfig_cli(root, cargo_like(&cargo))?;
+                regress::step3(root, &out, cargo_like(&cargo), &prev, &cur, &tag)?
+            }
+            4 => {
+                let tag = docs::previous_tag(root)?;
+                let prev = regress::previous_build(root, &tag, cargo_like(&cargo))?;
+                regress::step4(root, &prev, &rustfig_cli(root, cargo_like(&cargo))?, &tag)
+            }
+            5 => app::step(root, &out, &rustfig_app(root, cargo_like(&cargo))?)?,
             6 => docs::step6(root, cargo_like(&cargo), cargo_like(&cargo), &docs::previous_tag(root)?),
             7 => docs::step7(root, &docs::previous_tag(root)?),
+            8 => {
+                let tag = docs::previous_tag(root)?;
+                let prev = regress::previous_build(root, &tag, cargo_like(&cargo))?;
+                mcp::step(root, &out, &rustfig_cli(root, cargo_like(&cargo))?, &prev, &tag)?
+            }
             9 => docs::step9(root, &out, &rustfig_cli(root, cargo_like(&cargo))?)?,
+            10 => site::step(root, &out, || cargo_like(&cargo))?,
             11 => reads::step(root, &out, &rustfig_cli(root, cargo_like(&cargo))?)?,
             12 => step_fig2dev(root, &out, cargo_like(&cargo))?,
             13 => xfig::step(root, &out, cargo_like(&cargo))?,
@@ -1741,6 +1775,25 @@ fn rustfig_cli(root: &Path, mut cargo: Command) -> Result<PathBuf, String> {
     }
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
     Ok(target.join("release/rustfig-cli"))
+}
+
+/// The release build of the app (`target/release/rustfig`).
+fn rustfig_app(root: &Path, mut cargo: Command) -> Result<PathBuf, String> {
+    println!("release-check: building rustfig (release)");
+    let s = cargo
+        .args(["build", "--release", "-p", "rustfig"])
+        .current_dir(root)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !s.success() {
+        return Err("cargo build --release -p rustfig failed".into());
+    }
+    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    Ok(target.join(if cfg!(windows) {
+        "release/rustfig.exe"
+    } else {
+        "release/rustfig"
+    }))
 }
 
 fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String), String> {

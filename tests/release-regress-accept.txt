@@ -1,0 +1,3 @@
+# Release-check step 2: outputs allowed to differ from the previous tag beyond the tolerance.
+# One per line: LANG FIGURE reason  (LANG eps, pdf, png or *; FIGURE a corpus path, * at its end matches a prefix).
+# An entry no difference uses is reported as stale.

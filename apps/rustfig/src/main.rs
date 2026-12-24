@@ -266,7 +266,10 @@ fn copy_new(from: &str, to: &str) -> std::io::Result<()> {
 fn main() {
     use eframe::wasm_bindgen::JsCast as _;
     let web_options = eframe::WebOptions::default();
-    wasm_bindgen_futures::spawn_local(async {
+    let selftest = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .is_some_and(|q| q.trim_start_matches('?').split('&').any(|p| p == "selftest"));
+    wasm_bindgen_futures::spawn_local(async move {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else {
             return;
         };
@@ -280,12 +283,11 @@ fn main() {
             .start(
                 canvas,
                 web_options,
-                Box::new(|cc| {
-                    Ok(Box::new(rustfig_ui_egui::App::new(
-                        cc,
-                        rustfig_engine::Engine::new(),
-                        None,
-                    )))
+                Box::new(move |cc| {
+                    let mut app = rustfig_ui_egui::App::new(cc, rustfig_engine::Engine::new(), None);
+                    // `?selftest`: release-check step 10 (rustfig_ui_egui::selftest).
+                    app.selftest_pending = selftest;
+                    Ok(Box::new(app))
                 }),
             )
             .await;

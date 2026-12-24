@@ -53,6 +53,7 @@ pub fn install_open_handler() {
     rustfig_os::open_docs::install_open_handler();
 }
 pub mod messages;
+pub mod selftest;
 pub mod spell_dialog;
 pub mod splash;
 pub mod styles;
@@ -198,6 +199,8 @@ pub struct App {
     pub mouse_sheet: help_pages::MouseSheet,
     /// The "What's new" window (W18).
     pub whats_new_open: bool,
+    /// The web self-test waits for the first frames (`?selftest`, release-check step 10).
+    pub selftest_pending: bool,
     /// The typed-coordinates window (xfig's keyboard panel, Ctrl+K).
     pub point_entry: point_entry::PointEntry,
     /// The override set during the previous frame, shown in this one.
@@ -293,6 +296,7 @@ impl App {
             flag_shown: 0,
             mouse_sheet: help_pages::MouseSheet::default(),
             whats_new_open: false,
+            selftest_pending: false,
             point_entry: point_entry::PointEntry::default(),
             // The system's keys by default (decided 2026-11-01); xfig's keys
             // are a switch in Global settings.
@@ -833,6 +837,9 @@ impl App {
         find_dialog::dialog(self, ctx);
         help_pages::show_mouse_sheet(self, ctx);
         help_pages::show_whats_new(self);
+        if ctx.cumulative_pass_nr() > 2 {
+            selftest::tick(self);
+        }
         reload::tick(self, ctx);
         reload::ask(self, ctx);
         panels::mode_popup(self, ctx, &tokens);
@@ -953,6 +960,7 @@ impl App {
 }
 
 /// Control requests handled in one frame (#34 of the 2026-12-23 review).
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_REQUESTS_PER_FRAME: usize = 16;
 
 /// Tooltip delay with balloons on (xfig's `balloon_delay`, in ms; egui's
