@@ -174,7 +174,7 @@ fn pcx() -> Vec<u8> {
     v
 }
 
-/// A 16-colour, 4-bit, three-plane PCX too (the planar path).
+/// A 16-color, 4-bit, three-plane PCX too (the planar path).
 fn pcx_planar() -> Vec<u8> {
     let mut v = pcx();
     v.truncate(128);
@@ -396,7 +396,7 @@ fn decompressors_never_panic() {
     }
 }
 
-/// A figure with every kind of object, arrows, user colours, a compound,
+/// A figure with every kind of object, arrows, user colors, a compound,
 /// texts with special characters and a picture.
 fn rich_fig(pic: &std::path::Path) -> Vec<u8> {
     let mut s = HEAD.to_string();

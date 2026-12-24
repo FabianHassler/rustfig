@@ -486,7 +486,7 @@ M02*
 }
 
 #[test]
-fn colours_and_zero_width() {
+fn colors_and_zero_width() {
     let (out, msgs, exit) = run(
         r#"1200 2
 2 1 0 2 4 7 50 -1 -1 0.000 1 0 -1 0 0 2
@@ -526,7 +526,7 @@ M02*
 "#
     );
     let expected: Vec<&str> = vec![
-        r#"Warning: By default only objects with line colour of "default" or  "black" are output."#,
+        r#"Warning: By default only objects with line color of "default" or  "black" are output."#,
         r#"Warning: Unfilled line of zero width, ignoring."#,
     ];
     assert_eq!(msgs, expected);

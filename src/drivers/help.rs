@@ -3,7 +3,7 @@
 //! fig2dev's argument names and help lines.
 //
 // Ported from fig2dev fig2dev.c (`help_msg`) and the drivers' sources
-// (xfig licence, see LICENSE-xfig).
+// (xfig license, see LICENSE-xfig).
 
 /// One option of a driver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,7 +264,7 @@ const SHAPE: DriverHelp = d(
     )],
 );
 
-// No C counterpart: modelled on the tikz driver's options.
+// No C counterpart: modeled on the tikz driver's options.
 const ASY: DriverHelp = DriverHelp {
     title: "ASY",
     grid: true,

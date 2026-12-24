@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! SVG shades and tints of colours with red in them.
+//! SVG shades and tints of colors with red in them.
 
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
 

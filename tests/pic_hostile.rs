@@ -106,7 +106,7 @@ fn lzw_tiff(n: usize, strips: u32) -> Vec<u8> {
     let ifd_len = 2 + entries.len() as u32 * 12 + 4;
     let tables = 8 + ifd_len;
     // the strips' offset and count arrays (when there are several), then
-    // the colour map, then the data
+    // the color map, then the data
     let multi = strips > 1;
     let cmap_at = tables + if multi { 8 * strips } else { 0 };
     let data_at = cmap_at + 1536;

@@ -4,7 +4,7 @@
 //! The tables have 36 entries: index `font + 1`, so that the default
 //! PostScript font (−1) is entry 0.
 //
-// Ported from fig2dev dev/psfonts.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/psfonts.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::Ctx;
 use crate::object::{Text, BOLD_FONT, ITALIC_FONT, MODERN_FONT, PSFONT_TEXT, ROMAN_FONT, TYPEWRITER_FONT};

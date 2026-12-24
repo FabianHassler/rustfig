@@ -69,7 +69,7 @@ pub fn compare(lang: &str, extra: &[&str], option_sets: &[&[(char, Option<&str>)
 }
 
 /// Hand-written figures: every object type, arrows, fills, dashes, text
-/// flags, colours, link comments, depths, and Fig 3.1 splines.
+/// flags, colors, link comments, depths, and Fig 3.1 splines.
 pub const HAND: [&str; 5] = [
     concat!(
         "#FIG 3.2\n",

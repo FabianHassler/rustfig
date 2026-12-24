@@ -2,7 +2,7 @@
 //! centring, offsets and the pages of a figure too large for one.
 //
 // Ported from fig2dev fig2dev.c (`paperdef`) and dev/genps.c (`genps_start`,
-// `genps_end`: page size, origin and multi-page loops) (xfig licence, see
+// `genps_end`: page size, origin and multi-page loops) (xfig license, see
 // LICENSE-xfig).
 
 use crate::gendev::PAPERDEF;
@@ -137,7 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn single_page_flush_and_centred() {
+    fn single_page_flush_and_centered() {
         let l = PageLayout::compute(&input("A4")).unwrap();
         assert_eq!((l.width, l.height, l.pages.len()), (595, 842, 1));
         assert_eq!(l.pages[0], (100.0, 842.0 - 200.0));

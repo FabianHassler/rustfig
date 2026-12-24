@@ -3,7 +3,7 @@
 //! of the bitmap languages.
 //
 // Ported from fig2dev dev/genbitmaps.c (bitmap size and smoothing) and
-// dev/genps.c (PostScript pages) (xfig licence, see LICENSE-xfig).
+// dev/genps.c (PostScript pages) (xfig license, see LICENSE-xfig).
 
 use super::preview::{self, PreviewKind, UserBox};
 use super::{bitmaps, eps, latex_box, pattern, pdf, raster, svg, Rgba, Scene};
@@ -161,7 +161,7 @@ pub struct Page<'a> {
     pub bounds: Rect,
     /// Magnification, including the metric correction.
     pub scale: f64,
-    /// Background colour; `None` is transparent (bitmaps) or none.
+    /// Background color; `None` is transparent (bitmaps) or none.
     pub background: Option<Rgba>,
     /// The header data of EPS, PostScript, PDF and SVG output.
     pub meta: Meta<'a>,
@@ -176,7 +176,7 @@ pub struct Page<'a> {
     pub smoothing: Option<u32>,
     /// JPEG quality (`-q`).
     pub quality: Option<u8>,
-    /// The GIF transparent colour (`-t`, or the figure's).
+    /// The GIF transparent color (`-t`, or the figure's).
     pub transparent: Option<Rgb>,
     /// PostScript and PDF page mode: the paper and the figure's places
     /// on it (`-L ps`; `-L pdf` with `-P` or `-z`).
@@ -187,7 +187,7 @@ pub struct Page<'a> {
     pub bbox: Option<UserBox<'a>>,
     /// EPS and PostScript: a preview (`-A`, `-T`, `-C`).
     pub preview: Option<PreviewKind>,
-    /// A metric figure (the user's bounding box is in centimetres).
+    /// A metric figure (the user's bounding box is in centimeters).
     pub metric: bool,
     /// PNG: composite over white and write no alpha channel (fig2dev's
     /// PNG comes from ghostscript's opaque image).

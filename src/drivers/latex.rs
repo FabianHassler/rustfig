@@ -5,13 +5,13 @@
 //! nearest LaTeX slope, arcs become quarter ovals, ellipses ovals, and
 //! splines are left out. Dashed and dotted lines are built from short
 //! lines and dots. Texts go into `\makebox`es, rotated with `\rotatebox`
-//! (fig2dev is built with `LATEX2E_GRAPHICS`), coloured with `\color`.
+//! (fig2dev is built with `LATEX2E_GRAPHICS`), colored with `\color`.
 //!
 //! Options: `-b` border margin (points), `-d` dash magnification, `-F`
 //! don't select font names, `-f` the default font, `-l` the thickness from
 //! which lines are thick, `-v` verbose (object comments), `-a` obsolete.
 //
-// Ported from fig2dev dev/genlatex.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genlatex.c (xfig license, see LICENSE-xfig).
 
 use std::fmt;
 
@@ -663,7 +663,7 @@ impl Driver for Latex {
         let p2 = Point::new(x, y);
         let cx = a.center.x + 1.0;
         let cy = f64::from(TOP) - a.center.y - 1.0;
-        // Vectors and angles from the centre to p1, p2.
+        // Vectors and angles from the center to p1, p2.
         let v1x = f64::from(p1.x) - cx;
         let v1y = f64::from(p1.y) - cy;
         let v2x = f64::from(p2.x) - cx;
@@ -677,7 +677,7 @@ impl Driver for Latex {
             angle2 += 360.0;
         }
         let r = v1x.mul_add(v1x, v1y * v1y).sqrt();
-        // Where the arc meets the axes through the centre.
+        // Where the arc meets the axes through the center.
         let pq = [
             Point::new(round(cx), round(cy + r)),
             Point::new(round(cx - r), round(cy)),

@@ -1,4 +1,4 @@
-//! fig2dev's `pictex` driver: the figure as PiCTeX macros, in centimetres
+//! fig2dev's `pictex` driver: the figure as PiCTeX macros, in centimeters
 //! with y up from 10.5 inches.
 //!
 //! Lines become `\putrule` (horizontal and vertical solid lines) or
@@ -10,7 +10,7 @@
 //! Options: `-f` the default font, `-l` the line thickness, `-p` the plot
 //! symbol, `-r` no rotation `\special`s.
 //
-// Ported from fig2dev dev/genpictex.c and localmath.c (xfig licence, see
+// Ported from fig2dev dev/genpictex.c and localmath.c (xfig license, see
 // LICENSE-xfig).
 
 use crate::bound::arc_tangent;
@@ -683,7 +683,7 @@ impl Driver for Pictex {
         let pts = &l.points;
         let (Some(&p0), Some(&p1)) = (pts.first(), pts.get(1)) else {
             if let Some(p) = pts.first() {
-                // A single point; fig2dev leaves the colour group open.
+                // A single point; fig2dev leaves the color group open.
                 let (x, y) = (cx(f64::from(p.x), ppi), cy(f64::from(p.y), ppi));
                 fprintf!(
                     out,

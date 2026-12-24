@@ -1,6 +1,6 @@
 //! The Xfig-UTF8-H CMap that fig2dev's PostScript driver defines for text beyond
 //! ASCII (`XFIG_CMAP1`..`XFIG_CMAP3`), and the `composefont` fonts built on it.
-// Ported from fig2dev dev/psprolog.h (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/psprolog.h (xfig license, see LICENSE-xfig).
 
 pub(crate) const XFIG_CMAP1: &str = r#"%%BeginResource: CMap (Xfig-UTF8-H)
 %%Title: (Xfig-UTF8-H Adobe 0)

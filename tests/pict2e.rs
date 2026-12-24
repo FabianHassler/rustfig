@@ -220,7 +220,7 @@ fn latex_vectors() {
 }
 
 #[test]
-fn colours_points_pictures_texts() {
+fn colors_points_pictures_texts() {
     let body = r#"0 32 #c08040
 2 1 0 2 32 7 50 -1 -1 0.000 0 0 -1 1 0 2
 	0 0 1.00 60.00 120.00

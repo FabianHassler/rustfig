@@ -1,11 +1,11 @@
 //! fig2dev's `ge` driver: the Graphical Editor format of the SPARK
 //! (Simulation Problem Analysis Research Kernel) tools. Polylines (`p`),
 //! arcs (`A`), ellipses (`E`) and texts become one record each, with
-//! attributes for width, style, colour, fill and arrowheads; coordinates
+//! attributes for width, style, color, fill and arrowheads; coordinates
 //! are in 0.1 mm. Splines are written as PostScript-like path code, as
 //! fig2dev writes them. No options besides fig2dev's general ones.
 //
-// Ported from fig2dev dev/genge.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genge.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::{print_comments, Ctx, Driver};
 use crate::object::{
@@ -22,7 +22,7 @@ pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
 
 const MAX_FONT_SIZE: i32 = 31;
 
-/// Fig colour (from DEFAULT, −1) → ge colour (`GE_COLORS`).
+/// Fig color (from DEFAULT, −1) → ge color (`GE_COLORS`).
 const GE_COLORS: [i32; 33] = [
     1, 1, 8, 7, 6, 5, 4, 3, 2, 14, 21, 20, 12, 22, 16, 13, 23, 23, 18, 9, 15, 24, 25, 26, 27, 28, 29, 30, 10, 17, 31,
     11, 19,
@@ -40,8 +40,8 @@ impl Default for Ge {
     }
 }
 
-/// The ge colour of a Fig colour. fig2dev indexes its table unchecked
-/// (`GE_COLORS[col + 1]`), so user colours (32 and up) print whatever follows
+/// The ge color of a Fig color. fig2dev indexes its table unchecked
+/// (`GE_COLORS[col + 1]`), so user colors (32 and up) print whatever follows
 /// the table in memory; they are written as black here.
 fn ge_color(col: i32) -> i32 {
     usize::try_from(col.saturating_add(1))
@@ -298,7 +298,7 @@ impl Driver for Ge {
         out.puts("\" ");
         set_color(out, t.color);
         // C's `%` keeps the sign: font −1 (default PostScript font) gives
-        // −1, for which fig2dev leaves the style uninitialised; normal here.
+        // −1, for which fig2dev leaves the style uninitialized; normal here.
         let style = match t.font % 4 {
             1 => 3,
             2 | 3 => 2,

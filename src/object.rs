@@ -2,7 +2,7 @@
 //! Coordinates are in the file's resolution (`Ctx::ppi`, usually 1200 per
 //! inch), y grows downwards. C's linked lists are `Vec`s in file order.
 //
-// Ported from fig2dev object.h (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev object.h (xfig license, see LICENSE-xfig).
 
 pub const BLACK_COLOR: i32 = 0;
 pub const WHITE_COLOR: i32 = 7;
@@ -254,14 +254,14 @@ pub struct Pic {
     pub file_raw: Vec<u8>,
     pub flipped: i32,
     pub bitmap: Vec<u8>,
-    /// Colour map, `cmap[RED|GREEN|BLUE][i]`, `numcols` entries used.
+    /// Color map, `cmap[RED|GREEN|BLUE][i]`, `numcols` entries used.
     pub cmap: Vec<[u8; 3]>,
     pub numcols: i32,
-    /// `0`: none, `-1` (`TRANSP_COLOR`): the colour `transp_col`, else the
+    /// `0`: none, `-1` (`TRANSP_COLOR`): the color `transp_col`, else the
     /// number of entries in `transp_cols`.
     pub num_transp: i32,
     pub transp_col: [u8; 3],
-    /// Transparent colour map entries (C's `transp_cols`, a pointer into
+    /// Transparent color map entries (C's `transp_cols`, a pointer into
     /// `transp_col` or a malloc'ed array): the transparent index of a GIF, or
     /// the `tRNS` alpha values of a PNG palette.
     pub transp_cols: Vec<u8>,

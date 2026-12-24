@@ -17,7 +17,7 @@
 //!   picture again and again).
 //
 // Ported from fig2dev dev/readeps.c (`has_gs`, `gsexe`: calling
-// ghostscript, the message when it is missing) (xfig licence, see
+// ghostscript, the message when it is missing) (xfig license, see
 // LICENSE-xfig).
 
 use std::collections::hash_map::DefaultHasher;

@@ -9,7 +9,7 @@
 //! `\377\001` and `\377\000`.
 //
 // Ported from fig2dev dev/genps.c and i18n/{japanese,korean}.ps (xfig
-// licence, see LICENSE-xfig).
+// license, see LICENSE-xfig).
 
 use std::fmt::Write as _;
 

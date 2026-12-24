@@ -2,7 +2,7 @@
 //! Pictures in the scene languages as genps and gensvg treat them: a file
 //! that can't be read draws nothing in eps/ps/pdf/bitmaps and is a link in
 //! svg (gensvg doesn't read it); the canvas's default keeps a placeholder;
-//! an indexed PNG with one transparent colour stays opaque, as genps's
+//! an indexed PNG with one transparent color stays opaque, as genps's
 //! `indexed_image` writes no `/MaskColor` for it.
 
 use fig2dev::scene::build::{build, TextOptions};
@@ -65,7 +65,7 @@ fn svg_links_the_file_without_reading_it() {
 #[test]
 fn svg_link_rotation_and_flip() {
     // gensvg: the corner order gives the rotation, a flipped picture
-    // mirrors about the box's centre.
+    // mirrors about the box's center.
     let rev = "3600 3600 1200 3600 1200 1200 3600 1200 3600 3600";
     let (svg, _) = run("svg", &fig("a.png", 1, rev));
     assert!(
@@ -109,7 +109,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc32(&body).to_be_bytes());
 }
 
-/// An 8-bit PNG of colour type `ct`, stored (uncompressed) deflate.
+/// An 8-bit PNG of color type `ct`, stored (uncompressed) deflate.
 fn png(w: u32, h: u32, ct: u8, rows: &[u8], extra: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let mut raw = Vec::new();
     for row in rows.chunks(rows.len() / h as usize) {
@@ -152,8 +152,8 @@ fn eps_of_png(name: &str, bytes: &[u8]) -> String {
 }
 
 #[test]
-fn an_indexed_picture_with_one_transparent_colour_is_not_masked() {
-    // grey + alpha and grey with a tRNS colour: genps writes a colour map
+fn an_indexed_picture_with_one_transparent_color_is_not_masked() {
+    // gray + alpha and gray with a tRNS color: genps writes a color map
     // (`/ImageType 1`); the pixels are what libpng composited over white
     let ga = png(2, 2, 4, &[0, 255, 100, 0, 200, 255, 50, 128], &[]);
     let eps = eps_of_png("ga", &ga);
@@ -161,7 +161,7 @@ fn an_indexed_picture_with_one_transparent_colour_is_not_masked() {
     let gt = png(2, 2, 0, &[0, 40, 80, 120], &[(b"tRNS", vec![0, 40])]);
     let eps = eps_of_png("gt", &gt);
     assert!(eps.contains("colorimage") && !eps.contains("MaskColor"), "{eps}");
-    // RGB + alpha keeps the white colour key
+    // RGB + alpha keeps the white color key
     let rgba = png(2, 1, 6, &[10, 20, 30, 255, 40, 50, 60, 0], &[]);
     let eps = eps_of_png("rgba", &rgba);
     assert!(eps.contains("/MaskColor [255 255 255]"), "{eps}");

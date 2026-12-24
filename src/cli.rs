@@ -12,7 +12,7 @@
 //! fig2dev. Languages not ported yet fail with a message naming their task.
 //
 // Ported from fig2dev fig2dev.c (`get_args`, `main`, `help_msg`), drivers.h
-// and messages.c (xfig licence, see LICENSE-xfig).
+// and messages.c (xfig license, see LICENSE-xfig).
 
 use crate as fig2dev;
 use std::io::{Read, Write};

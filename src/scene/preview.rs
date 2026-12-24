@@ -10,7 +10,7 @@
 //! luminance); the sizes and the containers are fig2dev's.
 //
 // Ported from fig2dev dev/genps.c (`genps_start`: user bounding box;
-// `genps_end`: preview; `appendhex`, `putword`) (xfig licence, see
+// `genps_end`: preview; `appendhex`, `putword`) (xfig license, see
 // LICENSE-xfig).
 
 use crate::gendev::strtod_prefix;

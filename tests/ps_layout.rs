@@ -72,7 +72,7 @@ fn orientation_from_the_file_and_options() {
 }
 
 #[test]
-fn centre_edge_and_offsets() {
+fn center_edge_and_offsets() {
     // The box is 2400 x 1200 units = 144 x 72 points at (72, 72) from the
     // top left; letter landscape is 792 x 612 points.
     let flush = fig("Landscape", "Flush Left", "Letter", "Single", BOX_AT);
@@ -80,8 +80,8 @@ fn centre_edge_and_offsets() {
     let e = translate(&ps(&flush, &[]));
     let c = translate(&ps(&flush, &[('c', None)]));
     assert_ne!(e, c);
-    let centred = translate(&ps(&landscape_letter(), &[]));
-    assert_eq!(c, centred);
+    let centered = translate(&ps(&landscape_letter(), &[]));
+    assert_eq!(c, centered);
     let edge = translate(&ps(&landscape_letter(), &[('e', None)]));
     assert_eq!(edge, e);
     // Offsets move the figure by points.

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! fig2dev's `cgm` driver against output of the real fig2dev 3.2.9a
-//! (`fig2dev -L cgm < fig`), with xfig's 8-bit standard colours (gencgm.c truncated
+//! (`fig2dev -L cgm < fig`), with xfig's 8-bit standard colors (gencgm.c truncated
 //! them).
 
 mod tex_common;

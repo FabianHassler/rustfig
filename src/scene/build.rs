@@ -3,7 +3,7 @@
 //!
 //! The reader's numbers go back to the file's: coordinates to 1200 per
 //! inch (the file's `ppi` scaled), thicknesses and arc-box radii to
-//! 1/80 inch (`read.c` multiplied them by `THICK_SCALE`), user colours to
+//! 1/80 inch (`read.c` multiplied them by `THICK_SCALE`), user colors to
 //! their RGB. Then the objects are drawn as RustFig's own document draws
 //! them (`rustfig-render`): X-splines, arcs and ellipses flattened by
 //! `figbase`, arrowheads as fig2dev shapes them, line widths as fig2dev
@@ -11,7 +11,7 @@
 //
 // Ported from fig2dev dev/genps.c (`genps_line`: boxes and pictures,
 // `PSFONTMAG` text sizes, `-f`) and read.c (closed polylines, old splines)
-// (xfig licence, see LICENSE-xfig).
+// (xfig license, see LICENSE-xfig).
 
 use super::{
     fill, picture_corners, picture_prims_dct, shape_prims, stroke, EmbeddedEps, EmbeddedJpeg, Fill, Prim, Rgba, Scene,
@@ -870,8 +870,8 @@ pub fn file_scale(ctx: &Ctx) -> f64 {
     }
 }
 
-/// The colour number as the file gives it: −1 default, 0–31 standard, the
-/// file's number for user colours (−1 if unknown).
+/// The color number as the file gives it: −1 default, 0–31 standard, the
+/// file's number for user colors (−1 if unknown).
 fn color_number(ctx: &Ctx, c: i32) -> i32 {
     if c < NUM_STD_COLS as i32 {
         return c.max(-1);
@@ -880,8 +880,8 @@ fn color_number(ctx: &Ctx, c: i32) -> i32 {
     idx.and_then(|i| ctx.user_col_indx.get(i)).copied().unwrap_or(-1)
 }
 
-/// The RGB of colour `c` as the reader numbers it (user colours after the
-/// standard ones); default and unknown colours are black.
+/// The RGB of color `c` as the reader numbers it (user colors after the
+/// standard ones); default and unknown colors are black.
 pub fn color(ctx: &Ctx, c: i32) -> Rgb {
     if (0..NUM_STD_COLS as i32).contains(&c) {
         return STANDARD_COLORS.get(c as usize).copied().unwrap_or(Rgb::BLACK);
@@ -889,7 +889,7 @@ pub fn color(ctx: &Ctx, c: i32) -> Rgb {
     let Some(i) = usize::try_from(c - NUM_STD_COLS as i32).ok() else {
         return Rgb::BLACK;
     };
-    // The file's number; the first colour defined with it counts.
+    // The file's number; the first color defined with it counts.
     let Some(&n) = ctx.user_col_indx.get(i) else {
         return Rgb::BLACK;
     };
@@ -907,8 +907,8 @@ fn byte(v: i32) -> u8 {
     v.clamp(0, 255) as u8
 }
 
-/// The figure's GIF transparent colour (`read.c` keeps its name in
-/// `gif_transparent`): a standard colour, or a user colour the figure
+/// The figure's GIF transparent color (`read.c` keeps its name in
+/// `gif_transparent`): a standard color, or a user color the figure
 /// defines; none for "none", "default" and "background".
 pub fn transparent_color(ctx: &Ctx) -> Option<Rgb> {
     let name = ctx.gif_transparent.as_str();

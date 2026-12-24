@@ -16,9 +16,9 @@
 //!
 //! Every call into the PDF crates is guarded: a hostile file gives `None`,
 //! never a panic (on wasm a panic aborts, so the crates must not panic
-//! there; the guard is the extra line of defence on native).
+//! there; the guard is the extra line of defense on native).
 //
-// Ported from fig2dev dev/readeps.c (`read_pdf`, `pdftops`) (xfig licence,
+// Ported from fig2dev dev/readeps.c (`read_pdf`, `pdftops`) (xfig license,
 // see LICENSE-xfig); the page box comes from the PDF reader instead of
 // scanning for `/MediaBox` or running ghostscript.
 
@@ -84,7 +84,7 @@ pub struct PdfPicture {
     /// The page's size in points (rotation and crop box applied).
     width: f64,
     height: f64,
-    /// Rendered in grey (fig2dev's `-N`); the file is the same.
+    /// Rendered in gray (fig2dev's `-N`); the file is the same.
     gray: bool,
     /// Whether the page's operations are within [`MAX_PAGE_OPS`] (found out once, shared by the
     /// copies of the picture).
@@ -155,7 +155,7 @@ impl PdfPicture {
         .is_some()
     }
 
-    /// The same page, rendered in grey levels (`-N`).
+    /// The same page, rendered in gray levels (`-N`).
     pub fn grayed(&self) -> PdfPicture {
         PdfPicture {
             gray: true,
@@ -164,7 +164,7 @@ impl PdfPicture {
         }
     }
 
-    /// Whether the picture is rendered in grey levels (`-N`).
+    /// Whether the picture is rendered in gray levels (`-N`).
     pub(crate) fn is_gray(&self) -> bool {
         self.gray
     }
@@ -319,7 +319,7 @@ impl PdfPicture {
             let mut rgba = pm.take_rgba8(hayro::vello_cpu::peniko::ImageAlphaType::Alpha);
             if self.gray {
                 for px in rgba.as_chunks_mut::<4>().0.iter_mut() {
-                    // the luminance of fig2dev's `-N` colours
+                    // the luminance of fig2dev's `-N` colors
                     let v = (0.3 * f64::from(px[0]) + 0.59 * f64::from(px[1]) + 0.11 * f64::from(px[2])).round() as u8;
                     px[..3].fill(v);
                 }
@@ -568,7 +568,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn grayed_page_renders_in_grey() {
+    fn grayed_page_renders_in_gray() {
         let p = PdfPicture::open(sample_pdf()).expect("sample opens");
         let color = p.render(20, 20).expect("renders");
         assert!(color.rgba.as_chunks::<4>().0.iter().any(|px| px[0] != px[2]));

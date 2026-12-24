@@ -6,7 +6,7 @@
 //! pictures are supported (as in fig2dev). The CJK locales (`$LANG` zh, ja, ko:
 //! iconv, locale fonts) are not ported.
 //
-// Ported from fig2dev dev/genemf.c and genemf.h (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genemf.c and genemf.h (xfig license, see LICENSE-xfig).
 
 use crate::gendev::{Ctx, NUM_STD_COLS, PACKAGE_VERSION};
 use crate::object::{
@@ -418,7 +418,7 @@ fn distance(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
     hypot_fma(x2 - x1, y2 - y1)
 }
 
-/// `direction`: the distance and normalised direction vector from `q` to
+/// `direction`: the distance and normalized direction vector from `q` to
 /// `p`; false when the points coincide.
 fn direction(p: Point, q: Point) -> (bool, Dir, f64) {
     let mut dir = Dir {
@@ -434,7 +434,7 @@ fn direction(p: Point, q: Point) -> (bool, Dir, f64) {
     (true, dir, dist)
 }
 
-/// `arc_rotate`: rotates `p` counter clockwise along the arc with centre c.
+/// `arc_rotate`: rotates `p` counter clockwise along the arc with center c.
 fn arc_rotate(p: &mut Point, cx: f64, cy: f64, angle: f64) {
     let mut x = f64::from(p.x);
     let mut y = f64::from(p.y);
@@ -652,9 +652,9 @@ impl Emf {
             .find(|&i| self.hs.get(i).is_some_and(|h| h.ty == ty && h.v[..n] == v[..n]))
     }
 
-    // ---- colours and styles ----
+    // ---- colors and styles ----
 
-    /// `conv_color`: the RGB value of a Fig colour.
+    /// `conv_color`: the RGB value of a Fig color.
     fn conv_color(&self, color: i32) -> i32 {
         let idx = if color == DEFAULT { 0 } else { color };
         let Ok(i) = usize::try_from(idx) else {
@@ -911,7 +911,7 @@ impl Emf {
         };
         let map = MAP_PATTERN.get(pat).copied().unwrap_or(-1);
         if style == BS_HATCHED && map != -1 {
-            // EMF hatch pattern; the background colour is not in the brush.
+            // EMF hatch pattern; the background color is not in the brush.
             self.bkmode(OPAQUE);
             self.bkcolor(hatchbkrgb);
             hatchbkrgb = 0;
@@ -1161,7 +1161,7 @@ impl Emf {
             if !ok {
                 break 'fix;
             }
-            // the centre of the line of the arrow top
+            // the center of the line of the arrow top
             let mut p1 = origpos;
             if !self.rounded_arrows {
                 let d = extra_len(arw);
@@ -1176,7 +1176,7 @@ impl Emf {
             let mut p2 = Point::new(round(w5.mul_add(dir.y, bx)), round((-w5).mul_add(dir.x, by)));
             let p3 = Point::new(round((-w5).mul_add(dir.y, bx)), round(w5.mul_add(dir.x, by)));
 
-            // the distance from the centre of the arc to the points
+            // the distance from the center of the arc to the points
             let mut d2 = distance(cx, cy, f64::from(p2.x), f64::from(p2.y));
             let d3 = distance(cx, cy, f64::from(p3.x), f64::from(p3.y));
             // use the farther point
@@ -1193,7 +1193,7 @@ impl Emf {
             if !ok {
                 break 'fix;
             }
-            // drop a perpendicular line from the arc centre to the line on
+            // drop a perpendicular line from the arc center to the line on
             // which p1 and p2 are
             let xx = f64::from(p2.x) - cx;
             let yy = f64::from(p2.y) - cy;
@@ -2164,7 +2164,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn colours_and_fills() {
+    fn colors_and_fills() {
         let e = Emf::default();
         assert_eq!(e.conv_color(DEFAULT), 0);
         assert_eq!(e.conv_color(4), 0x0000FF);

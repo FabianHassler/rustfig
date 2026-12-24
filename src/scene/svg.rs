@@ -5,7 +5,7 @@
 //! `tspan`s with a baseline shift.
 
 // Ported from fig2dev dev/gensvg.c (`gensvg_text`, `symbolchar`,
-// `dingbatchar`, `gensvg_start`'s paper size) (xfig licence, see
+// `dingbatchar`, `gensvg_start`'s paper size) (xfig license, see
 // LICENSE-xfig).
 
 use super::output::{Meta, CREATOR};

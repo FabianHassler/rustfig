@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Transparency of TIFF and PNG pictures (alpha channel, `tRNS`): partly
 //! transparent pixels blend with what lies below them, exactly the
-//! transparent pixels (not others of the same visible colour) let it show
+//! transparent pixels (not others of the same visible color) let it show
 //! through.
 
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
@@ -192,10 +192,10 @@ fn palette_trns_is_per_entry_alpha() {
 }
 
 #[test]
-fn grey_and_rgb_trns_make_exactly_that_colour_transparent() {
-    // 16-bit grey: 0x1234 is transparent, 0x1235 is not, though both show
-    // as grey 0x12
-    let d = dir("png_grey_trns");
+fn gray_and_rgb_trns_make_exactly_that_color_transparent() {
+    // 16-bit gray: 0x1234 is transparent, 0x1235 is not, though both show
+    // as gray 0x12
+    let d = dir("png_gray_trns");
     let mut data = Vec::new();
     for v in [0x1234u16, 0x1235, 0x1234, 0x8000] {
         data.extend_from_slice(&v.to_be_bytes());
@@ -256,7 +256,7 @@ fn sixteen_bit_png_with_alpha_blends() {
     let out = run("png", &d, "q.png");
     let c = column(&out, 2, 4);
     assert!(close(c, over([95, 124, 0], 102)), "{c:?}");
-    // grey + alpha, 16 bit
+    // gray + alpha, 16 bit
     let mut data = Vec::new();
     for _ in 0..4 {
         for v in [0u16, 102 * 257] {

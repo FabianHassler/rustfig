@@ -1,6 +1,6 @@
 //! LaTeX box: an empty `\makebox` of the figure's size, to reserve its space.
 //
-// Ported from fig2dev dev/genbox.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genbox.c (xfig license, see LICENSE-xfig).
 
 use figbase::geom::{Rect, FIG_PER_INCH};
 

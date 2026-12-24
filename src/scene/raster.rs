@@ -823,7 +823,7 @@ pub fn pixmap_rgba(pm: &Pixmap) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Encode a pixmap as PNG: RGB (colour type 2) when every pixel is opaque,
+/// Encode a pixmap as PNG: RGB (color type 2) when every pixel is opaque,
 /// RGBA otherwise; see [`write_png`]. One copy of the pixels at most.
 pub fn encode_png(pm: &Pixmap) -> Result<Vec<u8>, String> {
     if pm.data().as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
@@ -841,7 +841,7 @@ pub fn encode_png_over_white(pm: &Pixmap) -> Result<Vec<u8>, String> {
     png_bytes(pm.width(), pm.height(), true, &super::bitmaps::rgb_over_white(pm)?)
 }
 
-/// Writes straight RGBA pixels as a PNG: colour type RGB when no pixel is
+/// Writes straight RGBA pixels as a PNG: color type RGB when no pixel is
 /// transparent (a third smaller before compression), RGBA otherwise; best
 /// compression with an adaptive filter. The output depends on the pixels
 /// only.

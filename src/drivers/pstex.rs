@@ -8,7 +8,7 @@
 //! fig2dev is built with `LATEX2E_GRAPHICS`, so the graphics are included
 //! with `\includegraphics`. The two languages are the same driver.
 //
-// Ported from fig2dev dev/genpstex.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genpstex.c (xfig license, see LICENSE-xfig).
 
 use crate::drivers::latex::Latex;
 use crate::object::{Arc, Compound, Ellipse, Line, Spline, Text};

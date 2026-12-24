@@ -73,7 +73,7 @@ fn arrows_clip_the_shaft_and_are_paths() {
     assert!(out.contains("clip(p,box(("), "{out}");
     assert!(out.contains(",evenodd);"), "{out}");
     assert!(out.contains("add(p);"));
-    // A hollow head (style 0) is white, a full one (style 1) has the pen colour.
+    // A hollow head (style 0) is white, a full one (style 1) has the pen color.
     assert!(out.contains(",white,rgb(\"000000\")+linewidth("), "{out}");
     assert!(out.contains("+miterlimit(8)"));
     assert_eq!(out.matches("filldraw(").count(), 2, "{out}");
@@ -89,7 +89,7 @@ fn open_arrow_style_is_not_filled() {
 }
 
 #[test]
-fn box_and_filled_colours() {
+fn box_and_filled_colors() {
     let body = "2 2 0 1 0 4 50 -1 20 0.000 0 0 -1 0 0 5\n\t 600 600 1800 600 1800 1500 600 1500 600 600\n";
     let out = asy(body, &[]);
     assert!(out.contains("path g=box((600,-600),(1800,-1500));"), "{out}");
@@ -100,7 +100,7 @@ fn box_and_filled_colours() {
 #[test]
 fn shades_and_tints_are_mixed() {
     // Fill 10 of blue is half way to black, 30 half way to white; the
-    // default colour (black) at 10 is mid grey.
+    // default color (black) at 10 is mid gray.
     let body = "2 2 0 0 0 1 50 -1 10 0.000 0 0 -1 0 0 5\n\t 0 0 600 0 600 600 0 600 0 0\n\
                 2 2 0 0 0 1 50 -1 30 0.000 0 0 -1 0 0 5\n\t 0 0 600 0 600 600 0 600 0 0\n\
                 2 2 0 0 0 -1 50 -1 10 0.000 0 0 -1 0 0 5\n\t 0 0 600 0 600 600 0 600 0 0\n";
@@ -113,7 +113,7 @@ fn shades_and_tints_are_mixed() {
 }
 
 #[test]
-fn user_colours_are_named_pens() {
+fn user_colors_are_named_pens() {
     let body = "0 32 #336699\n2 1 0 1 32 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 0 0 600 600\n\
                 4 0 32 50 -1 0 12 0.0000 4 150 900 0 900 Hi\\001\n";
     let out = asy(body, &[]);
@@ -150,7 +150,7 @@ fn open_filled_polyline_is_closed_for_the_fill_only() {
 
 #[test]
 fn arcs_are_circular_arcs() {
-    // Counterclockwise open arc with a forward arrow; centre (1000,1000).
+    // Counterclockwise open arc with a forward arrow; center (1000,1000).
     let ccw = "5 1 0 1 0 7 50 -1 -1 0.000 0 1 1 0 1000.000 1000.000 1500 1000 1000 500 500 1000\n\
                \t1 1 1.00 60.00 120.00\n";
     let out = asy(ccw, &[]);
@@ -158,7 +158,7 @@ fn arcs_are_circular_arcs() {
     assert!(out.contains("clip(p,"), "{out}");
     let cw = "5 2 0 1 0 7 50 -1 20 0.000 0 0 0 0 1000.000 1000.000 1500 1000 1000 500 500 1000\n";
     let out = asy(cw, &[]);
-    // A pie wedge goes through the centre; it is filled and stroked.
+    // A pie wedge goes through the center; it is filled and stroked.
     assert!(
         out.contains("arc((1000,-1000),500,0,180,CW)--(1000,-1000)--cycle"),
         "{out}"
@@ -202,14 +202,14 @@ fn xspline_is_a_guided_path_and_old_splines_are_converted() {
 }
 
 #[test]
-fn patterns_are_tilings_per_pen_colour() {
+fn patterns_are_tilings_per_pen_color() {
     let body = "2 2 0 1 4 2 50 -1 41 0.000 0 0 -1 0 0 5\n\t 600 600 1800 600 1800 1500 600 1500 600 600\n\
                 2 2 0 1 4 2 50 -1 41 0.000 0 0 -1 0 0 5\n\t 2000 600 3000 600 3000 1500 2000 1500 2000 600\n\
                 2 2 0 1 1 7 50 -1 52 0.000 0 0 -1 0 0 5\n\t 3200 600 4200 600 4200 1500 3200 1500 3200 600\n";
     let out = asy(body, &[]);
     assert!(out.starts_with("// Asymptote"));
     assert!(out.contains("\nimport patterns;\n"), "{out}");
-    // One definition per pattern and pen colour, however often it is used.
+    // One definition per pattern and pen color, however often it is used.
     assert_eq!(out.matches("add(\"xfigp0_ff0000\",t);").count(), 1, "{out}");
     assert_eq!(out.matches("add(\"xfigp11_0000ff\",t);").count(), 1, "{out}");
     assert!(out.contains("clip(t,box((0,0),(48,24)));"), "{out}");
@@ -234,7 +234,7 @@ fn texts_are_baseline_labels_with_fonts() {
         ),
         "{out}"
     );
-    // Centred, Helvetica.
+    // Centered, Helvetica.
     assert!(
         out.contains(",(3000,-600),NoAlign,rgb(\"000000\")+fontsize(10.8)+font(\"T1\",\"phv\",\"m\",\"n\"));"),
         "{out}"
@@ -685,7 +685,7 @@ fn mixed_shape_factors_with_a_corner() {
     eprintln!("bezier mixed: {} pieces, deviation {dev:.2}", controls(path));
     assert!(controls(path) >= 5 && controls(path) <= 12, "{path}");
     assert!(dev <= 40.0, "{dev}");
-    // The corner at the third point: its neighbours' controls sit on it.
+    // The corner at the third point: its neighbors' controls sit on it.
     assert!(path.contains("(6800,-5200)"), "{path}");
 }
 

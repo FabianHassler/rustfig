@@ -11,7 +11,7 @@
 //! see `util::textconvert` for the conversions `put_string` applies.
 //
 // Ported from fig2dev dev/texfonts.c, dev/texfonts.h and dev/textconvert.c
-// (xfig licence, see LICENSE-xfig).
+// (xfig license, see LICENSE-xfig).
 
 use std::borrow::Cow;
 
@@ -147,7 +147,7 @@ pub fn tex_font_index(font: i32) -> usize {
     }
 }
 
-/// The TeX font tables a driver works with, initialised from fig2dev's
+/// The TeX font tables a driver works with, initialized from fig2dev's
 /// globals; drivers change entries the way the C drivers change the
 /// globals (e.g. `sizes[0]` and `sizes[1]` from `-f`/`-F` options).
 #[derive(Clone, Debug, PartialEq)]

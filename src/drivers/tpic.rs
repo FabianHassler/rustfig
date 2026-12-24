@@ -8,7 +8,7 @@
 //! `--enable-round-box`), so boxes are `box … radius …`; that variant
 //! writes no comments of polylines.
 //
-// Ported from fig2dev dev/gentpic.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gentpic.c (xfig license, see LICENSE-xfig).
 
 use std::borrow::Cow;
 

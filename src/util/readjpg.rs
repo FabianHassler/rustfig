@@ -10,7 +10,7 @@
 //! that asks for it is never set). C keeps the size of the previous picture
 //! in a static when a file has no SOF marker; here it stays 0.
 //
-// Ported from fig2dev dev/readjpg.c and encode.c (xfig licence, see
+// Ported from fig2dev dev/readjpg.c and encode.c (xfig license, see
 // LICENSE-xfig). jpeg2ps is (C) Thomas Merz 1994-2002, used with permission.
 
 use crate::gendev::PACKAGE_VERSION;
@@ -23,9 +23,9 @@ pub struct JpegInfo {
     pub width: i32,
     /// Rows.
     pub height: i32,
-    /// 1 (grey), 3 (RGB) or 4 (CMYK).
+    /// 1 (gray), 3 (RGB) or 4 (CMYK).
     pub components: i32,
-    /// Bits per colour component, as the SOF marker says.
+    /// Bits per color component, as the SOF marker says.
     pub bits_per_component: i32,
     /// An Adobe APP14 marker is present.
     pub adobe: bool,
@@ -116,7 +116,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// `AnalyzeJPEG`: the size and colour space of JPEG `data`. The `Err` is
+/// `AnalyzeJPEG`: the size and color space of JPEG `data`. The `Err` is
 /// the message C prints (`put_msg`).
 pub fn analyze_jpeg(data: &[u8]) -> Result<JpegInfo, String> {
     let mut r = Reader {

@@ -15,7 +15,7 @@
 //! - [`conv_textstring`], [`conv_textisutf8`], [`convertutf8tolatin1`]:
 //!   the conversions of `textconvert.c`, byte for byte.
 //
-// Ported from fig2dev dev/textconvert.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/textconvert.c (xfig license, see LICENSE-xfig).
 
 use std::borrow::Cow;
 

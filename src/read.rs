@@ -4,14 +4,14 @@
 //! [`readfp_fig`] reads a figure from bytes and sets what `read.c` sets in
 //! fig2dev's globals ([`Ctx`]): the resolution, orientation, centering,
 //! units, paper size, magnification, multiple-page flag, transparent GIF
-//! colour, the user colours, the format flags and the colours, patterns
+//! color, the user colors, the format flags and the colors, patterns
 //! and arrowheads used. Messages fig2dev prints on stderr go to
 //! `ctx.messages`, one entry per line; where fig2dev gives up (a bad file,
 //! or a call of `exit()`), the reader returns fig2dev's status.
 //!
 //! Differences from the C, all for robustness: integers that overflow
 //! saturate; a `nan` or infinite value where `read.c` compares a double
-//! against a range (ppi, arc centres, angles, text sizes, style values,
+//! against a range (ppi, arc centers, angles, text sizes, style values,
 //! arrowheads, spline controls) counts as out of range; compounds nest at
 //! most [`MAX_NESTING`] deep; text strings are decoded to Unicode
 //! ([`Ctx::input_encoding`], else the file's `#encoding: UTF-8` line,
@@ -20,7 +20,7 @@
 //! (`create_line_with_spline`).
 //
 // Ported from fig2dev read.c, read1_3.c, free.c and messages.c (xfig
-// licence, see LICENSE-xfig).
+// license, see LICENSE-xfig).
 
 mod read1_3;
 mod scan;
@@ -124,7 +124,7 @@ struct Reader<'a, 'c> {
     line_no: i32,
     /// Comments saved for the next object.
     comments: Vec<Comment>,
-    /// The user colours defined, counting one past the maximum to report
+    /// The user colors defined, counting one past the maximum to report
     /// it once (`num_usr_cols`).
     num_usr_cols: usize,
     enc: Encoding,
@@ -163,7 +163,7 @@ pub fn common_invalid(style: i32, thickness: i32, depth: i32, fill_style: i32, s
 pub enum ArcFault {
     /// The radius is smaller than one Fig unit.
     SmallRadius,
-    /// The end point is the centre.
+    /// The end point is the center.
     EndAtCenter,
 }
 
@@ -410,7 +410,7 @@ impl<'a> Reader<'a, '_> {
     }
 
     /// A string of the file's header or of a definition line (the version,
-    /// the paper size, a colour line in a message): fig2dev keeps the bytes
+    /// the paper size, a color line in a message): fig2dev keeps the bytes
     /// and converts only texts, comments and picture names (`-E utf-16`
     /// must not turn the paper size into Chinese).
     fn decode_header(&self, b: &[u8]) -> String {
@@ -439,7 +439,7 @@ impl<'a> Reader<'a, '_> {
 
     /// What xfig's `f_read.c` does for an editor (`Ctx::editing`) to every
     /// object with a fill: `fix_depth` (0 to 999) and `fix_fillstyle` (no
-    /// tint on black or the default colour, style within range).
+    /// tint on black or the default color, style within range).
     fn xfig_fix(&mut self, depth: &mut i32, fill_style: &mut i32, fill_color: i32) {
         self.fix_depth(depth);
         if (fill_color == 0 || fill_color == DEFAULT) && (NUMSHADES..NUMSHADES + NUMTINTS).contains(fill_style) {
@@ -772,7 +772,7 @@ impl<'a> Reader<'a, '_> {
             objects = true;
         }
 
-        // A user colour as the transparent GIF colour.
+        // A user color as the transparent GIF color.
         if gif_colnum >= NUM_STD_COLS as i32 {
             if let Some(i) = self.ctx.user_col_indx.iter().position(|&c| c == gif_colnum) {
                 if let Some(u) = self.ctx.user_colors.get(i) {
@@ -873,9 +873,9 @@ impl<'a> Reader<'a, '_> {
         }
     }
 
-    /// `fix_and_note_color`: note a standard colour as used, turn a user
-    /// colour into `NUM_STD_COLS` + its index in `ctx.user_colors`, and an
-    /// unknown colour into the default.
+    /// `fix_and_note_color`: note a standard color as used, turn a user
+    /// color into `NUM_STD_COLS` + its index in `ctx.user_colors`, and an
+    /// unknown color into the default.
     fn fix_and_note_color(&mut self, color: &mut i32) {
         let line_no = self.line_no;
         if *color < DEFAULT {
@@ -909,7 +909,7 @@ impl<'a> Reader<'a, '_> {
     /// `note_fill`.
     fn note_fill(&mut self, fill: i32, color: &mut i32) {
         if fill == UNFILLED && self.ctx.editing {
-            // An editor keeps the fill colour of an unfilled object too,
+            // An editor keeps the fill color of an unfilled object too,
             // renumbered like the others (quietly: nothing draws it).
             if *color >= NUM_STD_COLS as i32 {
                 *color = match self.ctx.user_col_indx.iter().position(|&c| c == *color) {

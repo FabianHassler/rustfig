@@ -2,7 +2,7 @@
 //! scene primitives drawn before the objects.
 //
 // Ported from fig2dev dev/genps.c (`genps_grid`, `draw_gridline`, with
-// C's int truncation and float steps) (xfig licence, see LICENSE-xfig).
+// C's int truncation and float steps) (xfig license, see LICENSE-xfig).
 
 use super::{Prim, Rgba, Stroke, SubPath};
 use figbase::geom::Point;

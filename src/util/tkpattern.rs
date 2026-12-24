@@ -1,7 +1,7 @@
 //! The stipple bitmaps of the Tk and Perl/Tk drivers: fig2dev's 22 fill
 //! patterns as X bitmaps (width, height, name, bits).
 //
-// Ported from fig2dev dev/tkpattern.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/tkpattern.c (xfig license, see LICENSE-xfig).
 
 /// One X bitmap (`struct tkpattern`): `(width + 7) / 8 * height` bytes.
 #[derive(Debug, Clone, Copy)]

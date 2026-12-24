@@ -10,7 +10,7 @@
 //! [`picture_prims`], [`fill`], [`stroke`]).
 //
 // Ported from fig2dev dev/genps.c (`PSFONTMAG` text sizes, `genps_grid` in grid.rs, arrows on pie
-// arcs) and colors.c (`rgb2luminance`) (xfig licence, see LICENSE-xfig).
+// arcs) and colors.c (`rgb2luminance`) (xfig license, see LICENSE-xfig).
 
 mod afm;
 pub mod bitmaps;
@@ -42,7 +42,7 @@ use figbase::image::RasterImage;
 use figbase::style::{CapStyle, JoinStyle, Justify, LineKind};
 use std::sync::Arc;
 
-/// A colour with alpha.
+/// A color with alpha.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rgba {
     pub r: u8,
@@ -190,7 +190,7 @@ impl TextPrim {
 }
 
 impl Rgba {
-    /// The light gray xfig uses for depths that are off: darker colours
+    /// The light gray xfig uses for depths that are off: darker colors
     /// stay a little darker, so shapes remain readable.
     pub fn grayed(self) -> Rgba {
         let lum = (u32::from(self.r) * 299 + u32::from(self.g) * 587 + u32::from(self.b) * 114) / 1000;
@@ -219,7 +219,7 @@ impl Rgba {
 }
 
 impl Scene {
-    /// Render the PDF pictures (EPS pictures drawn by ghostscript) in grey
+    /// Render the PDF pictures (EPS pictures drawn by ghostscript) in gray
     /// levels, for `-N`.
     pub fn gray_pictures(&mut self) {
         for p in &mut self.prims {
@@ -229,7 +229,7 @@ impl Scene {
         }
     }
 
-    /// Every stroke, fill and text colour passed through `f`. Pictures keep
+    /// Every stroke, fill and text color passed through `f`. Pictures keep
     /// theirs, as in fig2dev.
     pub fn map_colors(&mut self, f: impl Fn(Rgba) -> Rgba) {
         for p in &mut self.prims {
@@ -255,7 +255,7 @@ impl Scene {
 }
 
 impl Prim {
-    /// Recolour in gray (objects on depths that are off).
+    /// Recolor in gray (objects on depths that are off).
     pub fn gray_out(&mut self) {
         match self {
             Prim::Path { fill, stroke, .. } => {
@@ -364,7 +364,7 @@ pub fn font_px(size: f64) -> f64 {
 }
 
 /// The fill of an object: `area_fill` (−1 none, 0–40 shades and tints,
-/// 41–62 patterns in the pen colour over the fill colour), the fill colour
+/// 41–62 patterns in the pen color over the fill color), the fill color
 /// and whether it is the default or black, or white.
 pub fn fill(area_fill: i32, pen: Rgba, fill: Rgb, default_or_black: bool, white: bool) -> Option<Fill> {
     if area_fill < 0 {
@@ -528,7 +528,7 @@ pub struct Shape {
     pub exact: Option<Vec<Seg>>,
     pub fill: Option<Fill>,
     pub stroke: Option<Stroke>,
-    /// The pen colour, for the arrowheads.
+    /// The pen color, for the arrowheads.
     pub pen: Rgba,
     /// Line thickness in 1/80 inch.
     pub thickness: f64,

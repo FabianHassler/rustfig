@@ -4,7 +4,7 @@
 //! [`iso1_to_tex`] and [`iso2_to_tex`] look a character up by its code
 //! point.
 //
-// Ported from fig2dev iso2tex.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev iso2tex.c (xfig license, see LICENSE-xfig).
 //
 // One fix: C's entry for 0xA9 in ISO2toTeX is "\v{S}", a vertical tab
 // followed by "{S}"; here it is TeX's caron, `\v{S}`.

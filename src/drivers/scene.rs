@@ -12,7 +12,7 @@
 // Ported from fig2dev dev/genps.c (`genps_option`, `-f`, `PSFONTMAG`),
 // dev/genbitmaps.c (`genbitmaps_option`, size and border), dev/genpstex.c
 // (special texts left to `pstex_t`) and fig2dev.c (`-b`, `-g`, `-N`) (xfig
-// licence, see LICENSE-xfig).
+// license, see LICENSE-xfig).
 
 use crate::gendev::strtol;
 use crate::languages::{language, Language};
@@ -326,7 +326,7 @@ impl Driver for SceneDriver {
             }
         }
         if c == 'g' {
-            // A colour lookup_X_color doesn't know is warned about and
+            // A color lookup_X_color doesn't know is warned about and
             // ignored.
             let name = arg.unwrap_or("");
             if x_color(name).is_none() {

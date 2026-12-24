@@ -40,7 +40,7 @@ fn options_override_the_file() {
 }
 
 #[test]
-fn user_colours_are_renumbered() {
+fn user_colors_are_renumbered() {
     let src = format!("{TOP}0 32 #ff8000\n0 40 #102030\n2 1 0 1 40 32 50 -1 20 0.0 0 0 -1 0 0 2\n 0 0 600 600\n");
     let (r, m, ctx) = read(&src);
     let c = r.unwrap();
@@ -226,7 +226,7 @@ fn repairs_are_functions_the_reader_uses() {
     assert_eq!(l.type_, T_POLYGON);
     let mut l = line(T_ARC_BOX, &[(0, 0), (5, 0), (5, 5), (0, 0)]);
     assert_eq!(repair_line(&mut l, 4), Err(LineFault::Corners(3)));
-    // Arcs: radius below one unit, end on the centre, end moved onto the circle.
+    // Arcs: radius below one unit, end on the center, end moved onto the circle.
     let arc = |p: [(i32, i32); 3]| Arc {
         center: DPoint { x: 0.0, y: 0.0 },
         point: p.map(|(x, y)| Point::new(x, y)),

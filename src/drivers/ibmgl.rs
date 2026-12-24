@@ -1,4 +1,4 @@
-//! fig2dev's `ibmgl` driver: HP-GL/2 for the IBM 6180 colour plotter, with
+//! fig2dev's `ibmgl` driver: HP-GL/2 for the IBM 6180 color plotter, with
 //! the IBM Graphics Enhancement Cartridge's arcs (on by default; `-c`
 //! toggles), optionally wrapped in PCL job control (`-k`). Coordinates are
 //! inches, scaled onto the plotter's window by `IP`/`SC`; texts use the
@@ -9,7 +9,7 @@
 //! `-f`), as in fig2dev; the dxf driver, adapted from this one, shares
 //! them, the line style state and the spline flattening.
 //
-// Ported from fig2dev dev/genibmgl.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genibmgl.c (xfig license, see LICENSE-xfig).
 
 use super::cgm::fma;
 use crate::bound::arc_tangent;
@@ -615,7 +615,7 @@ impl Ibmgl {
         self.current_width = w;
     }
 
-    /// `set_color`: the pen of a colour.
+    /// `set_color`: the pen of a color.
     fn set_color(&mut self, out: &mut Out, color: i32) {
         if self.line_color == color {
             return;

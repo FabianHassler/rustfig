@@ -1,7 +1,7 @@
 //! fig2dev's `cgm` driver: a clear-text, version-1 Computer Graphics
 //! Metafile. Coordinates are Fig units with the origin at the figure's
-//! lower left corner; colours are indices into a table of the 32 standard
-//! and the user colours, plus one entry redefined for computed fill shades.
+//! lower left corner; colors are indices into a table of the 32 standard
+//! and the user colors, plus one entry redefined for computed fill shades.
 //!
 //! As in fig2dev: old-style (pre-3.2) splines are not drawn (3.2 splines
 //! arrive as polylines), pictures are drawn as their outline, the
@@ -10,7 +10,7 @@
 //! binary CGM; RustFig runs no external programs, so it says so and writes
 //! clear text, as fig2dev does when it can't open the pipe.
 //
-// Ported from fig2dev dev/gencgm.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gencgm.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::{Ctx, Driver, NUM_STD_COLS};
 use crate::object::{
@@ -29,7 +29,7 @@ pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
 
 /// An undefined attribute value (`UNDEFVALUE`): nothing is cached yet.
 const UNDEFVALUE: i32 = -100;
-/// The colour index used for solid fill shades (`FILL_COLOR_INDEX`).
+/// The color index used for solid fill shades (`FILL_COLOR_INDEX`).
 const FILL_COLOR_INDEX: i32 = 999;
 const EPSILON: f64 = 1e-4;
 /// Index of the first LaTeX-like font in the font list.
@@ -41,7 +41,7 @@ const NUM_PS_FONTS: i32 = 35;
 const ARROW_INDENT_DIST: f64 = 0.8;
 const ARROW_POINT_DIST: f64 = 1.2;
 
-/// The standard colours: xfig's 8-bit values (gencgm.c truncated its float
+/// The standard colors: xfig's 8-bit values (gencgm.c truncated its float
 /// table, `.69 * 255` to 175 instead of 176).
 const STDCOLS: [figbase::color::Rgb; 32] = figbase::color::STANDARD_COLORS;
 
@@ -90,7 +90,7 @@ struct Attrs {
     fill_style: i32,
 }
 
-/// A normalised direction (`Dir`).
+/// A normalized direction (`Dir`).
 #[derive(Clone, Copy, Debug, Default)]
 struct Dir {
     x: f64,
@@ -198,7 +198,7 @@ fn conv_linetype(t: i32) -> i32 {
     }
 }
 
-/// `conv_color`: a Fig colour → an index into the CGM colour table.
+/// `conv_color`: a Fig color → an index into the CGM color table.
 fn conv_color(ctx: &Ctx, color: i32) -> i32 {
     let c = if color < 0 {
         0
@@ -210,15 +210,15 @@ fn conv_color(ctx: &Ctx, color: i32) -> i32 {
     c.wrapping_add(1)
 }
 
-/// `getrgb`: the 8-bit RGB of a colour (DEFAULT is black).
+/// `getrgb`: the 8-bit RGB of a color (DEFAULT is black).
 fn getrgb(ctx: &mut Ctx, color: i32) -> (i32, i32, i32) {
     let color = color.max(0);
     if let Some(c) = STDCOLS.get(color as usize).filter(|_| color < NUM_STD_COLS as i32) {
         return (i32::from(c.r), i32::from(c.g), i32::from(c.b));
     }
-    // The reader has renumbered user colours to 32, 33, ...; C looks the renumbered colour up
-    // by its number in the file (`user_col_indx`), so in a figure whose user colours do not
-    // start at 32 its tints and shades get uninitialised values (C bug #80).
+    // The reader has renumbered user colors to 32, 33, ...; C looks the renumbered color up
+    // by its number in the file (`user_col_indx`), so in a figure whose user colors do not
+    // start at 32 its tints and shades get uninitialized values (C bug #80).
     let found = usize::try_from(color - NUM_STD_COLS as i32)
         .ok()
         .and_then(|i| ctx.user_colors.get(i));
@@ -232,8 +232,8 @@ fn getrgb(ctx: &mut Ctx, color: i32) -> (i32, i32, i32) {
     }
 }
 
-/// `direction`: the distance from `q` to `p` and the normalised direction;
-/// `false` if they coincide (the direction is then not normalised).
+/// `direction`: the distance from `q` to `p` and the normalized direction;
+/// `false` if they coincide (the direction is then not normalized).
 fn direction(p: Point, q: Point) -> (Dir, f64, bool) {
     let mut dir = Dir {
         x: f64::from(p.x) - f64::from(q.x),
@@ -372,7 +372,7 @@ impl Cgm {
         self.fillcolr_now(ctx, out, c);
     }
 
-    /// `fillcolrgb`: a computed fill colour, through the extra table entry.
+    /// `fillcolrgb`: a computed fill color, through the extra table entry.
     fn fillcolrgb(&mut self, ctx: &Ctx, out: &mut Out, r: i32, g: i32, b: i32) {
         let rgb = r.wrapping_mul(256).wrapping_add(g).wrapping_mul(256).wrapping_add(b);
         if rgb != self.fillrgb {
@@ -404,7 +404,7 @@ impl Cgm {
         fprintf!(out, "hatchindex {};\n", h);
     }
 
-    /// `fillshade`: the fill colour of fill styles 0 to 40.
+    /// `fillshade`: the fill color of fill styles 0 to 40.
     fn fillshade(&mut self, ctx: &mut Ctx, out: &mut Out, l: &Attrs) {
         match l.fill_color {
             -1 | 0 => {
@@ -452,7 +452,7 @@ impl Cgm {
             self.fillshade(ctx, out, l);
             self.edgeattr(ctx, out, 1, l.style, l.thickness, l.pen_color);
         } else {
-            // A pattern: first the background colour.
+            // A pattern: first the background color.
             self.fillcolr(ctx, out, l.fill_color);
             self.edgevis(out, 0);
         }

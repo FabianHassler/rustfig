@@ -183,7 +183,7 @@ fn parse_opts(opts: &[&str]) -> Vec<(char, Option<String>)> {
 }
 
 /// Hand-written figures exercising each object type, arrows, fills,
-/// dashes, text flags, fonts and colours (`SPLINES` is Fig 3.1, whose
+/// dashes, text flags, fonts and colors (`SPLINES` is Fig 3.1, whose
 /// splines stay splines).
 pub const LINES: &str = r##"#FIG 3.2
 Landscape
@@ -301,7 +301,7 @@ Single
 0 32 #ff8000
 0 33 #123456
 4 0 0 60 -1 0 12 0.0000 4 135 450 600 600 Hello world\001
-4 1 4 59 -1 0 12 0.5236 4 135 450 2400 600 Centred # $ % & _ { } ~ ^ \\ < > |\001
+4 1 4 59 -1 0 12 0.5236 4 135 450 2400 600 Centered # $ % & _ { } ~ ^ \\ < > |\001
 4 2 1 58 -1 2 14 0.0000 2 135 450 4200 600 $x^2$ special\001
 4 0 32 57 -1 16 10 1.5708 6 135 450 600 1800 Helvetica rotated\001
 4 0 33 56 -1 32 10 0.0000 4 135 450 2400 1800 abg\001

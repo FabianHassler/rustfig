@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Picture-handling gaps found by black-box testing: `sc` in PostScript JPEG output, 2- and 4-bit
-//! grey TIFFs, JPEGs over the pixel cap, CMYK JPEGs without an Adobe marker.
+//! gray TIFFs, JPEGs over the pixel cap, CMYK JPEGs without an Adobe marker.
 
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
 use std::path::PathBuf;
@@ -58,9 +58,9 @@ fn jpeg_in_ps_and_eps_only_uses_defined_operators() {
     }
 }
 
-/// Minimal little-endian uncompressed grey TIFF, `bits` per sample
+/// Minimal little-endian uncompressed gray TIFF, `bits` per sample
 /// (1, 2, 4 or 8), `w` x `h`, every row `row` (already packed), min-is-black.
-fn grey_tiff(w: u32, h: u32, bits: u16, photometric: u16, row: &[u8]) -> Vec<u8> {
+fn gray_tiff(w: u32, h: u32, bits: u16, photometric: u16, row: &[u8]) -> Vec<u8> {
     let mut data = Vec::new();
     for _ in 0..h {
         data.extend_from_slice(row);
@@ -95,15 +95,15 @@ fn grey_tiff(w: u32, h: u32, bits: u16, photometric: u16, row: &[u8]) -> Vec<u8>
     t
 }
 
-/// BUG 2: 2- and 4-bit grey TIFFs are rejected ("Bad TIFF format"); C fig2dev
+/// BUG 2: 2- and 4-bit gray TIFFs are rejected ("Bad TIFF format"); C fig2dev
 /// reads them through tifftopnm, which expands any bits per sample. 1 and 8 work.
 #[test]
-fn two_and_four_bit_grey_tiffs_are_read() {
+fn two_and_four_bit_gray_tiffs_are_read() {
     let d = dir("tiff");
     // 4 pixels wide, 2 bits: values 0,1,2,3 -> 0b00_01_10_11
-    std::fs::write(d.join("g2.tif"), grey_tiff(4, 4, 2, 1, &[0b0001_1011])).unwrap();
+    std::fs::write(d.join("g2.tif"), gray_tiff(4, 4, 2, 1, &[0b0001_1011])).unwrap();
     // 4 pixels wide, 4 bits: values 0,5,10,15
-    std::fs::write(d.join("g4.tif"), grey_tiff(4, 4, 4, 1, &[0x05, 0xaf])).unwrap();
+    std::fs::write(d.join("g4.tif"), gray_tiff(4, 4, 4, 1, &[0x05, 0xaf])).unwrap();
     for f in ["g2.tif", "g4.tif"] {
         let (_, msgs) = run("eps", &d, f);
         assert!(msgs.is_empty(), "{f}: {msgs:?}");
@@ -111,7 +111,7 @@ fn two_and_four_bit_grey_tiffs_are_read() {
 }
 
 /// BUG 3: a JPEG over MAX_PIXELS (here 5793 x 5793 > 2^25) is replaced by a
-/// grey placeholder in PNG and PDF output *without any message* (PNG files
+/// gray placeholder in PNG and PDF output *without any message* (PNG files
 /// over the cap do say "Bad PNG format"; EPS embeds the JPEG regardless).
 /// Expect a message naming the file.
 #[test]
@@ -179,7 +179,7 @@ fn cmyk_jpeg_without_adobe_marker_same_in_png_and_ps() {
     assert!(p[0] > 150 && p[2] < 100, "PNG draws {p:?}, expected about (200,100,50)");
 }
 
-/// The grey of each of four pixel columns, at mid height, of a PNG output
+/// The gray of each of four pixel columns, at mid height, of a PNG output
 /// of the 4-pixel-wide picture `file`.
 fn png_row(d: &std::path::Path, file: &str) -> Vec<u8> {
     let (png, msgs) = run("png", d, file);
@@ -195,14 +195,14 @@ fn png_row(d: &std::path::Path, file: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The 2- and 4-bit grey TIFFs also come out with the right grey levels
+/// The 2- and 4-bit gray TIFFs also come out with the right gray levels
 /// (samples stretched to 0..255), and min-is-white is inverted.
 #[test]
-fn low_bit_depth_grey_tiffs_have_the_right_levels() {
+fn low_bit_depth_gray_tiffs_have_the_right_levels() {
     let d = dir("tiff-levels");
-    std::fs::write(d.join("g2.tif"), grey_tiff(4, 4, 2, 1, &[0b0001_1011])).unwrap();
-    std::fs::write(d.join("w2.tif"), grey_tiff(4, 4, 2, 0, &[0b0001_1011])).unwrap();
-    std::fs::write(d.join("g4.tif"), grey_tiff(4, 4, 4, 1, &[0x05, 0xaf])).unwrap();
+    std::fs::write(d.join("g2.tif"), gray_tiff(4, 4, 2, 1, &[0b0001_1011])).unwrap();
+    std::fs::write(d.join("w2.tif"), gray_tiff(4, 4, 2, 0, &[0b0001_1011])).unwrap();
+    std::fs::write(d.join("g4.tif"), gray_tiff(4, 4, 4, 1, &[0x05, 0xaf])).unwrap();
     // (the canvas resamples a little)
     let near = |got: Vec<u8>, want: [u8; 4]| {
         assert!(

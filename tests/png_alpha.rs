@@ -87,7 +87,7 @@ fn half_transparent_pixels_blend_with_what_lies_below() {
     let over = at(w * 3 / 4, h / 2);
     assert!(close(over, [168, 193, 149]), "{over:?}");
     // an opaque white pixel of a picture with alpha stays white (it was
-    // taken for the transparent colour)
+    // taken for the transparent color)
     let white = at(w / 4, h / 2);
     assert!(close(white, [255, 255, 255]), "{white:?}");
 }

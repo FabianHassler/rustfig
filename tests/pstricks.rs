@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! fig2dev's `pstricks` driver against output of the real fig2dev 3.2.9a
 //! (the expected texts were written by `/opt/homebrew/bin/fig2dev -L
-//! pstricks`, with the options each test gives). User colours are divided
+//! pstricks`, with the options each test gives). User colors are divided
 //! by 255 here (genpstricks.c divides by 256).
 
 mod pic_common;
@@ -167,7 +167,7 @@ fn texts_and_fonts() {
     let body = r##"0 32 #ff8000
 0 33 #123456
 4 0 0 50 -1 0 12 0.0000 4 135 450 600 600 Hello world\001
-4 1 4 50 -1 1 12 0.5236 4 135 450 2400 600 Centred # $ % & _ { } ~ ^ \\ < > |\001
+4 1 4 50 -1 1 12 0.5236 4 135 450 2400 600 Centered # $ % & _ { } ~ ^ \\ < > |\001
 4 2 0 50 -1 16 14 0.0000 4 135 450 4000 900 right\001
 4 0 0 50 -1 12 10 0.0000 4 135 450 600 1500 Courier\001
 4 0 0 50 -1 32 10 0.0000 4 135 450 600 1800 Symbol\001
@@ -192,7 +192,7 @@ line\001
 \rput[lb](0.0318,3.8417){Hello world}%
 \endgroup%
 \begingroup\SetFigFont{12}{14.4}{\rmdefault}{\mddefault}{\itdefault}%
-\rput[b]{30.00}(3.8417,3.8417){Centred \# \$ \% \& \_ $\{$ $\}$ \~{} \^{} $\backslash$ $<$ $>$ |}%
+\rput[b]{30.00}(3.8417,3.8417){Centered \# \$ \% \& \_ $\{$ $\}$ \~{} \^{} $\backslash$ $<$ $>$ |}%
 \endgroup%
 \begingroup\SetFigFont{14}{16.8}{\sfdefault}{\mddefault}{\updefault}%
 \rput[rb](7.2284,3.2067){right}%
@@ -448,7 +448,7 @@ fn bad_options() {
 #[test]
 fn hostile_values_dont_panic() {
     // Huge coordinates, radii and thicknesses, one-point and degenerate
-    // lines, odd arrows, arcs with equal points, bad colours.
+    // lines, odd arrows, arcs with equal points, bad colors.
     let bodies = [
         "2 1 1 1 0 7 50 -1 -1 0.001 0 0 -1 1 1 2
 	1 1 1.00 60.00 120.00

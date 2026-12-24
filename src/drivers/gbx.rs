@@ -1,7 +1,7 @@
 //! fig2dev's `gbx` driver: Gerber RS-274X, the CAD format of printed
 //! circuit boards (by Edward Grace).
 //!
-//! Only black and default-coloured objects are written. Polylines,
+//! Only black and default-colored objects are written. Polylines,
 //! polygons and boxes become drawn or area-filled paths, with apertures
 //! chosen from the join and cap styles; arcs and circles become circular
 //! interpolations; ellipses, splines, texts and arrowheads are not written
@@ -10,7 +10,7 @@
 //! parameters `%SF…*%` and `%ADD…C,…*%` end in `*%` (C wrote `%` and `%*`),
 //! and the exposure-off code that ends a filled polygon or an arc is a
 //! block of its own (C left it on the line of the next block).
-// Ported from fig2dev dev/gengbx.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gengbx.c (xfig license, see LICENSE-xfig).
 
 use crate::fprintf;
 use crate::gendev::{strtod_prefix, PACKAGE_VERSION, PROG};
@@ -51,9 +51,9 @@ const CAP_STYLE_BUTT: i32 = 0;
 const CAP_STYLE_SQUARE: i32 = 2;
 const FILL_STYLE_NONE: i32 = -1;
 
-/// The pen colours written: default and black.
-const P_COLOUR_DEFAULT: i32 = -1;
-const P_COLOUR_BLACK: i32 = 0;
+/// The pen colors written: default and black.
+const P_COLOR_DEFAULT: i32 = -1;
+const P_COLOR_BLACK: i32 = 0;
 
 const XY_FIG2IN: f64 = 1.0 / 1200.0;
 const XY_FIG2MM: f64 = XY_FIG2IN * 25.4;
@@ -69,7 +69,7 @@ enum Warn {
     EllipseUnsupported,
     SplineNotImplemented,
     ArrowNotImplemented,
-    LineColour,
+    LineColor,
     LineZeroWidth,
 }
 
@@ -242,15 +242,15 @@ impl Gbx {
         }
     }
 
-    /// `is_pen_colour_ok`: only default and black objects are written.
-    fn is_pen_colour_ok(&mut self, ctx: &mut Ctx, colour: i32) -> bool {
-        if colour == P_COLOUR_BLACK || colour == P_COLOUR_DEFAULT {
+    /// `is_pen_color_ok`: only default and black objects are written.
+    fn is_pen_color_ok(&mut self, ctx: &mut Ctx, color: i32) -> bool {
+        if color == P_COLOR_BLACK || color == P_COLOR_DEFAULT {
             return true;
         }
         self.warn_once(
             ctx,
-            Warn::LineColour,
-            "By default only objects with line colour of \"default\" or  \"black\" are output.",
+            Warn::LineColor,
+            "By default only objects with line color of \"default\" or  \"black\" are output.",
         );
         false
     }
@@ -461,7 +461,7 @@ impl Gbx {
     /// round joins move and add points, and a filled polygon with an edge
     /// is drawn as its outline first.
     fn draw_line(&mut self, ctx: &mut Ctx, out: &mut Out, l: &mut Line) -> Result<(), String> {
-        if !self.is_pen_colour_ok(ctx, l.pen_color) {
+        if !self.is_pen_color_ok(ctx, l.pen_color) {
             return Ok(());
         }
         if l.thickness <= 0 && l.fill_style == FILL_STYLE_NONE {
@@ -657,7 +657,7 @@ impl Gbx {
     /// `gengbx_arc` on a copy: a filled arc with an edge is drawn filled,
     /// then as its outline.
     fn draw_arc(&mut self, ctx: &mut Ctx, out: &mut Out, a: &mut Arc) -> Result<(), String> {
-        if !self.is_pen_colour_ok(ctx, a.pen_color) {
+        if !self.is_pen_color_ok(ctx, a.pen_color) {
             return Ok(());
         }
         if a.thickness <= 0 && a.fill_style == FILL_STYLE_NONE {
@@ -694,7 +694,7 @@ impl Gbx {
             },
         );
         Self::write_end_block(out);
-        // The centre is a double; fig2dev truncates the offsets to long.
+        // The center is a double; fig2dev truncates the offsets to long.
         let off = |c: f64, p: i32| (c - f64::from(p)) as i64;
         fprintf!(
             out,
@@ -865,7 +865,7 @@ impl Driver for Gbx {
     /// Circles become full-circle arcs; other ellipses are not written.
     fn ellipse(&mut self, ctx: &mut Ctx, out: &mut Out, e: &Ellipse) -> Result<(), String> {
         if e.type_ == T_CIRCLE_BY_RAD || e.type_ == T_CIRCLE_BY_DIA {
-            if !self.is_pen_colour_ok(ctx, e.pen_color) {
+            if !self.is_pen_color_ok(ctx, e.pen_color) {
                 return Ok(());
             }
             self.write_trace(out, "## START:CIRCLE");

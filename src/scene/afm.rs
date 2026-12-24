@@ -4,7 +4,7 @@
 //! oblique, bold, bold oblique), Courier (the same four).
 //!
 //! The viewer draws these fonts, which the PDF does not embed, with the
-//! Adobe Core 14 AFM metrics, so text placed by its width (centred, right
+//! Adobe Core 14 AFM metrics, so text placed by its width (centered, right
 //! justified) must use them too. `Tj` applies no kerning. The numbers are the
 //! Adobe Core 14 AFM widths as carried by hayro-interpret 0.8 (MIT OR
 //! Apache-2.0); codes without a character (0x7F, 0x81, 0x8D, 0x8F, 0x90,

@@ -5,7 +5,7 @@
 //! `allps`).
 //
 // Ported from fig2dev dev/genpic.c, dev/picfonts.h and dev/picpsfonts.h
-// (xfig licence, see LICENSE-xfig).
+// (xfig license, see LICENSE-xfig).
 
 use std::borrow::Cow;
 

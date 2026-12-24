@@ -3,7 +3,7 @@
 //! bounds, `-Z`, the metric correction, and the objects handed to the
 //! driver deepest first (`gendev_objects`).
 //
-// Ported from fig2dev fig2dev.c, fig2dev.h and drivers.h (xfig licence, see
+// Ported from fig2dev fig2dev.c, fig2dev.h and drivers.h (xfig license, see
 // LICENSE-xfig).
 
 use crate::object::{Arc, Compound, Ellipse, Line, Spline, Text, NUMPATTERNS};
@@ -20,7 +20,7 @@ pub const PACKAGE_VERSION: &str = "3.2.9a";
 /// At most this many `-D` ranges (`NUMDEPTHS`).
 const NUMDEPTHS: usize = 100;
 
-/// A colour with 16-bit channels (`RGB`).
+/// A color with 16-bit channels (`RGB`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rgb {
     pub red: u16,
@@ -28,7 +28,7 @@ pub struct Rgb {
     pub blue: u16,
 }
 
-/// A user colour from the file (`User_color`): number `c`, 8-bit channels.
+/// A user color from the file (`User_color`): number `c`, 8-bit channels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UserColor {
     pub c: i32,
@@ -40,7 +40,7 @@ pub struct UserColor {
 /// Paper sizes in points (`paperdef[]`): figbase's, shared with RustFig.
 pub use figbase::paper::PAPERDEF;
 
-/// Hex names of the 32 standard Fig colours (`Fig_color_names`).
+/// Hex names of the 32 standard Fig colors (`Fig_color_names`).
 pub const FIG_COLOR_NAMES: [&str; NUM_STD_COLS] = [
     "#000000", "#0000ff", "#00ff00", "#00ffff", "#ff0000", "#ff00ff", "#ffff00", "#ffffff", "#000090", "#0000b0",
     "#0000d0", "#87ceff", "#009000", "#00b000", "#00d000", "#009090", "#00b0b0", "#00d0d0", "#900000", "#b00000",
@@ -99,7 +99,7 @@ pub struct Ctx {
     /// `-g` given.
     pub bgspec: bool,
     pub gif_transparent: String,
-    /// The transparent colour's number as the header gives it (`-2` none,
+    /// The transparent color's number as the header gives it (`-2` none,
     /// `-1` background), which `gif_transparent` cannot say. Not in fig2dev.
     pub header_transparent: i32,
     pub papersize: String,
@@ -137,7 +137,7 @@ pub struct Ctx {
     /// Converts line thickness from screen resolution (set by the reader).
     pub thick_scale: f32,
     pub user_colors: Vec<UserColor>,
-    /// `user_col_indx[i]`: the file's colour number of `user_colors[i]`
+    /// `user_col_indx[i]`: the file's color number of `user_colors[i]`
     /// (objects use `NUM_STD_COLS + i`, as in fig2dev).
     pub user_col_indx: Vec<i32>,
     pub v2_flag: bool,
@@ -242,12 +242,12 @@ impl Ctx {
     /// The context of a figure built in memory (not read from a file), as
     /// the reader leaves it for a Fig 3.2 file of resolution `ppi`:
     /// `thick_scale` (thicknesses and arrowhead thicknesses in the objects
-    /// are in file units times it), `metric`, and the user colours
+    /// are in file units times it), `metric`, and the user colors
     /// `(file number, r, g, b)` in definition order (objects use
     /// `NUM_STD_COLS` + the index in this list). Everything else is as
     /// [`Ctx::default`]; set the header values (`landscape`, `center`,
     /// `papersize`, `mag`, `fontmag`, `multi_page`, `gif_transparent`) and
-    /// the options afterwards. At most [`MAX_USR_COLS`] colours are taken.
+    /// the options afterwards. At most [`MAX_USR_COLS`] colors are taken.
     pub fn for_figure(ppi: f64, metric: bool, colors: &[(i32, u8, u8, u8)]) -> Ctx {
         let ppi = if ppi > 1.0 && ppi.is_finite() { ppi } else { 1200.0 };
         let mut ctx = Ctx {
@@ -451,7 +451,7 @@ impl Ctx {
         }
     }
 
-    /// The RGB of colour number `c` (0..31 standard, then user colours),
+    /// The RGB of color number `c` (0..31 standard, then user colors),
     /// 8-bit channels; `None` for DEFAULT and unknown numbers.
     pub fn color_rgb(&self, c: i32) -> Option<(u8, u8, u8)> {
         if (0..NUM_STD_COLS as i32).contains(&c) {

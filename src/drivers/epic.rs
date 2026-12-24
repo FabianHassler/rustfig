@@ -12,7 +12,7 @@
 //! `LowerLeftX`, …) keep their only value here, so the code they guard
 //! (`\framebox` boxes, economic dashes) is left out.
 //
-// Ported from fig2dev dev/genepic.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genepic.c (xfig license, see LICENSE-xfig).
 
 use std::f64::consts::PI;
 
@@ -222,7 +222,7 @@ impl Epic {
         }
     }
 
-    /// `set_pattern`: `\texture` for the shades of a colour and the
+    /// `set_pattern`: `\texture` for the shades of a color and the
     /// patterns.
     fn set_pattern(&mut self, out: &mut Out, type_: i32, color: i32) {
         if type_ <= WHITE_FILL

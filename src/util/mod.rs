@@ -9,7 +9,7 @@
 //! - [`psfonts`]: `dev/psfonts.c` (PostScript font names, `unpsfont`).
 //! - [`setfigfont`]: `dev/setfigfont.c` (the `\SetFigFont` macro).
 //! - [`latex`]: `dev/genlatex.h` (`set_color`, `reset_color`).
-//! - [`creationdate`]: `creationdate.c` (honours `SOURCE_DATE_EPOCH`).
+//! - [`creationdate`]: `creationdate.c` (honors `SOURCE_DATE_EPOCH`).
 //! - [`readjpg`]: `dev/readjpg.c`, `encode.c` (JPEG header, ASCII85, the DCT passthrough).
 //! - [`readpics`]: `dev/readpics.c` and the `dev/read*.c` picture readers.
 //! - [`pdfpic`], [`pdfps`]: PDF pictures through the `hayro` crates (`pdftops` of `dev/readeps.c`).

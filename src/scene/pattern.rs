@@ -7,7 +7,7 @@
 //! the Fig origin at 100 %.
 //
 // Ported from fig2dev dev/psprolog.h (`FILL_PAT01` … `FILL_PAT22`)
-// (xfig licence, see LICENSE-xfig).
+// (xfig license, see LICENSE-xfig).
 
 use figbase::geom::{Point, Rect, FIG_PER_POINT};
 use std::f64::consts::PI;
@@ -89,7 +89,7 @@ fn seg(a: (f64, f64), b: (f64, f64)) -> Vec<(f64, f64)> {
     vec![a, b]
 }
 
-/// An arc in PostScript's convention: centre, radius, degrees counter-clockwise.
+/// An arc in PostScript's convention: center, radius, degrees counter-clockwise.
 fn arc(cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> Vec<(f64, f64)> {
     let n = 24;
     (0..=n)
@@ -276,7 +276,7 @@ pub fn tile(kind: i32) -> Option<Tile> {
         }
         // fishscales
         56 => {
-            let centres = [
+            let centers = [
                 (8.0, 9.0),
                 (8.0, 17.0),
                 (8.0, 25.0),
@@ -289,7 +289,7 @@ pub fn tile(kind: i32) -> Option<Tile> {
                 16.0,
                 8.0,
                 0.7,
-                centres.iter().map(|&(x, y)| arc(x, y, 11.0, 223.0, 317.0)).collect(),
+                centers.iter().map(|&(x, y)| arc(x, y, 11.0, 223.0, 317.0)).collect(),
             )
         }
         // small fishscales: rows of lower half circles, joined

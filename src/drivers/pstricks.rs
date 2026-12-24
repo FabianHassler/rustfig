@@ -1,12 +1,12 @@
 //! fig2dev's `pstricks` driver: the figure as PSTricks macros (`\psline`,
 //! `\psframe`, `\pscircle`, `\psarc`, `\rput` for texts, ...), with
-//! coordinates in centimetres relative to the figure's bounding box.
+//! coordinates in centimeters relative to the figure's bounding box.
 //! Arrowheads are drawn like Fig does (`-R 0`) or with PSTricks' own arrow
 //! ends; shades and tints are declared as `\newrgbcolor`s on first use.
 //! With `-p`, pictures that are not EPS are converted to EPS by fig2dev's own picture reader and EPS writer
 //! (C runs the external `bmeps`; we do not).
 //
-// Ported from fig2dev dev/genpstricks.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genpstricks.c (xfig license, see LICENSE-xfig).
 
 use std::f64::consts::PI;
 
@@ -142,7 +142,7 @@ const LONGEST_TRANSLATION: usize = 13;
 /// `Pic_convert_dir[245]`, less the room `-p` leaves.
 const MAX_CONVERT_DIR: usize = 243;
 
-/// The standard colours: PSTricks name, declared already, rgb.
+/// The standard colors: PSTricks name, declared already, rgb.
 const STD_COLORS: [(&str, bool, f64, f64, f64); NUM_STD_COLS] = [
     ("black", true, 0.00, 0.00, 0.00),
     ("blue", true, 0.00, 0.00, 1.00),
@@ -590,7 +590,7 @@ impl Pstricks {
         }
     }
 
-    // ----- colours -----
+    // ----- colors -----
 
     /// `setup_color_table`.
     fn setup_colors(&mut self, ctx: &Ctx) {
@@ -1566,7 +1566,7 @@ impl Driver for Pstricks {
                         ctx.mag = m;
                         ctx.font_size = f64::from(s);
                     }
-                    // C reads an uninitialised value if there is no number
+                    // C reads an uninitialized value if there is no number
                     _ => return Err("Scale must be between 8 and 12 inclusively.".to_string()),
                 }
             }

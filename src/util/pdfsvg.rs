@@ -5,7 +5,7 @@
 //! dashes), images and stencil masks stay vectors or embedded PNG data, and
 //! so do axial and radial shadings (as gradients) used as the fill of a
 //! path, provided they extend past both ends. Constant transparency of a
-//! colour becomes `fill-opacity` / `stroke-opacity`. A page that uses
+//! color becomes `fill-opacity` / `stroke-opacity`. A page that uses
 //! transparency groups, soft masks or blend modes, another kind of shading
 //! (function-based, meshes, shadings that don't extend, with a background
 //! or clip), a shading used as a stroke, or a tiling pattern, is drawn as
@@ -16,7 +16,7 @@
 //! corners. Every call into the PDF crates is guarded: a hostile file gives
 //! `None`, never a panic.
 //
-// Original code for fig2dev-rs (modelled on util/pdfps.rs).
+// Original code for fig2dev-rs (modeled on util/pdfps.rs).
 
 use super::pdfpic::{dash_ok, num, GlyphDefs, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use super::pdfps::sample_function;
@@ -38,7 +38,7 @@ const MAX_SVG_BYTES: usize = 128 << 20;
 const RASTER_SCALE: f64 = 3.0;
 /// Largest edge of that image, in pixels.
 const RASTER_EDGE: f64 = 4000.0;
-/// Every this many samples of a shading's colour function is a gradient stop.
+/// Every this many samples of a shading's color function is a gradient stop.
 const STOP_STRIDE: usize = 3;
 /// Most clip paths (and shadings) of one page.
 const MAX_DEFS: u32 = 1_000_000;
@@ -120,7 +120,7 @@ impl SvgDevice<'_> {
         format!("{}{kind}{}", self.prefix, self.defs)
     }
 
-    /// The colour of a plain paint and its opacity; `None` (and
+    /// The color of a plain paint and its opacity; `None` (and
     /// `unsupported`) for a paint SVG attributes can't express.
     fn color(&mut self, paint: &Paint<'_>) -> Option<(String, f32)> {
         let Paint::Color(c) = paint else {
@@ -213,7 +213,7 @@ impl SvgDevice<'_> {
 
     /// Fills a glyph `outline` (in glyph space, `transform` to the page's)
     /// by a `<use>` of its shared path; `false` when it can't (no shared
-    /// glyphs, a paint that is not a colour, a full table).
+    /// glyphs, a paint that is not a color, a full table).
     fn use_glyph(&mut self, outline: &BezPath, transform: Affine, paint: &Paint<'_>, rule: FillRule) -> bool {
         if !matches!(paint, Paint::Color(_)) {
             return false;
@@ -503,8 +503,8 @@ pub(crate) fn to_svg(p: &PdfPicture, id_prefix: &str, glyphs: Option<&mut GlyphD
             num(h)
         )
     };
-    // the vector markup has the page's own colours; a greyed picture is
-    // rendered (in grey) instead
+    // the vector markup has the page's own colors; a grayed picture is
+    // rendered (in gray) instead
     let device = if p.is_gray() {
         None
     } else {
@@ -601,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn grey_pictures_are_rendered() {
+    fn gray_pictures_are_rendered() {
         let p = PdfPicture::open(sample_pdf()).expect("opens").grayed();
         let s = to_svg(&p, "t_", None).expect("converts");
         assert!(s.raster && s.svg.contains("data:image/png;base64,"));

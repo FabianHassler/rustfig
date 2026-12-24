@@ -24,7 +24,7 @@ fn ctx() -> Option<Ctx> {
     })
 }
 
-/// The colour of each pixel.
+/// The color of each pixel.
 fn pixels(pic: &Pic) -> Vec<[u8; 3]> {
     if pic.numcols > 256 {
         pic.bitmap.chunks(3).map(|c| [c[0], c[1], c[2]]).collect()

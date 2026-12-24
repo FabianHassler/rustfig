@@ -5,7 +5,7 @@
 //! `-` (a hole) count; a word after the sign names a group, and groups are
 //! filled in the alphabetical order of their names. Comments starting with
 //! `width`, `height` or `center` on a polyline set the reference width,
-//! height or centre. A comment that starts with anything else (but a
+//! height or center. A comment that starts with anything else (but a
 //! blank) is an error. Polylines, polygons, boxes, rounded boxes, arcs and
 //! ellipses become polygons; the polygons of each group are cut by
 //! horizontal scan lines through every vertex and crossing, and the runs
@@ -14,7 +14,7 @@
 //! The C driver sorts with the C library's `qsort`, which is not stable;
 //! [`qsort`] reproduces the BSD `qsort` of macOS, so that ties are broken
 //! as there.
-// Ported from fig2dev dev/genshape.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genshape.c (xfig license, see LICENSE-xfig).
 
 use std::f64::consts::PI;
 

@@ -255,7 +255,7 @@ fn splines_of_fig_3_2_become_lines() {
 }
 
 #[test]
-fn invalid_colour_numbers_become_default() {
+fn invalid_color_numbers_become_default() {
     let c = ok_with(
         "#FIG 2\n1200 2\n2 1 1 1 -502350 50 0 0 0. 0 0\n0 0 100 100 9999 0\n",
         &["Invalid color number -502350 at line 3, using default color."],
@@ -269,7 +269,7 @@ fn invalid_colour_numbers_become_default() {
 }
 
 #[test]
-fn colour_definitions() {
+fn color_definitions() {
     let (r, m, ctx) = read(&top(
         "0 32 #ff0000\n0 7 #000000\n0 33 #1g0000\n0 34 #-10000\n2 1 0 1 32 7 50 -1 -1 0.0 0 0 -1 0 0 2\n 0 0 1 1\n0 35 #000000\n",
     ));
@@ -284,7 +284,7 @@ fn colour_definitions() {
         ]
     );
     assert_eq!(ctx.user_colors.len(), 1);
-    // The transparent colour may be a user colour.
+    // The transparent color may be a user color.
     let src = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n40\n1200 2\n0 40 #0a0b0c\n";
     let (r, _, ctx) = read(src);
     r.unwrap();

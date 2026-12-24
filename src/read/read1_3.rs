@@ -1,7 +1,7 @@
 //! fig2dev's reader of Fig 1.3 files (`read1_3.c`): a header line, then
 //! objects as free-format numbers, lines and splines ending at `9999`.
 //
-// Ported from fig2dev read1_3.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev read1_3.c (xfig license, see LICENSE-xfig).
 
 use super::{common_invalid, ellipse_invalid, text_invalid, Reader, R};
 use crate::object::*;

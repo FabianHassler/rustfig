@@ -102,7 +102,7 @@ fn metafont_shaded_polyline_and_turned_ellipse() {
 fn ge_splines_are_scaled_like_lines() {
     use fig2dev::object::{Compound, Point, Spline};
     // The reader turns splines into lines first, so the driver is called
-    // directly: 1200 Fig units at 1200 ppi are 254 tenths of a millimetre
+    // directly: 1200 Fig units at 1200 ppi are 254 tenths of a millimeter
     // (genge.c wrote splines in Fig units).
     let mut ctx = fig2dev::Ctx {
         lang: "ge".into(),

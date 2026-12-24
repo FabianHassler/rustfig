@@ -8,7 +8,7 @@
 //! flattened to polylines. Text that C writes with `niceLine` is wrapped
 //! after 80 columns outside double quotes.
 //
-// Ported from fig2dev dev/gentk.c, dev/genptk.c and dev/tkpattern.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gentk.c, dev/genptk.c and dev/tkpattern.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::RGB_COLORS;
 use std::f64::consts::PI;
@@ -317,7 +317,7 @@ impl Tk {
                 .copied()
                 .unwrap_or(0);
         }
-        // C reads past the table for a colour the file doesn't define.
+        // C reads past the table for a color the file doesn't define.
         let Some(u) = usize::try_from(idx - 32).ok().and_then(|i| ctx.user_colors.get(i)) else {
             return 0;
         };
@@ -379,7 +379,7 @@ impl Tk {
         let v = v * (96. / 80.);
         let r = round;
         let one = 1;
-        // For v <= 0 C passes an uninitialised buffer to niceLine; nothing
+        // For v <= 0 C passes an uninitialized buffer to niceLine; nothing
         // is written here.
         if v <= 0.0 || v.is_nan() {
             return;

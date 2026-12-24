@@ -10,13 +10,13 @@
 //! polylines approximating an X-spline through an octagon. Arrowheads
 //! are polygons, or LaTeX vectors with `-R`/`-r`. Fills set a `\color`
 //! in a scope of their own; patterns are not supported (25 % of the pen
-//! colour instead).
+//! color instead).
 //!
 //! fig2dev computes many coordinates as `round(a*b)` or `a*b + c`, which
 //! clang contracts into fused multiply-adds; the port uses `mul_add` in
 //! the same places, so that the output matches fig2dev's byte for byte.
 //
-// Ported from fig2dev dev/genpict2e.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genpict2e.c (xfig license, see LICENSE-xfig).
 
 use std::f64::consts::PI;
 
@@ -485,7 +485,7 @@ impl Pict2e {
         }
     }
 
-    /// `get_rgbcolor`: 8-bit channels of colour `c`.
+    /// `get_rgbcolor`: 8-bit channels of color `c`.
     fn get_rgbcolor(ctx: &Ctx, c: i32) -> (i32, i32, i32) {
         if c < NUM_STD_COLS as i32 {
             let v = usize::try_from(c)
@@ -504,7 +504,7 @@ impl Pict2e {
         (i32::from(u.r as u16), i32::from(u.g as u16), i32::from(u.b as u16))
     }
 
-    /// `close_scope`: closes a colour scope, which also scopes the line
+    /// `close_scope`: closes a color scope, which also scopes the line
     /// thickness.
     fn close_scope(&mut self, out: &mut Out) {
         if self.verbose {
@@ -570,7 +570,7 @@ impl Pict2e {
     }
 
     /// `set_fillcolor`: a shade between 0 and NUMSHADES - 1 mixes the
-    /// colour with black, above with white (a tint); black and white have
+    /// color with black, above with white (a tint); black and white have
     /// their shades and tints swapped.
     fn set_fillcolor(&mut self, out: &mut Out, ctx: &mut Ctx, mut col: i32, mut shade: i32, pen_color: i32) {
         if shade < 0 {
@@ -586,13 +586,13 @@ impl Pict2e {
                 shade = NUMSHADES - 1 + 3 * NUMTINTS / 4;
             }
         }
-        // pure colours
+        // pure colors
         if shade == NUMSHADES - 1 {
             self.set_color(out, ctx, col);
             self.cur_shade = shade;
             return;
         }
-        // an unknown colour can not be shaded or tinted
+        // an unknown color can not be shaded or tinted
         if col == DEFAULT {
             col = if self.default_color == DEFAULT {
                 BLACK_COLOR
@@ -638,7 +638,7 @@ impl Pict2e {
             );
             return;
         }
-        // shaded and tinted colours
+        // shaded and tinted colors
         self.cur_color = col;
         self.cur_shade = shade;
         let (r, g, b) = Self::get_rgbcolor(ctx, col);
@@ -1488,7 +1488,7 @@ impl Pict2e {
             return;
         }
 
-        // two or more points; the colour might be set uselessly for a too
+        // two or more points; the color might be set uselessly for a too
         // short line with arrowheads and zero line thickness
         self.set_color(out, ctx, l.pen_color);
 
@@ -1751,7 +1751,7 @@ impl Pict2e {
 
     /// `put_patternarc`: a non-solid arc, as a polyline that approximates
     /// a circle, cut at the arc's angle `da` (radians, positive), rotated
-    /// to start at `angle1` and moved to the centre `c`.
+    /// to start at `angle1` and moved to the center `c`.
     #[allow(clippy::too_many_arguments)]
     fn put_patternarc(&mut self, out: &mut Out, ctx: &mut Ctx, c: Point, rad: f64, da: f64, angle1: f64, a: &Arc) {
         let (u, controls) = get_xsplinepoints(1.025821);
@@ -1887,7 +1887,7 @@ impl Driver for Pict2e {
         match opt {
             // border margin around the figure
             'b' => self.border_margin = atoi(a),
-            // default colour
+            // default color
             'C' => self.default_color = atoi(a),
             'e' => self.epiccompatible = false,
             'F' => self.select_fontname = false,
@@ -2169,7 +2169,7 @@ impl Driver for Pict2e {
         // For compatibility with eepic (\usepackage{pict2e,epic,eepic}),
         // avoid \circle*: pict2e ignores the line thickness and just fills
         // the circle, eepic fills it and strokes the outline. XeTeX seems
-        // to have problems setting the colour of the eepic macros, so avoid
+        // to have problems setting the color of the eepic macros, so avoid
         // \circle too.
         if self.verbose {
             out.puts("%\n% Fig ELLIPSE object\n%\n");
@@ -2288,7 +2288,7 @@ impl Driver for Pict2e {
     }
 
     fn end(&mut self, ctx: &mut Ctx, out: &mut Out) -> Result<i32, String> {
-        // close a colour scope that may be open
+        // close a color scope that may be open
         self.set_color(out, ctx, DEFAULT);
         // line caps and joins reach beyond } and \end{picture}: reset them
         self.set_linecap(out, ctx, BUTTCAP);

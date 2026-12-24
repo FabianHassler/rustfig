@@ -6,7 +6,7 @@
 //! computes them, including its integer truncations, so that the drivers'
 //! output matches fig2dev's.
 //
-// Ported from fig2dev bound.c, bound.h and localmath.c (xfig licence, see
+// Ported from fig2dev bound.c, bound.h and localmath.c (xfig license, see
 // LICENSE-xfig).
 
 use crate::object::{
@@ -155,7 +155,7 @@ fn angle_of(c: DPoint, q: Point) -> f64 {
 }
 
 /// `arc_bound`: the arc's three points, the axis extremes it passes, the
-/// centre of a pie wedge, and its arrowheads.
+/// center of a pie wedge, and its arrowheads.
 pub fn arc_bound(ctx: &Ctx, arc: &Arc) -> Bounds {
     let [p0, p1, p2] = arc.point;
     let c = arc.center;
@@ -201,7 +201,7 @@ pub fn arc_bound(ctx: &Ctx, arc: &Arc) -> Bounds {
     if passes(TWO_SEVENTY_DEG) {
         by = bottom;
     }
-    // a pie wedge contains its centre
+    // a pie wedge contains its center
     if arc.type_ == T_PIE_WEDGE_ARC {
         sx = sx.min(trunc(c.x));
         bx = bx.max(trunc(c.x));
@@ -937,7 +937,7 @@ mod tests {
         // a quarter from axis to axis: the axes count, one unit out
         let a = arc((0.0, 0.0), [(1000, 0), (707, -707), (0, -1000)], 1);
         assert_eq!(arc_bound(&c, &a), (0, -1001, 1001, 0));
-        // a pie wedge contains its centre
+        // a pie wedge contains its center
         let mut a = arc((0.0, 0.0), [(1000, -100), (900, -400), (700, -700)], 1);
         a.type_ = T_PIE_WEDGE_ARC;
         assert_eq!(arc_bound(&c, &a), (0, -700, 1000, 0));

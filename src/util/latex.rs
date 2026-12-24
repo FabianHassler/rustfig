@@ -1,19 +1,19 @@
-//! `dev/genlatex.h`: the colour switching of the LaTeX driver
+//! `dev/genlatex.h`: the color switching of the LaTeX driver
 //! (`set_color`, `reset_color`), declared there and defined in genlatex.c.
-//! fig2dev is built with `LATEX2E_GRAPHICS` by default, so colours are
+//! fig2dev is built with `LATEX2E_GRAPHICS` by default, so colors are
 //! written with `\color[rgb]{…}`.
 //!
-//! C keeps the last colour in a static (`lastcolor`); here it lives in
+//! C keeps the last color in a static (`lastcolor`); here it lives in
 //! [`LatexColor`], which the driver keeps in its state.
 //
-// Ported from fig2dev dev/genlatex.h, dev/genlatex.c (xfig licence, see
+// Ported from fig2dev dev/genlatex.h, dev/genlatex.c (xfig license, see
 // LICENSE-xfig).
 
 use crate::fprintf;
 use crate::gendev::{Ctx, NUM_STD_COLS};
 use crate::Out;
 
-/// The 32 standard colours as LaTeX rgb triples (genlatex.c `colors[]`).
+/// The 32 standard colors as LaTeX rgb triples (genlatex.c `colors[]`).
 pub const LATEX_STD_COLORS: [&str; NUM_STD_COLS] = [
     "0,0,0",     // black
     "0,0,1",     // blue
@@ -49,10 +49,10 @@ pub const LATEX_STD_COLORS: [&str; NUM_STD_COLS] = [
     "1,.84,0",   // gold
 ];
 
-/// The colour state of `set_color` / `reset_color` (`lastcolor`).
+/// The color state of `set_color` / `reset_color` (`lastcolor`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LatexColor {
-    /// The colour switched to, −1 for none.
+    /// The color switched to, −1 for none.
     pub lastcolor: i32,
 }
 
@@ -63,8 +63,8 @@ impl Default for LatexColor {
 }
 
 impl LatexColor {
-    /// `set_color(col)`: opens a group (unless one is open, nested colours
-    /// are not supported) and switches to colour `col`; nothing for −1.
+    /// `set_color(col)`: opens a group (unless one is open, nested colors
+    /// are not supported) and switches to color `col`; nothing for −1.
     pub fn set_color(&mut self, out: &mut Out, ctx: &Ctx, col: i32) {
         if col == -1 {
             return;
@@ -76,9 +76,9 @@ impl LatexColor {
         if let Some(s) = std {
             fprintf!(out, "\\color[rgb]{{{}}}", s);
         } else {
-            // As C: the reader numbers user colours 32 + index in order of
+            // As C: the reader numbers user colors 32 + index in order of
             // definition, so `col` indexes `user_colors` (not the number the
-            // file gave the colour). C reads out of bounds for a missing
+            // file gave the color). C reads out of bounds for a missing
             // one; black here.
             let (r, g, b) = usize::try_from(col - NUM_STD_COLS as i32)
                 .ok()
@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(lc.lastcolor, -1);
     }
 
-    /// User colours are looked up by definition order (32 + index), not by
+    /// User colors are looked up by definition order (32 + index), not by
     /// the number the file gave them (reference: fig2dev -L latex).
     #[test]
     fn user_colors_by_definition_order() {

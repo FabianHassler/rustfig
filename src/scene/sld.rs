@@ -3,22 +3,22 @@
 //! fig2dev pipes ghostscript's `ppmraw` output into `ppmtoacad -quiet`
 //! (genbitmaps.c). Here the rasteriser's pixels are encoded as netpbm's
 //! `ppmtoacad` does without `-dxb`, `-poly`, `-background`, `-aspect` or
-//! `-8` (fig2dev passes none): the slide header, each colour mapped to the
-//! nearest of AutoCAD's 256 colours, black (colour 0) left to the screen
-//! background, and one vector per horizontal run of equal colour.
+//! `-8` (fig2dev passes none): the slide header, each color mapped to the
+//! nearest of AutoCAD's 256 colors, black (color 0) left to the screen
+//! background, and one vector per horizontal run of equal color.
 //
 // Ported from fig2dev dev/genbitmaps.c and netpbm converter/ppm/ppmtoacad.c
 // (John Walker, Autodesk; permission to use, copy, modify and distribute
-// without conditions or restrictions; see NOTICE; xfig licence, see
+// without conditions or restrictions; see NOTICE; xfig license, see
 // LICENSE-xfig).
 
 use std::collections::HashMap;
 
-/// netpbm's `MAXHIST`: more colours than this and the colour depth is
+/// netpbm's `MAXHIST`: more colors than this and the color depth is
 /// halved until the image fits.
 const MAXHIST: usize = 32767;
 
-/// netpbm's `autocad.h`: AutoCAD's 256 standard colours as RGB.
+/// netpbm's `autocad.h`: AutoCAD's 256 standard colors as RGB.
 pub const ACAD_COLORS: [[u8; 3]; 256] = [
     [0, 0, 0],
     [255, 0, 0],
@@ -292,7 +292,7 @@ pub fn sld(rgb: &[u8], w: u32, h: u32, max_bytes: usize) -> Result<Vec<u8>, Stri
     let mut px: Vec<[u8; 3]> = super::raster::try_with_capacity(w * h)?;
     px.extend(rgb.as_chunks::<3>().0.iter().take(w * h).copied());
 
-    // ppm_computecolorhist fails above MAXHIST colours; ppmtoacad then
+    // ppm_computecolorhist fails above MAXHIST colors; ppmtoacad then
     // halves maxval (PPM_DEPTH) and tries again.
     let mut maxval: u32 = 255;
     loop {
@@ -315,7 +315,7 @@ pub fn sld(rgb: &[u8], w: u32, h: u32, max_bytes: usize) -> Result<Vec<u8>, Stri
         maxval = new;
     }
 
-    // Each distinct colour to its nearest AutoCAD colour (first wins ties).
+    // Each distinct color to its nearest AutoCAD color (first wins ties).
     let mut cache: HashMap<[u8; 3], u8> = HashMap::new();
     let mut mapped: Vec<u8> = super::raster::try_with_capacity(px.len())?;
     for p in &px {
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(words(&b[21..23]), [1]);
         assert_eq!(u32::from_le_bytes([b[23], b[24], b[25], b[26]]), 20_000_000);
         assert_eq!(words(&b[27..31]), [2, 0x1234]);
-        // colour 1, vector (0,1)-(1,1); colour 5, vector (0,0)-(2,0); end.
+        // color 1, vector (0,1)-(1,1); color 5, vector (0,0)-(2,0); end.
         assert_eq!(words(&b[31..]), [0xFF01, 0, 1, 1, 1, 0xFF05, 0, 0, 2, 0, 0xFC00]);
     }
 
@@ -437,8 +437,8 @@ mod tests {
     }
 
     #[test]
-    fn nearest_colour_first_wins() {
-        // Mid grey: 118 (index 251) is nearer than 84 or 152.
+    fn nearest_color_first_wins() {
+        // Mid gray: 118 (index 251) is nearer than 84 or 152.
         let b = sld(&[120, 120, 120], 1, 1, usize::MAX).unwrap();
         assert_eq!(words(&b[31..]), [0xFF00 | 251, 0, 0, 0, 0, 0xFC00]);
     }
@@ -455,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn more_than_maxhist_colours_halve_the_depth() {
+    fn more_than_maxhist_colors_halve_the_depth() {
         let mut rgb = Vec::new();
         for i in 0..40000u32 {
             rgb.extend_from_slice(&[(i % 256) as u8, ((i / 256) % 256) as u8, (i / 65536 * 90) as u8 + 3]);
@@ -474,7 +474,7 @@ mod tests {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (seed >> 24) as u8
         };
-        // A patterned image, and noise with more than 32,767 colours.
+        // A patterned image, and noise with more than 32,767 colors.
         let mut smooth = Vec::new();
         for i in 0..64u32 * 48 {
             smooth.extend_from_slice(&[(i * 7 % 256) as u8, (i * 13 % 200) as u8, (i / 5 % 256) as u8]);

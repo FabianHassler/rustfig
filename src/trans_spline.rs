@@ -3,7 +3,7 @@
 //! SIGGRAPH '95) as polylines. fig2dev's reader turns every Fig 3.2
 //! spline into a line this way; some drivers convert their own shapes.
 //
-// Ported from fig2dev trans_spline.c and trans_spline.h (xfig licence, see
+// Ported from fig2dev trans_spline.c and trans_spline.h (xfig license, see
 // LICENSE-xfig).
 
 use crate::object::{

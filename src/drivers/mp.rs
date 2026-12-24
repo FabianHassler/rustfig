@@ -9,7 +9,7 @@
 //! `-i file` a file to `\input`, `-p n` a `prologues:=n;` line, `-M` layers.
 //! Other options are accepted and only listed in the output's comment.
 //
-// Ported from fig2dev dev/genmp.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genmp.c (xfig license, see LICENSE-xfig).
 
 use crate::bound::{calc_arrow, compute_arcarrow_angle};
 use crate::gendev::{print_comments, Ctx, Driver, NUM_STD_COLS, PACKAGE_VERSION};
@@ -45,7 +45,7 @@ const XFIGPSFONTS: [&str; 35] = [
 /// TeX names of the LaTeX fonts (`xfiglatexfonts`).
 const XFIGLATEXFONTS: [&str; 6] = ["cmr10", "cmr10", "cmbx10", "cmti10", "cmss10", "cmtt10"];
 
-/// The standard colours as MetaPost colours (`xfigcolors`).
+/// The standard colors as MetaPost colors (`xfigcolors`).
 const XFIGCOLORS: [&str; NUM_STD_COLS] = [
     "(0.00,0.00,0.00)",
     "(0.00,0.00,1.00)",
@@ -157,7 +157,7 @@ fn atoi(s: &str) -> i64 {
     t.get(..i).and_then(|n| n.parse::<i64>().ok()).unwrap_or(0)
 }
 
-/// The pen colour (`genmp_pencolor`).
+/// The pen color (`genmp_pencolor`).
 fn pencolor(ctx: &Ctx, c: i32) -> String {
     if c > 0 && c < NUM_STD_COLS as i32 {
         XFIGCOLORS
@@ -182,8 +182,8 @@ fn pencolor(ctx: &Ctx, c: i32) -> String {
     }
 }
 
-/// The fill colour (`genmp_fillcolor`): a shade of black or a tint of
-/// the colour, by mixing in white.
+/// The fill color (`genmp_fillcolor`): a shade of black or a tint of
+/// the color, by mixing in white.
 fn fillcolor(ctx: &Ctx, c: i32, s: i32) -> String {
     // C tests `c == 0`; the default color (-1) is black as well, and its
     // shades came out as a tint of black

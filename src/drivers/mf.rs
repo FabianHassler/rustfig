@@ -7,7 +7,7 @@
 //! comment, `-p scale` the pen scale, `-t top` the top y, and the bounds
 //! `-x`, `-X`, `-y`, `-Y` (inches).
 //
-// Ported from fig2dev dev/genmf.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genmf.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::{atof, print_comments, Ctx, Driver, PACKAGE_VERSION};
 use crate::object::{Arc, Compound, Ellipse, Line, Point, Spline, Text, BLACK_FILL};

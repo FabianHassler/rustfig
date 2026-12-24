@@ -2,12 +2,12 @@
 //!
 //! Every option fig2dev accepts for a language RustFig writes is listed
 //! here with its key (the name `file.export` takes in `options`), its
-//! fig2dev letter, and whether RustFig honours it yet. Unknown keys and
+//! fig2dev letter, and whether RustFig honors it yet. Unknown keys and
 //! options not ported yet are errors, so nothing is silently ignored.
 //
 // Ported from fig2dev fig2dev.c (`get_args`, `help_msg`, `depth_option`,
 // `depth_filter`), dev/genps.c (`gen_ps_eps_option`), dev/genpdf.c,
-// dev/genbitmaps.c and dev/gensvg.c (`*_option`) (xfig licence, see
+// dev/genbitmaps.c and dev/gensvg.c (`*_option`) (xfig license, see
 // LICENSE-xfig).
 
 use crate::languages::Language;
@@ -22,7 +22,7 @@ pub enum Arg {
     Number,
     /// Free text.
     Text,
-    /// An X11 colour name or `#rrggbb`.
+    /// An X11 color name or `#rrggbb`.
     Color,
     /// fig2dev's depth list: `+list` keeps, `-list` drops (`+10,40:50`).
     Depths,
@@ -32,7 +32,7 @@ pub enum Arg {
     Font,
 }
 
-/// Whether RustFig honours an option.
+/// Whether RustFig honors an option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Support {
     Ported,
@@ -327,12 +327,12 @@ pub struct DriverOptions {
     pub smoothing: Option<u32>,
     /// JPEG quality, 1 to 100 (`-q`; fig2dev's default is 75).
     pub quality: Option<u8>,
-    /// The GIF transparent colour (`-t`); without it, the figure's own.
+    /// The GIF transparent color (`-t`); without it, the figure's own.
     pub transparent: Option<Rgb>,
     /// `-A`: an ASCII (EPSI) preview.
     pub ascii_preview: bool,
     /// `-T` (false) or `-C` (true, the last of them): a TIFF preview in a
-    /// DOS EPS header, monochrome or colour.
+    /// DOS EPS header, monochrome or color.
     pub tiff_preview: Option<bool>,
     /// `-B` or `-R` (the last of them): the bounding box text, and whether
     /// `-B` was given at any time (it makes the coordinates absolute, and

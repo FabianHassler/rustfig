@@ -2,7 +2,7 @@
 //! Export panel offers, in its order, with the status of its port.
 //
 // Ported from xfig src/mode.c (`lang_items`, `lang_texts`) and the default
-// file suffixes in src/w_export.c (xfig licence, see LICENSE-xfig).
+// file suffixes in src/w_export.c (xfig license, see LICENSE-xfig).
 
 /// How RustFig writes a language today.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

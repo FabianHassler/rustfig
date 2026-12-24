@@ -15,7 +15,7 @@
 //! the caller says so).
 //
 // Ported from fig2dev dev/readeps.c (`pdftops`: the command's role) (xfig
-// licence, see LICENSE-xfig).
+// license, see LICENSE-xfig).
 
 use super::pdfpic::{dash_ok, num, GlyphDefs, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
@@ -143,7 +143,7 @@ impl<'g> PsDevice<'g> {
 
     /// Fills a glyph `outline` (in glyph space, `transform` to the page's)
     /// by its shared procedure; `false` when it can't (no shared glyphs, a
-    /// paint that is not a colour, a full table).
+    /// paint that is not a color, a full table).
     fn fill_glyph(&mut self, outline: &BezPath, transform: Affine, paint: &Paint<'_>, rule: FillRule) -> bool {
         if !matches!(paint, Paint::Color(_)) {
             return false;

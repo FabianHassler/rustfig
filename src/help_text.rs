@@ -1,6 +1,6 @@
 //! The text of fig2dev's `-h` (fig2dev.c `help_msg`), word for word.
 
-// Ported from fig2dev fig2dev.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev fig2dev.c (xfig license, see LICENSE-xfig).
 
 /// General options after the language list (printed for every language).
 pub const GENERAL: &str = r####"  -h          print this message, fig2dev version number and exit

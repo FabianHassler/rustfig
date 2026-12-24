@@ -144,7 +144,7 @@ fn elements_as_gensvg_writes_them() {
         ),
         "{svg}"
     );
-    // A circle with no outline, filled with half of colour 4 (red).
+    // A circle with no outline, filled with half of color 4 (red).
     assert!(
         svg.contains("<!-- Circle -->\n<circle cx=\"1000\" cy=\"1000\" r=\"200\" fill=\"#7f0000\"/>\n"),
         "{svg}"

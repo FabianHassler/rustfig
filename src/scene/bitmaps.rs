@@ -9,7 +9,7 @@
 //! with the `image` crate, PPM, PCX, XBM and XPM by hand. Images without
 //! an alpha channel are composed over white, as ghostscript's are.
 //
-// Ported from fig2dev dev/genbitmaps.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genbitmaps.c (xfig license, see LICENSE-xfig).
 
 use super::raster::Pixmap;
 use super::ExportFormat;
@@ -25,7 +25,7 @@ pub const DEFAULT_JPEG_QUALITY: u8 = 75;
 pub struct Encoding {
     /// JPEG quality, 1 to 100.
     pub quality: u8,
-    /// Pixels of exactly this colour are transparent in a GIF
+    /// Pixels of exactly this color are transparent in a GIF
     /// (`ppmtogif -transparent=`).
     pub transparent: Option<Rgb>,
     /// The output resolution in pixels per inch (no format records it now:
@@ -84,7 +84,7 @@ pub fn encode(format: ExportFormat, pm: &Pixmap, enc: &Encoding) -> Result<Vec<u
 pub fn rgb_over_white(pm: &Pixmap) -> Result<Vec<u8>, String> {
     let mut out = super::raster::try_with_capacity(pm.data().len() / 4 * 3)?;
     for &[r, g, b, a] in pm.data().as_chunks::<4>().0 {
-        // Premultiplied colour over white: c + (1 − a) · 255.
+        // Premultiplied color over white: c + (1 − a) · 255.
         let rest = 255 - a;
         out.extend_from_slice(&[r.saturating_add(rest), g.saturating_add(rest), b.saturating_add(rest)]);
     }
@@ -101,7 +101,7 @@ fn gif(rgb: &[u8], w: u32, h: u32, transparent: Option<Rgb>) -> Result<Vec<u8>, 
     let mut out = Vec::new();
     {
         // Speed 10: the gif crate's quantiser is slow at its best quality;
-        // figures with at most 256 colours keep them exactly anyway.
+        // figures with at most 256 colors keep them exactly anyway.
         let mut e = image::codecs::gif::GifEncoder::new_with_speed(&mut out, 10);
         e.encode(&rgba, w, h, image::ExtendedColorType::Rgba8)
             .map_err(|err| format!("GIF: {err}"))?;
@@ -116,9 +116,9 @@ fn ppm(rgb: &[u8], w: u32, h: u32) -> Vec<u8> {
     out
 }
 
-/// PCX version 5 as `ppmtopcx` writes it: images of at most 16 colours in
+/// PCX version 5 as `ppmtopcx` writes it: images of at most 16 colors in
 /// bit planes with the palette in the header (one to four planes), at most
-/// 256 colours as 8-bit indices with the palette after the data, else 24
+/// 256 colors as 8-bit indices with the palette after the data, else 24
 /// bits in three planes. Scan lines are not padded to an even length, and
 /// the header's resolution is the image size, as in netpbm. (The palette is
 /// in order of first use; netpbm's follows its hash table.)
@@ -129,7 +129,7 @@ fn pcx(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     if w16 == 0 || h16 == 0 {
         return Err("image would be empty".into());
     }
-    // The distinct colours, in order of first use, up to 257.
+    // The distinct colors, in order of first use, up to 257.
     let mut index: HashMap<[u8; 3], u8> = HashMap::new();
     let mut palette: Vec<[u8; 3]> = Vec::new();
     let mut many = false;
@@ -150,7 +150,7 @@ fn pcx(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     } else if palette.len() > 16 {
         (8, 1, w)
     } else {
-        // 1 or 2 colours: one plane; 3 or 4: two; up to 16: four at most.
+        // 1 or 2 colors: one plane; 3 or 4: two; up to 16: four at most.
         let planes = match palette.len() {
             0..=2 => 1,
             3..=4 => 2,
@@ -175,7 +175,7 @@ fn pcx(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     out.push(0); // reserved
     out.push(planes);
     out.extend_from_slice(&bpl16.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes()); // colour palette
+    out.extend_from_slice(&1u16.to_le_bytes()); // color palette
     out.extend_from_slice(&[0; 58]); // screen size and filler
     let mut plane = Vec::with_capacity(bpl);
     for row in rgb.chunks_exact((w * 3).max(1)) {
@@ -231,17 +231,17 @@ fn pcx_rle(line: &[u8], out: &mut Vec<u8>) {
     }
 }
 
-/// `ppmtopgm`'s grey (`(77 r + 150 g + 29 b + 128) / 256`).
+/// `ppmtopgm`'s gray (`(77 r + 150 g + 29 b + 128) / 256`).
 fn gray(p: &[u8; 3]) -> i64 {
     let [r, g, b] = p.map(i64::from);
     (77 * r + 150 * g + 29 * b + 128) >> 8
 }
 
 /// `pgmtopbm`'s Floyd-Steinberg dithering (its default): the rows run
-/// alternately left to right and back, a pixel is white when the grey plus
+/// alternately left to right and back, a pixel is white when the gray plus
 /// the error carried to it reaches the middle, and the error goes 7/16 to
 /// the next pixel, 3/16, 5/16 and 1/16 to the row below. (netpbm starts
-/// from random errors, so its pixels in grey areas differ from run to run;
+/// from random errors, so its pixels in gray areas differ from run to run;
 /// here the errors start at zero.) Black is true.
 fn dither(rgb: &[u8], w: usize, h: usize) -> Vec<bool> {
     const SCALE: i64 = 1024;
@@ -312,16 +312,16 @@ fn xbm(rgb: &[u8], w: u32, h: u32) -> String {
     s
 }
 
-/// Characters naming XPM colours: printable ASCII without `"` and `\`.
+/// Characters naming XPM colors: printable ASCII without `"` and `\`.
 const XPM_CHARS: &[u8] =
     b"!#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~";
 
 /// Largest XPM or SLD file written, in bytes: a photo as text is hundreds of megabytes.
 pub(crate) const MAX_TEXT_BYTES: usize = 256 << 20;
-/// Most colours an XPM file lists.
+/// Most colors an XPM file lists.
 const MAX_XPM_COLORS: usize = 1 << 20;
 
-/// X11 pixmap (XPM 3), colours in order of first use.
+/// X11 pixmap (XPM 3), colors in order of first use.
 fn xpm(rgb: &[u8], w: u32, h: u32) -> Result<String, String> {
     xpm_capped(rgb, w, h, MAX_TEXT_BYTES)
 }
@@ -459,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn gif_transparent_colour() {
+    fn gif_transparent_color() {
         let e = Encoding {
             transparent: Some(Rgb::WHITE),
             ..Encoding::default()
@@ -552,12 +552,12 @@ mod tests {
 
     #[test]
     fn pcx_round_trips() {
-        // Three colours: two bit planes, the palette in the header.
+        // Three colors: two bit planes, the palette in the header.
         let b = enc(ExportFormat::Pcx);
         assert_eq!(&b[..4], &[0x0a, 5, 1, 1]);
         assert_eq!(b[65], 2);
         check_exact(&read_pcx(&b));
-        // 20 colours: 8 bits with the palette behind the data; many more:
+        // 20 colors: 8 bits with the palette behind the data; many more:
         // 24 bits in three planes. Lines are not padded.
         let mut pm = Pixmap::new(37, 20).unwrap();
         for (i, p) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -595,8 +595,8 @@ mod tests {
         let s = String::from_utf8(enc(ExportFormat::Xbm)).unwrap();
         assert!(s.starts_with("#define noname_width 11\n#define noname_height 5\nstatic char noname_bits[] = {\n"));
         // Black and white only: no dithering. Two bytes per row, the dark
-        // (ppmtopgm grey 77 of red, so dithered to about a third) pixels
-        // aside, the blue pixel (grey 29) is black.
+        // (ppmtopgm gray 77 of red, so dithered to about a third) pixels
+        // aside, the blue pixel (gray 29) is black.
         let bytes = xbm_bytes(&sample());
         assert_eq!(bytes.len(), 10);
         let mut black = Pixmap::new(11, 2).unwrap();
@@ -615,13 +615,13 @@ mod tests {
     }
 
     #[test]
-    fn xbm_dithers_grey_like_pgmtopbm() {
-        // Mid grey (128 of 255) comes out about half black.
+    fn xbm_dithers_gray_like_pgmtopbm() {
+        // Mid gray (128 of 255) comes out about half black.
         let mut pm = Pixmap::new(64, 8).unwrap();
         pm.fill(Color::from_rgba8(128, 128, 128, 255));
         let ones: u32 = xbm_bytes(&pm).iter().map(|b| b.count_ones()).sum();
         assert!((200..=312).contains(&ones), "{ones} of 512");
-        // Light grey is mostly white, dark grey mostly black.
+        // Light gray is mostly white, dark gray mostly black.
         pm.fill(Color::from_rgba8(230, 230, 230, 255));
         let light: u32 = xbm_bytes(&pm).iter().map(|b| b.count_ones()).sum();
         pm.fill(Color::from_rgba8(30, 30, 30, 255));
@@ -630,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn xpm_lists_colours_and_pixels() {
+    fn xpm_lists_colors_and_pixels() {
         let s = String::from_utf8(enc(ExportFormat::Xpm)).unwrap();
         let strings: Vec<&str> = s.lines().filter_map(|l| l.split('"').nth(1)).collect();
         assert_eq!(strings[0], "11 5 3 1");
@@ -641,7 +641,7 @@ mod tests {
     }
 
     #[test]
-    fn xpm_uses_more_characters_for_many_colours() {
+    fn xpm_uses_more_characters_for_many_colors() {
         let mut pm = Pixmap::new(200, 1).unwrap();
         for (i, p) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
             p.copy_from_slice(&[i as u8, 0, 0, 255]);

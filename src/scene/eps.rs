@@ -6,7 +6,7 @@
 //
 // The picture embedding is ported from fig2dev dev/genps.c (`genps_line`,
 // picture branch) and dev/readeps.c (`read_eps`); the page structure of
-// `to_ps` from `genps_start` and `genps_end` (xfig licence, see
+// `to_ps` from `genps_start` and `genps_end` (xfig license, see
 // LICENSE-xfig). The UTF-8 text path (CMap, `composefont`, `-UTF-8` fonts)
 // is ported from genps.c (`note_text_needing_cmap`, `genps_text`).
 
@@ -595,7 +595,7 @@ fn text(c: &mut Ctx, t: &TextPrim) {
     c.out.push_str("grestore\n");
 }
 
-/// The pixels as hex RGB, composited over white; with a colour key, the
+/// The pixels as hex RGB, composited over white; with a color key, the
 /// transparent pixels (alpha 0) are written as the key, which the image
 /// operator leaves out.
 fn push_hex_pixels(out: &mut String, img: &figbase::image::RasterImage, key: Option<[u8; 3]>) {
@@ -644,7 +644,7 @@ fn picstr_len(w: u32) -> u64 {
     u64::from(w.min(21845)) * 3
 }
 
-/// A standalone colour EPS file showing `img` at 1 pixel = 1 point (as
+/// A standalone color EPS file showing `img` at 1 pixel = 1 point (as
 /// bmeps does), alpha composited against white. `None` for an empty or
 /// inconsistent image.
 pub fn raster_eps(img: &figbase::image::RasterImage) -> Option<String> {
@@ -672,7 +672,7 @@ pub fn raster_eps(img: &figbase::image::RasterImage) -> Option<String> {
     Some(out)
 }
 
-/// The colour that stands for transparent in an image whose pixels are
+/// The color that stands for transparent in an image whose pixels are
 /// fully opaque or fully transparent: all transparent pixels have it, none
 /// of the opaque ones has not (they would be masked too).
 fn color_key(img: &figbase::image::RasterImage) -> Option<[u8; 3]> {
@@ -716,7 +716,7 @@ fn image(c: &mut Ctx, corners: &[Point; 4], img: &figbase::image::RasterImage, f
     let _ = writeln!(c.out, "/picstr {} string def", picstr_len(w));
     let key = color_key(img);
     if let Some([r, g, b]) = key {
-        // Transparent pixels (a colour key, as genps's `/ImageType 4
+        // Transparent pixels (a color key, as genps's `/ImageType 4
         // /MaskColor`) leave what lies below.
         let _ = writeln!(
             c.out,

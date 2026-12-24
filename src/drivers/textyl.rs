@@ -8,7 +8,7 @@
 //! Options: `-f` the default font, `-l` the line thickness (1 to 12), `-a`
 //! (ignored).
 //
-// Ported from fig2dev dev/gentextyl.c and localmath.c (xfig licence, see
+// Ported from fig2dev dev/gentextyl.c and localmath.c (xfig license, see
 // LICENSE-xfig).
 
 use std::f64::consts::PI;

@@ -5,7 +5,7 @@
 //! the whole figure. Coordinates are pixels at 80 per inch, plus the
 //! border margin `-b`. Splines and texts can't be link areas.
 //
-// Ported from fig2dev dev/genmap.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/genmap.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::{Ctx, Driver};
 use crate::object::{

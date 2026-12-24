@@ -23,9 +23,9 @@
 //! such cubics, split until within 0.5 Fig units of xfig's curve. Closed
 //! splines end in `cycle`. Arrowheads are paths computed as `calc_arrow` does, and the
 //! shaft is clipped (even-odd) so that it does not poke through a hollow or
-//! pointed head. Colours are `rgb("rrggbb")` (user colours are pens named
+//! pointed head. Colors are `rgb("rrggbb")` (user colors are pens named
 //! `xfigcN`), shades and tints are mixed here, patterns 41 to 62 are
-//! tilings (`patterns.asy`, one per pattern and pen colour, drawn from the
+//! tilings (`patterns.asy`, one per pattern and pen color, drawn from the
 //! PostScript driver's tiles). Texts are `label`s set on their baseline:
 //! PostScript fonts as `font(encoding, family, series, shape)` with the
 //! same `\usefont` arguments the TeX drivers use, LaTeX fonts as
@@ -84,7 +84,7 @@ pub struct Asy {
     thick_scale: f64,
     /// The figure's magnification (it scales the text, as the coordinates).
     mag: f64,
-    /// Patterns (number, pen colour) already defined.
+    /// Patterns (number, pen color) already defined.
     defined: HashSet<(i32, [u8; 3])>,
     /// The figure's bounds in Fig units, with the border.
     bounds: (i32, i32, i32, i32),
@@ -390,7 +390,7 @@ impl Asy {
         p
     }
 
-    /// The pen for a colour: a user colour by its name, a standard one as
+    /// The pen for a color: a user color by its name, a standard one as
     /// a literal.
     fn pen_color(&self, c: Rgb, number: i32) -> String {
         if number >= crate::gendev::NUM_STD_COLS as i32 {
@@ -420,7 +420,7 @@ impl Asy {
             .map_or(Fill::None, Fill::Solid)
     }
 
-    /// The definition of the tiling for pattern `kind` in colour `fg`, once.
+    /// The definition of the tiling for pattern `kind` in color `fg`, once.
     fn pattern_def(&mut self, out: &mut Out, kind: i32, fg: Rgb) -> String {
         let name = format!("xfigp{}_{:02x}{:02x}{:02x}", kind - 41, fg.r, fg.g, fg.b);
         if !self.defined.insert((kind, [fg.r, fg.g, fg.b])) {
@@ -484,7 +484,7 @@ impl Asy {
         );
         let path = poly_path(&ap.points, closed, "    ");
         // The outline of the open styles is not filled; a hollow head is
-        // white, a full one has the pen colour.
+        // white, a full one has the pen color.
         let fill = match kind {
             0 | 13 | 14 => None,
             9 => Some("white".to_string()),
@@ -615,7 +615,7 @@ impl Asy {
         s
     }
 
-    /// A picture: a `graphic` label centred in its box.
+    /// A picture: a `graphic` label centered in its box.
     fn picture(&self, out: &mut Out, p: Point, r: Point, pic: &crate::object::Pic) {
         let mut dx = r.x.wrapping_sub(p.x);
         let mut dy = r.y.wrapping_sub(p.y);
@@ -661,7 +661,7 @@ impl Asy {
         if pic.flipped != 0 {
             g = format!("{}+{g}+{}", asy_string("\\reflectbox{"), asy_string("}"));
         }
-        // The picture turns about the centre of its box, which stays where
+        // The picture turns about the center of its box, which stays where
         // the corners `p` and `r` put it.
         let rot = rot.rem_euclid(360);
         let mid = pt_f(

@@ -6,7 +6,7 @@
 //! inches, or mm for metric figures; y is measured up from the paper's
 //! height.
 //
-// Ported from fig2dev dev/gendxf.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gendxf.c (xfig license, see LICENSE-xfig).
 
 use super::ibmgl::{cf, ctl_spline, itp_spline, LineStyle, SplineArrow, Tables, PATTERNS};
 use crate::gendev::{Ctx, Driver, PAPERDEF};
@@ -212,7 +212,7 @@ impl Driver for Dxf {
             fprintf!(out, "  8\n{:3}\n", e.depth);
             fprintf!(out, " 10\n{}\n", fmt_g(f64::from(e.center.x) * k, 4));
             fprintf!(out, " 20\n{}\n", cf(self.ydxf(e.center.y), 4));
-            // The end of the major axis, relative to the centre, turned by
+            // The end of the major axis, relative to the center, turned by
             // the ellipse's angle (counter-clockwise, as DXF's y is upwards),
             // and the minor/major ratio, at most 1. gendxf.c always took the
             // x radius as the major axis and ignored the angle.

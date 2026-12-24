@@ -6,7 +6,7 @@
 //! (without `pt`), #2 the baselineskip (without `pt`), #3 the font family,
 //! #4 the series, #5 the shape; with `font_size_only`, just the first two.
 //
-// Ported from fig2dev dev/setfigfont.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/setfigfont.c (xfig license, see LICENSE-xfig).
 
 use crate::Out;
 

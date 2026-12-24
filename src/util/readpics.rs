@@ -1,30 +1,30 @@
 //! Reading imported pictures for the drivers that embed them (emf, tk,
 //! ptk): find the file on disk (also compressed, `name.gz` for `name`),
-//! uncompress it, recognise its type, and read its size and pixels into a
+//! uncompress it, recognize its type, and read its size and pixels into a
 //! [`Pic`] the way fig2dev's `read_*` functions fill `F_pic`.
 //!
 //! - [`open_stream`] (`open_stream`, `file_on_disk`): relative names are
 //!   taken relative to [`Ctx::dir`] (the directory of the Fig file; C uses
 //!   the working directory). `.gz`, `.Z` and `.z` files are uncompressed
-//!   here (gzip and Unix `compress` LZW, recognised by their magic
+//!   here (gzip and Unix `compress` LZW, recognized by their magic
 //!   numbers), where C pipes them through `gunzip -c`. `.zip`, `.bz2`,
 //!   `.bz` and `.xz` files go through `unzip -p`, `bunzip2 -c` and
 //!   `unxz -c` as in C (run directly, without a shell; not on wasm, where
 //!   they are reported as unsupported).
-//! - [`pic_type`]: the file signatures genps.c recognises.
+//! - [`pic_type`]: the file signatures genps.c recognizes.
 //! - [`read_pic`]: fills `Pic`, with fig2dev's messages ("NAME: Bad PNG
 //!   format", "NAME: Unknown image format", libpng's own lines). PNG goes
 //!   through [`read_png`] (readpng.c: file palette order, libpng's gamma
 //!   and alpha arithmetic with `gAMA`/`bKGD`, `tRNS` as `num_transp` and
 //!   `transp_cols`). GIF, PPM, TIFF and XPM go through `giftopnm`,
 //!   `ppmtopcx` and the like in C and so arrive as PCX pictures: a picture
-//!   with ≤ 256 colours is an indexed bitmap (one byte per pixel, `cmap`,
-//!   `numcols`, colours in order of first use where netpbm's order is a
+//!   with ≤ 256 colors is an indexed bitmap (one byte per pixel, `cmap`,
+//!   `numcols`, colors in order of first use where netpbm's order is a
 //!   hash), one with more an RGB bitmap (`numcols` = 2^24); alpha is
-//!   dropped (XPM `None` is black); a GIF's transparent colour is found in
-//!   the colour map again and its index kept in `transp_cols[0]`. Other
+//!   dropped (XPM `None` is black); a GIF's transparent color is found in
+//!   the color map again and its index kept in `transp_cols[0]`. Other
 //!   formats' alpha is composited over the background (white, or `-g`).
-//!   `-N` (`grayonly`) maps colours to grey. XBM gives the packed bits
+//!   `-N` (`grayonly`) maps colors to gray. XBM gives the packed bits
 //!   (`numcols` 0), EPS and PDF only their bounding box.
 //!
 //! PNG is decoded by the `png` crate, GIF by `gif`, JPEG and TIFF by the
@@ -35,7 +35,7 @@
 //
 // Ported from fig2dev dev/readpics.c, dev/readpics.h, dev/readeps.c,
 // dev/readpcx.c, dev/readpng.c, dev/readppm.c, dev/readxbm.c, dev/readgif.c
-// and the picture signatures of dev/genps.c (xfig licence, see LICENSE-xfig).
+// and the picture signatures of dev/genps.c (xfig license, see LICENSE-xfig).
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
@@ -55,7 +55,7 @@ pub const MAX_PIXELS: u64 = 1 << 25;
 pub const MAX_SIDE: u32 = 1 << 16;
 
 /// `num_transp` values (object.h): no transparency, or the transparent
-/// colour given in `transp_col`.
+/// color given in `transp_col`.
 pub const NO_TRANSPARENCY: i32 = 0;
 pub const TRANSP_COLOR: i32 = -1;
 /// `numcols` of an RGB bitmap.
@@ -452,7 +452,7 @@ pub fn uncompress_lzw(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Picture file types fig2dev recognises (genps.c `headers[]`).
+/// Picture file types fig2dev recognizes (genps.c `headers[]`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PicType {
     Gif,
@@ -600,9 +600,9 @@ fn background(ctx: &Ctx) -> [u8; 3] {
     }
 }
 
-/// Fills `pic`'s bitmap from RGBA pixels: indexed with ≤ 256 colours, RGB
+/// Fills `pic`'s bitmap from RGBA pixels: indexed with ≤ 256 colors, RGB
 /// otherwise; alpha composited over the background (the bitmap is opaque,
-/// no colour of it stands for transparency), and the straight pixels kept
+/// no color of it stands for transparency), and the straight pixels kept
 /// in [`Pic::rgba`] when some are transparent (unless `-N` or `-g` ask for
 /// the composite).
 pub fn fill_from_rgba(ctx: &Ctx, pic: &mut Pic, w: u32, h: u32, rgba: &[u8]) -> Result<(), String> {
@@ -637,8 +637,8 @@ pub fn fill_from_rgba(ctx: &Ctx, pic: &mut Pic, w: u32, h: u32, rgba: &[u8]) -> 
     Ok(())
 }
 
-/// What `ppmtopcx` does with the pixels: a picture of at most 256 colours
-/// becomes an indexed bitmap (colour map in order of first use; netpbm's
+/// What `ppmtopcx` does with the pixels: a picture of at most 256 colors
+/// becomes an indexed bitmap (color map in order of first use; netpbm's
 /// is in hash order), one of more an RGB bitmap.
 fn index_pixels(pic: &mut Pic, pixels: Vec<[u8; 3]>, w: u32, h: u32) {
     let n = pixels.len();
@@ -673,26 +673,26 @@ fn index_pixels(pic: &mut Pic, pixels: Vec<[u8; 3]>, w: u32, h: u32) {
     set_size(pic, w, h);
 }
 
-/// netpbm's colour hash (`ppm_hashpixel`, `libppm`): ppmtopcx lists the
-/// colours of a picture with at most 256 of them in the order of this
-/// hash's buckets (`ppm_colorhashtocolorhist`), a bucket's colours newest
+/// netpbm's color hash (`ppm_hashpixel`, `libppm`): ppmtopcx lists the
+/// colors of a picture with at most 256 of them in the order of this
+/// hash's buckets (`ppm_colorhashtocolorhist`), a bucket's colors newest
 /// first, and writes them as its palette.
 fn netpbm_bucket(c: [u32; 3]) -> u64 {
     (u64::from(c[0]) * 1089 + u64::from(c[1]) * 33 + u64::from(c[2])) % 20023
 }
 
 /// What `ppmtopcx` makes of RGB pixels, as `_read_pcx` reads it back: a
-/// picture of at most 256 colours is an indexed bitmap whose colour map is
+/// picture of at most 256 colors is an indexed bitmap whose color map is
 /// netpbm's hash order, padded with black to what the PCX file's bit depth
 /// holds (2, 4, 8 or 16 entries, else 256; `numcols` counts them all);
-/// one with more colours is an RGB bitmap. `raw` holds the pixels' values
+/// one with more colors is an RGB bitmap. `raw` holds the pixels' values
 /// at the PPM's own maxval (the hash is taken before ppmtopcx scales to
-/// 255); without it the pixels are the values. `-N` greys every entry of
-/// the colour map afterwards (`_read_pcx`), so entries may repeat.
+/// 255); without it the pixels are the values. `-N` grays every entry of
+/// the color map afterwards (`_read_pcx`), so entries may repeat.
 fn index_netpbm(ctx: &Ctx, pic: &mut Pic, pixels: Vec<[u8; 3]>, raw: Option<&[[u32; 3]]>, w: u32, h: u32) {
     let n = pixels.len();
     let mut slot: HashMap<[u8; 3], usize> = HashMap::new();
-    // The colours in the order of first use, with their hash buckets.
+    // The colors in the order of first use, with their hash buckets.
     let mut first: Vec<([u8; 3], u64)> = Vec::new();
     let mut by_use: Vec<u16> = Vec::with_capacity(n);
     let mut too_many = false;
@@ -752,9 +752,9 @@ fn index_netpbm(ctx: &Ctx, pic: &mut Pic, pixels: Vec<[u8; 3]>, raw: Option<&[[u
 }
 
 /// Fills `pic` from RGB pixels the way the readers that go through
-/// `giftopnm | ppmtopcx` do, with the colour `transparent` standing for
-/// transparency: C finds it again in the colour map (the first entry with
-/// that colour, after `-N` has made the map grey) and keeps its index in
+/// `giftopnm | ppmtopcx` do, with the color `transparent` standing for
+/// transparency: C finds it again in the color map (the first entry with
+/// that color, after `-N` has made the map gray) and keeps its index in
 /// `transp_cols`; if no entry has it, there is no transparency.
 fn fill_indexed(
     ctx: &Ctx,
@@ -776,10 +776,10 @@ fn fill_indexed(
     }
 }
 
-/// `read_gif`: the first image of a GIF file, with its colours (C runs
-/// `giftopnm | ppmtopcx`). The transparent colour of the graphic control
-/// extension becomes `transp_cols[0]`, the index of that colour in the
-/// colour map; see [`fill_indexed`].
+/// `read_gif`: the first image of a GIF file, with its colors (C runs
+/// `giftopnm | ppmtopcx`). The transparent color of the graphic control
+/// extension becomes `transp_cols[0]`, the index of that color in the
+/// color map; see [`fill_indexed`].
 fn read_gif(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::Indexed);
@@ -795,18 +795,18 @@ fn read_gif(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     let (w, h) = (u32::from(frame.width), u32::from(frame.height));
     check_size(u64::from(w), u64::from(h))?;
     let palette = frame.palette.as_deref().or(global.as_deref()).unwrap_or(&[]);
-    let colour = |i: u8| -> [u8; 3] {
+    let color = |i: u8| -> [u8; 3] {
         let at = usize::from(i) * 3;
         match palette.get(at..at + 3) {
             Some(&[r, g, b]) => [r, g, b],
             _ => [0; 3],
         }
     };
-    let rgb: Vec<[u8; 3]> = frame.buffer.iter().map(|&i| colour(i)).collect();
+    let rgb: Vec<[u8; 3]> = frame.buffer.iter().map(|&i| color(i)).collect();
     if rgb.len() != (w as usize) * (h as usize) {
         return Err("short image data".into());
     }
-    let transparent = frame.transparent.map(colour);
+    let transparent = frame.transparent.map(color);
     fill_indexed(ctx, pic, (w, h), rgb, None, transparent);
     // `_read_pcx` sets the subtype
     pic.subtype = P_PCX;
@@ -848,7 +848,7 @@ fn ppm_uint(data: &[u8], pos: &mut usize) -> Option<u32> {
 /// `maxval` up to 65535, scaled to 0-255 as `_read_ppm` does (a value
 /// above `maxval` is clamped in ASCII files); C reads it through
 /// `ppmtopcx`, so the picture is then indexed when it has at most 256
-/// colours.
+/// colors.
 fn read_ppm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     let bad = || "bad PPM".to_string();
     let magic = match data.get(..2) {
@@ -880,7 +880,7 @@ fn read_ppm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     // Reserve what the data can fill (a sample takes at least one byte of
     // a P6 file and two of a P3 file), not what the header claims.
     let mut samples: Vec<u8> = Vec::with_capacity(n.min(data.len()));
-    // The values at the file's maxval, for netpbm's colour hash.
+    // The values at the file's maxval, for netpbm's color hash.
     let mut raw_values: Vec<u32> = Vec::new();
     if magic == 6 {
         let wide = maxval >= 256;
@@ -928,7 +928,7 @@ fn read_ppm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
 }
 
 /// `read_jpg`: genps does not decode a JPEG, it reads the header (size and
-/// colour space) and later passes the data on; `pic` gets the size and no
+/// color space) and later passes the data on; `pic` gets the size and no
 /// bitmap. The message of a bad header goes to `msgs`.
 fn read_jpg(data: &[u8], pic: &mut Pic, msgs: &mut Vec<String>) -> Result<(), String> {
     match readjpg::analyze_jpeg(data) {
@@ -966,7 +966,7 @@ fn read_raster(
         Ok(img) => img,
         Err(e) if t == PicType::Tiff => {
             // `image` reads no palette TIFFs (netpbm's `pnmtotiff` writes
-            // them) and no 2 or 4 bit grey ones; C reads every TIFF
+            // them) and no 2 or 4 bit gray ones; C reads every TIFF
             // through `tifftopnm`
             let Some((w, h, pixels)) = palette_tiff(data)? else {
                 return Err(e);
@@ -1090,9 +1090,9 @@ fn tiff_premultiplied(data: &[u8]) -> bool {
 /// Width, height and the pixels row by row.
 type RgbPixels = (u32, u32, Vec<[u8; 3]>);
 
-/// A palette (PhotometricInterpretation 3) or grey (0, 1) TIFF as RGB
+/// A palette (PhotometricInterpretation 3) or gray (0, 1) TIFF as RGB
 /// pixels, or `None` for any other TIFF: one sample of 1, 2, 4 or 8 bits in strips, without
-/// compression, with LZW, PackBits or Deflate. The 16-bit colour map is
+/// compression, with LZW, PackBits or Deflate. The 16-bit color map is
 /// scaled to 8 bits as `tifftopnm` scales it.
 fn palette_tiff(data: &[u8]) -> Result<Option<RgbPixels>, String> {
     use tiff::tags::Tag;
@@ -1124,7 +1124,7 @@ fn palette_tiff(data: &[u8]) -> Result<Option<RgbPixels>, String> {
     let palette: Vec<[u8; 3]> = if photometric == 3 {
         let map = d.get_tag_u16_vec(Tag::ColorMap).map_err(bad)?;
         if map.len() < 3 * n {
-            return Err("Bad TIFF format: short colour map".into());
+            return Err("Bad TIFF format: short color map".into());
         }
         let scale = |v: u16| ((u32::from(v) * 255 + 32_767) / 65_535) as u8;
         (0..n)
@@ -1134,7 +1134,7 @@ fn palette_tiff(data: &[u8]) -> Result<Option<RgbPixels>, String> {
             })
             .collect()
     } else {
-        // Grey samples (MinIsWhite = 0, MinIsBlack = 1) stretched to 0..255
+        // Gray samples (MinIsWhite = 0, MinIsBlack = 1) stretched to 0..255
         (0..n)
             .map(|i| {
                 let i = if photometric == 0 { n - 1 - i } else { i };
@@ -1303,7 +1303,7 @@ fn scale16(v: u16) -> u8 {
 enum PngBackground {
     /// `bKGD` chunk, `PNG_BACKGROUND_GAMMA_FILE`.
     File,
-    /// `-g` colour or white, `PNG_BACKGROUND_GAMMA_SCREEN`.
+    /// `-g` color or white, `PNG_BACKGROUND_GAMMA_SCREEN`.
     Screen,
 }
 
@@ -1424,13 +1424,13 @@ fn libpng_error(data: &[u8], e: &png::DecodingError) -> Option<String> {
 
 /// `read_png` (readpng.c): like libpng with packing, 16 to 8 bit scaling
 /// and `png_set_gamma(2.2, file gamma)`. Unlike `read_pic`'s other readers
-/// it keeps the file's palette (in file order) and gives grey images a ramp
-/// colour map of `1 << bit_depth` entries; RGB images have 3 bytes per
+/// it keeps the file's palette (in file order) and gives gray images a ramp
+/// color map of `1 << bit_depth` entries; RGB images have 3 bytes per
 /// pixel and `numcols == RGB_NUMCOLS`. Transparency: a palette with `tRNS`
 /// gets `num_transp` entries in `transp_cols` (the alpha values, as C
-/// stores them), a grey or RGB image with `tRNS` the colour in
+/// stores them), a gray or RGB image with `tRNS` the color in
 /// `transp_col`; an alpha channel is composited (libpng's gamma
-/// arithmetic) over the `bKGD` colour, the `-g` colour or white, which
+/// arithmetic) over the `bKGD` color, the `-g` color or white, which
 /// becomes `transp_col`. libpng's warnings go to `msgs`; the `Err` carries
 /// libpng's own error message, if any (else an empty string).
 pub fn read_png(ctx: &Ctx, data: &[u8], pic: &mut Pic, msgs: &mut Vec<String>) -> Result<(), String> {
@@ -1662,7 +1662,7 @@ pub fn read_png(ctx: &Ctx, data: &[u8], pic: &mut Pic, msgs: &mut Vec<String>) -
             if has_alpha {
                 pic.num_transp = TRANSP_COLOR;
             } else if let Some(t) = &trns {
-                // C reads the colour from `trans_color` (for 8 bit images
+                // C reads the color from `trans_color` (for 8 bit images
                 // the low byte; for 16 bit ones the rounded high byte)
                 let v = |i: usize| -> u32 {
                     if depth == 16 {
@@ -1689,9 +1689,9 @@ pub fn read_png(ctx: &Ctx, data: &[u8], pic: &mut Pic, msgs: &mut Vec<String>) -
     pic.rgba = Vec::new();
     if !has_alpha && trns.is_some() && !ctx.grayonly && !ctx.bgspec {
         // `tRNS`: exactly the palette entries with an alpha value, or the
-        // pixels of the `tRNS` colour (compared as stored, not after the
+        // pixels of the `tRNS` color (compared as stored, not after the
         // gamma correction), are transparent; C turns every pixel of the
-        // visible colour transparent, or takes the alpha values for indices
+        // visible color transparent, or takes the alpha values for indices
         let t = trns.as_deref().unwrap_or(&[]);
         let tv = |i: usize| -> u32 {
             if depth == 16 {
@@ -2220,7 +2220,7 @@ fn c_strings(text: &str, max: usize) -> Vec<String> {
     out
 }
 
-/// The colour of an XPM colour definition (after the pixel characters):
+/// The color of an XPM color definition (after the pixel characters):
 /// the `c` key, else `g`, `g4`, `m`; `None` is black.
 fn xpm_color(def: &str) -> Option<[u8; 4]> {
     let mut values: Vec<(&str, String)> = Vec::new();
@@ -2249,7 +2249,7 @@ fn xpm_color(def: &str) -> Option<[u8; 4]> {
 }
 
 /// Reads an XPM (version 3) image (C converts it with netpbm or
-/// ImageMagick). Unknown colour names are errors, as in `xpmtoppm`.
+/// ImageMagick). Unknown color names are errors, as in `xpmtoppm`.
 pub fn read_xpm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     let text = String::from_utf8_lossy(data);
     let header = c_strings(&text, 1).into_iter().next().ok_or("not an XPM file")?;
@@ -2266,7 +2266,7 @@ pub fn read_xpm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
         return Err("bad XPM header".into());
     }
     let (w, h, ncolors, cpp) = (w as usize, h as usize, ncolors as usize, cpp as usize);
-    // Every colour line is at least `"` key ` c x` `"` and every row
+    // Every color line is at least `"` key ` c x` `"` and every row
     // `"` w keys `"`: a header that claims more than the file holds is
     // refused before anything is reserved for it.
     let min_bytes = ncolors
@@ -2281,10 +2281,10 @@ pub fn read_xpm(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
     }
     let mut colors: HashMap<&[u8], [u8; 4]> = HashMap::with_capacity(ncolors.min(1 << 12));
     for def in strings.get(1..1 + ncolors).unwrap_or(&[]) {
-        let key = def.as_bytes().get(..cpp).ok_or("bad XPM colour")?;
+        let key = def.as_bytes().get(..cpp).ok_or("bad XPM color")?;
         let rest = def.get(cpp..).unwrap_or("");
-        // xpmtoppm fails on a colour it cannot interpret
-        colors.insert(key, xpm_color(rest).ok_or("bad XPM colour")?);
+        // xpmtoppm fails on a color it cannot interpret
+        colors.insert(key, xpm_color(rest).ok_or("bad XPM color")?);
     }
     let mut rgba = Vec::with_capacity(w.saturating_mul(h).saturating_mul(4).min(data.len().saturating_mul(4)));
     for row in strings.get(1 + ncolors..1 + ncolors + h).unwrap_or(&[]) {
@@ -2476,7 +2476,7 @@ pub fn read_pcx(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
             pic.numcols = n as i32;
         }
         8 => {
-            // after a splitter byte, 256 colours follow the image data
+            // after a splitter byte, 256 colors follow the image data
             let _splitter = next();
             pic.cmap = (0..256).map(|_| gray([next(), next(), next()])).collect();
             pic.numcols = 256;
@@ -2628,15 +2628,15 @@ fn load_stream(
 }
 
 /// The pixels of a picture `readpics` read, as RGBA: XBM bits in black
-/// on transparent, the transparent colour of the others transparent.
+/// on transparent, the transparent color of the others transparent.
 pub fn pic_to_raster(pic: &Pic) -> Result<RasterImage, String> {
     pic_to_raster_as(pic, false)
 }
 
-/// [`pic_to_raster`]; with `genps` an indexed picture (at most 256 colours)
-/// whose transparency is one colour (`TRANSP_COLOR`: a grey PNG with a
-/// `tRNS` colour or an alpha channel, composited already) stays opaque,
-/// as genps's `indexed_image` writes a colour map and no `/MaskColor`.
+/// [`pic_to_raster`]; with `genps` an indexed picture (at most 256 colors)
+/// whose transparency is one color (`TRANSP_COLOR`: a gray PNG with a
+/// `tRNS` color or an alpha channel, composited already) stays opaque,
+/// as genps's `indexed_image` writes a color map and no `/MaskColor`.
 pub fn pic_to_raster_as(pic: &Pic, genps: bool) -> Result<RasterImage, String> {
     pic_to_raster_opts(pic, genps, false)
 }
@@ -2812,7 +2812,7 @@ mod tests {
             (277, 3, 1, 1),
             (278, 3, 1, 1),
             (279, 4, 1, strip.len() as u32),
-            (320, 3, 48, 0), // colour map offset, set below
+            (320, 3, 48, 0), // color map offset, set below
         ];
         let ifd_len = 2 + entries.len() * 12 + 4;
         let map_at = 8 + ifd_len as u32;
@@ -2887,14 +2887,14 @@ mod tests {
         assert_eq!(pic.num_transp, NO_TRANSPARENCY);
         assert_eq!(pic.subtype, P_PCX);
         assert!(read_xpm(&Ctx::default(), b"/* XPM */ \"2 2 1 1\" \"a c red\" \"aa\"", &mut pic).is_err());
-        // a colour xpmtoppm cannot interpret
-        let bad = b"/* XPM */ \"1 1 1 1\", \"a c nosuchcolour\", \"a\"";
+        // a color xpmtoppm cannot interpret
+        let bad = b"/* XPM */ \"1 1 1 1\", \"a c nosuchcolor\", \"a\"";
         assert!(read_xpm(&Ctx::default(), bad, &mut pic).is_err());
         assert!(read_xpm(&Ctx::default(), b"/* XPM */ \"9999999 9999999 1 1\"", &mut pic).is_err());
     }
 
     #[test]
-    fn rgb_beyond_256_colours() {
+    fn rgb_beyond_256_colors() {
         let w = 20u32;
         let h = 20u32;
         let rgba: Vec<u8> = (0..w * h)
@@ -2918,7 +2918,7 @@ mod tests {
         let mut pic = Pic::default();
         fill_from_rgba(&Ctx::default(), &mut pic, w, h, &rgba).unwrap();
         // the straight pixels, and an opaque bitmap composited over white:
-        // the opaque white pixel is not "the transparent colour"
+        // the opaque white pixel is not "the transparent color"
         assert_eq!(pic.rgba, rgba);
         assert_eq!(pic.num_transp, NO_TRANSPARENCY);
         let r = pic_to_raster_opts(&pic, false, true).unwrap();
@@ -3007,13 +3007,13 @@ mod tests {
         let (_, pic) = read_bytes(&mut ctx, png(2, 1, 6, 8, 0, &rows, &[gama]));
         assert_eq!(rgb_of(&pic, 0), [238, 239, 237]);
         // bKGD (16-bit values, here 200, 50, 60) replaces the background and
-        // becomes the transparent colour
+        // becomes the transparent color
         let bkgd = chunk(b"bKGD", &[0, 200, 0, 50, 0, 60]);
         let (_, pic) = read_bytes(&mut ctx, png(2, 1, 6, 8, 0, &rows, &[bkgd]));
         assert_eq!(pic.transp_col, [200, 50, 60]);
         assert_eq!(rgb_of(&pic, 0), [185, 50, 56]);
         assert_eq!(rgb_of(&pic, 1), [200, 50, 60]);
-        // -g colour
+        // -g color
         ctx.bgspec = true;
         ctx.background.red = 0x1200;
         ctx.background.green = 0x3400;
@@ -3036,7 +3036,7 @@ mod tests {
         let same = chunk(b"gAMA", &45_455u32.to_be_bytes());
         let (_, pic) = read_bytes(&mut Ctx::default(), png(2, 1, 2, 8, 0, &rows, &[same]));
         assert_eq!(rgb_of(&pic, 1), [30; 3]);
-        // palette entries are not corrected, as the colour map is read before
+        // palette entries are not corrected, as the color map is read before
         // libpng sets up its transformations
         let plte = chunk(b"PLTE", &[30, 30, 30]);
         let (_, pic) = read_bytes(&mut Ctx::default(), png(1, 1, 3, 8, 0, &[&[0]], &[gama, plte]));
@@ -3053,7 +3053,7 @@ mod tests {
             png(3, 1, 3, 8, 0, &rows, &[plte.clone(), chunk(b"tRNS", &[0, 255])]),
         );
         assert!(r.is_ok());
-        // the colour map is in file order; C stores the alpha values
+        // the color map is in file order; C stores the alpha values
         assert_eq!(pic.cmap, vec![[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
         assert_eq!(pic.bitmap, vec![2, 1, 0]);
         assert_eq!((pic.num_transp, pic.transp_cols.clone()), (2, vec![0, 255]));
@@ -3097,20 +3097,20 @@ mod tests {
     }
 
     #[test]
-    fn png_grayscale_transparent_colour() {
+    fn png_grayscale_transparent_color() {
         let (_, pic) = read_bytes(
             &mut Ctx::default(),
             png(2, 1, 0, 8, 0, &[&[1, 2]], &[chunk(b"tRNS", &[0, 1])]),
         );
         assert_eq!((pic.num_transp, pic.transp_col), (TRANSP_COLOR, [1; 3]));
         assert_eq!(pic.numcols, 256);
-        // a 2-bit grey scale: colour map of four entries, ramp 0 85 170 255
+        // a 2-bit gray scale: color map of four entries, ramp 0 85 170 255
         let (_, pic) = read_bytes(&mut Ctx::default(), png(2, 1, 0, 2, 0, &[&[0b0111_0000]], &[]));
         assert_eq!(pic.cmap, vec![[0; 3], [85; 3], [170; 3], [255; 3]]);
         assert_eq!(pic.bitmap, vec![1, 3]);
     }
 
-    /// A GIF with a 4-colour global map, 1 byte per code (LZW code size 8,
+    /// A GIF with a 4-color global map, 1 byte per code (LZW code size 8,
     /// each pixel a literal).
     fn gif(w: u16, h: u16, transparent: Option<u8>, pixels: &[u8]) -> Vec<u8> {
         let mut g = b"GIF89a".to_vec();
@@ -3153,7 +3153,7 @@ mod tests {
     }
 
     #[test]
-    fn gif_transparent_index_is_found_again_in_the_colour_map() {
+    fn gif_transparent_index_is_found_again_in_the_color_map() {
         let mut ctx = Ctx::default();
         let (r, pic) = read_bytes(&mut ctx, gif(2, 2, Some(1), &[0, 1, 2, 1]));
         assert!(r.is_ok());
@@ -3168,7 +3168,7 @@ mod tests {
             img.rgba.chunks(4).map(|p| p[3]).collect::<Vec<_>>(),
             vec![255, 0, 255, 0]
         );
-        // a transparent colour no pixel uses: no transparency
+        // a transparent color no pixel uses: no transparency
         let (_, pic) = read_bytes(&mut ctx, gif(2, 1, Some(3), &[0, 1]));
         assert_eq!(pic.num_transp, NO_TRANSPARENCY);
         // no graphic control extension
@@ -3206,11 +3206,11 @@ mod tests {
         assert!(read_bitmap_file(&long).is_none());
     }
 
-    /// The colour map of `ppmtopcx`: netpbm's hash order, padded with
+    /// The color map of `ppmtopcx`: netpbm's hash order, padded with
     /// black to 16 entries (the values are from fig2dev 3.2.9a's PostScript
     /// for the same picture, with and without `-N`).
     #[test]
-    fn ppm_colour_map_is_in_netpbms_hash_order() {
+    fn ppm_color_map_is_in_netpbms_hash_order() {
         let cols: [[u8; 3]; 12] = [
             [255, 0, 0],
             [0, 255, 0],
@@ -3268,9 +3268,9 @@ mod tests {
                 p6.extend_from_slice(&[i as u8, 1, 2]);
             }
             let (_, pic) = read_bytes(&mut ctx, p6);
-            assert_eq!((pic.numcols, pic.cmap.len() as i32), (size, size), "{n} colours");
+            assert_eq!((pic.numcols, pic.cmap.len() as i32), (size, size), "{n} colors");
         }
-        // more than 256 colours: RGB
+        // more than 256 colors: RGB
         let mut p6 = b"P6 257 1 255 ".to_vec();
         for i in 0..257u32 {
             p6.extend_from_slice(&[(i >> 8) as u8, i as u8, 0]);

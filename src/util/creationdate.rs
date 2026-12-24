@@ -1,4 +1,4 @@
-//! The creation date some drivers write into their output, honouring
+//! The creation date some drivers write into their output, honoring
 //! `SOURCE_DATE_EPOCH` for reproducible builds.
 //!
 //! Without `SOURCE_DATE_EPOCH` the current time is given in the local time
@@ -8,7 +8,7 @@
 //! (`SystemTime::now` panics there), so no date is given and the drivers
 //! leave it out, as C does when `strftime` fails.
 //
-// Ported from fig2dev creationdate.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev creationdate.c (xfig license, see LICENSE-xfig).
 
 use crate::gendev::Ctx;
 

@@ -13,7 +13,7 @@
 //! special text are closed, and a `}` at the very end of one writes no NUL
 //! byte.
 //
-// Ported from fig2dev dev/gensvg.c (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gensvg.c (xfig license, see LICENSE-xfig).
 
 use crate::bound::{calc_arrow, compute_arcarrow_angle, ArrowPoints};
 use crate::drivers::dxf::fmt_g;
@@ -133,7 +133,7 @@ const FAMILY: [&str; 9] = [
     "Times,Symbol",
 ];
 
-/// What `svg_arrows` is asked to do (`INIT`, `CLIP`, or a pen colour).
+/// What `svg_arrows` is asked to do (`INIT`, `CLIP`, or a pen color).
 #[derive(Clone, Copy)]
 enum ArrowMode {
     Init,
@@ -142,7 +142,7 @@ enum ArrowMode {
 }
 
 /// The arrowheads of one object: the points `svg_arrows` computes when it is
-/// initialised and keeps until the object is drawn. C keeps them in
+/// initialized and keeps until the object is drawn. C keeps them in
 /// function statics, so an object with one arrow clipped its line with the
 /// previous object's other arrowhead; here each object starts empty.
 #[derive(Default)]
@@ -176,7 +176,7 @@ impl SvgDriver {
     /// A special text as the page a typesetter made for it (RustFig's
     /// export with LaTeX typesetting, [`crate::scene::typeset`]): vector
     /// paths placed at the text's anchor, justification and angle. The
-    /// group keeps the text, font, size and colour (`data-rustfig-*`).
+    /// group keeps the text, font, size and color (`data-rustfig-*`).
     fn typeset_text(&mut self, ctx: &mut Ctx, out: &mut Out, t: &Text) -> bool {
         use crate::object::{PSFONT_TEXT, SPECIAL_TEXT};
         use crate::scene::typeset::page_corners;
@@ -264,15 +264,15 @@ fn rgb_color_val(ctx: &Ctx, idx: i32) -> u32 {
     if i < NUM_STD_COLS {
         return RGB_COLORS.get(i).copied().unwrap_or(0);
     }
-    // C reads past the table for a colour the file doesn't define.
+    // C reads past the table for a color the file doesn't define.
     let Some(u) = ctx.user_colors.get(i - NUM_STD_COLS) else {
         return 0;
     };
     (((u.r & 0xff) as u32) << 16) | (((u.g & 0xff) as u32) << 8) | (u.b & 0xff) as u32
 }
 
-/// `rgbFillVal`: the colour of a shade or tint. C masks the blue part with
-/// `~0xFFFF00`, which keeps only the low byte of a 24-bit colour: the same as
+/// `rgbFillVal`: the color of a shade or tint. C masks the blue part with
+/// `~0xFFFF00`, which keeps only the low byte of a 24-bit color: the same as
 /// `rgb & 0xff` here. C's saturating float conversions as on arm64 are kept.
 fn rgb_fill_val(ctx: &Ctx, color_index: i32, area_fill: i32) -> u32 {
     let (mut color_index, mut area_fill) = (color_index, area_fill);

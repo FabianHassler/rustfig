@@ -9,7 +9,7 @@
 //! ones used) and set with `\pgfsetarrows`; texts are `\pgftext`. Splines
 //! are not supported (3.2 files have none: the reader approximates them).
 //
-// Ported from fig2dev dev/gentikz.c and gentikz.h (xfig licence, see LICENSE-xfig).
+// Ported from fig2dev dev/gentikz.c and gentikz.h (xfig license, see LICENSE-xfig).
 
 use std::f64::consts::PI;
 
@@ -28,7 +28,7 @@ use crate::util::psfonts::ps_font_index;
 use crate::util::texfonts::{put_string, TexFonts};
 use crate::{fprintf, round, Driver, Out};
 
-/// The standard colours: name and rgb (`std_color[]`, entry 0 is DEFAULT).
+/// The standard colors: name and rgb (`std_color[]`, entry 0 is DEFAULT).
 const STD_COLOR: [(&str, f32, f32, f32); NUM_STD_COLS + 1] = [
     (".", 0., 0., 0.),
     ("black", 0., 0., 0.),
@@ -329,7 +329,7 @@ fn shift_coordinate(ll: i32, ppi: f64) -> i32 {
     }
 }
 
-/// The name of colour `c` (`put_colorname`).
+/// The name of color `c` (`put_colorname`).
 fn colorname(c: i32) -> String {
     if c < NUM_STD_COLS as i32 {
         let name = usize::try_from(c.wrapping_add(1))
@@ -360,7 +360,7 @@ fn thickness_d(t: f64, ts: f32) -> f64 {
     }
 }
 
-/// Fully shaded colours are black, fully tinted ones white (`normalize`).
+/// Fully shaded colors are black, fully tinted ones white (`normalize`).
 fn normalize(fill_color: &mut i32, fill_style: &mut i32) {
     if *fill_style >= NUMSHADES + NUMTINTS || *fill_style == NUMSHADES - 1 {
         return;
@@ -1201,7 +1201,7 @@ impl Driver for Tikz {
         match opt {
             // border margin around the figure
             'b' => self.border_margin = atoi(a),
-            // default colour
+            // default color
             'C' => self.default_color = atoi(a),
             'F' => self.select_fontname = false,
             // prepend this string to included graphics files

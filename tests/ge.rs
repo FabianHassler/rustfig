@@ -43,7 +43,7 @@ fn unknown_option() {
 #[ignore]
 fn same_as_fig2dev() {
     if let Some((same, total)) = mp_common::compare("ge", &mp_common::HAND, &[&[], &[('m', Some("2"))]]) {
-        // fig2dev reads user colours past the end of its colour table and
+        // fig2dev reads user colors past the end of its color table and
         // crashes on interpolated splines: those figures differ.
         assert!(same * 10 >= total * 8, "{same} of {total} identical");
     }

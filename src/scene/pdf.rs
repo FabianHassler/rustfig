@@ -1532,7 +1532,7 @@ mod tests {
     }
 
     #[test]
-    fn centred_and_right_text_uses_the_standard_font_widths() {
+    fn centered_and_right_text_uses_the_standard_font_widths() {
         let line = "Wave iiii MMMM, fi.";
         let bounds = Rect::new(Point::ZERO, Point::new(12000.0, 3000.0));
         let size = 24.0;
