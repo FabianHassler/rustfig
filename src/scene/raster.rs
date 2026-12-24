@@ -738,6 +738,31 @@ pub fn render_sized(
     pattern: PatternFrame,
     smoothing: Smoothing,
 ) -> Result<Pixmap, String> {
+    render_banded(
+        scene,
+        bounds,
+        px_per_fig,
+        size,
+        background,
+        pattern,
+        smoothing,
+        BAND_PIXELS,
+    )
+}
+
+/// [`render_sized`], a smoothed bitmap over `band_pixels` pixels of the `k`-times raster drawn
+/// in bands.
+#[allow(clippy::too_many_arguments)]
+fn render_banded(
+    scene: &Scene,
+    bounds: &Rect,
+    px_per_fig: f64,
+    size: (u32, u32),
+    background: Option<Rgba>,
+    pattern: PatternFrame,
+    smoothing: Smoothing,
+    band_pixels: u64,
+) -> Result<Pixmap, String> {
     if bounds.is_empty() || !(px_per_fig.is_finite() && px_per_fig > 0.0) {
         return Err("nothing to render".into());
     }
@@ -748,49 +773,84 @@ pub fn render_sized(
         Smoothing::Supersample(k) => (k.clamp(1, 4), false),
     };
     let (kw, kh) = (w.saturating_mul(k), h.saturating_mul(k));
-    if u64::from(kw) * u64::from(kh) > MAX_PIXELS {
-        return Err(format!(
-            "image too large to smooth ({w}x{h} pixels at {k}x); lower the resolution or the smoothing"
-        ));
-    }
-    let mut pm = new_pixmap(kw, kh)?;
-    if let Some(bg) = background {
-        pm.fill(color(bg));
-    }
     let ks = f64::from(k);
-    let transform =
-        Affine::translate(-bounds.min.x, -bounds.min.y).then(&Affine::scale(px_per_fig * ks, px_per_fig * ks));
-    rasterize_aa(
-        scene,
-        &mut pm,
-        &RasterOptions {
-            transform,
-            min_line_px: 0.5 * ks,
-            adjust_px: match smoothing {
-                Smoothing::None => GS_FILL_ADJUST,
-                Smoothing::Supersample(_) => gs_smooth_adjust(k),
-                Smoothing::Antialias => 0.0,
-            },
-            pattern,
+    let base = Affine::translate(-bounds.min.x, -bounds.min.y).then(&Affine::scale(px_per_fig * ks, px_per_fig * ks));
+    let opts = |transform: Affine| RasterOptions {
+        transform,
+        min_line_px: 0.5 * ks,
+        adjust_px: match smoothing {
+            Smoothing::None => GS_FILL_ADJUST,
+            Smoothing::Supersample(_) => gs_smooth_adjust(k),
+            Smoothing::Antialias => 0.0,
         },
-        aa,
-    );
-    if k == 1 {
+        pattern,
+    };
+    let fresh = |w: u32, h: u32| -> Result<Pixmap, String> {
+        let mut pm = new_pixmap(w, h)?;
+        if let Some(bg) = background {
+            pm.fill(color(bg));
+        }
         Ok(pm)
-    } else {
-        downsample(&pm, k, w, h)
+    };
+    if k == 1 || u64::from(kw) * u64::from(kh) <= band_pixels {
+        let mut pm = fresh(kw, kh)?;
+        rasterize_aa(scene, &mut pm, &opts(base), aa);
+        return if k == 1 { Ok(pm) } else { downsample(&pm, k, w, h) };
     }
+    render_bands(w, h, k, band_pixels, |y0, rows| {
+        // The band's rows of the `k`-times raster, drawn as the whole would draw them.
+        let mut band = fresh(kw, rows * k)?;
+        let shift = Affine::translate(0.0, -f64::from(y0 * k));
+        rasterize_aa(scene, &mut band, &opts(base.then(&shift)), aa);
+        Ok(band)
+    })
+}
+
+/// Pixels of the `k`-times raster drawn at once: a smoothed bitmap larger than this is drawn
+/// in horizontal bands, each averaged into its rows of the result, so that smoothing a large
+/// bitmap needs no more memory than this (and the result itself).
+const BAND_PIXELS: u64 = MAX_PIXELS / 4;
+
+/// A `w`×`h` pixmap smoothed `k` times, drawn in bands of at most `band_pixels` pixels of the
+/// `k`-times raster: `draw(y0, rows)` gives the raster of the result's rows `y0..y0 + rows`.
+fn render_bands(
+    w: u32,
+    h: u32,
+    k: u32,
+    band_pixels: u64,
+    mut draw: impl FnMut(u32, u32) -> Result<Pixmap, String>,
+) -> Result<Pixmap, String> {
+    let mut out = new_pixmap(w, h)?;
+    let row_pixels = u64::from(w) * u64::from(k) * u64::from(k);
+    let rows = u32::try_from((band_pixels / row_pixels.max(1)).max(1)).unwrap_or(u32::MAX);
+    let mut y0 = 0;
+    while y0 < h {
+        let n = rows.min(h - y0);
+        let band = draw(y0, n)?;
+        downsample_into(&band, k, &mut out, y0);
+        y0 += n;
+    }
+    Ok(out)
 }
 
 /// Average `k`×`k` blocks of premultiplied pixels into a `w`×`h` pixmap.
 fn downsample(src: &Pixmap, k: u32, w: u32, h: u32) -> Result<Pixmap, String> {
     let mut out = new_pixmap(w, h)?;
+    downsample_into(src, k, &mut out, 0);
+    Ok(out)
+}
+
+/// Average `k`×`k` blocks of premultiplied pixels of `src` into the rows of `out` from `y0` on
+/// (as many as `src` holds).
+fn downsample_into(src: &Pixmap, k: u32, out: &mut Pixmap, y0: u32) {
     let sw = src.width() as usize;
+    let rows = (src.height() / k.max(1)) as usize;
     let data = src.data();
-    let (k, w) = (k as usize, w as usize);
+    let (k, w) = (k.max(1) as usize, out.width() as usize);
     let n = (k * k) as u32;
     let dst = out.data_mut();
-    for (y, row) in dst.chunks_exact_mut(w * 4).enumerate() {
+    let start_row = y0 as usize;
+    for (y, row) in dst.chunks_exact_mut(w * 4).skip(start_row).take(rows).enumerate() {
         for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let mut sum = [0u32; 4];
             for sy in y * k..(y + 1) * k {
@@ -810,7 +870,6 @@ fn downsample(src: &Pixmap, k: u32, w: u32, h: u32) -> Result<Pixmap, String> {
             }
         }
     }
-    Ok(out)
 }
 
 /// Un-premultiplied RGBA bytes of a pixmap.
@@ -1236,6 +1295,72 @@ mod tests {
         assert!(two_colors(&render(Smoothing::None)));
         for k in [2, 4] {
             assert!(!two_colors(&render(Smoothing::Supersample(k))), "k = {k}");
+        }
+    }
+
+    #[test]
+    fn bands_give_the_same_picture() {
+        let scene = Scene {
+            typeset: Vec::new(),
+            prims: vec![Prim::Path {
+                subpaths: vec![SubPath {
+                    pts: vec![
+                        Point::new(100.0, 50.0),
+                        Point::new(2300.0, 1300.0),
+                        Point::new(300.0, 2350.0),
+                    ],
+                    closed: true,
+                    curve: None,
+                }],
+                fill: Some(Fill::Pattern {
+                    kind: 44,
+                    fg: Rgba::opaque(Rgb::new(0, 0, 0)),
+                    bg: Rgba::opaque(Rgb::new(255, 0, 0)),
+                    nonzero: false,
+                }),
+                stroke: Some(Stroke {
+                    color: Rgba::opaque(Rgb::new(0, 0, 255)),
+                    width: 30.0,
+                    dash: vec![60.0, 40.0],
+                    cap: CapStyle::Round,
+                    join: JoinStyle::Round,
+                }),
+                exclude: Vec::new(),
+            }],
+        };
+        let r = Rect::new(Point::ZERO, Point::new(2400.0, 2400.0));
+        for k in [2, 4] {
+            let draw = |band| {
+                render_banded(
+                    &scene,
+                    &r,
+                    0.1,
+                    (240, 240),
+                    Some(Rgba::opaque(Rgb::WHITE)),
+                    PatternFrame::screen(),
+                    Smoothing::Supersample(k),
+                    band,
+                )
+                .unwrap()
+            };
+            let whole = draw(u64::MAX);
+            // Bands of 7 rows (not a divisor of 240) and of one row.
+            for rows in [7, 1] {
+                let band = u64::from(240 * k * k) * rows;
+                // tiny-skia computes in f32: a band's shifted origin rounds an edge pixel's
+                // sub-samples now and then the other way, nowhere a seam.
+                let b = draw(band);
+                let pairs = whole.data().as_chunks::<4>().0.iter().zip(b.data().as_chunks::<4>().0);
+                let differ = pairs.clone().filter(|(a, b)| a != b).count();
+                let most = pairs
+                    .flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)))
+                    .max();
+                assert!(
+                    differ * 200 < 240 * 240,
+                    "k = {k}, {rows} rows a band: {differ} pixels differ"
+                );
+                assert!(most <= Some(128), "k = {k}, {rows} rows a band: by {most:?}");
+            }
         }
     }
 
