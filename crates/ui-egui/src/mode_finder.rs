@@ -91,7 +91,7 @@ pub fn favorites(app: &App) -> Vec<ToolKind> {
     app.engine
         .prefs
         .rustfig
-        .mode_favourites
+        .mode_favorites
         .iter()
         .filter_map(|id| ToolKind::from_id(id))
         .filter(|t| panel.contains(t))

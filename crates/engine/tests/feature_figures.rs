@@ -7,7 +7,7 @@
 //! more than `compare::SOLID` pixels differ in solid patches (edges a pixel apart pass, a missing
 //! or wrong part does not). C fig2dev's drawing of the cell (`tests/features/c`) is the second
 //! opinion: where RustFig differs from xfig and xfig and C agree, RustFig is wrong; where xfig and
-//! C disagree, the cell needs a judgement. Either way a differing cell fails unless
+//! C disagree, the cell needs a judgment. Either way a differing cell fails unless
 //! `tests/features/accept.txt` names it with the reason (`group/case reason`); an entry whose
 //! cell no longer differs fails too, so the list stays true. The report with xfig, C and RustFig
 //! side by side for every differing cell is `target/features/index.html`.

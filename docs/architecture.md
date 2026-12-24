@@ -106,7 +106,7 @@ No panics in shipped code: the workspace denies `unwrap`, `expect`, `panic!`
 and friends outside tests. Input (files, pasted data, control and MCP
 messages, command params) is validated and size-capped.
 `rustfig_engine::guard` catches panics at every entry point (commands, tool
-events, MCP calls, the UI frame) as a last line of defence. Parsers and
+events, MCP calls, the UI frame) as a last line of defense. Parsers and
 protocols are fuzzed with proptest.
 
 ## Revision history

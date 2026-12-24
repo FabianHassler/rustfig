@@ -64,7 +64,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.os }}
-      - name: Quality gates (fmt, clippy, tests, layers, assets, licences, wasm on Linux)
+      - name: Quality gates (fmt, clippy, tests, layers, assets, licenses, wasm on Linux)
         run: cargo xtask ci
       - name: Performance budgets (tuned on Linux)
         if: runner.os == 'Linux'

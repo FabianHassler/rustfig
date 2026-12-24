@@ -47,7 +47,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         id: "app.find_mode",
         label: "Go to mode…",
         shortcut: "Ctrl+J",
-        params: "{}  — puts the caret in the Go to mode field at the top of the mode panel: type part of a mode's name, Up/Down and Return pick one (mode.favourite and mode.favourites keep the Favorites strip below it)",
+        params: "{}  — puts the caret in the Go to mode field at the top of the mode panel: type part of a mode's name, Up/Down and Return pick one (mode.favorite and mode.favorites keep the Favorites strip below it)",
     },
     UiCommand {
         id: "app.keys",

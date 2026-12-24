@@ -27,7 +27,7 @@ fn fixture(name: &str) -> Document {
     rustfig_engine::format::read_fig(&fig).unwrap()
 }
 
-const FIXTURES: &[&str] = &["lines", "fills", "arrows", "colours", "text", "metric"];
+const FIXTURES: &[&str] = &["lines", "fills", "arrows", "colors", "text", "metric"];
 
 /// `doc` exported to `lang` by fig2dev with options `items` (letter and
 /// argument; "" for a flag), at fig2dev's 80 dpi.
@@ -245,7 +245,7 @@ fn smoothing_changes_the_edges() {
 
 #[test]
 fn background_border_and_grayscale() {
-    let doc = fixture("colours");
+    let doc = fixture("colors");
     let img = |items: &[(char, &str)]| on_white(&decode(&render(&doc, "ppm", items), ImageFormat::Pnm));
     let bg = img(&[('g', "red"), ('b', "4")]);
     assert_eq!(bg.get_pixel(0, 0).0, [255, 0, 0]);

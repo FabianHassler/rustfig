@@ -360,7 +360,7 @@ fn info_cmd(e: &mut Engine, p: &Value) -> CmdResult {
     let i = info(&pic);
     Ok(json!({
         "id": id.0, "file": pic.file, "exists": i.exists, "type": i.kind,
-        "width": i.width, "height": i.height, "colours": i.colors,
+        "width": i.width, "height": i.height, "colors": i.colors,
         "transparent": i.transparent, "rotation": rotation_of(a, b), "flipped": pic.flipped,
     }))
 }

@@ -119,7 +119,11 @@ pub fn all() -> &'static [Command] {
 
 /// Look a command up by id.
 pub fn find(id: &str) -> Option<&'static Command> {
-    all().iter().find(|c| c.id == id)
+    all().iter().find(|c| c.id == id).or_else(|| {
+        // The British ids of earlier versions (`mode.favourite`, ...).
+        let us = id.replace("favourite", "favorite");
+        (us != id).then(|| all().iter().find(|c| c.id == us)).flatten()
+    })
 }
 
 // ---- parameter helpers -------------------------------------------------

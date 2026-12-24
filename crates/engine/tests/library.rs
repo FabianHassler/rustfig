@@ -600,58 +600,50 @@ fn library_favorites_and_recent_persist() {
     let lib = "(Toplevel Directory)";
     let r = e
         .execute(
-            "library.favourite",
+            "library.favorite",
             &json!({"library": "Computers", "name": "floppy_lg"}),
         )
         .unwrap();
-    assert_eq!(r["favourite"], true);
+    assert_eq!(r["favorite"], true);
     let r = e
-        .execute(
-            "library.favourite",
-            &json!({"library": lib, "name": "mine", "on": true}),
-        )
+        .execute("library.favorite", &json!({"library": lib, "name": "mine", "on": true}))
         .unwrap();
     assert_eq!(r["count"], 2);
     // Setting twice does not duplicate.
-    e.execute(
-        "library.favourite",
-        &json!({"library": lib, "name": "mine", "on": true}),
-    )
-    .unwrap();
-    assert_eq!(e.prefs.rustfig.library_favourites.len(), 2);
+    e.execute("library.favorite", &json!({"library": lib, "name": "mine", "on": true}))
+        .unwrap();
+    assert_eq!(e.prefs.rustfig.library_favorites.len(), 2);
     // Unknown figure or library cannot be added.
     assert!(e
-        .execute("library.favourite", &json!({"library": "Computers", "name": "nope"}))
+        .execute("library.favorite", &json!({"library": "Computers", "name": "nope"}))
         .is_err());
     assert!(e
-        .execute("library.favourite", &json!({"library": "Nope", "name": "x"}))
+        .execute("library.favorite", &json!({"library": "Nope", "name": "x"}))
         .is_err());
-    assert!(e
-        .execute("library.favourite", &json!({"library": "Computers"}))
-        .is_err());
+    assert!(e.execute("library.favorite", &json!({"library": "Computers"})).is_err());
     // Through the settings file and back.
     let text = e.prefs.to_toml().unwrap();
     let (back, _) = rustfig_engine::prefs::Prefs::parse(&text).unwrap();
-    assert_eq!(back.rustfig.library_favourites, e.prefs.rustfig.library_favourites);
+    assert_eq!(back.rustfig.library_favorites, e.prefs.rustfig.library_favorites);
     // A figure whose file is gone is listed as missing, and can be removed.
     std::fs::remove_file(user.join("mine.fig")).unwrap();
-    let l = e.execute("library.favourites", &json!({})).unwrap();
+    let l = e.execute("library.favorites", &json!({})).unwrap();
     let figs = l["figures"].as_array().unwrap();
     assert_eq!(figs[0]["exists"], true);
     assert_eq!(figs[1]["exists"], false);
     let r = e
-        .execute("library.favourite", &json!({"library": lib, "name": "mine"}))
+        .execute("library.favorite", &json!({"library": lib, "name": "mine"}))
         .unwrap();
-    assert_eq!(r["favourite"], false);
-    assert_eq!(e.prefs.rustfig.library_favourites.len(), 1);
+    assert_eq!(r["favorite"], false);
+    assert_eq!(e.prefs.rustfig.library_favorites.len(), 1);
     // Toggle off the first, then on again.
     let r = e
         .execute(
-            "library.favourite",
+            "library.favorite",
             &json!({"library": "Computers", "name": "floppy_lg"}),
         )
         .unwrap();
-    assert_eq!(r["favourite"], false);
+    assert_eq!(r["favorite"], false);
     // Recent: placing records, newest first, unique, capped.
     let names: Vec<String> = e.execute("library.objects", &json!({"library": "Computers"})).unwrap()["objects"]
         .as_array()
@@ -672,13 +664,13 @@ fn library_favorites_and_recent_persist() {
         &json!({"library": "Computers", "name": names[5], "x": 0, "y": 0}),
     )
     .unwrap();
-    let rec = e.execute("library.favourites", &json!({"recent": true})).unwrap();
+    let rec = e.execute("library.favorites", &json!({"recent": true})).unwrap();
     let rec = rec["figures"].as_array().unwrap();
     assert_eq!(rec.len(), 8);
     assert_eq!(rec[0]["name"], names[5].as_str());
     assert_eq!(rec.iter().filter(|r| r["name"] == names[5].as_str()).count(), 1);
     let cleared = e
-        .execute("library.favourites", &json!({"recent": true, "clear": true}))
+        .execute("library.favorites", &json!({"recent": true, "clear": true}))
         .unwrap();
     assert!(cleared["figures"].as_array().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&user);
@@ -691,44 +683,44 @@ fn favorite_libraries_toggle_and_persist() {
     let user = scratch("favlib");
     let mut e = engine_with_user_dir(&user);
     let r = e
-        .execute("library.favourite_library", &json!({"library": "Computers"}))
+        .execute("library.favorite_library", &json!({"library": "Computers"}))
         .unwrap();
-    assert_eq!(r["favourite"], true);
-    e.execute("library.favourite_library", &json!({"library": "Optics", "on": true}))
+    assert_eq!(r["favorite"], true);
+    e.execute("library.favorite_library", &json!({"library": "Optics", "on": true}))
         .unwrap();
-    e.execute("library.favourite_library", &json!({"library": "Optics", "on": true}))
+    e.execute("library.favorite_library", &json!({"library": "Optics", "on": true}))
         .unwrap();
-    assert_eq!(e.prefs.rustfig.library_favourite_libraries, vec!["Computers", "Optics"]);
+    assert_eq!(e.prefs.rustfig.library_favorite_libraries, vec!["Computers", "Optics"]);
     let l = e.execute("library.list", &json!({})).unwrap();
     let favs: Vec<&str> = l["libraries"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|x| x["favourite"] == true)
+        .filter(|x| x["favorite"] == true)
         .map(|x| x["name"].as_str().unwrap())
         .collect();
     assert_eq!(favs.len(), 2);
     assert!(e
-        .execute("library.favourite_library", &json!({"library": "Nope"}))
+        .execute("library.favorite_library", &json!({"library": "Nope"}))
         .is_err());
-    assert!(e.execute("library.favourite_library", &json!({})).is_err());
+    assert!(e.execute("library.favorite_library", &json!({})).is_err());
     let text = e.prefs.to_toml().unwrap();
     let (back, _) = rustfig_engine::prefs::Prefs::parse(&text).unwrap();
     assert_eq!(
-        back.rustfig.library_favourite_libraries,
-        e.prefs.rustfig.library_favourite_libraries
+        back.rustfig.library_favorite_libraries,
+        e.prefs.rustfig.library_favorite_libraries
     );
     // A stored favorite that no longer exists is kept quietly and can be removed.
     e.prefs.set_favorite_library("Gone", true);
     assert!(e.execute("library.list", &json!({})).is_ok());
     let r = e
-        .execute("library.favourite_library", &json!({"library": "Gone"}))
+        .execute("library.favorite_library", &json!({"library": "Gone"}))
         .unwrap();
-    assert_eq!(r["favourite"], false);
+    assert_eq!(r["favorite"], false);
     let r = e
-        .execute("library.favourite_library", &json!({"library": "Computers"}))
+        .execute("library.favorite_library", &json!({"library": "Computers"}))
         .unwrap();
-    assert_eq!(r["favourite"], false);
+    assert_eq!(r["favorite"], false);
 }
 
 /// W10-30: hidden libraries toggle, persist, drop out of search, ignore names

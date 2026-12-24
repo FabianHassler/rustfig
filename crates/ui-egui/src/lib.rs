@@ -523,7 +523,7 @@ impl App {
                         .and_then(|v| v.as_str().map(str::to_string))
                         .unwrap_or_else(|| "~/xfiglib".to_string());
                     let (f, h) = (
-                        self.engine.prefs.rustfig.library_favourite_libraries.clone(),
+                        self.engine.prefs.rustfig.library_favorite_libraries.clone(),
                         self.engine.prefs.rustfig.library_hidden.clone(),
                     );
                     self.library.sync_prefs(&f, &h);

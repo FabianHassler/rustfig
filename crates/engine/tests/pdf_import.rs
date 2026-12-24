@@ -57,7 +57,7 @@ fn fixtures_round_trip_through_pdf() {
         "ellipses.fig",
         "lines.fig",
         "text.fig",
-        "colours.fig",
+        "colors.fig",
         "fills.fig",
     ] {
         let pdf = pdf_of(&fixture(name), &dir, &format!("{name}.pdf"));

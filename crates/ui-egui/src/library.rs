@@ -546,7 +546,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
     let mut open = true;
     let (f, h) = (
-        app.engine.prefs.rustfig.library_favourite_libraries.clone(),
+        app.engine.prefs.rustfig.library_favorite_libraries.clone(),
         app.engine.prefs.rustfig.library_hidden.clone(),
     );
     app.library.sync_prefs(&f, &h);
@@ -600,11 +600,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut set_view: Option<bool> = None;
     let mut set_size: Option<u32> = None;
     let have_objects = !app.engine.doc().objects.is_empty();
-    let favorites = app.engine.prefs.rustfig.library_favourites.clone();
+    let favorites = app.engine.prefs.rustfig.library_favorites.clone();
     let recent = app.engine.prefs.rustfig.library_recent.clone();
     let mut toggle_fav: Option<(String, String)> = None;
     let mut toggle_fav_lib: Option<String> = None;
-    let fav_libs = app.engine.prefs.rustfig.library_favourite_libraries.clone();
+    let fav_libs = app.engine.prefs.rustfig.library_favorite_libraries.clone();
     let hidden_libs = app.engine.prefs.rustfig.library_hidden.clone();
     let mut set_hidden: Option<(String, bool)> = None;
     let mut open_hidden = false;
@@ -1072,12 +1072,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         }
     }
     if let Some(l) = toggle_fav_lib {
-        if let Err(m) = app.try_run("library.favourite_library", &json!({"library": l})) {
+        if let Err(m) = app.try_run("library.favorite_library", &json!({"library": l})) {
             app.library.message = m;
         }
     }
     if let Some((l, n)) = toggle_fav {
-        if let Err(m) = app.try_run("library.favourite", &json!({"library": l, "name": n})) {
+        if let Err(m) = app.try_run("library.favorite", &json!({"library": l, "name": n})) {
             app.library.message = m;
         }
     }

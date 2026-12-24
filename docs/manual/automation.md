@@ -47,7 +47,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 
 - `edit.paste`: `dx` and `dy` place the objects at once, moved by that offset.
 - `edit.copy_array`: the array placement of Copy (Num X Copies and Num Y Copies).
-- `arrange.align`: `h` and `v`, each one of none, left, center, right, distribute_centres, distribute_edges, abut. `arrange.align_canvas` aligns every object to the page by the indicator's Vert Align and Horiz Align.
+- `arrange.align`: `h` and `v`, each one of none, left, center, right, distribute_centers, distribute_edges, abut. `arrange.align_canvas` aligns every object to the page by the indicator's Vert Align and Horiz Align.
 - `transform.nudge`: moves the selection by a small step (the nudge keys).
 - `tool.trim`, `object.trim`, `object.split_at` and `object.extend`: the Trim, Split and Extend operations. `object.cut_all` cuts all selected objects against each other. To cut at chosen axe objects see [Chop](chop.md).
 - `indicator.update_summary`: the line "Update will change: …" of Update mode.
@@ -84,8 +84,8 @@ The sections below list the commands the other topics leave out, by area. Parame
 
 - `library.list`, `library.source` (what `library_dir` names: a folder, or a list file with its entries), `library.use` (`path`: make a folder or list file the source).
 - `library.search`: `query`, `limit`, `comments`; finds figures of all libraries by name and comments. It skips hidden libraries unless `include_hidden: true`.
-- `library.favourite`: `library`, `name`, `on` marks, unmarks or toggles a favorite figure (`on: false` drops it). `library.favourite_library`: `library`, `on` does the same for a library. `library.hide_library`: `library`, `on` hides, shows or toggles a library. `library.list` says which libraries are favorites and which are `hidden`.
-- `library.favourites`: `recent: true` lists the figures placed lately, `clear: true` empties that list; each entry says whether its file `exists`.
+- `library.favorite`: `library`, `name`, `on` marks, unmarks or toggles a favorite figure (`on: false` drops it). `library.favorite_library`: `library`, `on` does the same for a library. `library.hide_library`: `library`, `on` hides, shows or toggles a library. `library.list` says which libraries are favorites and which are `hidden`.
+- `library.favorites`: `recent: true` lists the figures placed lately, `clear: true` empties that list; each entry says whether its file `exists`.
 - `library.objects`: lists the figures of a library; `comments: true` adds each figure's comments.
 - `library.place`: `library`, `name`, `x`, `y` or `orig`, `ops`. `library.hand` puts the object in hand as Select object does. `library.transform`, `library.save` and `library.panel`.
 
@@ -103,6 +103,6 @@ The sections below list the commands the other topics leave out, by area. Parame
 
 - `prefs.set`: sets a row of Global settings; the View toggles are commands too. `prefs.reset` sets rows back to the defaults (optionally with `names`, a list of resource names). `app.theme` and `app.ui_scale` set the theme and the UI scale.
 - `app.messages` and `app.copy_messages` (with `levels`, for example `["warning","error"]`): the message history.
-- `mode.favourite` and `mode.favourites`: the Favorites strip of mode buttons.
+- `mode.favorite` and `mode.favorites`: the Favorites strip of mode buttons.
 - `app.splash`: shows the start screen.
 - `help.command_search`, `app.mouse_sheet`, `app.whats_new` and `app.keyboard_entry`: Command search, Mouse buttons, What's new and Enter point.

@@ -633,15 +633,15 @@ fn catalog() -> Vec<Entry> {
         ),
         e("iris", "iris (aperture)", "Two jaws around the axis.", iris()),
         e(
-            "fibre_coil",
-            "optical fibre, coiled, with straight ends",
+            "fiber_coil",
+            "optical fiber, coiled, with straight ends",
             "Ends on the 1/4-inch grid.",
             coil(),
         ),
         e(
-            "fibre_coupler",
-            "fibre coupler: launch lens, holder and fibre",
-            "Beam enters at the left, the fibre leaves at the right; flip it for an output coupler.",
+            "fiber_coupler",
+            "fiber coupler: launch lens, holder and fiber",
+            "Beam enters at the left, the fiber leaves at the right; flip it for an output coupler.",
             coupler(),
         ),
         e(
@@ -728,7 +728,7 @@ fn catalog() -> Vec<Entry> {
 
 fn beam_ends(name: &str) -> Vec<Point> {
     match name {
-        "beam" | "beam_arrow" | "beam_dashed" | "beam_wide" | "beam_expanding" | "fibre_coil" | "fibre_coupler"
+        "beam" | "beam_arrow" | "beam_dashed" | "beam_wide" | "beam_expanding" | "fiber_coil" | "fiber_coupler"
         | "vacuum_chamber" | "cryostat" => vec![p(300.0, AX), p(1500.0, AX)],
         "laser" => vec![p(1500.0, AX)],
         _ => Vec::new(),
@@ -814,19 +814,19 @@ fn examples(out: &mut Vec<Part>) {
     o.push(label(4380.0, 270.0, "$D_2$"));
     ex("example_mach_zehnder", "Mach-Zehnder interferometer", o);
 
-    // Fibre-coupled laser to detector.
+    // Fiber-coupled laser to detector.
     let mut o = at("laser", (900.0, 900.0), 0.0);
-    o.extend(at("fibre_coupler", (2100.0, 900.0), 0.0));
-    o.extend(at("fibre_coil", (3300.0, 900.0), 0.0));
-    o.extend(place(group("fibre_coupler"), (4500.0, 900.0), 0.0, true));
+    o.extend(at("fiber_coupler", (2100.0, 900.0), 0.0));
+    o.extend(at("fiber_coil", (3300.0, 900.0), 0.0));
+    o.extend(place(group("fiber_coupler"), (4500.0, 900.0), 0.0, true));
     o.push(beam((5100.0, 900.0), (5700.0, 900.0)));
     o.extend(at("detector", (5700.0, 900.0), 0.0));
     o.push(label(900.0, 1380.0, "laser"));
-    o.push(label(3300.0, 1380.0, "fibre"));
+    o.push(label(3300.0, 1380.0, "fiber"));
     o.push(label(5850.0, 1380.0, "PD"));
     ex(
-        "example_fibre_path",
-        "laser light through an optical fibre to a detector",
+        "example_fiber_path",
+        "laser light through an optical fiber to a detector",
         o,
     );
 }
@@ -838,7 +838,7 @@ pub fn optics_lab() -> Vec<Part> {
         .map(|(name, what, how, objs)| {
             let c1 = format!("Optics lab: {what}");
             let c2 = format!(
-                "{how} Optical axis through the center. Keywords: optics laser lens mirror beam fibre detector lab"
+                "{how} Optical axis through the center. Keywords: optics laser lens mirror beam fiber detector lab"
             );
             part(name, objs, &[&c1, &c2], beam_ends(name))
         })

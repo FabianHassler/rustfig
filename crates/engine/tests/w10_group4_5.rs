@@ -42,7 +42,7 @@ fn align_distribute_centers_spaces_the_centers_evenly() {
     let ids = three(&mut e);
     e.execute(
         "arrange.align",
-        &json!({"ids": ids, "h": "distribute_centres", "v": "none"}),
+        &json!({"ids": ids, "h": "distribute_centers", "v": "none"}),
     )
     .unwrap();
     let c: Vec<f64> = ids
@@ -88,7 +88,7 @@ fn align_indicator_takes_all_seven_choices() {
         "left",
         "center",
         "right",
-        "distribute_centres",
+        "distribute_centers",
         "distribute_edges",
         "abut",
     ] {

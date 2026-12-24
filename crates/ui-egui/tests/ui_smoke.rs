@@ -3180,7 +3180,7 @@ fn grid_and_align_indicators_list_xfigs_choices() {
     h.run_steps(2);
     h.get_by_label_contains("Horiz Align: ").click();
     h.run_steps(3);
-    for name in ["distribute_centres", "distribute_edges", "abut"] {
+    for name in ["distribute_centers", "distribute_edges", "abut"] {
         h.get_by_label(name);
     }
     h.get_by_label("abut").click();
@@ -4206,7 +4206,7 @@ fn library_panel_opens_on_a_favorite_or_the_first_visible_library() {
     let mut h = harness(app());
     set_dir(&mut h);
     h.state_mut()
-        .run("library.favourite_library", json!({"library": "Optics"}));
+        .run("library.favorite_library", json!({"library": "Optics"}));
     h.get_by_label("Library").scroll_to_me();
     h.get_by_label("Library").click();
     h.run_steps(3);
@@ -4302,7 +4302,7 @@ fn favorite_modes_by_right_click_and_the_strip_picks_the_mode() {
     h.run_steps(2);
     h.get_by_label("Add to favorites").click();
     h.run_steps(2);
-    assert_eq!(h.state().engine.prefs.rustfig.mode_favourites, vec!["tool.box"]);
+    assert_eq!(h.state().engine.prefs.rustfig.mode_favorites, vec!["tool.box"]);
     h.get_by_label("Favorite Box").click();
     h.run_steps(2);
     assert_eq!(h.state().engine.tool(), ToolKind::Box);
@@ -4313,7 +4313,7 @@ fn favorite_modes_by_right_click_and_the_strip_picks_the_mode() {
     h.get_by_label("Remove from favorites").click();
     h.run_steps(2);
     assert!(h.query_by_label("Favorite Box").is_none());
-    assert!(h.state().engine.prefs.rustfig.mode_favourites.is_empty());
+    assert!(h.state().engine.prefs.rustfig.mode_favorites.is_empty());
 }
 
 #[test]
@@ -4321,16 +4321,16 @@ fn favorite_modes_survive_a_restart() {
     let path = settings_file("modefav");
     {
         let mut h = harness(app_with_settings(&path));
-        h.state_mut().run("mode.favourite", json!({"mode": "tool.arc"}));
-        h.state_mut().run("mode.favourite", json!({"mode": "move"}));
+        h.state_mut().run("mode.favorite", json!({"mode": "tool.arc"}));
+        h.state_mut().run("mode.favorite", json!({"mode": "move"}));
         h.run_steps(2);
     }
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("mode_favourites"), "{text}");
+    assert!(text.contains("mode_favorites"), "{text}");
     let mut h = harness(app_with_settings(&path));
     h.get_by_label("Favorite Arc");
     h.get_by_label("Favorite Move");
-    let r = h.state_mut().run("mode.favourites", json!({}));
+    let r = h.state_mut().run("mode.favorites", json!({}));
     assert!(format!("{r:?}").contains("tool.move"));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }

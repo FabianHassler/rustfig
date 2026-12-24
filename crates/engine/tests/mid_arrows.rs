@@ -152,7 +152,7 @@ fn straight_line_looks_like_one_line() {
 #[test]
 fn hollow_head_is_clean_filled_and_stick_heads_are_not_cut() {
     let line = json!({"points": [[500, 1500], [5500, 1500]]});
-    let centre = Point::new(3000.0, 1500.0);
+    let center = Point::new(3000.0, 1500.0);
     let ahead = Point::new(3000.0 + HEAD_L / 2.0 + 120.0, 1500.0);
     let behind = Point::new(3000.0 - HEAD_L / 2.0 - 120.0, 1500.0);
     for cap in ["butt", "round"] {
@@ -165,9 +165,9 @@ fn hollow_head_is_clean_filled_and_stick_heads_are_not_cut() {
         let mut e = draw("shape.polyline", line.clone(), &hollow, Some(json!([0.5])));
         let img = render(&mut e);
         assert!(
-            px(&img, centre) > 200,
+            px(&img, center) > 200,
             "{cap}: the line shows through a hollow head ({})",
-            px(&img, centre)
+            px(&img, center)
         );
         assert!(
             px(&img, ahead) < 100 && px(&img, behind) < 100,
@@ -182,7 +182,7 @@ fn hollow_head_is_clean_filled_and_stick_heads_are_not_cut() {
             };
             let mut e = draw("shape.polyline", line.clone(), &look, Some(json!([0.5])));
             let img = render(&mut e);
-            for at in [centre, ahead, behind] {
+            for at in [center, ahead, behind] {
                 assert!(px(&img, at) < 100, "kind {kind} {cap}: gap in the line at {at:?}");
             }
         }

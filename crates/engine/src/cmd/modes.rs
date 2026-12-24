@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 pub(super) fn commands() -> Vec<Command> {
     vec![
         Command {
-            id: "mode.favourite",
+            id: "mode.favorite",
             label: "Favorite mode",
             menu: "",
             shortcut: "",
@@ -18,7 +18,7 @@ pub(super) fn commands() -> Vec<Command> {
             run: favorite,
         },
         Command {
-            id: "mode.favourites",
+            id: "mode.favorites",
             label: "List favorite modes",
             menu: "",
             shortcut: "",
@@ -46,7 +46,7 @@ fn has_button(t: ToolKind) -> bool {
 fn listed(e: &Engine) -> Vec<Value> {
     e.prefs
         .rustfig
-        .mode_favourites
+        .mode_favorites
         .iter()
         .filter_map(|id| ToolKind::from_id(id))
         .filter(|t| has_button(*t))
@@ -64,13 +64,13 @@ fn favorite(e: &mut Engine, p: &Value) -> CmdResult {
     let tool = ToolKind::from_id(&id)
         .filter(|t| has_button(*t))
         .ok_or_else(|| EngineError::bad_params(format!("no mode {name:?} in the mode panel")))?;
-    let now = e.prefs.rustfig.mode_favourites.iter().any(|x| x == tool.id());
+    let now = e.prefs.rustfig.mode_favorites.iter().any(|x| x == tool.id());
     let on = opt_bool(p, "on")?.unwrap_or(!now);
     if !e.prefs.set_mode_favorite(tool.id(), on) {
         return Err(EngineError::bad_params("too many favorite modes: remove one first"));
     }
     e.prefs_dirty = true;
-    Ok(json!({"favourite": on, "count": e.prefs.rustfig.mode_favourites.len()}))
+    Ok(json!({"favorite": on, "count": e.prefs.rustfig.mode_favorites.len()}))
 }
 
 #[cfg(test)]
@@ -81,7 +81,7 @@ mod tests {
     fn add_remove_toggle_and_limit() {
         let mut e = Engine::new();
         let r = favorite(&mut e, &json!({"mode": "box"})).unwrap();
-        assert_eq!(r["favourite"], true);
+        assert_eq!(r["favorite"], true);
         favorite(&mut e, &json!({"mode": "tool.arc", "on": true})).unwrap();
         assert_eq!(listed(&e).len(), 2);
         favorite(&mut e, &json!({"mode": "tool.box"})).unwrap();

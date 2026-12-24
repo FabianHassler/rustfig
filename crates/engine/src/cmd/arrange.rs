@@ -128,7 +128,7 @@ fn align(e: &mut Engine, p: &Value) -> CmdResult {
             "left" => all.min.x - b.min.x,
             "center" => all.center().x - b.center().x,
             "right" => all.max.x - b.max.x,
-            "none" | "" | "distribute_centres" | "distribute_edges" | "abut" => 0.0,
+            "none" | "" | "distribute_centers" | "distribute_centres" | "distribute_edges" | "abut" => 0.0,
             other => {
                 return Err(EngineError::bad_params(format!(
                     "unknown horizontal alignment {other:?}"
@@ -139,7 +139,7 @@ fn align(e: &mut Engine, p: &Value) -> CmdResult {
             "top" => all.min.y - b.min.y,
             "center" => all.center().y - b.center().y,
             "bottom" => all.max.y - b.max.y,
-            "none" | "" | "distribute_centres" | "distribute_edges" | "abut" => 0.0,
+            "none" | "" | "distribute_centers" | "distribute_centres" | "distribute_edges" | "abut" => 0.0,
             other => return Err(EngineError::bad_params(format!("unknown vertical alignment {other:?}"))),
         };
         moves.push((*id, dx, dy));
@@ -173,7 +173,7 @@ enum Spread {
 impl Spread {
     fn from_name(s: &str) -> Option<Spread> {
         match s {
-            "distribute_centres" => Some(Spread::Centers),
+            "distribute_centers" | "distribute_centres" => Some(Spread::Centers),
             "distribute_edges" => Some(Spread::Edges),
             "abut" => Some(Spread::Abut),
             _ => None,
@@ -234,13 +234,29 @@ fn align_canvas(e: &mut Engine, p: &Value) -> CmdResult {
     let v = opt_str(p, "v")?.map_or_else(|| e.indicator.align_v.clone(), str::to_string);
     if !matches!(
         h.as_str(),
-        "none" | "" | "left" | "center" | "right" | "distribute_centres" | "distribute_edges" | "abut"
+        "none"
+            | ""
+            | "left"
+            | "center"
+            | "right"
+            | "distribute_centers"
+            | "distribute_centres"
+            | "distribute_edges"
+            | "abut"
     ) {
         return Err(EngineError::bad_params(format!("unknown horizontal alignment {h:?}")));
     }
     if !matches!(
         v.as_str(),
-        "none" | "" | "top" | "center" | "bottom" | "distribute_centres" | "distribute_edges" | "abut"
+        "none"
+            | ""
+            | "top"
+            | "center"
+            | "bottom"
+            | "distribute_centers"
+            | "distribute_centres"
+            | "distribute_edges"
+            | "abut"
     ) {
         return Err(EngineError::bad_params(format!("unknown vertical alignment {v:?}")));
     }
@@ -336,7 +352,7 @@ fn span(o: &rustfig_model::Object) -> (i32, i32) {
 /// Bring to front / send to back put the targets in front of (behind) every
 /// other object: when depth 0 (999) is taken, the other objects move one
 /// step back (forward) to make room, so the targets never only tie with a
-/// neighbour. Forward and backward move one depth. A restack that changes
+/// neighbor. Forward and backward move one depth. A restack that changes
 /// nothing leaves the figure (and the undo history) alone.
 fn restack(e: &mut Engine, p: &Value, how: Stack) -> CmdResult {
     let ids = e.target_set(p)?;

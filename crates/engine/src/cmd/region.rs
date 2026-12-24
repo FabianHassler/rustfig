@@ -328,13 +328,29 @@ fn align_to(e: &mut Engine, p: &Value) -> CmdResult {
     let v = opt_str(p, "v")?.map_or_else(|| e.indicator.align_v.clone(), str::to_string);
     if !matches!(
         h.as_str(),
-        "none" | "" | "left" | "center" | "right" | "distribute_centres" | "distribute_edges" | "abut"
+        "none"
+            | ""
+            | "left"
+            | "center"
+            | "right"
+            | "distribute_centers"
+            | "distribute_centres"
+            | "distribute_edges"
+            | "abut"
     ) {
         return Err(EngineError::bad_params(format!("unknown horizontal alignment {h:?}")));
     }
     if !matches!(
         v.as_str(),
-        "none" | "" | "top" | "center" | "bottom" | "distribute_centres" | "distribute_edges" | "abut"
+        "none"
+            | ""
+            | "top"
+            | "center"
+            | "bottom"
+            | "distribute_centers"
+            | "distribute_centres"
+            | "distribute_edges"
+            | "abut"
     ) {
         return Err(EngineError::bad_params(format!("unknown vertical alignment {v:?}")));
     }

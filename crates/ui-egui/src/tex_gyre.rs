@@ -307,7 +307,7 @@ mod tests {
         for (name, data) in [
             ("tex-gyre/opentype/texgyretermes-regular.otf", &b"OTTO-termes"[..]),
             ("tex-gyre/opentype/texgyreheros-bold.otf", b"OTTO-heros"),
-            ("tex-gyre/doc/GUST-FONT-LICENSE.txt", b"licence"),
+            ("tex-gyre/doc/GUST-FONT-LICENSE.txt", b"license"),
             ("tex-gyre/doc/README-TeX-Gyre-Termes.txt", b"readme"),
             ("tex-gyre/tex/other.otf", b"not opentype dir"),
         ] {

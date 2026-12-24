@@ -56,7 +56,7 @@ fn fixtures_round_trip_through_svg() {
         "ellipses.fig",
         "lines.fig",
         "text.fig",
-        "colours.fig",
+        "colors.fig",
         "fills.fig",
         "arrows.fig",
     ] {

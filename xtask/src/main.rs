@@ -1,4 +1,4 @@
-//! Project automation: `cargo xtask ci | layers | assets | licences | wasm | web | site | source-audit | libraries | examples | release-check`.
+//! Project automation: `cargo xtask ci | layers | assets | licenses | wasm | web | site | source-audit | libraries | examples | release-check`.
 
 mod audit;
 mod ctan;
@@ -627,7 +627,7 @@ fn main() -> ExitCode {
         "ci" => ci(),
         "layers" => layers(),
         "assets" => assets(),
-        "licences" => licenses(),
+        "licenses" | "licences" => licenses(),
         "wasm" => wasm(),
         "web" => web(),
         "package" => package::run(&root(), cargo()),
@@ -646,7 +646,7 @@ fn main() -> ExitCode {
         "release-check" => release_check::run(&root(), cargo()),
         "ctan" => ctan::run(&root(), &std::env::args().nth(2).unwrap_or_else(|| "HEAD".into())),
         _ => Err(
-            "usage: cargo xtask ci | layers | assets | licences | wasm | web | package | source-audit | xfig-compare | features [capture] | speed-compare | libraries | examples [OUTDIR] | site | icons | ctan [REF] | release-check [--steps 1,12]"
+            "usage: cargo xtask ci | layers | assets | licenses | wasm | web | package | source-audit | xfig-compare | features [capture] | speed-compare | libraries | examples [OUTDIR] | site | icons | ctan [REF] | release-check [--steps 1,12]"
                 .into(),
         ),
     };

@@ -66,7 +66,7 @@ pub(super) fn commands() -> Vec<Command> {
             run: search,
         },
         Command {
-            id: "library.favourite",
+            id: "library.favorite",
             label: "Library favorite",
             menu: "",
             shortcut: "",
@@ -76,7 +76,7 @@ pub(super) fn commands() -> Vec<Command> {
             run: favorite,
         },
         Command {
-            id: "library.favourite_library",
+            id: "library.favorite_library",
             label: "Library favorite (whole library)",
             menu: "",
             shortcut: "",
@@ -96,7 +96,7 @@ pub(super) fn commands() -> Vec<Command> {
             run: hide_library,
         },
         Command {
-            id: "library.favourites",
+            id: "library.favorites",
             label: "List library favorites",
             menu: "",
             shortcut: "",
@@ -164,14 +164,14 @@ pub(super) fn commands() -> Vec<Command> {
 }
 
 fn list(e: &mut Engine, _: &Value) -> CmdResult {
-    let fav = e.prefs.rustfig.library_favourite_libraries.clone();
+    let fav = e.prefs.rustfig.library_favorite_libraries.clone();
     let hidden = e.prefs.rustfig.library_hidden.clone();
     let libs: Vec<Value> = e
         .libraries()
         .into_iter()
         .map(|l| {
             json!({"name": l.name, "objects": l.objects, "user": l.user,
-                "favourite": fav.contains(&l.name), "hidden": hidden.contains(&l.name)})
+                "favorite": fav.contains(&l.name), "hidden": hidden.contains(&l.name)})
         })
         .collect();
     Ok(json!({"libraries": libs}))
@@ -266,7 +266,7 @@ fn favorite(e: &mut Engine, p: &Value) -> CmdResult {
         return Err(EngineError::bad_params("too many favorites: remove one first"));
     }
     e.prefs_dirty = true;
-    Ok(json!({"favourite": on, "count": e.prefs.rustfig.library_favourites.len()}))
+    Ok(json!({"favorite": on, "count": e.prefs.rustfig.library_favorites.len()}))
 }
 
 fn favorite_library(e: &mut Engine, p: &Value) -> CmdResult {
@@ -280,7 +280,7 @@ fn favorite_library(e: &mut Engine, p: &Value) -> CmdResult {
         return Err(EngineError::bad_params("too many favorite libraries: remove one first"));
     }
     e.prefs_dirty = true;
-    Ok(json!({"favourite": on, "count": e.prefs.rustfig.library_favourite_libraries.len()}))
+    Ok(json!({"favorite": on, "count": e.prefs.rustfig.library_favorite_libraries.len()}))
 }
 
 fn hide_library(e: &mut Engine, p: &Value) -> CmdResult {
@@ -306,7 +306,7 @@ fn favorites(e: &mut Engine, p: &Value) -> CmdResult {
     let list = if recent {
         e.prefs.rustfig.library_recent.clone()
     } else {
-        e.prefs.rustfig.library_favourites.clone()
+        e.prefs.rustfig.library_favorites.clone()
     };
     let libs = e.libraries();
     let figures: Vec<Value> = list

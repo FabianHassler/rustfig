@@ -416,7 +416,7 @@ fn other_parts(out: &mut Vec<Part>) {
     s.fill_color = ColorRef::WHITE;
     s.area_fill = 14;
     out.push(part(
-        "blob_grey",
+        "blob_gray",
         vec![circle(c, 300.0, s)],
         &[
             "Feynman diagram: gray blob (effective vertex, form factor, hadronic part)",

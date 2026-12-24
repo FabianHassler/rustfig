@@ -1,4 +1,4 @@
-//! Last line of defence against bugs: run a closure and turn a panic into
+//! Last line of defense against bugs: run a closure and turn a panic into
 //! an error message instead of aborting (and losing unsaved work).
 //!
 //! This does not replace `Result`: on wasm a panic aborts regardless.

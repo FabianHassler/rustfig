@@ -40,7 +40,7 @@ Files derived from xfig and fig2dev
 Each file below carries a comment naming its sources and pointing to this
 notice. xfig's sources are cited as src/..., fig2dev's as fig2dev/... (its
 drivers as fig2dev/dev/...); app-defaults/Fig is xfig's resource file.
-`cargo xtask licences` checks that this list and those comments agree.
+`cargo xtask licenses` checks that this list and those comments agree.
 
 - crates/engine/src/anglegeom.rs: xfig src/u_elastic.c, src/u_geom.c, src/w_indpanel.c
 - crates/engine/src/cmd/chop.rs: xfig src/e_chop.c, src/w_intersect.c
@@ -90,7 +90,7 @@ drivers as fig2dev/dev/...); app-defaults/Fig is xfig's resource file.
 - crates/ui-egui/src/digitize.rs: xfig src/w_digitize.c
 - crates/ui-egui/src/reload.rs: xfig src/main.c (autorefresh), src/w_file.c (new_xfig_request)
 - crates/engine/src/cmd/digitize.rs: xfig src/w_digitize.c
-- crates/engine/src/cmd/color.rs: xfig src/w_color.c (colour editor: add, modify, delete)
+- crates/engine/src/cmd/color.rs: xfig src/w_color.c (color editor: add, modify, delete)
 - crates/ui-egui/src/rulers.rs: xfig src/w_rulers.c, src/u_pan.c
 - crates/ui-egui/src/vector_icons.rs: xfig src/w_icons.c (compositions of the attribute pictures)
 - crates/ui-egui/src/xfig_icons.rs: xfig src/w_icons.c, src/w_indpanel.c (bitmaps copied verbatim)

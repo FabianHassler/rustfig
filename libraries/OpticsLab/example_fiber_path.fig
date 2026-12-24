@@ -8,7 +8,7 @@ Letter
 Single
 -2
 1200 2
-# Optics lab example: laser light through an optical fibre to a detector
+# Optics lab example: laser light through an optical fiber to a detector
 # Made from the library's parts; edit the labels (LaTeX text). Keywords: optics lab laser example setup
 6 300 630 6000 1414
 1 3 0 2 0 7 50 -1 -1 0.000 1 0.0000 3300 900 270 270 3300 900 3570 900
@@ -75,6 +75,6 @@ Single
 2 1 0 4 0 7 50 -1 -1 0.000 0 0 -1 0 0 2
 	5700 675 5700 1125
 4 1 0 30 -1 0 12 0.0000 2 135 600 900 1380 laser\001
-4 1 0 30 -1 0 12 0.0000 2 135 600 3300 1380 fibre\001
+4 1 0 30 -1 0 12 0.0000 2 135 600 3300 1380 fiber\001
 4 1 0 30 -1 0 12 0.0000 2 135 240 5850 1380 PD\001
 -6

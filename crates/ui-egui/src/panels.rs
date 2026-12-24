@@ -128,8 +128,8 @@ pub(crate) fn icon_of(t: ToolKind) -> Option<&'static xfig_icons::Xbm> {
 /// The right-click menu of a mode button: add the mode to the Favorites
 /// strip or remove it.
 pub(crate) fn favorite_menu(app: &mut App, resp: &egui::Response, t: ToolKind) {
-    let on = app.engine.prefs.rustfig.mode_favourites.iter().any(|x| x == t.id());
-    let full = app.engine.prefs.rustfig.mode_favourites.len() >= rustfig_engine::prefs::MAX_MODE_FAVORITES;
+    let on = app.engine.prefs.rustfig.mode_favorites.iter().any(|x| x == t.id());
+    let full = app.engine.prefs.rustfig.mode_favorites.len() >= rustfig_engine::prefs::MAX_MODE_FAVORITES;
     resp.context_menu(|ui| {
         let text = if on {
             "Remove from favorites"
@@ -137,7 +137,7 @@ pub(crate) fn favorite_menu(app: &mut App, resp: &egui::Response, t: ToolKind) {
             "Add to favorites"
         };
         if ui.add_enabled(on || !full, egui::Button::new(text)).clicked() {
-            app.run("mode.favourite", json!({"mode": t.id(), "on": !on}));
+            app.run("mode.favorite", json!({"mode": t.id(), "on": !on}));
             ui.close();
         }
     });

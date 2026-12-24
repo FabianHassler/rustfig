@@ -637,7 +637,7 @@ const H_ALIGN: [&str; 7] = [
     "left",
     "center",
     "right",
-    "distribute_centres",
+    "distribute_centers",
     "distribute_edges",
     "abut",
 ];
@@ -646,7 +646,7 @@ const V_ALIGN: [&str; 7] = [
     "top",
     "center",
     "bottom",
-    "distribute_centres",
+    "distribute_centers",
     "distribute_edges",
     "abut",
 ];
@@ -1133,10 +1133,10 @@ fn align_icon(v: &str, horizontal: bool) -> &'static Xbm {
     match (v, horizontal) {
         ("left", true) => &xi::HALIGNL,
         ("center", true) => &xi::HALIGNC,
-        ("distribute_centres", true) => &xi::HALIGNDC,
+        ("distribute_centers", true) => &xi::HALIGNDC,
         ("distribute_edges", true) => &xi::HALIGNDE,
         ("abut", true) => &xi::HALIGNA,
-        ("distribute_centres", false) => &xi::VALIGNDC,
+        ("distribute_centers", false) => &xi::VALIGNDC,
         ("distribute_edges", false) => &xi::VALIGNDE,
         ("abut", false) => &xi::VALIGNA,
         ("right", true) => &xi::HALIGNR,

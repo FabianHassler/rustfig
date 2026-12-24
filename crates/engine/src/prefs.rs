@@ -298,16 +298,19 @@ pub struct RustFigPrefs {
     pub recent_files: Vec<String>,
     /// W10-30: favorite library figures (library panel's top row), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub library_favourites: Vec<LibRef>,
+    #[serde(alias = "library_favourites")] // the British spelling of earlier versions
+    pub library_favorites: Vec<LibRef>,
     /// Favorite modes (command ids such as `tool.box`, the mode panel's Favorites strip), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub mode_favourites: Vec<String>,
+    #[serde(alias = "mode_favourites")] // the British spelling of earlier versions
+    pub mode_favorites: Vec<String>,
     /// W10-30: library figures placed lately, newest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub library_recent: Vec<LibRef>,
     /// W10-30: favorite libraries (listed first in the library chooser), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub library_favourite_libraries: Vec<String>,
+    #[serde(alias = "library_favourite_libraries")] // the British spelling of earlier versions
+    pub library_favorite_libraries: Vec<String>,
     /// W10-30: hidden libraries (not in the chooser or in Search), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub library_hidden: Vec<String>,
@@ -378,10 +381,10 @@ impl Prefs {
         p.rustfig.recent_files.truncate(MAX_RECENT);
         p.rustfig.user_colors.truncate(MAX_USER_COLORS);
         p.rustfig.recent_colors.truncate(MAX_RECENT_COLORS);
-        p.rustfig.library_favourites.truncate(MAX_LIB_FAVORITES);
-        p.rustfig.mode_favourites.truncate(MAX_MODE_FAVORITES);
+        p.rustfig.library_favorites.truncate(MAX_LIB_FAVORITES);
+        p.rustfig.mode_favorites.truncate(MAX_MODE_FAVORITES);
         p.rustfig.library_recent.truncate(MAX_LIB_RECENT);
-        p.rustfig.library_favourite_libraries.truncate(MAX_LIB_FAV_LIBS);
+        p.rustfig.library_favorite_libraries.truncate(MAX_LIB_FAV_LIBS);
         p.rustfig.library_hidden.truncate(MAX_LIB_HIDDEN);
         Ok((p, warnings))
     }
@@ -459,7 +462,7 @@ impl Prefs {
 
     /// Mark or unmark a library as a favorite; false when the list is full.
     pub fn set_favorite_library(&mut self, library: &str, on: bool) -> bool {
-        let f = &mut self.rustfig.library_favourite_libraries;
+        let f = &mut self.rustfig.library_favorite_libraries;
         f.retain(|x| x != library);
         if on {
             if f.len() >= MAX_LIB_FAV_LIBS {
@@ -472,7 +475,7 @@ impl Prefs {
 
     /// Mark or unmark a mode (tool command id) as a favorite; false when the list is full.
     pub fn set_mode_favorite(&mut self, id: &str, on: bool) -> bool {
-        let f = &mut self.rustfig.mode_favourites;
+        let f = &mut self.rustfig.mode_favorites;
         f.retain(|x| x != id);
         if on {
             if f.len() >= MAX_MODE_FAVORITES {
@@ -503,20 +506,20 @@ impl Prefs {
 
     /// Whether a library is a favorite.
     pub fn is_favorite_library(&self, library: &str) -> bool {
-        self.rustfig.library_favourite_libraries.iter().any(|x| x == library)
+        self.rustfig.library_favorite_libraries.iter().any(|x| x == library)
     }
 
     /// Whether a library figure is a favorite.
     pub fn is_library_favorite(&self, library: &str, name: &str) -> bool {
         self.rustfig
-            .library_favourites
+            .library_favorites
             .iter()
             .any(|x| x.library == library && x.name == name)
     }
 
     /// Mark or unmark a library figure as a favorite; false when the list is full.
     pub fn set_library_favorite(&mut self, library: &str, name: &str, on: bool) -> bool {
-        let f = &mut self.rustfig.library_favourites;
+        let f = &mut self.rustfig.library_favorites;
         f.retain(|x| !(x.library == library && x.name == name));
         if on {
             if f.len() >= MAX_LIB_FAVORITES {
