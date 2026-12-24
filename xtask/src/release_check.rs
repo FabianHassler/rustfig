@@ -2,7 +2,9 @@
 //! section per step in `target/release-check/index.html`. A step not written yet is listed as such
 //! and fails the check, so a release cannot pass by leaving steps out.
 //!
-//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), step 11 (xfig reads
+//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), steps 6, 7 and 9 (help
+//! and manual size, spelling, documentation: R4, in `release_docs.rs`; the previous tag is the
+//! argument, else the newest tag), step 11 (xfig reads
 //! what RustFig writes, R3, in `release_reads.rs`), step 12 (the Rust
 //! fig2dev against C fig2dev 3.2.9a) and step 13 (RustFig's canvas against xfig's, R1, in
 //! `release_xfig.rs`; its cutoff and accept list still to be set). Step 12 runs both programs on the corpus sample
@@ -63,6 +65,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[path = "release_docs.rs"]
+mod docs;
 #[path = "release_drawn.rs"]
 mod drawn;
 #[path = "release_errors.rs"]
@@ -155,6 +159,9 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         println!("release-check: step {n}: {title}");
         let (passed, html) = match n {
             1 => step_ci(root),
+            6 => docs::step6(root, cargo_like(&cargo), cargo_like(&cargo), &docs::previous_tag(root)?),
+            7 => docs::step7(root, &docs::previous_tag(root)?),
+            9 => docs::step9(root, &out, &rustfig_cli(root, cargo_like(&cargo))?)?,
             11 => reads::step(root, &out, &rustfig_cli(root, cargo_like(&cargo))?)?,
             12 => step_fig2dev(root, &out, cargo_like(&cargo))?,
             13 => xfig::step(root, &out, cargo_like(&cargo))?,

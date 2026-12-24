@@ -1,6 +1,6 @@
 # MCP server
 
-**Status:** 2026-11-11 (Q10: colors as text, arrow types by name, `shape.text` lines, `rustfig_render` `crop`; setup for Claude Code, Codex and others; the RustFig skill).
+**Status:** 2026-12-24 (the review before 1.0, R4: every change since 2026-11-03 checked; the last changes: American spelling in ids, Bring to front and Send to back; see the history at the end).
 
 `rustfig-cli mcp` speaks the Model Context Protocol (JSON-RPC 2.0, one
 message per line) on stdin/stdout. An AI assistant that runs it can draw,
@@ -162,6 +162,8 @@ Sizes and work are capped; hostile expressions end in an error or a plot.
 | 2026-11-11 | Q7: `mid_arrows` on shape.polyline, spline and arc. |
 | 2026-11-11 | Q8: `shape.text` `box` and `anchor`. |
 | 2026-11-11 | Q9: `object.annotate_angle`, `shape.dimension_line` `label_along`. |
+| 2026-12-24 | RV33: American spelling in ids, results and keys: `mode.favorite`, `library.favorite`, `library.favorite_library`, `library.favorites`, `arrange.align` `distribute_centers`; the old British ids, keys and values still work. |
+| 2026-12-24 | RV10: `arrange.to_front`/`arrange.to_back` make room at depth 0/999 instead of tying, and a depth change that changes nothing makes no undo step. RV16: `find.set` with only unknown criteria finds nothing; `find.toggle` takes whole ids only. RV32: six commands no longer report parameters they read as ignored. |
 | 2026-12-23 | Q13: `rustfig_execute` takes `commands` (a list, in order, up to the first error); `plot.add`/`plot.update` take colors as text (`#rrggbb`, X11 names) and `font_size`, make ticks with `first`/`step`/`count` manual (a warning when `manual` is false); `shape.text` with `special` and `box` sizes the box by the typeset text. |
 | 2026-12-23 | RV5: `file.discard_recovery` refuses the drawing of a RustFig that still runs (`bad_params`); `library.transform` keeps the changes in their shortest form and refuses one more size change past 200. |
 | 2026-12-23 | RV4: a transform, paste or duplicate whose result would lie outside ±1e9 Fig units is refused (`bad_params`) and changes nothing. |

@@ -4,6 +4,16 @@
 
 RustFig against the real xfig 3.2.9a on the same figures: open, zoom, pan, move, save, undo. This page is the evidence for a speed claim on the website; it says where xfig is faster as well.
 
+## fig2dev against C fig2dev
+
+2026-12-24, Mac mini M4: the 300 figures of the corpus sample (`plan/corpus-sample.txt`), each converted by C fig2dev 3.2.9a (Homebrew; PDF and PNG through ghostscript) and by the release build's `rustfig-cli fig2dev` with the built-in fonts, one process per figure, wall time including start-up.
+
+| Language | C fig2dev | RustFig's fig2dev | Faster, all figures | Median figure |
+|----------|----------:|------------------:|--------------------:|--------------:|
+| PDF | 11.79 s | 1.33 s | 8.9× | 9.4× |
+| PNG | 11.95 s | 2.19 s | 5.5× | 8.6× |
+| SVG | 0.94 s | 0.98 s | 1.0× | 0.9× |
+
 ## Setup
 
 **What is compared**

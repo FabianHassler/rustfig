@@ -4,10 +4,10 @@ Everything RustFig does is a **command** with an id (for example `shape.rectangl
 
 - **The command list**: Help > RustFig Reference shows every command with its id, parameters and shortcut. It is also the reference for the other routes.
 - **Control channel**: start with `rustfig --control 7979 FILE.fig` and send JSON lines to `127.0.0.1:7979`: `{"id":1,"method":"engine.execute","params":{"command":"shape.rectangle","params":{"x":600,"y":600,"width":1200,"height":600}}}`. Other methods list commands, run user-interface commands such as `help.open`, report the window state or take a screenshot. `--background` opens the window without taking the keyboard focus.
-- **MCP**: `rustfig-cli mcp` is a Model Context Protocol server over standard input and output, so an AI assistant can draw and edit figures with the same commands, and render the result. Setting it up for Claude Code, Claude Desktop, Codex or Cursor, with examples, is described in [AI assistants](ai-assistants.md).
+- **MCP**: `rustfig-cli mcp` is a Model Context Protocol server over standard input and output, so an AI assistant can draw and edit figures with the same commands, and render the result. Its four tools: `rustfig_execute` runs one command or a list of them, `rustfig_commands` lists the commands and their parameters, `rustfig_render` returns the drawing as a PNG image, and `rustfig_document` returns it as Fig text. Setting it up for Claude Code, Claude Desktop, Codex or Cursor, with examples, is described in [AI assistants](ai-assistants.md).
 - **Command line**: `rustfig-cli convert in.fig out.pdf` converts files. Its output depends only on the file and the command line, never on your settings: it writes what File > Export writes with the panel's defaults (Reset to xfig defaults), the figure's own LaTeX preamble, and TeX from the `PATH` (`--tex PROGRAM` names another). Flags named after the panel's rows set a row (`--border`, `--background`, `--grid`, `--preview`, `--page-mode`, `--offset`, `--overlap`, `--dpi`, `--smoothing`, `--quality`, `--transparent`, `--embed`, `--latex`/`--no-latex`, `--hpgl-font`, `--hpgl-pcl`, `--asy-splines`), and `rustfig-cli formats LANG` lists the flags a language takes. Over MCP, `file.export` with `"panel": true` (or `{…}` with changes) exports the same way. `rustfig-cli info FILE` describes one, and `rustfig fig2dev ARGS` (or running the program under the name `fig2dev`) is fig2dev's own command line (`fig2dev -L eps in.fig out.eps`), whose options are documented in fig2dev's manual page; `fig2dev -h` lists the general options, `fig2dev -h -L eps` adds those of one language.
 
-Coordinates in commands are Fig units: 1200 per inch, 450 per centimeter in metric drawings, y growing downwards. Mutating commands are atomic and one undo step each. Over MCP, `rustfig_execute` also takes `"commands": [{"command", "params"}, ...]` (up to 1000): they run in order and stop at the first error, which the reply names by its index; those before it stay done. A parameter a command does not take is not an error: the command runs, and its reply's `warnings` name each parameter it ignored (a misspelt name, or `color` where the command wants `pen_color`).
+Coordinates in commands are Fig units: 1200 per inch, 450 per centimeter in metric drawings, y growing downwards. Mutating commands are atomic and one undo step each. Over MCP, `rustfig_execute` also takes `"commands": [{"command", "params"}, ...]` (up to 1000): they run in order and stop at the first error, which the reply names by its index; those before it stay done. A parameter a command does not take is not an error: the command runs, and its reply's `warnings` name each parameter it ignored (a misspelled name, or `color` where the command wants `pen_color`).
 
 **Names**: object ids are session numbers and change when a file is opened. Give an object a name with `object.set_attributes {"ids":[7],"name":"legend"}` (1 to 100 characters; `""` removes it): the name is stored in the .fig as a comment line `rustfig-name: legend`, which xfig and fig2dev ignore, and `object.list` shows it. Every command that takes `ids` also takes `"names": ["legend"]` (alone or together with `ids`). Names need not be unique: a name selects every top-level object carrying it, so copies of a named object answer to it too; an unknown name is an error.
 
@@ -46,6 +46,9 @@ The sections below list the commands the other topics leave out, by area. Parame
 ## Editing and transforms
 
 - `edit.paste`: `dx` and `dy` place the objects at once, moved by that offset.
+- `edit.select` (`ids`, `add`) and `edit.select_none` set the selection that commands without `ids` act on; `edit.duplicate` (`ids`, `dx`, `dy`) copies objects as Copy mode does (with smart links on, the attached lines too).
+- `object.get` returns objects as full JSON, and `object.add` adds an object given that way.
+- `arrange.to_front`, `arrange.forward`, `arrange.backward` and `arrange.to_back` (`ids`) change the depth: one step nearer or farther, or in front of (behind) everything else, making room at depth 0 (999) when another object is there.
 - `edit.copy_array`: the array placement of Copy (Num X Copies and Num Y Copies).
 - `arrange.align`: `h` and `v`, each one of none, left, center, right, distribute_centers, distribute_edges, abut. `arrange.align_canvas` aligns every object to the page by the indicator's Vert Align and Horiz Align.
 - `transform.nudge`: moves the selection by a small step (the nudge keys).
@@ -55,6 +58,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 ## Colors and styles
 
 - `color.*`: `color.parse`, `color.new`, `color.edit`, `color.delete`, `color.recent` and so on, for the user colors.
+- `color.use` (`color`, or `rgb` as `#rrggbb`) puts a color first in the recent colors.
 - `style.family_add`, `style.family_delete`, `style.family_rename`, `style.save`, `style.apply`, `style.rename`, `style.delete` and `style.list`, each with a `family` parameter: the saved styles.
 
 ## Measuring and annotation
@@ -71,6 +75,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 - `app.capture`: Capture Screen (not in the browser).
 - `file.versions` and `file.restore_version`: the saved versions of the open file.
 - `file.export`: exports synchronously, also from the command line and over MCP. `"panel": true` uses the settings of the Export panel, which `export.settings` returns. `"typeset_latex": true` typesets the TeX texts. `"embed": true` embeds the figure.
+- `file.save_data` returns the figure as text (`format` fig or rustfig) or, for a compressed name such as `x.fig.gz`, as base64; `file.export_data` returns an export the same way (`format`, `crop`, `latex_source` and the options of `file.export`), and `file.export_formats` lists the export languages with their options. `edit.copy_picture` puts the selection or the whole figure on the clipboard as a picture (`whole`, `magnification`, `dpi`, `background`).
 - `app.export_now`: Export with current settings. `app.cancel_export` and `app.show_export_folder` cancel a running export and show the folder of a finished one.
 - The Asymptote spline choice (guide, hobby or exact) is fig2dev's option `S`: `rustfig-cli convert` takes `--option S=hobby`.
 - `print.settings`, `print.pdf` (the PDF as base64), `print.run`, `print.quick`, `print.batch_add`, `print.batch_clear` and `print.batch_print`: printing. Without a front end (command line, MCP) the engine has no print system attached and printing reports that.
@@ -102,6 +107,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 ## Settings and window
 
 - `prefs.set`: sets a row of Global settings; the View toggles are commands too. `prefs.reset` sets rows back to the defaults (optionally with `names`, a list of resource names). `app.theme` and `app.ui_scale` set the theme and the UI scale.
+- `indicator.get` returns the current attributes. `preview.set` shows objects with changed attributes (`attrs` as `object.set_attributes`, or `indicator` as `indicator.set`, the way Update would leave them) without changing the figure or the undo history; `preview.clear` ends it.
 - `app.messages` and `app.copy_messages` (with `levels`, for example `["warning","error"]`): the message history.
 - `mode.favorite` and `mode.favorites`: the Favorites strip of mode buttons.
 - `app.splash`: shows the start screen.

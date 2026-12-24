@@ -1,8 +1,8 @@
 # RustFig roadmap
 
-**Status (2026-11-03):** Stage **Beta** (public pre-releases 0.9.0-beta.N). Overall xfig parity **≈95 %** (94.7)
+**Status (2026-12-24):** Stage **Beta** (public pre-releases 0.9.0-beta.N). Overall xfig parity **≈95 %** (94.7)
 ([assessment](docs/target-app-parity.md)). The native app draws, edits,
-saves and exports. The web build compiles; it is not yet packaged or tested in a browser.
+saves and exports. The web build runs in the browser with file I/O (`cargo xtask web`); its checks in browsers other than the headless one are still done by hand.
 
 ## Stage
 
@@ -18,29 +18,31 @@ saves and exports. The web build compiles; it is not yet packaged or tested in a
 | Measure | Value |
 |---------|-------|
 | Overall parity (weighted) | ≈95 % (94.7) |
-| Commands (all reachable from the control channel and MCP) | 257 engine (incl. the tool modes and "no mode") + 43 UI |
-| Interactive tools (xfig modes) | 44 (xfig's 43 + Trim/Split/Extend) |
-| Tests | 1,300 passing in `cargo xtask ci` (unit, integration, property-based fuzzing, headless UI, fig2dev reference comparison) |
+| Commands (all reachable from the control channel and MCP) | 280 engine (incl. the tool modes and "no mode") + 49 UI |
+| Interactive tools (modes) | 48: xfig's modes plus Trim/Split/Extend, Plot, Find and Bounding box |
+| Tests | 1,436 in `cargo xtask ci` (unit, integration, property-based fuzzing, headless UI, fig2dev reference comparison) |
 | Fig format | read 1.3–3.2, write 3.2 |
-| Export formats | all through fig2dev's ported drivers (`convert`): PDF, SVG, EPS, PNG, GIF, JPEG, TIFF, PPM, PCX, XBM, XPM, EPS+PDF pair, LaTeX box from its scene writers (PostScript without page layout yet); LaTeX picture, epic/eepic/eepicemu, PiCTeX, TeXtyl, tpic, pic, pstex/pdftex, pict2e, CGM, HPGL, DXF, MetaPost, METAFONT, ge, image map, Gerber, shape, TikZ, PSTricks, EMF, Tk/Perl-Tk from ported fig2dev drivers (every fig2dev language, `sld` included), plus Asymptote (`asy`, B16, not in C fig2dev); imports: PDF and SVG as editable objects (G5, G7); fig2dev's own suite 89 pass / 0 fail / 0 skipped; SVG byte-identical with C fig2dev on 284 of 299 sample figures |
-| Perf, 50k paths (render fit / hit test / open / edit + undo) | 260 ms / 0.1 ms / 20 ms / 0.9 ms |
+| Export formats | all through fig2dev's ported drivers (`convert`): PDF, SVG, EPS, PNG, GIF, JPEG, TIFF, PPM, PCX, XBM, XPM, EPS+PDF pair, LaTeX box from its scene writers; LaTeX picture, epic/eepic/eepicemu, PiCTeX, TeXtyl, tpic, pic, pstex/pdftex, pict2e, CGM, HPGL, DXF, MetaPost, METAFONT, ge, image map, Gerber, shape, TikZ, PSTricks, EMF, Tk/Perl-Tk from ported fig2dev drivers (every fig2dev language, `sld` included), plus Asymptote (`asy`, B16, not in C fig2dev); imports: PDF and SVG as editable objects (G5, G7); fig2dev's own suite 89 pass / 0 fail / 0 skipped; SVG byte-identical with C fig2dev on 284 of 299 sample figures |
+| Perf, 50k paths (render fit / hit test / open / edit + undo) | 53 ms / 0.4 ms / 16 ms / 1.0 ms |
 
 ## Parity by dimension
 
-| Dimension | Parity | Details |
-|-----------|--------|---------|
-| Drawing modes | 95 % | all xfig shapes and library objects (D6); freehand and arc by center |
-| Editing modes | 81 % | measure modes done; missing anchor point, array copy, align to canvas |
-| Attributes panel | 80 % | xfig's per-mode buttons; missing color editor, latex/manhattan positioning |
-| File format | 92 % | Fig 1.3–3.2 read; exact pre-3.2 spline conversion missing |
-| Export | 88 % | every fig2dev language; hardening passes 1–7 done (B11); small items, `-j` and smoothed fill patterns left |
-| Text | 55 % | fallback fonts, no character map or LaTeX special text |
-| View & navigation | 96 % | xfig's layout and three-button mouse (the only ones, W16/W17), depth panel, rulers and units box, object snaps; zoom box missing |
-| Undo | 100 % | multi-level (xfig: single level) |
-| Libraries | 85 % | 30 xfig libraries bundled, panel with thumbnails, placing, copy to library, user folder (D6); xfig's library list files and the web build missing |
-| Printing | 10 % | export PDF only |
-| Settings & styles | 15 % | no persistence, style manager |
-| Platforms | 50 % | macOS verified; web build compiles; Windows/Linux and the web app at run time unverified |
+From [the assessment](docs/target-app-parity.md), which explains each score.
+
+| Dimension | Parity | Left |
+|-----------|--------|------|
+| Editing modes | 98 % | none known (checked against the real xfig in W22: 426 scenarios) |
+| Attributes / indicator | 93 % | the mix memory and lock of xfig's color panel (recent colors instead) |
+| Drawing modes | 98 % | none known |
+| File format | 98 % | none known (Fig 3.1 and older splines converted as xfig converts them) |
+| Export | 94 % | partial transparency of PDF pictures in PostScript |
+| Text | 92 % | nothing known; without the PostScript fonts installed, and on the web, the built-in fallback fonts measure texts |
+| View & navigation | 100 % | — |
+| Undo | 100 % | — (multi-level; xfig: one level) |
+| Libraries | 95 % | in the web build: no user library or comment search |
+| Printing | 90 % | the Windows print hand-off checked by hand |
+| Settings & styles | 93 % | little known |
+| Platforms | 82 % | Linux Wayland and HiDPI, Windows by hand, the browsers, a screen reader |
 
 ## Features beyond xfig
 
@@ -76,6 +78,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | R4: release-check steps 6, 7 and 9 (help and manual size, spelling of new words with aspell en_US, documentation: links, index, command names, every command and MCP tool documented, examples run); review notes in docs/doc-review.md; ROADMAP numbers and parity table brought up to date, the fig2dev speed claim measured again. |
 | 2026-12-24 | R3: release-check step 11: xfig 3.2.9a opens a figure with every RustFig addition (plain and .fig.gz) without a message, shows the same, and saves it with nothing lost; a test fails when the writer gains a marker the fixture lacks. |
 | 2026-12-24 | R2b: release-check step 12 passes on the whole corpus (113,376 comparisons with C fig2dev, every difference a listed C bug), the error behavior compared, shape compared for the first time. |
 | 2026-12-24 | fig2dev 0.9.23: TeX color numbers of 544 or more close their group (FX7), a too large negative `-b` border is an error (FX8), American spelling in its messages (FX9). |

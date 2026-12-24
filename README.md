@@ -21,8 +21,8 @@ the manual, a comparison with xfig and other programs, and the web app).
   server or XQuartz needed; a web build for the browser is in testing.
 - **Lightning fast.** RustFig opens drawings 4 to 6 times faster than xfig
   and zooms, pans, moves and saves faster on most drawings, with smooth
-  lines and text. Its fig2dev writes PDF up to 18 times faster than the C
-  fig2dev ([the measurements](docs/speed-compare.md)).
+  lines and text. Its fig2dev writes PDF about 9 times and PNG about 5 times
+  faster than the C fig2dev ([the measurements](docs/speed-compare.md)).
 - **LaTeX on the canvas.** Text with the TeX flag is typeset by your TeX installation
   and shown as it will print, formulas included; plots of functions and
   data with LaTeX labels.
