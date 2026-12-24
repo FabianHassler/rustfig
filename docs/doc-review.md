@@ -85,4 +85,4 @@
 
 ## Found, not documentation
 
-- The four `arrange.*` depth commands (Bring to Front, Bring Forward, Send Backward, Send to Back) have no menu entry or button: only scripts reach them (the Edit panel sets a depth by number). A UI home would need a new menu entry, which is the user's decision.
+- The four `arrange.*` depth commands (Bring to Front, Bring Forward, Send Backward, Send to Back) have no menu entry or button: only scripts reach them (the Edit panel sets a depth by number). A UI home would need a new menu entry: decided 2026-12-24 to leave them out (they stay script-only, as xfig has no such entries).

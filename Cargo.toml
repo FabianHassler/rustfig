@@ -27,8 +27,8 @@ rust-version = "1.92"
 [workspace.dependencies]
 # fig2dev's own repository. For joint work, a [patch."https://github.com/FabianHassler/fig2dev"]
 # with path = "../fig2dev/crates/…" points at a local clone.
-figbase = { git = "https://github.com/FabianHassler/fig2dev", rev = "3742d5fe96e53a0639ef1323a3260e75cdfc9da0" }
-fig2dev = { package = "fig2dev-rs-lib", git = "https://github.com/FabianHassler/fig2dev", rev = "3742d5fe96e53a0639ef1323a3260e75cdfc9da0" }
+figbase = { git = "https://github.com/FabianHassler/fig2dev", rev = "1f591f597b858346d0ce223139dbf8530e117394" }
+fig2dev = { package = "fig2dev-rs-lib", git = "https://github.com/FabianHassler/fig2dev", rev = "1f591f597b858346d0ce223139dbf8530e117394" }
 rustfig-geom = { path = "crates/geom" }
 rustfig-model = { path = "crates/model" }
 rustfig-text = { path = "crates/text" }
