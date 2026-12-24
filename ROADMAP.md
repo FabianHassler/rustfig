@@ -1,6 +1,6 @@
 # RustFig roadmap
 
-**Status (2026-12-24):** Stage **Beta** (public pre-releases 0.9.0-beta.N). Overall xfig parity **≈95 %** (94.7)
+**Status (2026-12-24):** Stage **0.9.0** (released 2026-12-24 after the public pre-releases 0.9.0-beta.1 to beta.12: 0.9, 0.99 and 0.999 are the last versions compatible with xfig's Fig 3.2; 1.0 introduces a new data format). Overall xfig parity **≈95 %** (94.7)
 ([assessment](docs/target-app-parity.md)). The native app draws, edits,
 saves and exports. The web build runs in the browser with file I/O (`cargo xtask web`); its checks in browsers other than the headless one are still done by hand.
 
@@ -98,7 +98,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 | 2026-12-24 | R4: release-check steps 6, 7 and 9 (help and manual size, spelling of new words with aspell en_US, documentation: links, index, command names, every command and MCP tool documented, examples run); review notes in docs/doc-review.md; ROADMAP numbers and parity table brought up to date, the fig2dev speed claim measured again. |
 | 2026-12-24 | R3: release-check step 11: xfig 3.2.9a opens a figure with every RustFig addition (plain and .fig.gz) without a message, shows the same, and saves it with nothing lost; a test fails when the writer gains a marker the fixture lacks. |
 | 2026-12-24 | R2b: release-check step 12 passes on the whole corpus (113,376 comparisons with C fig2dev, every difference a listed C bug), the error behavior compared, shape compared for the first time. |
-| 2026-12-24 | R7: the full release check passes (all 13 steps; two new words allow-listed for step 7); the tag waits for the user's go. |
+| 2026-12-24 | R7: the full release check passes (all 13 steps; two new words allow-listed for step 7). v0.9.0 tagged, the final release of the beta series; 0.9, 0.99 and 0.999 are the last versions compatible with xfig; 1.0 introduces a new data format (decided). |
 | 2026-12-24 | fig2dev 0.9.24: a smoothed bitmap over the pixel limit is drawn in bands instead of refused (FX10: the PNG of the Iraq flag in xfig's library). |
 | 2026-12-24 | fig2dev 0.9.23: TeX color numbers of 544 or more close their group (FX7), a too large negative `-b` border is an error (FX8), American spelling in its messages (FX9). |
 | 2026-12-24 | RV41: typed coordinates are whole Fig units, as xfig's edit panel stores them. |

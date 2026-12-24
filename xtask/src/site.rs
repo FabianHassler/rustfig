@@ -495,7 +495,7 @@ const COMPARE: &[Row] = &[
         "Opens every Fig version (1.3–3.2), saves Fig 3.2 that xfig reads",
         "Typeset on the canvas; every fig2dev export built in (pstex/pdftex, TikZ, PSTricks, pict2e, …)",
         "Open source (MIT or Apache-2.0)",
-        "xfig's modes, mouse buttons, panels and keys; beta",
+        "xfig's modes, mouse buttons, panels and keys",
     ),
     (
         "xfig 3.2.9a",

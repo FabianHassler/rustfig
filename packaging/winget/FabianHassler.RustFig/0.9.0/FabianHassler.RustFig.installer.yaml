@@ -1,19 +1,19 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 PackageIdentifier: FabianHassler.RustFig
-PackageVersion: 0.9.0-beta.12
+PackageVersion: 0.9.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-  - RelativeFilePath: rustfig-0.9.0-beta.12-windows\rustfig.exe
+  - RelativeFilePath: rustfig-0.9.0-windows\rustfig.exe
     PortableCommandAlias: rustfig
-  - RelativeFilePath: rustfig-0.9.0-beta.12-windows\rustfig-cli.exe
+  - RelativeFilePath: rustfig-0.9.0-windows\rustfig-cli.exe
     PortableCommandAlias: rustfig-cli
 FileExtensions:
   - fig
-ReleaseDate: 2026-12-23
+ReleaseDate: 2026-12-24
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/FabianHassler/rustfig/releases/download/v0.9.0-beta.12/rustfig-0.9.0-beta.12-windows.zip
+    InstallerUrl: https://github.com/FabianHassler/rustfig/releases/download/v0.9.0/rustfig-0.9.0-windows.zip
     InstallerSha256: 6B584E062E57836DCD9E52E8560B0799420CBAB62DE3EC10F1186AEE6264F03C
 ManifestType: installer
 ManifestVersion: 1.9.0

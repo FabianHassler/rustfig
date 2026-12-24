@@ -1,13 +1,13 @@
 {
-    "version": "0.9.0-beta.12",
+    "version": "0.9.0",
     "description": "A modern xfig: the vector drawing program rebuilt in Rust, native on Windows without an X server, with fig2dev and LaTeX built in.",
     "homepage": "https://fabianhassler.github.io/rustfig/",
     "license": "MIT|Apache-2.0,Xfig",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/FabianHassler/rustfig/releases/download/v0.9.0-beta.12/rustfig-0.9.0-beta.12-windows.zip",
+            "url": "https://github.com/FabianHassler/rustfig/releases/download/v0.9.0/rustfig-0.9.0-windows.zip",
             "hash": "6b584e062e57836dcd9e52e8560b0799420cbab62de3ec10f1186aee6264f03c",
-            "extract_dir": "rustfig-0.9.0-beta.12-windows"
+            "extract_dir": "rustfig-0.9.0-windows"
         }
     },
     "bin": [

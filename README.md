@@ -85,7 +85,7 @@ installs the same command name as `fig2dev-rs`: keep one of them linked.
    `rustfig-cli`, the command line) straight from GitHub, the latest release:
 
    ```sh
-   cargo install --locked --git https://github.com/FabianHassler/rustfig --tag v0.9.0-beta.12 rustfig rustfig-cli
+   cargo install --locked --git https://github.com/FabianHassler/rustfig --tag v0.9.0 rustfig rustfig-cli
    ```
 
    Leave out `--tag …` for the latest `main`. RustFig is not on crates.io
@@ -139,7 +139,7 @@ bundled). `FIG2DEV_BUILTIN_FONTS=1` forces the built-in fonts.
 
 ## What RustFig can do
 
-**Beta (pre-releases 0.9.0-beta.N). Overall xfig parity ≈95 %** (see [ROADMAP.md](ROADMAP.md) and the
+**0.9: the xfig-compatible line (Fig 3.2; then 0.99 and 0.999); 1.0 will bring a new file format. Overall xfig parity ≈95 %** (see [ROADMAP.md](ROADMAP.md) and the
 [parity assessment](docs/target-app-parity.md)).
 
 - Draw: circles, ellipses, approximated/interpolated/X-splines, polylines,
