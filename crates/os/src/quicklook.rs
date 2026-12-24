@@ -201,7 +201,10 @@ mod mac {
 
     fn render(path: &Path, px: u32) -> Result<Vec<u8>, String> {
         let f = RENDER.get().ok_or("no renderer")?;
-        f(path, px)
+        // The renderer guards itself; a panic that got through anyway must
+        // not unwind into the system's Objective-C caller.
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(path, px)))
+            .unwrap_or_else(|_| Err("the figure could not be drawn".into()))
     }
 
     extern "C-unwind" fn provide_thumbnail(
@@ -234,7 +237,12 @@ mod mac {
         let side = max.width.max(max.height) * if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
         let px = if side.is_finite() { side as u32 } else { 256 }.clamp(MIN_PX, MAX_THUMB_PX);
         let png = render(&path, px)?;
-        let tmp = std::env::temp_dir().join(format!("rustfig-ql-{}-{}.png", std::process::id(), px));
+        // A name per request: the system asks for several thumbnails at
+        // once, and two of the same size shared a file (one figure could
+        // show the other's picture).
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = std::env::temp_dir().join(format!("rustfig-ql-{}-{px}-{n}.png", std::process::id()));
         std::fs::write(&tmp, &png).map_err(|e| e.to_string())?;
         let text = NSString::from_str(&tmp.to_string_lossy());
         // SAFETY: `fileURLWithPath:` and `replyWithImageFileURL:` take and return objects as declared;
