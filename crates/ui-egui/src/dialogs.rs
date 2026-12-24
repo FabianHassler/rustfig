@@ -2996,12 +2996,14 @@ fn coord_dec(ui: &mut egui::Ui, v: &mut f64, scale: f64, min_dec: usize) {
     }
 }
 
-/// A typed coordinate in Fig units: finite and within the engine's range of
-/// coordinates (egui reads `inf` and `1e300` as numbers; they went into the
-/// point, and the edit sent null or a figure nothing could draw).
+/// A typed coordinate in whole Fig units, as xfig rounds its panel's
+/// values (a fraction stayed in the object until the file rounded it):
+/// finite and within the engine's range of coordinates (egui reads `inf`
+/// and `1e300` as numbers; they went into the point, and the edit sent
+/// null or a figure nothing could draw).
 fn typed_coord(d: f64, scale: f64) -> Option<f64> {
     let f = d * scale;
-    f.is_finite().then(|| f.clamp(-MAX_COORD, MAX_COORD))
+    f.is_finite().then(|| f.clamp(-MAX_COORD, MAX_COORD).round())
 }
 
 /// The largest coordinate the edit panel sets, as the engine's point lists.
@@ -5030,6 +5032,7 @@ mod typed_coord_tests {
     #[test]
     fn only_finite_coordinates_in_range() {
         assert_eq!(typed_coord(1.5, 1200.0), Some(1800.0));
+        assert_eq!(typed_coord(1.2345, 1200.0), Some(1481.0));
         assert_eq!(typed_coord(f64::INFINITY, 1200.0), None);
         assert_eq!(typed_coord(f64::NAN, 1.0), None);
         assert_eq!(typed_coord(1e300, 1200.0), Some(1.0e7));

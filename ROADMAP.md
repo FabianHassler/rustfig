@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV41: typed coordinates are whole Fig units, as xfig's edit panel stores them. |
 | 2026-12-24 | RV40: fuzz tests for the browser's library index and the figure embedded in an export. |
 | 2026-12-24 | RV39: a .rustfig document holds at most 2,000,000 objects, as a Fig file. |
 | 2026-12-24 | RV38: the library's thumbnails in the theme's colors. |
