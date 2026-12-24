@@ -7,6 +7,23 @@ use serde::{Deserialize, Serialize};
 /// Current native format version.
 pub const NATIVE_VERSION: u32 = 1;
 
+/// Most objects a document may hold, as fig2dev's reader for a Fig file:
+/// a file of tiny objects within the size limit was tens of millions of
+/// objects, gigabytes once read.
+pub const MAX_OBJECTS: usize = 2_000_000;
+
+/// Refuses a document with more than `max` objects before it is read:
+/// every object has a `"type"` key (`ObjectKind`'s tag), so their number
+/// is at most the number of times `"type"` occurs in the text. One pass,
+/// no allocation; an escaped `\"type\"` in a string does not match.
+fn check_object_count(src: &[u8], max: usize) -> Result<(), FormatError> {
+    let n = src.windows(6).filter(|w| *w == b"\"type\"").take(max + 1).count();
+    if n > max {
+        return Err(FormatError::new(format!("the document has more than {max} objects")));
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     format: String,
@@ -26,6 +43,7 @@ pub fn write_native(doc: &Document) -> Result<String, FormatError> {
 
 /// Parse a native document.
 pub fn read_native(src: &[u8]) -> Result<Document, FormatError> {
+    check_object_count(src, MAX_OBJECTS)?;
     let env: Envelope = serde_json::from_slice(src).map_err(|e| FormatError::at(e.line(), e.to_string()))?;
     if env.format != "rustfig" {
         return Err(FormatError::new("not a RustFig document"));
@@ -39,4 +57,21 @@ pub fn read_native(src: &[u8]) -> Result<Document, FormatError> {
     let mut doc = env.document;
     doc.assign_ids();
     Ok(doc)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod object_cap_tests {
+    use super::*;
+
+    /// RV39: more objects than the cap are refused before reading.
+    #[test]
+    fn too_many_objects_are_refused() {
+        let one = r#"{"type":"text","text":"a"}"#;
+        let doc = |n: usize| format!("{{\"objects\":[{}]}}", vec![one; n].join(","));
+        assert!(check_object_count(doc(3).as_bytes(), 3).is_ok());
+        assert!(check_object_count(doc(4).as_bytes(), 3).is_err());
+        // an escaped "type" inside a text is no object
+        assert!(check_object_count(br#"{"text":"\"type\" \"type\""}"#, 0).is_ok());
+    }
 }
