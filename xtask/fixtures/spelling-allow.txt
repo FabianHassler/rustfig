@@ -6,6 +6,7 @@ asin
 asy
 atan
 autorefresh
+autosave
 bool
 cardioid
 ceil
@@ -72,6 +73,7 @@ substring
 svg
 tanh
 tex
+thumbnailer
 tmax
 tmin
 tmp

@@ -98,6 +98,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 | 2026-12-24 | R4: release-check steps 6, 7 and 9 (help and manual size, spelling of new words with aspell en_US, documentation: links, index, command names, every command and MCP tool documented, examples run); review notes in docs/doc-review.md; ROADMAP numbers and parity table brought up to date, the fig2dev speed claim measured again. |
 | 2026-12-24 | R3: release-check step 11: xfig 3.2.9a opens a figure with every RustFig addition (plain and .fig.gz) without a message, shows the same, and saves it with nothing lost; a test fails when the writer gains a marker the fixture lacks. |
 | 2026-12-24 | R2b: release-check step 12 passes on the whole corpus (113,376 comparisons with C fig2dev, every difference a listed C bug), the error behavior compared, shape compared for the first time. |
+| 2026-12-24 | R7: the full release check passes (all 13 steps; two new words allow-listed for step 7); the tag waits for the user's go. |
 | 2026-12-24 | fig2dev 0.9.24: a smoothed bitmap over the pixel limit is drawn in bands instead of refused (FX10: the PNG of the Iraq flag in xfig's library). |
 | 2026-12-24 | fig2dev 0.9.23: TeX color numbers of 544 or more close their group (FX7), a too large negative `-b` border is an error (FX8), American spelling in its messages (FX9). |
 | 2026-12-24 | RV41: typed coordinates are whole Fig units, as xfig's edit panel stores them. |
