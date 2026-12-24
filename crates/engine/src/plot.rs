@@ -1273,7 +1273,9 @@ impl PlotSpec {
             return None;
         }
         let mut spec = o.comments.iter().find_map(|c| PlotSpec::from_comment(c))?;
-        let mut kept = 0;
+        // The cap counts points the description itself holds (a figure's
+        // could hold as many again as the points lines).
+        let mut kept: usize = spec.curves.iter().map(|c| c.points.len()).sum();
         for line in &o.comments {
             let Some(rest) = line.trim().strip_prefix(POINTS_COMMENT) else {
                 continue;
@@ -1294,7 +1296,7 @@ impl PlotSpec {
                 }
             }
         }
-        let mut kept_err = 0;
+        let mut kept_err: usize = spec.curves.iter().map(|c| c.yerr.len()).sum();
         for line in &o.comments {
             let Some(rest) = line.trim().strip_prefix(YERR_COMMENT) else {
                 continue;
@@ -1459,6 +1461,70 @@ fn fit_range(vals: &mut Vec<f64>) -> Option<(f64, f64)> {
     } else {
         Some((lo, hi))
     }
+}
+
+/// The areas between two curves: for curves over x (every run's x only
+/// grows or only falls), one polygon for each x interval where a run of
+/// both has values, the runs cut there; gaps and the parts beyond the other
+/// curve's x range stay empty (one polygon of all the points drew false
+/// areas across them). Crossings need nothing: both lobes fill. Other
+/// curves (parametric, polar): this one forward, that one back, as before.
+fn fill_between(own: &[Vec<P>], other: &[Vec<P>]) -> Vec<Vec<P>> {
+    fn increasing(run: &[P]) -> Option<Vec<P>> {
+        let up = run.windows(2).all(|w| matches!(w, [a, b] if b.0 >= a.0));
+        let down = run.windows(2).all(|w| matches!(w, [a, b] if b.0 <= a.0));
+        match (up, down) {
+            (true, _) => Some(run.to_vec()),
+            (false, true) => Some(run.iter().rev().copied().collect()),
+            _ => None,
+        }
+    }
+    /// The run's points from x = a to x = b, the ends interpolated.
+    fn cut(run: &[P], a: f64, b: f64) -> Vec<P> {
+        let at = |x: f64| -> Option<P> {
+            let i = run
+                .windows(2)
+                .position(|w| matches!(w, [p, q] if p.0 <= x && x <= q.0))?;
+            let (p, q) = (run.get(i)?, run.get(i + 1)?);
+            let t = if q.0 > p.0 { (x - p.0) / (q.0 - p.0) } else { 0.0 };
+            Some((x, p.1 + t * (q.1 - p.1)))
+        };
+        let mut out: Vec<P> = Vec::new();
+        out.extend(at(a));
+        out.extend(run.iter().copied().filter(|p| p.0 > a && p.0 < b));
+        out.extend(at(b));
+        out
+    }
+    let ours: Option<Vec<Vec<P>>> = own.iter().map(|r| increasing(r)).collect();
+    let theirs: Option<Vec<Vec<P>>> = other.iter().map(|r| increasing(r)).collect();
+    let (Some(ours), Some(theirs)) = (ours, theirs) else {
+        let mut poly: Vec<P> = own.iter().flatten().copied().collect();
+        poly.extend(other.iter().flatten().rev().copied());
+        return vec![poly];
+    };
+    let mut out = Vec::new();
+    for r in &ours {
+        let (Some(r0), Some(r1)) = (r.first(), r.last()) else {
+            continue;
+        };
+        for s in &theirs {
+            let (Some(s0), Some(s1)) = (s.first(), s.last()) else {
+                continue;
+            };
+            let (a, b) = (r0.0.max(s0.0), r1.0.min(s1.0));
+            if b.partial_cmp(&a) != Some(std::cmp::Ordering::Greater) {
+                continue;
+            }
+            let mut poly = cut(r, a, b);
+            let back = cut(s, a, b);
+            poly.extend(back.into_iter().rev());
+            out.push(poly);
+        }
+        if out.len() > MAX_BARS {
+            break;
+        }
+    }
+    out
 }
 
 /// A step of 1, 2 or 5 times a power of ten that gives about `target` steps.
@@ -2607,6 +2673,12 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
     if spec.curves.is_empty() {
         if let (Some(d), Some(c)) = (data, curves.first_mut()) {
             c.data = d.to_string();
+            // Inline data of a plot without a curve list is kept as its one
+            // curve's points (the samples were dropped: Edit and reopening
+            // found no data).
+            if c.mode() == PlotMode::Data && c.file.is_empty() {
+                keep.curves = vec![c.clone()];
+            }
         }
     }
     for (k, c) in keep.curves.iter_mut().zip(curves.iter_mut()) {
@@ -3073,9 +3145,7 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
                     .and_then(|k| clipped.get(k))
                     .map(Vec::as_slice)
                     .unwrap_or_default();
-                let mut poly: Vec<P> = own.iter().flatten().copied().collect();
-                poly.extend(other.iter().flatten().rev().copied());
-                vec![poly]
+                fill_between(own, other)
             }
             None => {
                 let base_y = tr(f.y, spec.log_y).unwrap_or(r.y0).clamp(r.y0, r.y1);
@@ -3583,6 +3653,54 @@ mod tests {
         assert!(parse_table(text, 1, 9).is_err());
         assert!(parse_table("", 1, 2).is_err());
         assert!(parse_table("1,nan\n2,inf\n", 1, 2).is_err());
+    }
+
+    /// RV21: the area between two curves leaves a gap of one of them and
+    /// the x range only one of them covers empty.
+    #[test]
+    fn fill_between_curves_with_gaps() {
+        let line = |a: f64, b: f64, y: f64| vec![(a, y), (b, y)];
+        // This curve over 0..10 with a gap 4..6; the other over 2..8.
+        let own = vec![line(0.0, 4.0, 1.0), line(6.0, 10.0, 1.0)];
+        let other = vec![line(2.0, 8.0, 0.0)];
+        let polys = fill_between(&own, &other);
+        assert_eq!(polys.len(), 2);
+        let xs = |p: &Vec<P>| {
+            p.iter()
+                .map(|q| q.0)
+                .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))
+        };
+        assert_eq!(xs(&polys[0]), (2.0, 4.0));
+        assert_eq!(xs(&polys[1]), (6.0, 8.0));
+        // A run that goes backwards in x is the same run.
+        let back = vec![vec![(8.0, 0.0), (2.0, 0.0)]];
+        assert_eq!(fill_between(&own, &back).len(), 2);
+        // Parametric (x back and forth): one polygon, as before.
+        let loopy = vec![vec![(0.0, 0.0), (1.0, 1.0), (0.5, 2.0)]];
+        assert_eq!(fill_between(&loopy, &other).len(), 1);
+    }
+
+    /// RV21: a plot without a curve list keeps its inline data.
+    #[test]
+    fn top_level_inline_data_is_kept() {
+        let s = PlotSpec {
+            mode: PlotMode::Data,
+            xmin: None,
+            xmax: None,
+            ..PlotSpec::default()
+        };
+        let look = PlotLook {
+            curve: Style::default(),
+            text_color: ColorRef::BLACK,
+            font: 0,
+            font_size: 12.0,
+            postscript: true,
+            grid_gap: 3.0,
+        };
+        let rect = Rect::new(Point::new(0.0, 0.0), Point::new(6000.0, 4000.0));
+        let plot = build(&s, rect, Some("0 0\n1 1\n2 4\n"), &look).unwrap();
+        let back = PlotSpec::of_object(&plot.object).unwrap();
+        assert_eq!(back.curve_list().first().map(|c| c.points.len()), Some(3));
     }
 
     /// RV18: a data peak stays in the range; a function's pole is still
