@@ -159,6 +159,9 @@ pub struct EditState {
     pub rev: u64,
     /// The parameters last applied (or the object's own at the start).
     pub last: Option<Value>,
+    /// The parameters of the object as the panel opened: only what differs
+    /// from them is applied ([`changed_params`]).
+    pub start: Option<Value>,
     /// The last application succeeded (Done keeps the panel open if not).
     pub valid: bool,
     /// Picture files loaded (Reread, Relink, a typed or dropped name): each
@@ -449,6 +452,7 @@ impl Dialogs {
             live: false,
             rev: 0,
             last: None,
+            start: None,
             valid: true,
             file_steps: 0,
             collapse: false,
@@ -601,6 +605,7 @@ impl Dialogs {
             }
         }
         st.last = Some(Self::edit_params(&st));
+        st.start = st.last.clone();
         self.edit = Some(st);
     }
 
@@ -2739,6 +2744,34 @@ fn cancel_all(app: &mut App, st: &mut EditState) {
     st.file_steps = 0;
 }
 
+/// The values of `now` that differ from `start` (the object as the panel
+/// opened), with the ids. An unchanged value is not sent again: sending it
+/// rewrote what the panel only shows (an ellipse's start and end points,
+/// an arc's center, a tint fill under black or white, the order of the
+/// comment lines). The live step is undone before each apply, so this is
+/// always against the object as it was. Values read together go together.
+pub fn changed_params(now: &Value, start: Option<&Value>) -> Value {
+    const GROUPS: &[&[&str]] = &[
+        &["font", "postscript", "special", "local_font"],
+        &["forward_arrow", "forward_arrow_spec"],
+        &["backward_arrow", "backward_arrow_spec"],
+        &["fill_color", "area_fill"],
+    ];
+    let (Some(n), Some(s)) = (now.as_object(), start.and_then(Value::as_object)) else {
+        return now.clone();
+    };
+    let differs = |k: &str| n.get(k) != s.get(k);
+    let out = n
+        .iter()
+        .filter(|(k, _)| {
+            let k = k.as_str();
+            k == "ids" || differs(k) || GROUPS.iter().any(|g| g.contains(&k) && g.iter().any(|x| differs(x)))
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    Value::Object(out)
+}
+
 /// Undo the step the live panel made, if it is still the last one.
 fn revert_live(app: &mut App, st: &mut EditState) {
     if st.live && app.engine.revision() == st.rev {
@@ -2753,7 +2786,9 @@ fn revert_live(app: &mut App, st: &mut EditState) {
 fn live_apply(app: &mut App, st: &mut EditState, params: Value) {
     revert_live(app, st);
     let before = app.engine.revision();
-    st.valid = app.run("object.set_attributes", params.clone()).is_some();
+    st.valid = app
+        .run("object.set_attributes", changed_params(&params, st.start.as_ref()))
+        .is_some();
     st.last = Some(params);
     // A step on the history exists only if the document changed.
     st.live = st.valid && app.engine.revision() != before;

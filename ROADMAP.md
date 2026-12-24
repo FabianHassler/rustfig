@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV35: the edit panel applies only what was changed (an ellipse kept its start and end points only if you did not apply). |
 | 2026-12-24 | RV34: coordinate fields take only finite numbers in range; a magnification drag in Page setup is one undo step. |
 | 2026-12-24 | RV33: American spelling everywhere: favorite, distribute_centers, colors, licenses, fiber, gray (the old names still work). |
 | 2026-12-24 | RV32: a FIFO picture is refused at once; a pie wedge loses its arrows; used parameters are no longer reported ignored. |
