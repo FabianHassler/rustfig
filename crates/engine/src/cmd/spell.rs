@@ -131,7 +131,9 @@ fn run_checker(command: &str, body: &str) -> Result<String, Failure> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("rustfig-spell-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| Failure::Other(format!("cannot make a work folder: {e}")))?;
+    // A new folder, never one that is there already (its name can be
+    // guessed: another user's folder of that name is refused).
+    std::fs::create_dir(&dir).map_err(|e| Failure::Other(format!("cannot make a work folder: {e}")))?;
     let result = (|| {
         let input = dir.join("texts.txt");
         let output = dir.join("out.txt");
@@ -142,8 +144,12 @@ fn run_checker(command: &str, body: &str) -> Result<String, Failure> {
         let full = build_command(command, &path);
         #[cfg(windows)]
         let mut cmd = {
+            // The line as it is: `arg` quotes it with backslash escapes,
+            // which cmd does not read, so a command with a quoted file name
+            // never ran.
+            use std::os::windows::process::CommandExt as _;
             let mut c = Command::new("cmd");
-            c.arg("/C").arg(&full);
+            c.arg("/C").raw_arg(&full);
             c
         };
         #[cfg(not(windows))]
