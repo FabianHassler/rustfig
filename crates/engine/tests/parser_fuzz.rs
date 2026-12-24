@@ -3,7 +3,8 @@
 //! read untrusted text or bytes and had no random-input test: native
 //! `.rustfig` JSON, the compressed-figure decoders on their own, the
 //! settings file, library list files, recovery folders, file-panel masks
-//! and plot data tables. None may panic, hang or allocate without bound.
+//! and plot data tables; RV40: the browser's library index and the figure
+//! embedded in an export. None may panic, hang or allocate without bound.
 
 use proptest::prelude::*;
 use rustfig_engine::{file_panel, library, plot, prefs::Prefs, recovery};
@@ -32,6 +33,50 @@ proptest! {
             .collect();
         let s = format!("{{\"version\":{version},\"objects\":[{}],\"settings\":{{\"magnification\":{n}}}}}", objs.join(","));
         let _ = rustfig_engine::format::read_native(s.as_bytes());
+    }
+
+    /// RV40: the browser's library index (`libraries/index.json`).
+    #[test]
+    fn library_index_never_panics(s in proptest::string::string_regex(&format!("\\{{?{ALPHABET}{{0,400}}")).unwrap()) {
+        let _ = rustfig_engine::library::web::parse_index(&s);
+    }
+
+    #[test]
+    fn library_index_shaped_input(name in "[ -~]{0,30}", dir in "[ -~]{0,30}", figs in proptest::collection::vec("[ -~]{0,20}", 0..5)) {
+        let figs: Vec<String> = figs.iter().map(|f| serde_json::to_string(f).unwrap()).collect();
+        let text = format!(
+            r#"{{"libraries": [{{"name": {}, "dir": {}, "figures": [{}], "gz": [{}]}}]}}"#,
+            serde_json::to_string(&name).unwrap(),
+            serde_json::to_string(&dir).unwrap(),
+            figs.join(","),
+            figs.join(",")
+        );
+        if let Ok(libs) = rustfig_engine::library::web::parse_index(&text) {
+            for (l, _) in libs {
+                // a dir leaving libraries/ is refused
+                prop_assert!(
+                    !l.path.components().any(|c| matches!(c, std::path::Component::ParentDir)),
+                    "{:?}",
+                    l.path
+                );
+            }
+        }
+    }
+
+    /// RV40: the figure inside a PDF, PNG or SVG export (`file.open` of an
+    /// export), on input that starts as such a file and goes on at random.
+    #[test]
+    fn embedded_figures_never_panic(which in 0usize..4, tail in proptest::collection::vec(any::<u8>(), 0..800)) {
+        let heads: [&[u8]; 4] = [
+            b"%PDF-1.5\n",
+            b"\x89PNG\r\n\x1a\n",
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"><metadata>",
+            b"%PDF-1.4\n1 0 obj << /Type /EmbeddedFile /Length 99999999 >> stream\n",
+        ];
+        let mut src = heads[which].to_vec();
+        src.extend_from_slice(&tail);
+        let _ = rustfig_engine::format::embed::extract_figure(&src);
+        let _ = rustfig_engine::format::read_any(&src);
     }
 
     #[test]
