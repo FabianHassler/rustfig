@@ -1635,11 +1635,22 @@ fn sample(spec: &PlotSpec, curves: &[CurveSpec]) -> Result<Sampled, String> {
     let spacing = bar_spacing(&series, curves);
 
     // Ranges.
+    // Sampled curves (functions, parametric, polar…) may run off to a pole:
+    // their values are fitted without the outer 2 % (`fit_range`). Data
+    // points, bars, baselines and error bars are always inside the range
+    // (the trimming cut real peaks of data off).
     let mut xs: Vec<f64> = Vec::new();
     let mut ys: Vec<f64> = Vec::new();
-    for r in &raws {
-        xs.extend(r.pts.iter().filter_map(|(_, p)| p.map(|p| p.0)));
-        ys.extend(r.pts.iter().filter_map(|(_, p)| p.map(|p| p.1)));
+    let mut xs_keep: Vec<f64> = Vec::new();
+    let mut ys_keep: Vec<f64> = Vec::new();
+    for (r, c) in raws.iter().zip(curves) {
+        let (tx, ty) = if c.mode() == PlotMode::Data {
+            (&mut xs_keep, &mut ys_keep)
+        } else {
+            (&mut xs, &mut ys)
+        };
+        tx.extend(r.pts.iter().filter_map(|(_, p)| p.map(|p| p.0)));
+        ty.extend(r.pts.iter().filter_map(|(_, p)| p.map(|p| p.1)));
     }
     for (s, c) in series.iter().zip(curves) {
         if c.style == CurveStyle::Bar {
@@ -1648,33 +1659,45 @@ fn sample(spec: &PlotSpec, curves: &[CurveSpec]) -> Result<Sampled, String> {
                 s.iter().map(|(p, _)| p.0).reduce(f64::min),
                 s.iter().map(|(p, _)| p.0).reduce(f64::max),
             ) {
-                xs.extend([a - 0.5 * spacing, b + 0.5 * spacing]);
+                xs_keep.extend([a - 0.5 * spacing, b + 0.5 * spacing]);
             }
         }
         if c.style != CurveStyle::Line && !s.is_empty() {
-            ys.extend(tr(c.baseline, ly));
+            ys_keep.extend(tr(c.baseline, ly));
+            ys_keep.extend(s.iter().map(|(p, _)| p.1));
         }
         for &(p, e) in s {
             if let Some(e) = e {
                 let (lo, hi) = err_ends(p.1, e, ly);
-                ys.extend(lo);
-                ys.extend(hi);
+                ys_keep.extend(lo);
+                ys_keep.extend(hi);
             }
         }
     }
-    if xs.is_empty() {
+    if xs.is_empty() && xs_keep.is_empty() {
         return Err("the curve has no finite values in this range".into());
     }
-    let auto = |given: (Option<f64>, Option<f64>), vals: &mut Vec<f64>, log: bool| {
+    let auto = |given: (Option<f64>, Option<f64>), vals: &mut Vec<f64>, keep: &[f64], log: bool| {
         if let (Some(a), Some(b)) = given {
             return Ok((a, b));
         }
-        let (a, b) = fit_range(vals).ok_or("the curve has no finite values in this range")?;
+        let kept = keep
+            .iter()
+            .copied()
+            .filter(|v| v.is_finite())
+            .fold(None, |acc: Option<(f64, f64)>, v| {
+                Some(acc.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v))))
+            });
+        let (a, b) = match (fit_range(vals), kept) {
+            (Some((a, b)), Some((c, d))) => (a.min(c), b.max(d)),
+            (Some(r), None) | (None, Some(r)) => r,
+            (None, None) => return Err("the curve has no finite values in this range".into()),
+        };
         let (lo, hi) = nice_range(a, b, log);
         Ok::<_, String>((given.0.unwrap_or(lo), given.1.unwrap_or(hi)))
     };
-    let (x0, x1) = auto((gx0, gx1), &mut xs, lx)?;
-    let (y0, y1) = auto((gy0, gy1), &mut ys, ly)?;
+    let (x0, x1) = auto((gx0, gx1), &mut xs, &xs_keep, lx)?;
+    let (y0, y1) = auto((gy0, gy1), &mut ys, &ys_keep, ly)?;
     if !ordered(x0, x1) || !ordered(y0, y1) {
         return Err("a range must have min below max".into());
     }
@@ -3177,6 +3200,10 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
             let Some(e) = e else { continue };
             let x = p.0 + shift;
             let (lo, hi) = err_ends(p.1, e, spec.log_y);
+            // On a log axis an error reaching zero or below has no lower
+            // end: the bar runs to the frame without a cap (the cap at the
+            // bottom edge looked like an end).
+            let lo_end = lo.is_some();
             let (Some(hi), lo) = (hi, lo.unwrap_or(r.y0)) else {
                 continue;
             };
@@ -3194,7 +3221,7 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
                 push_part(&mut members, "errorbar", line(ebar, vec![at(a), at(b)]));
             }
             if half > 0.0 {
-                for (y, inside) in [(lo, lo >= r.y0 && lo <= r.y1), (hi, hi >= r.y0 && hi <= r.y1)] {
+                for (y, inside) in [(lo, lo_end && lo >= r.y0 && lo <= r.y1), (hi, hi >= r.y0 && hi <= r.y1)] {
                     if inside {
                         let m = at((x, y));
                         push_part(
@@ -3556,6 +3583,34 @@ mod tests {
         assert!(parse_table(text, 1, 9).is_err());
         assert!(parse_table("", 1, 2).is_err());
         assert!(parse_table("1,nan\n2,inf\n", 1, 2).is_err());
+    }
+
+    /// RV18: a data peak stays in the range; a function's pole is still
+    /// trimmed.
+    #[test]
+    fn data_peaks_are_not_trimmed() {
+        let s = PlotSpec {
+            mode: PlotMode::Data,
+            xmin: None,
+            xmax: None,
+            ..PlotSpec::default()
+        };
+        let mut data = String::new();
+        for i in 0..100 {
+            data.push_str(&format!("{i} {}\n", if i == 50 { 100 } else { 1 }));
+        }
+        let (_, r) = sample1(&s, Some(&data)).unwrap();
+        assert!(r.y1 >= 100.0, "{} {}", r.y0, r.y1);
+        let (_, r) = sample1(
+            &spec(
+                "tan(x)",
+                -std::f64::consts::FRAC_PI_2 + 1e-4,
+                std::f64::consts::FRAC_PI_2 - 1e-4,
+            ),
+            None,
+        )
+        .unwrap();
+        assert!(r.y1 < 1e4, "{}", r.y1);
     }
 
     #[test]
