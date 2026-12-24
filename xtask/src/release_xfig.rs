@@ -53,11 +53,11 @@ const SETTLE: Duration = Duration::from_secs(2);
 /// Most figures whose images go into the report.
 const MAX_SHOTS: usize = 400;
 
-const XFIG: &str = "/opt/homebrew/Cellar/xfig/3.2.9a/bin/xfig";
+pub(super) const XFIG: &str = "/opt/homebrew/Cellar/xfig/3.2.9a/bin/xfig";
 const ACCEPT: &str = "tests/xfig-corpus-accept.txt";
 const CAUSES_DOC: &str = "docs/xfig-compare.md";
 
-fn path_env() -> String {
+pub(super) fn path_env() -> String {
     format!(
         "/opt/X11/bin:/opt/homebrew/bin:{}",
         std::env::var("PATH").unwrap_or_default()
@@ -134,14 +134,14 @@ fn cut_canvas(sw: u32, sh: u32, rgb: &[u8]) -> Option<Vec<u8>> {
 
 // ---------------------------------------------------------------- xfig captures
 
-struct Server {
+pub(super) struct Server {
     display: String,
     xvfb: Child,
     home: PathBuf,
 }
 
 impl Server {
-    fn start(n: u32, home: PathBuf) -> Result<Server, String> {
+    pub(super) fn start(n: u32, home: PathBuf) -> Result<Server, String> {
         std::fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
         let xvfb = Command::new("Xvfb")
             .args([
@@ -205,6 +205,39 @@ impl Server {
 
     /// xfig's canvas with `fig` open, once the screen has not changed for [`SETTLE`].
     fn capture(&self, xfig: &Path, fig: &Path) -> Result<Vec<u8>, String> {
+        self.capture_then(xfig, fig, |_| Ok(())).map(|(canvas, ())| canvas)
+    }
+
+    /// Whether a visible window's name matches `name` (xdotool's regular expression).
+    pub(super) fn has_window(&self, name: &str) -> bool {
+        Command::new("xdotool")
+            .args(["search", "--onlyvisible", "--name", name])
+            .env("DISPLAY", &self.display)
+            .env("PATH", path_env())
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty())
+    }
+
+    /// Runs xdotool with `args` on this display; whether it succeeded.
+    pub(super) fn xdotool(&self, args: &[&str]) -> bool {
+        Command::new("xdotool")
+            .args(args)
+            .env("DISPLAY", &self.display)
+            .env("PATH", path_env())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    /// As [`Server::capture`], then `then` runs while xfig is still open (to read its windows
+    /// or send it keys) before xfig is stopped.
+    pub(super) fn capture_then<T>(
+        &self,
+        xfig: &Path,
+        fig: &Path,
+        then: impl FnOnce(&Self) -> Result<T, String>,
+    ) -> Result<(Vec<u8>, T), String> {
         let dir = fig.parent().ok_or("no folder")?;
         let name = fig.file_name().ok_or("no file name")?;
         let mut child = Command::new(xfig)
@@ -239,7 +272,7 @@ impl Server {
                 let canvas = cut_canvas(w, h, &rgb).ok_or("screen too small")?;
                 if last.as_ref() == Some(&canvas) {
                     if since.elapsed() >= SETTLE {
-                        return Ok(canvas);
+                        return then(self).map(|t| (canvas, t));
                     }
                 } else {
                     since = Instant::now();
@@ -341,7 +374,7 @@ fn capture_missing(root: &Path, figs: &[String], xfig: &Path, cache: &Path, xfig
 /// xfig's background as white, and its page lines: light blue rows and columns that run across
 /// at least half the canvas (a figure's own light blue stays), and the pink of xfig's window on
 /// the first row.
-fn normalize_xfig(rgb: &mut [u8]) {
+pub(super) fn normalize_xfig(rgb: &mut [u8]) {
     let (w, h) = (CANVAS_W as usize, CANVAS_H as usize);
     let px = rgb.as_chunks_mut::<3>().0;
     let mut cols = vec![0usize; w];

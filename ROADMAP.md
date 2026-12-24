@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | R3: release-check step 11: xfig 3.2.9a opens a figure with every RustFig addition (plain and .fig.gz) without a message, shows the same, and saves it with nothing lost; a test fails when the writer gains a marker the fixture lacks. |
 | 2026-12-24 | R2b: release-check step 12 passes on the whole corpus (113,376 comparisons with C fig2dev, every difference a listed C bug), the error behavior compared, shape compared for the first time. |
 | 2026-12-24 | fig2dev 0.9.23: TeX color numbers of 544 or more close their group (FX7), a too large negative `-b` border is an error (FX8), American spelling in its messages (FX9). |
 | 2026-12-24 | RV41: typed coordinates are whole Fig units, as xfig's edit panel stores them. |

@@ -2,7 +2,8 @@
 //! section per step in `target/release-check/index.html`. A step not written yet is listed as such
 //! and fails the check, so a release cannot pass by leaving steps out.
 //!
-//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), step 12 (the Rust
+//! Done so far: step 1 (`cargo xtask ci` with `RUSTFIG_REQUIRE_WASM=1`), step 11 (xfig reads
+//! what RustFig writes, R3, in `release_reads.rs`), step 12 (the Rust
 //! fig2dev against C fig2dev 3.2.9a) and step 13 (RustFig's canvas against xfig's, R1, in
 //! `release_xfig.rs`; its cutoff and accept list still to be set). Step 12 runs both programs on the corpus sample
 //! (`plan/corpus-sample.txt`) and fig2dev's own test figures for every language both write byte
@@ -66,6 +67,8 @@ use std::time::{Duration, Instant};
 mod drawn;
 #[path = "release_errors.rs"]
 mod errors;
+#[path = "release_reads.rs"]
+mod reads;
 #[path = "release_xfig.rs"]
 mod xfig;
 
@@ -152,6 +155,7 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
         println!("release-check: step {n}: {title}");
         let (passed, html) = match n {
             1 => step_ci(root),
+            11 => reads::step(root, &out, &rustfig_cli(root, cargo_like(&cargo))?)?,
             12 => step_fig2dev(root, &out, cargo_like(&cargo))?,
             13 => xfig::step(root, &out, cargo_like(&cargo))?,
             _ => (false, "<p>Not written yet (plan P10).</p>".to_string()),
