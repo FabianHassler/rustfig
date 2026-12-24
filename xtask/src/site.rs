@@ -730,6 +730,67 @@ fn write(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The file that marks a folder as a site this task wrote.
+const SITE_MARK: &str = ".rustfig-site";
+
+/// Start `out` empty, so pages and pictures that are gone from the sources
+/// are gone from the site (they stayed). Only a folder this task made (it
+/// has [`SITE_MARK`]) or an empty one is emptied; another is an error.
+fn fresh_out(out: &Path) -> Result<(), String> {
+    if out.is_dir() {
+        let empty = std::fs::read_dir(out)
+            .map_err(|e| format!("{}: {e}", out.display()))?
+            .next()
+            .is_none();
+        if !empty {
+            if !out.join(SITE_MARK).is_file() {
+                return Err(format!(
+                    "{}: not empty and not a site this task wrote ({SITE_MARK} missing); choose another --out",
+                    out.display()
+                ));
+            }
+            std::fs::remove_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+        }
+    }
+    write(
+        &out.join(SITE_MARK),
+        "written by cargo xtask site; emptied by the next run\n",
+    )
+}
+
+/// Every movie of the manual has the files its video element names: the
+/// WebM, the poster and the captions (they were not checked, so a page
+/// could name a missing one).
+fn check_movie_twins(images: &Path) -> Result<(), String> {
+    let Ok(rd) = std::fs::read_dir(images) else {
+        return Ok(());
+    };
+    let mut missing = Vec::new();
+    for d in rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+        let Ok(files) = std::fs::read_dir(&d) else { continue };
+        for f in files.flatten().map(|e| e.path()) {
+            if f.extension().and_then(|x| x.to_str()) != Some("mp4") {
+                continue;
+            }
+            let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            for twin in [
+                format!("{stem}.webm"),
+                format!("{stem}-poster.jpg"),
+                format!("{stem}.vtt"),
+            ] {
+                if !d.join(&twin).is_file() {
+                    missing.push(d.join(twin).display().to_string());
+                }
+            }
+        }
+    }
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("movie files missing: {}", missing.join(", ")))
+    }
+}
+
 fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     for e in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
@@ -747,6 +808,8 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
 /// Writes the site into `out` (and the web app from `app` into `out/app`).
 pub fn build(root: &Path, out: &Path, app: Option<&Path>) -> Result<usize, String> {
     let pages = manual_pages(&root.join("docs/manual"))?;
+    check_movie_twins(&root.join("docs/images"))?;
+    fresh_out(out)?;
     let mut toc = String::from("<ul>\n");
     for p in pages.iter().skip(1) {
         let _ = writeln!(toc, "<li><a href=\"{}.html\">{}</a></li>", p.stem, esc(&p.title));
@@ -768,7 +831,17 @@ pub fn build(root: &Path, out: &Path, app: Option<&Path>) -> Result<usize, Strin
             copy_dir(&dir, &out.join("images").join(d))?;
         }
     }
-    let mut urls = vec![BASE.to_string(), format!("{BASE}compare.html"), format!("{BASE}app/")];
+    let mut urls = vec![BASE.to_string(), format!("{BASE}compare.html")];
+    // The pages link app/ (the Pages workflow passes --app); without it the
+    // links lead nowhere, so the sitemap leaves it out and says so.
+    if app.is_some() {
+        urls.push(format!("{BASE}app/"));
+    } else {
+        eprintln!(
+            "site: no --app: the pages' app/ links lead nowhere in {}",
+            out.display()
+        );
+    }
     for p in &pages {
         write(&out.join(format!("manual/{}.html", p.stem)), manual_html(p, &toc))?;
         urls.push(format!("{BASE}manual/{}.html", p.stem));
@@ -867,6 +940,27 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
     }
 
+    /// RV28: a folder the task did not write is never emptied; its own
+    /// is, so old pages go.
+    #[test]
+    fn only_its_own_folder_is_emptied() {
+        let dir = std::env::temp_dir().join(format!("rustfig-site-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("precious.txt"), "x").unwrap();
+        assert!(fresh_out(&dir).is_err());
+        assert!(dir.join("precious.txt").is_file());
+        std::fs::write(dir.join(SITE_MARK), "").unwrap();
+        fresh_out(&dir).unwrap();
+        assert!(!dir.join("precious.txt").exists() && dir.join(SITE_MARK).is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_manuals_movies_have_their_twins() {
+        check_movie_twins(&root().join("docs/images")).unwrap();
+    }
+
     #[test]
     fn topic_links_become_pages() {
         assert_eq!(page_link("keys.md").as_deref(), Some("keys.html"));
@@ -927,7 +1021,8 @@ mod tests {
             assert_eq!(a, std::fs::read(dir.join("b").join(f)).unwrap(), "{f}");
         }
         let sitemap = std::fs::read_to_string(dir.join("a/sitemap.xml")).unwrap();
-        assert_eq!(sitemap.matches("<url>").count(), n + 3);
+        // The landing page, compare.html and the manual; app/ only with --app.
+        assert_eq!(sitemap.matches("<url>").count(), n + 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

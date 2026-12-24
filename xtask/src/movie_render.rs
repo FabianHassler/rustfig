@@ -160,6 +160,12 @@ fn vtt_time(t: f64) -> String {
     )
 }
 
+/// A cue's text as WebVTT wants it: `&`, `<` and `>` escaped, and no
+/// "-->" (it would end the cue's text).
+fn vtt_text(t: &str) -> String {
+    t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
 /// The WebVTT text of the cues.
 pub fn vtt(cues: &[(f64, f64, String)]) -> String {
     let mut o = String::from("WEBVTT\n\n");
@@ -169,7 +175,7 @@ pub fn vtt(cues: &[(f64, f64, String)]) -> String {
             i + 1,
             vtt_time(*a),
             vtt_time(*b),
-            text
+            vtt_text(text)
         ));
     }
     o
@@ -723,6 +729,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn vtt_escapes_markup() {
+        let v = vtt(&[(0.0, 1.0, "a <b> & c --> d".into())]);
+        assert!(v.contains("a &lt;b&gt; &amp; c --&gt; d"), "{v}");
+    }
+
+    #[test]
     fn vtt_text() {
         let v = vtt(&[(1.5, 4.0, "Hello".into()), (3725.25, 3726.0, "Two\nlines".into())]);
         assert_eq!(
@@ -771,11 +783,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs ffmpeg, magick and local screenshots; renders into $TMPDIR"]
+    #[ignore = "needs ffmpeg, magick and two screenshots s4.png, s5.png in MOVIE_SAMPLE_DIR; renders into $TMPDIR"]
     fn render_sample() {
-        let dir = PathBuf::from(
-            "/private/tmp/claude-501/-Users-fabian-Documents-RustFig/d9cc0e8c-a7c5-4310-9ee2-5e6503e1ce42/scratchpad",
-        );
+        let Some(dir) = std::env::var_os("MOVIE_SAMPLE_DIR").map(PathBuf::from) else {
+            eprintln!("render_sample: set MOVIE_SAMPLE_DIR");
+            return;
+        };
         let (a, b) = (dir.join("s4.png"), dir.join("s5.png"));
         let seg = |dur: f64| Seg {
             dur,
