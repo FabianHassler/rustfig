@@ -549,3 +549,19 @@ fn k_with_everything_dropped_has_sane_bounds() {
         .0;
     assert!(!svg.contains("width=\"-"), "{}", &svg[..svg.len().min(600)]);
 }
+
+/// FX8: a negative `-b` larger than half the figure is an error in every
+/// language (EPS and PDF wrote a page of 1 x 1 point); a smaller one cuts.
+#[test]
+fn a_border_that_leaves_nothing_is_refused() {
+    let fig = format!("{HDR}2 2 0 1 0 7 50 -1 20 0.000 0 0 -1 0 0 5\n\t0 0 1200 0 1200 1200 0 1200 0 0\n");
+    for lang in ["eps", "pdf", "png"] {
+        let e = run_with(lang, fig.as_bytes(), None, &[('b', Some("-1000"))], false);
+        let msg = e.err().unwrap_or_default();
+        assert!(msg.contains("leaves nothing"), "{lang}: {msg}");
+        assert!(
+            run_with(lang, fig.as_bytes(), None, &[('b', Some("-10"))], false).is_ok(),
+            "{lang}"
+        );
+    }
+}

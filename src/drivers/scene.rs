@@ -477,6 +477,13 @@ impl Driver for SceneDriver {
         }
         let transparent = o.transparent.or_else(|| transparent_color(ctx));
         let bounds = raw.expand(border);
+        // A negative border larger than half the figure leaves nothing: an
+        // error in every language (EPS and PDF made a page of 1 x 1 point
+        // without a word, the bitmaps said "image would be empty"; C writes
+        // a negative EPS box and ghostscript fails on PDF and the bitmaps).
+        if border < 0.0 && !raw.is_empty() && (bounds.max.x <= bounds.min.x || bounds.max.y <= bounds.min.y) {
+            return Err(format!("the border -b {} leaves nothing of the figure", o.border));
+        }
         // PostScript pages, and PDF in page mode.
         let layout =
             if self.is_ps_family() && !self.epsflag && matches!(self.format, ExportFormat::Eps | ExportFormat::Pdf) {
