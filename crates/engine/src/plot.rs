@@ -1216,7 +1216,8 @@ impl PlotSpec {
             }
         }
         let line = format!("{PLOT_COMMENT} {v}");
-        if line.chars().count() > MAX_COMMENT {
+        // Bytes, as the points lines count (a figure's readers limit bytes).
+        if line.len() > MAX_COMMENT {
             return Err("the plot's description is too long to keep in the figure".into());
         }
         Ok(line)
@@ -1339,7 +1340,14 @@ pub fn parse_table_err(text: &str, xcol: usize, ycol: usize, ecol: usize) -> Res
         if line.is_empty() || line.starts_with('#') || line.starts_with('%') {
             continue;
         }
-        let cells: Vec<&str> = line.split([',', ';', '\t', ' ']).filter(|c| !c.is_empty()).collect();
+        // With a comma, semicolon or tab the line is delimited by them and
+        // an empty cell keeps its place ("1,,3": the third column is 3, it
+        // shifted to the second before); otherwise by runs of spaces.
+        let cells: Vec<&str> = if line.contains([',', ';', '\t']) {
+            line.split([',', ';', '\t']).map(str::trim).collect()
+        } else {
+            line.split_whitespace().collect()
+        };
         if cells.len() < need {
             continue;
         }
@@ -2217,7 +2225,20 @@ pub fn format_tick(v: f64) -> String {
     }
     let a = v.abs();
     if !(1e-4..1e6).contains(&a) {
-        return format!("{v:e}");
+        // Six significant digits, as the fixed notation below: a computed
+        // tick (0.1 × 3e-4) printed its float noise, 3.0000000000000004e-5.
+        let s = format!("{v:.5e}");
+        return match s.split_once('e') {
+            Some((m, e)) => {
+                let m = if m.contains('.') {
+                    m.trim_end_matches('0').trim_end_matches('.')
+                } else {
+                    m
+                };
+                format!("{m}e{e}")
+            }
+            None => s,
+        };
     }
     let s = format!("{v:.6}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -2396,7 +2417,9 @@ fn ticks(lo: f64, hi: f64, log: bool, spec: &TickSpec) -> Result<Vec<Tick>, Stri
                 out.push(Tick {
                     at: v,
                     major: true,
-                    label: label(10f64.powf(v)),
+                    // 10^e parsed, the exact nearest double (powf is off
+                    // by an ulp for some exponents, and the label showed it).
+                    label: label(format!("1e{e}").parse().unwrap_or(10f64.powf(v))),
                     own: false,
                 });
             }
@@ -3663,6 +3686,28 @@ mod tests {
             ..d()
         };
         assert!(ticks(0.0, 10.0, false, &ts).is_err());
+    }
+
+    /// RV17: labels without float noise; empty CSV cells keep their column.
+    #[test]
+    fn labels_and_tables_from_the_review() {
+        assert_eq!(format_tick(0.1 * 3e-4), "3e-5");
+        assert_eq!(format_tick(1.0 / 3.0 * 1e7), "3.33333e6");
+        assert_eq!(format_tick(-2.5e-7), "-2.5e-7");
+        assert_eq!(format_tick(1e6), "1e6");
+        for e in -12..13 {
+            let v: f64 = format!("1e{e}").parse().unwrap();
+            assert!(format_tick(v).len() <= 6, "{e}: {}", format_tick(v));
+        }
+        let t = parse_table_err("1,,3\n2,5,6\n", 1, 3, 0).unwrap();
+        assert_eq!(
+            t.iter().map(|r| (r.0, r.1)).collect::<Vec<_>>(),
+            vec![(1.0, 3.0), (2.0, 6.0)]
+        );
+        let t = parse_table("1 2\n3   4\n", 1, 2).unwrap();
+        assert_eq!(t, vec![(1.0, 2.0), (3.0, 4.0)]);
+        let t = parse_table("1, 2\n3;4\n5\t6\n", 1, 2).unwrap();
+        assert_eq!(t.len(), 3);
     }
 
     #[test]
