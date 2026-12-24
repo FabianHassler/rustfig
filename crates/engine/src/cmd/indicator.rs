@@ -102,7 +102,9 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     }
     let mut ind: Indicator =
         serde_json::from_value(cur).map_err(|err| EngineError::bad_params(format!("bad indicator value: {err}")))?;
-    ind.thickness = ind.thickness.clamp(0, 10_000);
+    // The indicator's ranges are xfig's (resources.h, w_indpanel.c); an
+    // object may hold more (read from a figure, set through its panel).
+    ind.thickness = ind.thickness.clamp(0, 500);
     ind.depth = ind.depth.clamp(0, rustfig_model::MAX_DEPTH);
     ind.area_fill = ind.area_fill.clamp(-1, 62);
     ind.sides = ind.sides.clamp(3, 1000);
@@ -129,7 +131,7 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     if !ind.font_size.is_finite() {
         ind.font_size = 12.0;
     }
-    ind.font_size = ind.font_size.clamp(1.0, 2000.0);
+    ind.font_size = ind.font_size.clamp(1.0, 500.0);
     if !ind.text_angle.is_finite() {
         ind.text_angle = 0.0;
     }
@@ -155,9 +157,9 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     ind.dot_gap = ind.dot_gap.clamp(0.0, 1000.0);
     ind.text_angle %= 360.0;
     ind.rotate_angle %= 360.0;
-    ind.box_radius = ind.box_radius.clamp(0, 100_000);
+    ind.box_radius = ind.box_radius.clamp(0, 1000);
     ind.text_step = if ind.text_step.is_finite() {
-        ind.text_step.clamp(0.0, 100.0)
+        ind.text_step.clamp(0.0, 1000.0)
     } else {
         1.0
     };

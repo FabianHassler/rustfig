@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV22: the indicator takes xfig's ranges (line width 500, text step 1000, box radius 1000, font size 500); Resources filter ignores case. |
 | 2026-12-24 | RV21: plot fills between curves leave gaps and unshared x ranges empty; a single-curve plot keeps its inline data. |
 | 2026-12-24 | RV20: the Export and Print panels follow the opened figure; Return acts only in the panel in front; the export preview fits the GPU's texture limit (a panic). |
 | 2026-12-24 | RV19: a TeX or spell-check timeout stops the programs they started too (process groups, `taskkill /T`), without `unsafe`. |

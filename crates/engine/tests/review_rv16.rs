@@ -45,7 +45,7 @@ fn indicator_values_stay_in_range() {
     .unwrap();
     let i = &e.indicator;
     assert_eq!((i.pen_color, i.fill_color, i.font, i.box_radius), (543, -1, 34, 0));
-    assert_eq!((i.style_val, i.dot_gap, i.text_step), (1000.0, 0.0, 100.0));
+    assert_eq!((i.style_val, i.dot_gap, i.text_step), (1000.0, 0.0, 1000.0));
     assert!((i.text_angle - 5.0).abs() < 1e-9);
 }
 

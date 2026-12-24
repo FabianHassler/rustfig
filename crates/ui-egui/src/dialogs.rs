@@ -2497,7 +2497,7 @@ fn resources_dialog(app: &mut App, ctx: &egui::Context) {
                         if !r.in_ui()
                             || (!filter.is_empty()
                                 && !r.name.to_lowercase().contains(&filter)
-                                && !r.option.contains(&filter))
+                                && !r.option.to_lowercase().contains(&filter))
                         {
                             continue;
                         }
@@ -2531,10 +2531,11 @@ fn resources_dialog(app: &mut App, ctx: &egui::Context) {
             Some(t) => json!(t),
             None => serde_json::Value::Null,
         };
-        if app.run("prefs.set", json!({ "resource": name, "value": v })).is_none() {
-            // Refused: show the stored value again.
-            app.dialogs.resource_edits.remove(name);
-        }
+        // Refused or stored: the field shows the stored value again (it
+        // kept the typed text, which may differ from what was stored, and
+        // later changes made elsewhere).
+        let _ = app.run("prefs.set", json!({ "resource": name, "value": v }));
+        app.dialogs.resource_edits.remove(name);
     }
     if !open {
         app.dialogs.resources_open = false;

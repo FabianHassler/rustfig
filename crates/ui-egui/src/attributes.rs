@@ -2226,7 +2226,8 @@ impl NumSpec {
 pub(crate) mod spec {
     use super::NumSpec;
     const ANGLES: &[f64] = &[0.0, 15.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 270.0];
-    pub const THICKNESS: NumSpec = NumSpec::new(0.0, 1000.0)
+    // Ranges as xfig's indicator panel (w_indpanel.c, resources.h).
+    pub const THICKNESS: NumSpec = NumSpec::new(0.0, 500.0)
         .int()
         .slider(0.0, 20.0)
         .chips(&[0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0]);
@@ -2234,7 +2235,7 @@ pub(crate) mod spec {
         .speed(0.1)
         .slider(0.0, 30.0)
         .chips(&[2.0, 3.0, 4.0, 5.0, 8.0, 10.0, 15.0]);
-    pub const RADIUS: NumSpec = NumSpec::new(0.0, 1000.0)
+    pub const RADIUS: NumSpec = NumSpec::new(0.0, 1000.0) // MAX_BOX_RADIUS
         .int()
         .slider(0.0, 100.0)
         .chips(&[0.0, 5.0, 10.0, 20.0, 50.0]);
@@ -2250,15 +2251,16 @@ pub(crate) mod spec {
     pub const ROTATE_ANGLE: NumSpec = NumSpec::new(-360.0, 360.0)
         .chips(&[-90.0, -45.0, -15.0, 15.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 270.0])
         .suffix("°");
-    pub const ARROW_THICK: NumSpec = NumSpec::new(0.0, 10000.0)
+    // The engine takes 0.1 and up (zero would be 1, as in xfig).
+    pub const ARROW_THICK: NumSpec = NumSpec::new(0.1, 10000.0)
         .speed(0.1)
         .slider(0.0, 10.0)
         .chips(&[0.5, 1.0, 2.0, 3.0, 4.0]);
-    pub const ARROW_WIDTH: NumSpec = NumSpec::new(0.0, 10000.0)
+    pub const ARROW_WIDTH: NumSpec = NumSpec::new(0.1, 10000.0)
         .speed(0.1)
         .slider(0.0, 30.0)
         .chips(&[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]);
-    pub const ARROW_LENGTH: NumSpec = NumSpec::new(0.0, 10000.0)
+    pub const ARROW_LENGTH: NumSpec = NumSpec::new(0.1, 10000.0)
         .speed(0.1)
         .slider(0.0, 40.0)
         .chips(&[4.0, 6.0, 8.0, 10.0, 12.0, 16.0]);
@@ -2279,7 +2281,7 @@ pub(crate) mod spec {
         .steppers()
         .chips(&[0.0, 1.0, 2.0, 3.0, 5.0, 10.0]);
     pub const BOX_RADIUS: NumSpec = RADIUS;
-    pub const TEXT_STEP: NumSpec = NumSpec::new(0.0, 100.0)
+    pub const TEXT_STEP: NumSpec = NumSpec::new(0.0, 1000.0)
         .speed(0.05)
         .slider(0.0, 5.0)
         .chips(&[0.5, 1.0, 1.2, 1.5, 2.0]);
