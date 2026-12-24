@@ -630,8 +630,10 @@ pub fn render(m: &Movie, out: &Path, stem: &str, work: &Path) -> Result<(), Stri
         badges,
     };
     let (w, h) = (plan.out_w, plan.out_h);
-    let mp4 = out.join(format!("{stem}.mp4"));
-    let webm = out.join(format!("{stem}.webm"));
+    // Written in the work folder and moved into `out` once ffmpeg succeeded
+    // (a failed run left truncated movies in docs/images/movie).
+    let mp4 = work.join(format!("{stem}.mp4"));
+    let webm = work.join(format!("{stem}.webm"));
     let log = work.join("ffmpeg.log");
     let logf = std::fs::File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
     let mut child = Command::new("ffmpeg")
@@ -691,6 +693,14 @@ pub fn render(m: &Movie, out: &Path, stem: &str, work: &Path) -> Result<(), Stri
     if !status.success() {
         let l = std::fs::read_to_string(&log).unwrap_or_default();
         return Err(format!("ffmpeg failed: {l}"));
+    }
+    for f in [&mp4, &webm] {
+        let name = f.file_name().ok_or("movie file name")?;
+        let dst = out.join(name);
+        if std::fs::rename(f, &dst).is_err() {
+            std::fs::copy(f, &dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+            let _ = std::fs::remove_file(f); // a copy in the work folder is harmless
+        }
     }
     let last_png = work.join("last.png");
     pix.save_png(&last_png)

@@ -252,9 +252,14 @@ fn area_rects(state: &str) -> Result<Vec<(usize, [f64; 4])>, String> {
 }
 
 pub fn run(root: &Path) -> Result<(), String> {
-    if !have("magick", &["/opt/homebrew/bin", "/usr/local/bin"]) {
-        println!("movie: skipped, ImageMagick (magick) is missing");
-        return Ok(());
+    // A missing tool fails the task (it passed with a message before, and
+    // ffmpeg was found missing only after the filming).
+    let extra = ["/opt/homebrew/bin", "/usr/local/bin"];
+    if !have("magick", &extra) {
+        return Err("movie: ImageMagick (magick) is missing".into());
+    }
+    if std::env::var("MOVIE_PART").as_deref() != Ok("pictures") && !have("ffmpeg", &extra) {
+        return Err("movie: ffmpeg is missing (MOVIE_PART=pictures makes only the pictures)".into());
     }
     let port: u16 = std::env::var("MOVIE_PORT")
         .ok()

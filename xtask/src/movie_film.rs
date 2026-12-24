@@ -430,16 +430,20 @@ const EMPTY_FIG: &str =
 pub fn film(root: &Path, bin: &Path, port: u16, work: &Path, out: &Path) -> Result<(), String> {
     // The figure's folder shows in the window (messages, the export panel): a neutral one, never
     // the home folder of whoever films.
+    // MOVIE_FIG_DIR names the folder it goes in: its own `rustfig-movie`
+    // inside is emptied, never the folder itself (MOVIE_FIG_DIR=$HOME
+    // removed the home folder).
     let dir = std::env::var_os("MOVIE_FIG_DIR").map_or_else(
         || {
             if cfg!(unix) {
-                PathBuf::from("/tmp/rustfig-movie")
+                PathBuf::from("/tmp")
             } else {
-                std::env::temp_dir().join("rustfig-movie")
+                std::env::temp_dir()
             }
         },
         PathBuf::from,
     );
+    let dir = dir.join("rustfig-movie");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let fig = dir.join("inclined-plane.fig");
@@ -627,7 +631,12 @@ pub fn film(root: &Path, bin: &Path, port: u16, work: &Path, out: &Path) -> Resu
     let saved = std::fs::read_to_string(&fig).map_err(|e| format!("{}: {e}", fig.display()))?;
     let ex = root.join("examples/inclined-plane");
     let fixture = ex.join("inclined-plane.fig");
-    if std::env::var_os("MOVIE_UPDATE").is_some() || !fixture.is_file() {
+    // A missing fixture is an error (it was written silently, so a broken
+    // checkout passed): MOVIE_UPDATE=1 writes it.
+    if !fixture.is_file() && std::env::var_os("MOVIE_UPDATE").is_none() {
+        return Err(format!("{} is missing; MOVIE_UPDATE=1 writes it", fixture.display()));
+    }
+    if std::env::var_os("MOVIE_UPDATE").is_some() {
         std::fs::create_dir_all(&ex).map_err(|e| e.to_string())?;
         std::fs::write(&fixture, &saved).map_err(|e| e.to_string())?;
         preview(&pdf, &ex.join("inclined-plane.png"))?;

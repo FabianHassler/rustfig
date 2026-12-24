@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV27: `cargo xtask movie` never removes the folder `MOVIE_FIG_DIR` names, fails on missing tools or fixture, moves movies in only after success. |
 | 2026-12-24 | RV26: tests for recovery, measure, prefs.get, remove_color and color.remove_unused. |
 | 2026-12-24 | RV25: a full picture store (the browser's pictures) drops its oldest pictures, not all of them. |
 | 2026-12-24 | RV24: an ellipse point move that leaves no radius is refused; Reset to defaults all or nothing; merge returns its warnings. |

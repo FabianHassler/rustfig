@@ -2334,10 +2334,12 @@ fn scenarios() -> Vec<Scenario> {
 // ---------------------------------------------------------------- tools
 
 pub(crate) fn have(tool: &str, extra_dirs: &[&str]) -> bool {
-    let path = std::env::var("PATH").unwrap_or_default();
-    path.split(':')
-        .chain(extra_dirs.iter().copied())
-        .any(|d| Path::new(d).join(tool).is_file())
+    // The platform's PATH separator (`;` on Windows) and `.exe` there.
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let exe = format!("{tool}{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&path)
+        .chain(extra_dirs.iter().map(PathBuf::from))
+        .any(|d| d.join(&exe).is_file())
 }
 
 pub(crate) fn sleep_ms(ms: u64) {
