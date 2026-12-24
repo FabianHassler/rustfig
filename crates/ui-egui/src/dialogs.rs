@@ -3450,7 +3450,9 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
         });
     // xfig's edit popup (`e_edit.c`): Return applies, Ctrl+Return is Done.
     // A single-line field gives up the focus on Return; a multi-line one
-    // keeps it, and Return there is a new line.
+    // keeps it, and Return there is a new line. Ctrl+Return is Done in a
+    // multi-line field too (egui inserts no line for it; Done did nothing
+    // while the Comments or Text field had the focus).
     let (enter, command) = ctx.input(|i| {
         i.events
             .iter()
@@ -3465,8 +3467,8 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
             })
             .unwrap_or((false, false))
     });
-    if enter && ctx.memory(|m| m.focused()).is_none() && !app.engine.is_typing() {
-        close |= command;
+    if enter && command && !app.engine.is_typing() {
+        close = true;
     }
     if !open {
         cancel = true;

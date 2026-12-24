@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV36: Ctrl+Return is Done in the edit panel's multi-line fields too. |
 | 2026-12-24 | RV35: the edit panel applies only what was changed (an ellipse kept its start and end points only if you did not apply). |
 | 2026-12-24 | RV34: coordinate fields take only finite numbers in range; a magnification drag in Page setup is one undo step. |
 | 2026-12-24 | RV33: American spelling everywhere: favorite, distribute_centers, colors, licenses, fiber, gray (the old names still work). |
