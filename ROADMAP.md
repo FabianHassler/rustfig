@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV25: a full picture store (the browser's pictures) drops its oldest pictures, not all of them. |
 | 2026-12-24 | RV24: an ellipse point move that leaves no radius is refused; Reset to defaults all or nothing; merge returns its warnings. |
 | 2026-12-24 | RV23: Apply immediately waits for the field; an invalid Advanced value keeps Global settings open; Escape answers the questions with Cancel. |
 | 2026-12-24 | RV22: the indicator takes xfig's ranges (line width 500, text step 1000, box radius 1000, font size 500); Resources filter ignores case. |

@@ -47,11 +47,17 @@ pub fn resolve(file: &str, base: Option<&Path>) -> PathBuf {
 /// picture the user picked (Picture mode, Relink, Merge of a figure that names
 /// it) lives here for the session; the `.fig` keeps the file name as usual.
 /// Native builds look here first too (`picture.store`, scripts and MCP).
-fn picture_store() -> &'static std::sync::Mutex<std::collections::HashMap<String, Arc<Vec<u8>>>> {
-    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Arc<Vec<u8>>>>> =
-        std::sync::OnceLock::new();
+/// The pictures in the order they were stored (the oldest first).
+type PictureStore = Vec<(String, Arc<Vec<u8>>)>;
+
+fn picture_store() -> &'static std::sync::Mutex<PictureStore> {
+    static S: std::sync::OnceLock<std::sync::Mutex<PictureStore>> = std::sync::OnceLock::new();
     S.get_or_init(Default::default)
 }
+
+/// Most pictures and bytes the store keeps.
+const STORE_MAX_PICTURES: usize = 64;
+const STORE_MAX_BYTES: usize = 512 << 20;
 
 /// The part of a path after the last `/` or `\`.
 fn store_key(file: &str) -> &str {
@@ -70,18 +76,24 @@ pub fn store_picture(name: &str, bytes: Vec<u8>) -> Result<(), String> {
     let mut s = picture_store()
         .lock()
         .map_err(|_| "picture store is poisoned".to_string())?;
-    // At most 64 pictures and 512 MB; the oldest names go first by clearing all (a session rarely holds more).
-    let total: usize = s.values().map(|b| b.len()).sum();
-    if s.len() >= 64 || total + bytes.len() > (512 << 20) {
-        s.clear();
+    // A name stored again replaces its bytes and is the newest. Beyond 64
+    // pictures or 512 MB the oldest go (all of them went before, also the
+    // ones the open figure shows, which the browser cannot read again).
+    s.retain(|(k, _)| k != key);
+    let mut total: usize = s.iter().map(|(_, b)| b.len()).sum();
+    while !s.is_empty() && (s.len() >= STORE_MAX_PICTURES || total + bytes.len() > STORE_MAX_BYTES) {
+        let (_, old) = s.remove(0);
+        total -= old.len();
     }
-    s.insert(key.to_string(), Arc::new(bytes));
+    s.push((key.to_string(), Arc::new(bytes)));
     Ok(())
 }
 
 /// The bytes stored under the file name of `file`.
 pub fn stored_picture(file: &str) -> Option<Arc<Vec<u8>>> {
-    picture_store().lock().ok()?.get(store_key(file)).cloned()
+    let key = store_key(file);
+    let s = picture_store().lock().ok()?;
+    s.iter().find(|(k, _)| k == key).map(|(_, b)| Arc::clone(b))
 }
 
 /// Read and decode a picture file as fig2dev's `readpics` does (PNG
