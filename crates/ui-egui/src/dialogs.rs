@@ -2955,9 +2955,22 @@ fn coord_dec(ui: &mut egui::Ui, v: &mut f64, scale: f64, min_dec: usize) {
         )
         .changed()
     {
-        *v = d * scale;
+        if let Some(f) = typed_coord(d, scale) {
+            *v = f;
+        }
     }
 }
+
+/// A typed coordinate in Fig units: finite and within the engine's range of
+/// coordinates (egui reads `inf` and `1e300` as numbers; they went into the
+/// point, and the edit sent null or a figure nothing could draw).
+fn typed_coord(d: f64, scale: f64) -> Option<f64> {
+    let f = d * scale;
+    f.is_finite().then(|| f.clamp(-MAX_COORD, MAX_COORD))
+}
+
+/// The largest coordinate the edit panel sets, as the engine's point lists.
+const MAX_COORD: f64 = 1.0e7;
 
 fn xy_row(ui: &mut egui::Ui, label: &str, p: &mut [f64; 2], scale: f64) {
     xy_row_dec(ui, label, p, scale, 2);
@@ -4428,12 +4441,18 @@ fn settings_dialog(app: &mut App, ctx: &egui::Context) {
                         }
                         ui.end_row();
                         ui.label("Magnification");
-                        let mut m = s.magnification;
-                        if ui
-                            .add(egui::DragValue::new(&mut m).range(1.0..=10000.0).suffix(" %"))
-                            .changed()
-                        {
-                            cmds.push(("doc.set_magnification", json!({"magnification": m})));
+                        // While a drag lasts the value is a draft; its end is one
+                        // command (one undo step, as the print dialog's field).
+                        let draft = egui::Id::new("page_setup_magnification");
+                        let mut m = ui.data(|d| d.get_temp::<f64>(draft)).unwrap_or(s.magnification);
+                        let r = ui.add(egui::DragValue::new(&mut m).range(1.0..=10000.0).suffix(" %"));
+                        if r.dragged() {
+                            ui.data_mut(|d| d.insert_temp(draft, m));
+                        } else if r.changed() || r.drag_stopped() {
+                            ui.data_mut(|d| d.remove_temp::<f64>(draft));
+                            if (m - s.magnification).abs() > 1e-9 {
+                                cmds.push(("doc.set_magnification", json!({"magnification": m})));
+                            }
                         }
                         ui.end_row();
                     });
@@ -4963,6 +4982,21 @@ mod tests {
         ] {
             assert!(super::PICTURE_EXTS.contains(&ext), "{ext}");
         }
+    }
+}
+
+#[cfg(test)]
+mod typed_coord_tests {
+    use super::typed_coord;
+
+    /// RV34: a coordinate field keeps only finite values in range.
+    #[test]
+    fn only_finite_coordinates_in_range() {
+        assert_eq!(typed_coord(1.5, 1200.0), Some(1800.0));
+        assert_eq!(typed_coord(f64::INFINITY, 1200.0), None);
+        assert_eq!(typed_coord(f64::NAN, 1.0), None);
+        assert_eq!(typed_coord(1e300, 1200.0), Some(1.0e7));
+        assert_eq!(typed_coord(-1e300, 1200.0), Some(-1.0e7));
     }
 }
 

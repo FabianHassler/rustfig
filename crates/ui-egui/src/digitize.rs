@@ -67,8 +67,10 @@ impl Digitize {
                 for (n, text) in nums.iter_mut().zip(row) {
                     *n = text
                         .trim()
-                        .parse()
-                        .map_err(|_| format!("Reference point {} needs four numbers", i + 1))?;
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| format!("Reference point {} needs four numbers", i + 1))?;
                 }
                 pts.push(json!({"x": nums[0], "y": nums[1], "vx": nums[2], "vy": nums[3]}));
             }
@@ -233,6 +235,24 @@ mod tests {
             ..Digitize::default()
         };
         assert_eq!(d.example(), "line_0012.xy");
+    }
+
+    /// RV34: `inf` and `nan` are not numbers here (JSON made them null).
+    #[test]
+    fn calibration_takes_finite_numbers() {
+        let mut d = Digitize {
+            calibrate: true,
+            ..Digitize::default()
+        };
+        d.points = [
+            ["0".into(), "0".into(), "0".into(), "0".into()],
+            ["1".into(), "1".into(), "inf".into(), "1".into()],
+        ];
+        assert!(d.params(&[1]).is_err());
+        d.points[1][2] = "nan".into();
+        assert!(d.params(&[1]).is_err());
+        d.points[1][2] = "1".into();
+        assert!(d.params(&[1]).is_ok());
     }
 
     #[test]
