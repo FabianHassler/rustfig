@@ -377,6 +377,11 @@ impl Dialogs {
         self.edit = None;
         self.figure_comments = None;
         self.spline_point = None;
+        // The Export and Print panels may stay open, but show the new
+        // figure's magnification and export-on-save (they kept the old
+        // one's and set it on the new figure at the next export).
+        self.export.export_on_save_synced = false;
+        self.print.loaded = false;
         let s = &mut self.search;
         s.result_ids.clear();
         s.results.clear();
@@ -1348,6 +1353,31 @@ fn version_time(ms: u64) -> String {
         rem % 3600 / 60,
         rem % 60
     )
+}
+
+/// `img` shrunk (nearest pixel) so that neither side exceeds `max`.
+fn fit_texture(img: egui::ColorImage, max: usize) -> egui::ColorImage {
+    let [w, h] = img.size;
+    let max = max.max(1);
+    if w <= max && h <= max {
+        return img;
+    }
+    let step = w.max(h).div_ceil(max);
+    let (nw, nh) = (w.div_ceil(step).max(1), h.div_ceil(step).max(1));
+    let mut pixels = Vec::with_capacity(nw * nh);
+    for y in 0..nh {
+        for x in 0..nw {
+            pixels.push(img.pixels.get((y * step) * w + x * step).copied().unwrap_or_default());
+        }
+    }
+    egui::ColorImage::new([nw, nh], pixels)
+}
+
+/// Whether the window titled `title` (its id is the title's) is in front
+/// of every other window, as for the keys xfig's panels take.
+fn window_in_front(ctx: &egui::Context, title: &str) -> bool {
+    ctx.top_layer_id()
+        .is_none_or(|l| l == egui::LayerId::new(egui::Order::Middle, egui::Id::new(title)))
 }
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
@@ -2525,11 +2555,14 @@ impl Dialogs {
     pub fn open_spline_point(&mut self, engine: &Engine, id: ObjectId, index: usize) {
         if let Some(ObjectKind::Spline(s)) = engine.doc().get(id).map(|o| &o.kind) {
             if index < s.points.len() {
+                // One factor per point, as `object.set_geometry` wants them.
+                let mut shapes = s.shapes.clone();
+                shapes.resize(s.points.len(), s.kind.default_shape());
                 self.spline_point = Some(SplinePointEdit {
                     id,
                     index,
                     kind: s.kind,
-                    shapes: s.shapes.clone(),
+                    shapes,
                 });
             }
         }
@@ -3865,8 +3898,11 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
             })
         });
     app.dialogs.export.open = open;
-    // xfig's Return in the export panel exports (`ExportFile`).
+    // xfig's Return in the export panel exports (`ExportFile`): only with
+    // the panel in front (Return that ended a field in another panel
+    // exported).
     if open
+        && window_in_front(ctx, "Export")
         && ctx.input(|i| i.key_pressed(egui::Key::Enter))
         && ctx.memory(|m| m.focused()).is_none()
         && !app.engine.is_typing()
@@ -4043,6 +4079,9 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
     let preview = &mut app.dialogs.export.preview;
     match result {
         Ok(img) => {
+            // No larger than the GPU takes (egui panics on a texture over
+            // its maximum side; a page-sized preview reached 2589 px).
+            let img = fit_texture(img, ctx.input(|i| i.max_texture_side));
             preview.texture = Some(ctx.load_texture("export_preview", img, egui::TextureOptions::LINEAR));
             preview.error = None;
         }
@@ -4493,7 +4532,9 @@ fn messages_dialog(app: &mut App, ctx: &egui::Context) {
         ctx.copy_text(text);
     }
     // xfig's Return dismisses the message panel (`w_msgpanel.c`).
-    let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && ctx.memory(|m| m.focused()).is_none();
+    let enter = window_in_front(ctx, "Messages")
+        && ctx.input(|i| i.key_pressed(egui::Key::Enter))
+        && ctx.memory(|m| m.focused()).is_none();
     app.dialogs.messages_open = open && !dismiss && !(enter && !app.engine.is_typing());
 }
 
@@ -4874,6 +4915,17 @@ mod tests {
 #[cfg(test)]
 mod preview_delay_tests {
     use super::preview_settled;
+
+    /// RV20: a preview larger than the GPU's maximum side is shrunk.
+    #[test]
+    fn previews_fit_the_texture_limit() {
+        let img = egui::ColorImage::new([2589, 2000], vec![egui::Color32::RED; 2589 * 2000]);
+        let small = super::fit_texture(img, 2048);
+        assert!(small.size[0] <= 2048 && small.size[1] <= 2048, "{:?}", small.size);
+        assert_eq!(small.pixels.len(), small.size[0] * small.size[1]);
+        let img = egui::ColorImage::new([10, 4], vec![egui::Color32::RED; 40]);
+        assert_eq!(super::fit_texture(img, 2048).size, [10, 4]);
+    }
 
     /// RV13: a preview is made at once when nothing is shown, then only once
     /// the settings stay unchanged for PREVIEW_DELAY (each keystroke made a

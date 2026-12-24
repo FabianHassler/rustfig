@@ -51,7 +51,7 @@ pub struct PrintState {
     stored: PrintSettings,
     /// The figure's magnification as shown (percent).
     pub magnification: f64,
-    loaded: bool,
+    pub(crate) loaded: bool,
     pub preview: PreviewState,
 }
 
