@@ -1470,7 +1470,7 @@ pub fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
         app.mode_finder.escape = true;
         return;
     }
-    if ctx.wants_keyboard_input() {
+    if ctx.wants_keyboard_input() || dialogs::question_open(app) {
         return;
     }
     dialogs::escape_closes_panels(app, ctx);

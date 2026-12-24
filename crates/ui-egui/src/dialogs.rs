@@ -1101,6 +1101,18 @@ impl FileDialogs for ScriptedDialogs {
     }
 }
 
+/// Whether a question waits for an answer (Replace file?, Save All/Part,
+/// PDF page, unsaved changes, file changed on disk): it takes the keys,
+/// Escape being its Cancel, and no shortcut runs meanwhile.
+pub(crate) fn question_open(app: &App) -> bool {
+    let d = &app.dialogs;
+    d.rename_confirm.is_some()
+        || d.save_scope.is_some()
+        || d.pdf_page.is_some()
+        || app.pending.is_some()
+        || app.reload.asking.is_some()
+}
+
 /// xfig's Escape: close the panels (Cancel), when no text field has the
 /// keyboard (there Escape just leaves the field). Runs before the shortcuts,
 /// so an open panel takes Escape from Edit › Select none.
@@ -1127,6 +1139,7 @@ pub(crate) fn escape_closes_panels(app: &mut App, ctx: &egui::Context) {
         || d.figure_comments.is_some()
         || d.spline_point.is_some()
         || d.messages_open
+        || d.resources_open
         || app.styles.open
         || app.find.open
         || app.unit_panel_open;
@@ -1148,6 +1161,8 @@ pub(crate) fn escape_closes_panels(app: &mut App, ctx: &egui::Context) {
         d.versions_open = false;
         d.color.open = false;
         d.messages_open = false;
+        d.resources_open = false;
+        d.resource_edits.clear();
         app.unit_panel_open = false;
         app.styles.open = false;
         // Escape ends Find mode, and the mode closes its window.
@@ -1452,6 +1467,10 @@ fn rename_dialog(app: &mut App, ctx: &egui::Context) {
             }
         });
     });
+    // Escape is Cancel, as the panels' Escape.
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(false);
+    }
     match choice {
         Some(true) => {
             app.dialogs.rename_confirm = None;
@@ -1483,6 +1502,10 @@ fn save_scope_dialog(app: &mut App, ctx: &egui::Context) {
             }
         });
     });
+    // Escape is Cancel, as the panels' Escape.
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(None);
+    }
     let Some(choice) = choice else { return };
     app.dialogs.save_scope = None;
     let then = app.after_save.take();
@@ -1770,8 +1793,10 @@ fn resource_value(r: &rustfig_engine::prefs::Resource, text: &str) -> Result<Val
     }
 }
 
-/// The Advanced tab's changes (`was` to `now`) go through `prefs.set`.
-fn apply_advanced(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
+/// The Advanced tab's changes (`was` to `now`) go through `prefs.set`. The
+/// names of the values that are not valid (reported when `report`).
+fn apply_advanced(app: &mut App, was: &GlobalDraft, now: &GlobalDraft, report: bool) -> Vec<&'static str> {
+    let mut invalid = Vec::new();
     for r in rustfig_engine::prefs::RESOURCES {
         let (Some(a), Some(b)) = (was.adv.get(r.name), now.adv.get(r.name)) else {
             continue;
@@ -1784,9 +1809,15 @@ fn apply_advanced(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
                 app.run("prefs.set", json!({ "resource": r.name, "value": v }));
             }
             Ok(_) => {}
-            Err(msg) => app.info(msg),
+            Err(msg) => {
+                invalid.push(r.name);
+                if report {
+                    app.error(msg);
+                }
+            }
         }
     }
+    invalid
 }
 
 /// The rows of one tab that match `filter`.
@@ -2135,14 +2166,28 @@ fn global_dialog(app: &mut App, ctx: &egui::Context) {
     if latex_hidden || ok || cancel || !open {
         flush_latex_drafts(app, ctx);
     }
-    if ok || (app.apply_immediately && open && !cancel) {
+    // Apply changes immediately: once the field is left, not with each
+    // keystroke (a value half typed was set, an invalid one reported every
+    // frame).
+    let typing = ctx.memory(|m| m.focused()).is_some();
+    let mut invalid = Vec::new();
+    if ok || (app.apply_immediately && open && !cancel && !typing) {
         apply_global(app, &base, &d);
-        apply_advanced(app, &base, &d);
+        invalid = apply_advanced(app, &base, &d, ok);
         d.reset_look = false;
-        // Applied: the draft is the state to compare with from now on.
+        // Applied: the draft is the state to compare with from now on; an
+        // invalid value stays a change, to be fixed.
+        let kept = base.adv.clone();
         base = d.clone();
+        for name in &invalid {
+            if let Some(v) = kept.get(name) {
+                base.adv.insert(name, v.clone());
+            }
+        }
     }
-    if ok || cancel || !open {
+    // Ok with an invalid Advanced value keeps the panel open (the value was
+    // dropped with it).
+    if (ok && invalid.is_empty()) || cancel || !open {
         app.dialogs.global_open = false;
         ctx.data_mut(|data| data.remove::<(GlobalDraft, GlobalDraft)>(id));
     } else {
@@ -4609,6 +4654,10 @@ fn pdf_page_dialog(app: &mut App, ctx: &egui::Context) {
             }
         });
     });
+    // Escape is Cancel, as the panels' Escape.
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(false);
+    }
     match choice {
         Some(true) => {
             app.dialogs.pdf_page = None;
@@ -4639,6 +4688,10 @@ fn unsaved_dialog(app: &mut App, ctx: &egui::Context) {
             }
         });
     });
+    // Escape is Cancel, as the panels' Escape.
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(2);
+    }
     match choice {
         Some(0) => {
             app.pending = None;

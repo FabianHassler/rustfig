@@ -145,6 +145,10 @@ pub fn ask(app: &mut App, ctx: &egui::Context) {
             }
         });
     });
+    // Escape keeps the user's version (nothing is lost).
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(false);
+    }
     match choice {
         Some(true) => {
             app.reload.asking = None;
