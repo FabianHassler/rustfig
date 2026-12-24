@@ -421,11 +421,9 @@ fn strip(
                                         pending.set(true);
                                     }
                                 }
-                                ui.painter().rect_filled(
-                                    rect,
-                                    2.0,
-                                    if ok { Color32::WHITE } else { Color32::from_gray(200) },
-                                );
+                                // The figure on its paper; the frame in the theme's colors.
+                                let t = crate::theme::Tokens::for_dark(ui.visuals().dark_mode);
+                                ui.painter().rect_filled(rect, 2.0, if ok { t.paper } else { t.muted });
                                 if let (true, Some(Some(tex))) = (ok, p.thumbs.get(&key)) {
                                     ui.painter().image(
                                         tex.id(),
@@ -435,9 +433,9 @@ fn strip(
                                     );
                                 }
                                 let stroke = if sel {
-                                    egui::Stroke::new(2.0_f32, Color32::BLACK)
+                                    egui::Stroke::new(2.0_f32, t.selection)
                                 } else {
-                                    egui::Stroke::new(1.0_f32, Color32::from_gray(190))
+                                    egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color)
                                 };
                                 ui.painter().rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
                             }
@@ -501,7 +499,8 @@ fn hit_cell(
             }
         }
         let img = egui::Rect::from_min_size(rect.min, vec2(side, side));
-        ui.painter().rect_filled(img, 2.0, Color32::WHITE);
+        let t = crate::theme::Tokens::for_dark(ui.visuals().dark_mode);
+        ui.painter().rect_filled(img, 2.0, t.paper);
         if let Some(Some(tex)) = p.thumbs.get(&key) {
             ui.painter().image(
                 tex.id(),
@@ -511,9 +510,9 @@ fn hit_cell(
             );
         }
         let stroke = if sel {
-            egui::Stroke::new(2.0_f32, Color32::BLACK)
+            egui::Stroke::new(2.0_f32, t.selection)
         } else {
-            egui::Stroke::new(1.0_f32, Color32::from_gray(190))
+            egui::Stroke::new(1.0_f32, ui.visuals().widgets.noninteractive.bg_stroke.color)
         };
         ui.painter().rect_stroke(img, 2.0, stroke, egui::StrokeKind::Inside);
         let w = rect.width();

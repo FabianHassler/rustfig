@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV38: the library's thumbnails in the theme's colors. |
 | 2026-12-24 | RV37: object.cut_all skips objects whose boxes do not meet (6000 lines: 18 s, now 0.4 s). |
 | 2026-12-24 | RV36: Ctrl+Return is Done in the edit panel's multi-line fields too. |
 | 2026-12-24 | RV35: the edit panel applies only what was changed (an ellipse kept its start and end points only if you did not apply). |
