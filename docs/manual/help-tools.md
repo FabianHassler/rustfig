@@ -23,4 +23,4 @@ Alt+click or both buttons together is the middle button; on a touch screen a lon
 
 ## What's new
 
-Help > What's new... lists what changed in this version. The page opens by itself once after RustFig is updated (not on the very first start); RustFig remembers the version it last showed it for in the settings file.
+Help > What's new... opens [What's new](whats-new.md), the list of what RustFig adds to xfig. The page opens by itself once after RustFig is updated (not on the very first start); RustFig remembers the version it last showed it for in the settings file.

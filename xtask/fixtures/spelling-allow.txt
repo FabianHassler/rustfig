@@ -81,6 +81,7 @@ unmarks
 unzooms
 usepackage
 viewport
+whats
 whitespace
 winget
 xfig

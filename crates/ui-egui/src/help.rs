@@ -62,6 +62,7 @@ pub const TOPICS: &[Topic] = &[
     topic!("automation.md"),
     topic!("ai-assistants.md"),
     topic!("help-tools.md"),
+    topic!("whats-new.md"),
 ];
 
 macro_rules! image {
@@ -993,6 +994,25 @@ mod tests {
             .collect();
         missing.sort();
         assert!(missing.is_empty(), "not in the manual: {}", missing.join(", "));
+    }
+
+    /// Every feature the ROADMAP lists beyond xfig (its bold names) is in the What's new topic.
+    #[test]
+    fn whats_new_names_every_roadmap_feature() {
+        let roadmap = include_str!("../../../ROADMAP.md");
+        let start = roadmap.find("## Features beyond xfig").expect("section");
+        let rest = &roadmap[start + 2..];
+        let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];
+        let topic = TOPICS
+            .iter()
+            .find(|t| t.file == crate::help_pages::WHATS_NEW_TOPIC)
+            .expect("the topic is compiled in")
+            .text
+            .to_lowercase();
+        let names: Vec<&str> = section.split("**").skip(1).step_by(2).collect();
+        assert!(names.len() > 20, "{names:?}");
+        let missing: Vec<&&str> = names.iter().filter(|n| !topic.contains(&n.to_lowercase())).collect();
+        assert!(missing.is_empty(), "not in whats-new.md: {missing:?}");
     }
 
     #[test]

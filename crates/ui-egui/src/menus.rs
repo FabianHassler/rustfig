@@ -71,7 +71,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         id: "app.whats_new",
         label: "What's new…",
         shortcut: "",
-        params: "{}  — what changed in this version (shown once after an update)",
+        params: "{}  — the manual topic on what RustFig adds to xfig (shown once after an update)",
     },
     UiCommand {
         id: "app.versions",

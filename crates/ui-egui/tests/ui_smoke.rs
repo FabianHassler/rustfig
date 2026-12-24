@@ -2064,9 +2064,10 @@ fn manual_opens_from_the_help_menu_and_searches() {
     // A link inside a topic goes to another topic.
     h.state_mut().run("help.open", json!({"topic": "index.md"}));
     h.run_steps(3);
-    h.query_all_by_label("Line styles").last().unwrap().click();
+    // The link near the top of the index (the last label: the topic list comes first).
+    h.query_all_by_label("Getting started").last().unwrap().click();
     h.run_steps(3);
-    assert!(h.query_all_by_label_contains("One number per line").count() >= 1);
+    assert!(h.query_all_by_label_contains("Watch a figure being drawn").count() >= 1);
     // Unknown topics are reported, not ignored.
     assert!(h.state_mut().try_run("help.open", &json!({"topic": "nope"})).is_err());
 }

@@ -832,7 +832,7 @@ impl App {
         command_search::show(self, ctx);
         find_dialog::dialog(self, ctx);
         help_pages::show_mouse_sheet(self, ctx);
-        help_pages::show_whats_new(self, ctx);
+        help_pages::show_whats_new(self);
         reload::tick(self, ctx);
         reload::ask(self, ctx);
         panels::mode_popup(self, ctx, &tokens);

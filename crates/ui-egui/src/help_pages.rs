@@ -108,14 +108,8 @@ pub fn show_mouse_sheet(app: &mut App, ctx: &egui::Context) {
     app.mouse_sheet.open = open;
 }
 
-/// The "What's new" text: a few lines per release, newest first.
-pub const WHATS_NEW: &str = "\
-Plots: tick numbers on the opposite edge or on both; Edit plot moves and resizes a plot and keeps what you did not change; data files are found beside the figure; a font size per plot; the y label keeps clear of LaTeX numbers.
-Arrowheads cut the line as xfig does: a thick line no longer runs under its head. PDF export embeds every PostScript font as the canvas draws it, and PDF pictures in PostScript and EPS exports stay vectors in more cases.
-Your work is safer: recovery copies and saved versions are no longer lost, every figure RustFig saves reads back, a figure from elsewhere cannot make Save write outside its folder, and damaged or hostile files and pictures can no longer hang or stop the program.
-A press whose release never reached the canvas (off the window, after switching windows) no longer leaves a tool stuck mid-drag. Positioning follows decimal-inch rulers and the user scale, and Export and picture import remember their own folders, as in xfig.
-For scripts and AI assistants: rustfig_execute runs a list of commands in one call, plots take colors as #rrggbb, and a boxed LaTeX text gets a box of its typeset size.
-Command search: Ctrl+Shift+K (Cmd+Shift+K on macOS). F1 opens the manual page for what is under the pointer. Help > What's new shows this page again.";
+/// The manual topic Help > What's new opens: what RustFig adds to xfig.
+pub const WHATS_NEW_TOPIC: &str = "whats-new.md";
 
 /// Whether the page is shown at start: when the version last seen is not
 /// the running one. Not on the first start (none stored): there is nothing
@@ -137,25 +131,16 @@ pub fn check_version(app: &mut App) {
     app.engine.prefs_dirty = true;
 }
 
-/// Show the "What's new" window when it is open.
-pub fn show_whats_new(app: &mut App, ctx: &egui::Context) {
+/// Opens the "What's new" topic in the help once it was asked for (Help > What's new, or
+/// the first start after an update).
+pub fn show_whats_new(app: &mut App) {
     if !app.whats_new_open {
         return;
     }
-    let mut open = true;
-    egui::Window::new("What's new")
-        .open(&mut open)
-        .default_width(420.0)
-        .show(ctx, |ui| {
-            crate::dialog_body(ui, |ui| {
-                ui.strong(format!("RustFig {}", env!("CARGO_PKG_VERSION")));
-                ui.separator();
-                for l in WHATS_NEW.lines() {
-                    ui.label(format!("\u{2022} {l}"));
-                }
-            })
-        });
-    app.whats_new_open = open;
+    app.whats_new_open = false;
+    if let Err(e) = app.dialogs.help.show(Some(WHATS_NEW_TOPIC)) {
+        app.error(e);
+    }
 }
 
 #[cfg(test)]
@@ -181,7 +166,9 @@ mod tests {
         app.engine.prefs.rustfig.whats_new_seen = Some("0.0.1".into());
         check_version(&mut app);
         assert!(app.whats_new_open);
-        app.whats_new_open = false;
+        show_whats_new(&mut app);
+        assert!(!app.whats_new_open);
+        assert!(app.dialogs.help.open, "the help shows the topic");
         check_version(&mut app);
         assert!(!app.whats_new_open);
     }

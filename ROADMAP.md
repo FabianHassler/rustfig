@@ -46,12 +46,27 @@ From [the assessment](docs/target-app-parity.md), which explains each score.
 
 ## Features beyond xfig
 
-- Multi-level undo/redo.
-- A modern Select tool (click, shift-click, rubber band, drag to move, vertex handles).
-- JSON-lines control channel, MCP server (`rustfig-cli mcp`), command-line converter.
-- Native `.rustfig` JSON format.
-- Plot a curve (E12): a Plot mode and dialog draw a function, a parametric curve or data from a file as vector objects with axes, grid, log axes and LaTeX labels; the plot is edited again from its comment (`plot.add`, `plot.update`). Phase Q (2026-11-11): axes at the origin, minor and styled grids, tick label formats, fills between curves, bars, stems, error bars, polar, implicit, derivative, integral and field-line curves.
-- Arrowheads partway along a line (Arrow Mode "middle"), boxed text with a vertical anchor, angle arcs and right-angle marks in Angle measure mode (phase Q).
+What RustFig adds to xfig, described for users in the manual topic [What's new](docs/manual/whats-new.md) (Help > What's new). A test (`help::tests::whats_new_names_every_roadmap_feature`) fails when a bold name below is missing from that topic.
+
+- **Windows, macOS and Linux** natively, and **in the browser**, without an X server.
+- **The system's keys next to xfig's**; a **two-button mouse or a trackpad** gets the middle and right buttons.
+- **Quick Look** and Linux thumbnails; **native printing**.
+- **Multi-level undo** (xfig: one level).
+- **Plots** of functions, parametric curves and data (E12, F16, F17, phase Q).
+- **Trim, Split and Extend** (D15).
+- **Arrowheads partway along a line**, **boxed text**, **angle annotation** (phase Q).
+- **Find Properties**, **Search/Replace**, **Go to mode**, **command search**.
+- **Favorites**, **styles**, **recent colors**, **eyedropper**.
+- **Object names** (F18).
+- **LaTeX typeset on the canvas** (F2–F10), **the figure's own LaTeX preamble** (F13, F20).
+- **Installed fonts**, **character map**, **spell checker**.
+- **Every fig2dev export built in**, with a **preview**, **typeset LaTeX in PDF, SVG, EPS and PNG** (F9) and **Asymptote** (B16).
+- **Export on save** (E15), **the figure's bounding box** (F11).
+- **PDF and SVG import** (G5–G7).
+- **Recovery and saved versions**, **Copy as Picture**.
+- **Libraries** bundled, with search and favorites (D6).
+- **This manual inside the program**, **F1**, **mouse cheat sheet**.
+- **control channel**, **MCP server**, **command-line converter**, **The `fig2dev` command line**.
 
 ## Outlook
 
@@ -78,6 +93,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | R5: manual topic What's new (what RustFig adds to xfig, by area), opened by Help > What's new and once after an update; the ROADMAP's features beyond xfig rewritten, a test keeps the two in step. |
 | 2026-12-24 | R4: release-check steps 6, 7 and 9 (help and manual size, spelling of new words with aspell en_US, documentation: links, index, command names, every command and MCP tool documented, examples run); review notes in docs/doc-review.md; ROADMAP numbers and parity table brought up to date, the fig2dev speed claim measured again. |
 | 2026-12-24 | R3: release-check step 11: xfig 3.2.9a opens a figure with every RustFig addition (plain and .fig.gz) without a message, shows the same, and saves it with nothing lost; a test fails when the writer gains a marker the fixture lacks. |
 | 2026-12-24 | R2b: release-check step 12 passes on the whole corpus (113,376 comparisons with C fig2dev, every difference a listed C bug), the error behavior compared, shape compared for the first time. |
