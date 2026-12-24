@@ -1003,26 +1003,63 @@ pub fn render(part: &Part) -> Result<String, String> {
 /// Write the generated libraries: `libraries/Feynman/*.fig` and
 /// `libraries/QuantumCircuits/*.fig` `libraries/OpticsLab/*.fig` and `libraries/PhysicsCircuits/*.fig`.
 pub fn run(root: &Path) -> Result<(), String> {
-    for (name, parts) in [
-        ("Feynman", feynman()),
-        ("QuantumCircuits", quantum_circuits()),
-        ("OpticsLab", optics_lab()),
-        ("PhysicsCircuits", physics_circuits()),
-    ] {
+    for (name, parts) in generated() {
         let dir = root.join("libraries").join(name);
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for part in &parts {
             let path = dir.join(format!("{}.fig", part.name));
             std::fs::write(&path, render(part)?).map_err(|e| format!("{}: {e}", path.display()))?;
         }
+        // A part the generator no longer makes goes (it stayed, and the
+        // library kept offering it).
+        for old in stale_figures(&dir, &parts)? {
+            std::fs::remove_file(&old).map_err(|e| format!("{}: {e}", old.display()))?;
+            println!("libraries: removed {}", old.display());
+        }
         println!("libraries: wrote {} figures to {}", parts.len(), dir.display());
     }
     Ok(())
 }
 
+/// The libraries this task writes, by folder name.
+fn generated() -> [(&'static str, Vec<Part>); 4] {
+    [
+        ("Feynman", feynman()),
+        ("QuantumCircuits", quantum_circuits()),
+        ("OpticsLab", optics_lab()),
+        ("PhysicsCircuits", physics_circuits()),
+    ]
+}
+
+/// The `.fig` files in `dir` that are none of `parts`.
+fn stale_figures(dir: &Path, parts: &[Part]) -> Result<Vec<std::path::PathBuf>, String> {
+    let names: std::collections::HashSet<String> = parts.iter().map(|p| format!("{}.fig", p.name)).collect();
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        let file = p.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_string();
+        if file.ends_with(".fig") && !names.contains(&file) {
+            out.push(p);
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// RV29: every committed figure of a generated library is one the
+    /// generator makes (the check went only from generator to disk).
+    #[test]
+    fn no_stale_figures_in_the_generated_libraries() {
+        for (name, parts) in generated() {
+            let dir = crate::root().join("libraries").join(name);
+            let stale = stale_figures(&dir, &parts).unwrap();
+            assert!(stale.is_empty(), "{name}: not generated any more: {stale:?}");
+        }
+    }
 
     #[test]
     fn generator_is_deterministic() {

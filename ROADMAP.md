@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV29: `cargo xtask libraries` removes parts it no longer generates; a test checks the disk against the generator. |
 | 2026-12-24 | RV28: `cargo xtask site` empties only its own output folder, checks movie twins, escapes captions; no private path in a test. |
 | 2026-12-24 | RV27: `cargo xtask movie` never removes the folder `MOVIE_FIG_DIR` names, fails on missing tools or fixture, moves movies in only after success. |
 | 2026-12-24 | RV26: tests for recovery, measure, prefs.get, remove_color and color.remove_unused. |
