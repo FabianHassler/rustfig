@@ -154,12 +154,16 @@ fn reset(e: &mut Engine, p: &Value) -> CmdResult {
         }
         Some(_) => return Err(EngineError::bad_params("names must be a list of resource names")),
     };
+    // On a copy: a default that cannot be set leaves every setting as it
+    // was (the ones before it were reset already).
+    let mut next = e.prefs.clone();
     for r in &selected {
-        e.prefs.xfig.retain(|k, _| !k.eq_ignore_ascii_case(r.name));
+        next.xfig.retain(|k, _| !k.eq_ignore_ascii_case(r.name));
         if let Some(v) = r.default_value() {
-            e.prefs.set(r.name, v).map_err(EngineError::bad_params)?;
+            next.set(r.name, v).map_err(EngineError::bad_params)?;
         }
     }
+    e.prefs = next;
     e.prefs_dirty = true;
     let max = e.prefs.recent_max();
     e.prefs.rustfig.recent_files.truncate(max);

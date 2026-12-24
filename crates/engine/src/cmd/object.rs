@@ -1097,11 +1097,19 @@ fn point_move_object(e: &mut Engine, id: ObjectId, idx: usize, pt: Point) -> Cmd
                 }
                 1 => {
                     let d = pt - el.center;
-                    el.radii = Point::new(d.x.abs(), d.y.abs());
-                    if el.kind.is_circle() {
-                        let r = d.len();
-                        el.radii = Point::new(r, r);
+                    let radii = if el.kind.is_circle() {
+                        Point::new(d.len(), d.len())
+                    } else {
+                        Point::new(d.x.abs(), d.y.abs())
+                    };
+                    // xfig leaves a radius 0 (the point on the center, or in
+                    // line with it): an ellipse that draws nothing.
+                    if radii.x < 1.0 || radii.y < 1.0 {
+                        return Err(EngineError::bad_params(
+                            "the ellipse would have no size: move the point away from the center",
+                        ));
                     }
+                    el.radii = radii;
                     el.end = pt;
                 }
                 _ => return Err(bad()),

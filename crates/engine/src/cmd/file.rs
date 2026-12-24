@@ -982,9 +982,12 @@ fn merge(e: &mut Engine, p: &Value) -> CmdResult {
         r["warnings"] = json!(warnings);
         return Ok(r);
     }
-    let (mut doc, _) = parse(&bytes)?;
-    import::load_all_pictures(&mut doc, base.as_deref());
-    merge_doc(e, doc, offset(p)?)
+    // The reader's and the pictures' warnings, as File > Open gives them.
+    let (mut doc, mut warnings) = parse(&bytes)?;
+    warnings.extend(import::load_all_pictures(&mut doc, base.as_deref()));
+    let mut r = merge_doc(e, doc, offset(p)?)?;
+    r["warnings"] = json!(warnings);
+    Ok(r)
 }
 
 fn merge_data(e: &mut Engine, p: &Value) -> CmdResult {
@@ -1002,10 +1005,12 @@ fn merge_data(e: &mut Engine, p: &Value) -> CmdResult {
         r["warnings"] = json!(warnings);
         return Ok(r);
     }
-    let mut doc = parse(&bytes)?.0;
+    let (mut doc, mut warnings) = parse(&bytes)?;
     // Pictures the figure names load from the in-memory store (the browser) or the current folder.
-    let _ = import::load_all_pictures(&mut doc, None);
-    merge_doc(e, doc, offset(p)?)
+    warnings.extend(import::load_all_pictures(&mut doc, None));
+    let mut r = merge_doc(e, doc, offset(p)?)?;
+    r["warnings"] = json!(warnings);
+    Ok(r)
 }
 
 /// What a save or export writes: the whole figure, or with `part: true`
