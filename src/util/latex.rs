@@ -10,7 +10,7 @@
 // LICENSE-xfig).
 
 use crate::fprintf;
-use crate::gendev::{Ctx, MAX_USR_COLS, NUM_STD_COLS};
+use crate::gendev::{Ctx, NUM_STD_COLS};
 use crate::Out;
 
 /// The 32 standard colours as LaTeX rgb triples (genlatex.c `colors[]`).
@@ -95,9 +95,12 @@ impl LatexColor {
         self.lastcolor = col;
     }
 
-    /// `reset_color(col)`: closes the group `set_color` opened.
-    pub fn reset_color(&mut self, out: &mut Out, col: i32) {
-        if col != -1 && col < (NUM_STD_COLS + MAX_USR_COLS) as i32 {
+    /// `reset_color(col)`: closes the group `set_color` opened. C closes it
+    /// only for colors below 544, so a figure's color number 544 or more
+    /// left the `{` open and the TeX output did not compile; here the group
+    /// is closed whenever one is open (`col` is C's argument, unused).
+    pub fn reset_color(&mut self, out: &mut Out, _col: i32) {
+        if self.lastcolor != -1 {
             out.puts("}%\n");
         }
         self.lastcolor = -1;
@@ -129,6 +132,19 @@ mod tests {
             String::from_utf8(out.buf).unwrap(),
             "{\\color[rgb]{1,0,0}\\color[rgb]{1.000,0.502,0.000}}%\n"
         );
+        assert_eq!(lc.lastcolor, -1);
+    }
+
+    /// FX7: a color number of 544 or more closes its group too.
+    #[test]
+    fn a_large_color_number_closes_its_group() {
+        let ctx = Ctx::default();
+        let mut out = Out::new();
+        let mut lc = LatexColor::default();
+        lc.set_color(&mut out, &ctx, 600);
+        lc.reset_color(&mut out, 600);
+        let s = String::from_utf8(out.buf).unwrap();
+        assert_eq!(s.matches('{').count(), s.matches('}').count(), "{s}");
         assert_eq!(lc.lastcolor, -1);
     }
 

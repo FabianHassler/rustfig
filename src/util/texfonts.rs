@@ -294,6 +294,8 @@ fn is_symbol_font(font: i32) -> bool {
 /// the locale's. Unless `tex_text` (a special text, which is TeX code),
 /// LaTeX's special characters are quoted.
 pub fn put_string(out: &mut Out, ctx: &mut Ctx, raw: &[u8], font: i32, tex_text: bool) {
+    // C's string ends at a NUL byte; TeX stops on one ("invalid character").
+    let raw = raw.split(|&b| b == 0).next().unwrap_or(raw);
     if is_symbol_font(font) {
         let text = conv_textstring(ctx, raw);
         let bytes: Cow<[u8]> = if std::str::from_utf8(&text).is_ok() {
@@ -384,6 +386,14 @@ fn put_characters(out: &mut Out, s: &[u8]) {
 mod tests {
     use super::*;
     use crate::object::{PSFONT_TEXT, RIGID_TEXT};
+
+    /// FX7: the text ends at a NUL byte, as C's string does.
+    #[test]
+    fn a_nul_byte_ends_the_text() {
+        let mut out = Out::new();
+        put_string(&mut out, &mut Ctx::default(), b"ab\0cd", 0, false);
+        assert_eq!(String::from_utf8(out.buf).unwrap(), "ab");
+    }
 
     fn put(s: &str, font: i32, tex: bool) -> String {
         let mut out = Out::new();
