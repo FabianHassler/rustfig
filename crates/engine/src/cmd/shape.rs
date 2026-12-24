@@ -884,9 +884,7 @@ fn picture(e: &mut Engine, p: &Value) -> CmdResult {
 }
 
 fn add_raw(e: &mut Engine, p: &Value) -> CmdResult {
-    let v = p
-        .get("object")
-        .ok_or_else(|| EngineError::bad_params("missing \"object\""))?;
+    let v = super::param(p, "object").ok_or_else(|| EngineError::bad_params("missing \"object\""))?;
     let obj: Object =
         serde_json::from_value(v.clone()).map_err(|err| EngineError::bad_params(format!("bad object: {err}")))?;
     validate(&obj, 0)?;

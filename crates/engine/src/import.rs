@@ -183,6 +183,11 @@ fn canvas_eps(path: &Path, ps: &[u8], preview: Option<RasterImage>) -> Result<Ra
 
 fn load_picture_direct(path: &Path) -> Result<RasterImage, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // Regular files only, as fig2dev's reader: a FIFO or /dev/stdin blocked
+    // here when fig2dev had refused it (the fallback read it anyway).
+    if !meta.is_file() {
+        return Err(format!("{}: not a regular file", path.display()));
+    }
     if meta.len() > MAX_PICTURE_BYTES {
         return Err(format!("{}: file too large", path.display()));
     }

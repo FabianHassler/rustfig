@@ -168,8 +168,7 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
 }
 
 fn set_update_flag(e: &mut Engine, p: &Value) -> CmdResult {
-    let name = p
-        .get("attr")
+    let name = super::param(p, "attr")
         .and_then(Value::as_str)
         .ok_or_else(|| EngineError::bad_params("attr must be an update flag name"))?;
     let flag =

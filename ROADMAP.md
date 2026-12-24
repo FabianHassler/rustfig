@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV32: a FIFO picture is refused at once; a pie wedge loses its arrows; used parameters are no longer reported ignored. |
 | 2026-12-24 | RV31: the spell checker's command runs on Windows (`raw_arg`); a fresh work folder each run. |
 | 2026-12-24 | RV30: Quick Look thumbnails each get their own temporary file; a render panic is an error. |
 | 2026-12-24 | RV29: `cargo xtask libraries` removes parts it no longer generates; a test checks the disk against the generator. |

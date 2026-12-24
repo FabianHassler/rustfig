@@ -746,8 +746,7 @@ fn search_step(e: &mut Engine, p: &Value) -> CmdResult {
 
 /// `edit.show_object`: select a top-level object and scroll it into view.
 fn show_object_cmd(e: &mut Engine, p: &Value) -> CmdResult {
-    let id = p
-        .get("id")
+    let id = super::param(p, "id")
         .and_then(Value::as_u64)
         .map(ObjectId)
         .ok_or_else(|| EngineError::bad_params("id must be an object id"))?;

@@ -291,8 +291,7 @@ pub(super) fn commands() -> Vec<Command> {
             mutates: false,
             enabled: always,
             run: |e, p| {
-                let on = p
-                    .get("on")
+                let on = super::param(p, "on")
                     .and_then(Value::as_bool)
                     .unwrap_or(!e.prefs.rustfig.latex_preview.unwrap_or(true));
                 e.prefs.rustfig.latex_preview = Some(on);
@@ -311,8 +310,7 @@ pub(super) fn commands() -> Vec<Command> {
             mutates: false,
             enabled: always,
             run: |e, p| {
-                let program = p
-                    .get("program")
+                let program = super::param(p, "program")
                     .and_then(Value::as_str)
                     .ok_or_else(|| EngineError::bad_params("program: a string is required"))?;
                 if program.len() > 1024 || program.contains('\0') {
@@ -334,8 +332,7 @@ pub(super) fn commands() -> Vec<Command> {
             mutates: false,
             enabled: always,
             run: |e, p| {
-                let pre = p
-                    .get("preamble")
+                let pre = super::param(p, "preamble")
                     .and_then(Value::as_str)
                     .ok_or_else(|| EngineError::bad_params("preamble: a string is required"))?;
                 if pre.len() > crate::latex_preview::MAX_PREAMBLE_BYTES {

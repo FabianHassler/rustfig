@@ -558,6 +558,14 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
                 }
             }
         }
+        // A pie-wedge arc has no arrowheads (xfig's get_arc_type,
+        // e_edit.c:571, as object.toggle_pie).
+        if let ObjectKind::Arc(a) = &mut o.kind {
+            if a.pie {
+                a.forward_arrow = None;
+                a.backward_arrow = None;
+            }
+        }
     })?;
     // A compound's panel lists the texts directly in it (`e_edit.c`).
     if let Some(v) = super::param(p, "texts") {
