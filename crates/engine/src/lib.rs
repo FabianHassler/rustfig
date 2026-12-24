@@ -30,6 +30,8 @@ pub mod plot;
 pub mod prefs;
 pub mod print;
 #[cfg(not(target_arch = "wasm32"))]
+mod proc;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod recovery;
 mod region;
 pub mod snap;

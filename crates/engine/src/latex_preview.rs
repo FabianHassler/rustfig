@@ -1013,7 +1013,7 @@ fn run_document(program: &std::path::Path, dir: &std::path::Path, tex: &str, sec
 fn run_program(program: &std::path::Path, dir: &std::path::Path, tex: &str, seconds: u64) -> Result<(), String> {
     use std::process::{Command, Stdio};
     std::fs::write(dir.join("doc.tex"), tex).map_err(|e| format!("cannot write the TeX file: {e}"))?;
-    let mut child = Command::new(program)
+    let mut child = crate::proc::own_group(&mut Command::new(program))
         .args(tex_args(program))
         .current_dir(dir)
         .env("openin_any", "p")
@@ -1028,8 +1028,8 @@ fn run_program(program: &std::path::Path, dir: &std::path::Path, tex: &str, seco
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if start.elapsed().as_secs() >= seconds => {
-                let _ = child.kill(); // already failing; the wait below reaps it
-                let _ = child.wait(); // same
+                // With the helpers TeX started (mktexpk, mktextfm…).
+                crate::proc::kill_tree(&mut child);
                 return Err(format!("TeX took longer than {seconds} s"));
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),

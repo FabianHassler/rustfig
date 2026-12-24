@@ -76,6 +76,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-24 | RV19: a TeX or spell-check timeout stops the programs they started too (process groups, `taskkill /T`), without `unsafe`. |
 | 2026-12-24 | RV18: plot auto ranges trim only sampled curves (data peaks stay); log-axis error bars below zero have no false cap. |
 | 2026-12-24 | RV17: plot tick labels without float noise, exact decade labels, empty CSV cells keep their column. |
 | 2026-12-24 | RV16: Find with unknown criteria finds nothing; indicator values kept in range; `tool.event` text capped; plot data must be a regular file; Trim's report and five garbled descriptions fixed. |

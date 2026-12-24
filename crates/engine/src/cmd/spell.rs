@@ -152,7 +152,7 @@ fn run_checker(command: &str, body: &str) -> Result<String, Failure> {
             c.arg("-c").arg(&full);
             c
         };
-        let mut child = cmd
+        let mut child = crate::proc::own_group(&mut cmd)
             .stdin(Stdio::null())
             .stdout(out_file)
             .stderr(Stdio::null())
@@ -163,8 +163,8 @@ fn run_checker(command: &str, body: &str) -> Result<String, Failure> {
             match child.try_wait() {
                 Ok(Some(s)) => break s,
                 Ok(None) if start.elapsed().as_secs() >= TIMEOUT_SECS => {
-                    let _ = child.kill(); // already failing; the wait below reaps it
-                    let _ = child.wait(); // same
+                    // The shell and the command it started.
+                    crate::proc::kill_tree(&mut child);
                     return Err(Failure::Other(format!(
                         "\"{command}\" took longer than {TIMEOUT_SECS} s"
                     )));
