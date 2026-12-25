@@ -76,6 +76,25 @@ it, so `cargo +toolchain xtask …` stays on that toolchain.
 
 The formulae live in the tap [FabianHassler/homebrew-tap](https://github.com/FabianHassler/homebrew-tap) (decided 2026-10-26; the repository's own `Formula/rustfig.rb` is gone): `rustfig` builds `rustfig` and `rustfig-cli` (stable `url` from v0.9.0-beta.5 on, `--HEAD` for main), `fig2dev-rs` builds fig2dev's `fig2dev` from its tag and conflicts with Homebrew's C `fig2dev`. Bump both when you tag a release, and the `--tag` in the README's `cargo install --git` line. Windows package managers: `packaging/scoop/rustfig.json` (installable straight from its raw URL; `checkver`/`autoupdate` for Scoop's tooling) and `packaging/winget/FabianHassler.RustFig/VERSION/` (three manifests to submit to microsoft/winget-pkgs) name the release's Windows zip and its SHA-256 (`gh release view vVERSION --json assets`); a test fails until they carry the workspace version. Release order: bump the workspace version, the README's `--tag` and both manifests' version (the hash stays the old one), tag `vVERSION` and push; once `release.yml` has published the zip, put its SHA-256 into both manifests and bump the tap's `rustfig` formula (the tag tarball's SHA-256). `.github/workflows/scoop.yml` skips while the named zip is not published and checks the install after the hash commit. RustFig is not on crates.io (decided 2026-10-28: fig2dev's crates `figbase`, `fig2dev-rs-lib` and `fig2dev-rs` are, RustFig follows near 1.0).
 
+## Release lines (plan V1)
+
+Two lines since 2026-12-25:
+
+| Line | Branch | What goes in | Releases |
+|---|---|---|---|
+| 0.9, the xfig-compatible line | `0.9` (from v0.9.0 with the manifests' hashes, `07e62d8`) | bug fixes only: Fig 3.2 stays its format, no new features | 0.9.1, 0.9.2 …, then 0.99 and 0.999 as its last releases |
+| 1.0 | `main` | the redesign (`docs/redesign.md` on `main`) and the new format (`docs/fig4.md` on `main`) | 1.0.0 (V14) |
+
+fig2dev has the same two branches: `0.9` from v0.9.24 (the line RustFig 0.9 uses) and `main`, which is maintenance only, as its README says; its code moves into RustFig 1.0 (V8).
+
+**A bug fix:**
+1. Fix it on `0.9` first (a branch off `0.9`, a test that fails before the fix), with `cargo xtask ci` and `RUSTFIG_REQUIRE_WASM=1` green; the commit names the bug, not a plan task.
+2. Carry it to `main` where the code still exists: `git cherry-pick -x <commit>` (the `-x` line records where it came from); where the code changed, the same fix written anew, its message naming the 0.9 commit. Where 1.0 removed the code, nothing is carried; the 0.9 commit says so.
+3. A fig2dev fix goes to fig2dev's `0.9` branch and its own patch release (v0.9.25 …); RustFig's `0.9` then moves its `rev` pin in `Cargo.toml` to that commit.
+4. Release from `0.9`: bump the version on `0.9`, then the release order above (tag, manifests' hashes, tap). The tap's `rustfig` formula follows the 0.9 releases until 1.0; `--HEAD` builds `main`.
+
+CI runs on pushes to `main` and `0.9` and on every pull request; `release.yml` on any `v*` tag; `pages.yml` builds the site from the newest tag, so a 0.9 tag rebuilds it until 1.0 is out; from 1.0 on it builds from `v1.*` tags only (V14 changes the trigger). Release-check steps 12 (fig2dev against C fig2dev) and 13 (RustFig against xfig's canvas) belong to the `0.9` line; 1.0 replaces them (V11).
+
 ## Fonts
 
 Fonts are not committed here (the one exception is the key-symbol subset,
