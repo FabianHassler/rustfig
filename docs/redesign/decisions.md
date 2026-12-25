@@ -102,6 +102,11 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - xfig's Manage Styles (families in the settings) goes; its saved styles become user styles. Exports resolve styles to attributes (TikZ may later write `\\tikzset` styles).
 - Keys for styles (e.g. Alt+1…9 applies a style to the object under the pointer): decided later, the user leans towards yes.
 
+## Two lines on GitHub and the website (user 2026-12-25; details proposed)
+- The website and the repository's front page present only RustFig 1.0 (user).
+- People who need Fig 3.2 are sent to RustFig 0.9 or to xfig-qt (user): a short "Need xfig's Fig 3.2 format?" box on the landing page, in the README and in the manual's "Moving from 0.9 and xfig" topic; the same note when 1.0 opens a Fig 3.2 file the first time.
+- Proposed: the 0.9 manual stays online under `/rustfig/0.9/` (built from the `0.9` branch), the web app of 0.9 under `/rustfig/0.9/app/`; 0.9 releases stay on the Releases page, labeled "0.9 line (Fig 3.2)"; the `0.9` branch README says at its top that it is the Fig 3.2 line and links to 1.0; Homebrew keeps a `rustfig@0.9` formula, Scoop and winget a 0.9 manifest.
+
 ## Open
 - (decided) Right button: a real third action in every mode; Esc cancels, Backspace removes the last point. Buttons per mode: modes.md (draft).
 - (decided 2026-12-25) One generic Undo/Redo over everything that changes the drawing, including the points of an action in progress (Undo while drawing removes the last point; Backspace is a synonym there) and the figure's settings (size, margin, units, export scale, colors, styles, preamble). Esc discards the action in progress. Proposed not undoable: zoom/pan, preferences, current attributes for new objects (open).

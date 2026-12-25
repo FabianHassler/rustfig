@@ -83,7 +83,7 @@ Two lines since 2026-12-25:
 | Line | Branch | What goes in | Releases |
 |---|---|---|---|
 | 0.9, the xfig-compatible line | `0.9` (from v0.9.0 with the manifests' hashes, `07e62d8`) | bug fixes only: Fig 3.2 stays its format, no new features | 0.9.1, 0.9.2 …, then 0.99 and 0.999 as its last releases |
-| 1.0 | `main` | the redesign (`docs/redesign.md` on `main`) and the new format (`docs/fig4.md` on `main`) | 1.0.0 (V14) |
+| 1.0 | `main` | the redesign ([`redesign.md`](redesign.md)) and the new format ([`fig4.md`](fig4.md)) | 1.0.0 (V14) |
 
 fig2dev has the same two branches: `0.9` from v0.9.24 (the line RustFig 0.9 uses) and `main`, which is maintenance only, as its README says; its code moves into RustFig 1.0 (V8).
 
