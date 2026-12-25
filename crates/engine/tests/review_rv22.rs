@@ -14,6 +14,6 @@ fn the_indicator_takes_xfigs_ranges() {
     )
     .unwrap();
     let i = &e.indicator;
-    assert_eq!((i.thickness, i.box_radius), (500, 1000));
+    assert_eq!((i.thickness.rounded(), i.box_radius), (500, 1000));
     assert_eq!((i.font_size, i.text_step), (500.0, 500.0));
 }

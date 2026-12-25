@@ -403,7 +403,7 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
     let int = |k: &str, lo: i32, hi: i32| -> Result<Option<i32>, EngineError> {
         Ok(opt_num(p, k)?.map(|v| (v.round() as i32).clamp(lo, hi)))
     };
-    let thickness = int("thickness", 0, 10_000)?;
+    let thickness = opt_num(p, "thickness")?.map(rustfig_model::LineWidth::from_units);
     // (`color`: the name `shape.text` also takes.)
     let pen = super::shape::color_param(e, p, "pen_color")?.or(super::shape::color_param(e, p, "color")?);
     let fill = super::shape::color_param(e, p, "fill_color")?;

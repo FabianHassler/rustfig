@@ -730,7 +730,7 @@ pub struct PlotSpec {
     pub depth: Option<i32>,
     /// The curves' style where a curve sets none (`None`: the indicator's).
     pub pen_color: Option<i32>,
-    pub thickness: Option<i32>,
+    pub thickness: Option<rustfig_model::LineWidth>,
     pub line: Option<String>,
     pub style_val: Option<f64>,
     /// Size of the axis labels in points, the tick numbers 80% of it
@@ -816,7 +816,7 @@ pub struct CurveSpec {
     /// Samples of a function (`None`: the plot's); markers stand at them.
     pub samples: Option<usize>,
     pub pen_color: Option<i32>,
-    pub thickness: Option<i32>,
+    pub thickness: Option<rustfig_model::LineWidth>,
     /// A line style name, or `"none"` for markers alone.
     pub line: Option<String>,
     pub style_val: Option<f64>,
@@ -916,9 +916,6 @@ impl CurveSpec {
             .is_some_and(|c| !(-1..=rustfig_model::LAST_USER_COLOR).contains(&c))
         {
             return Err(at("pen_color is not a color number"));
-        }
-        if self.thickness.is_some_and(|t| !(0..=10_000).contains(&t)) {
-            return Err(at("thickness must be between 0 and 10000"));
         }
         if self
             .style_val
@@ -2719,7 +2716,7 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
 
     let thin = |line: LineKind, depth: i32| Style {
         line,
-        thickness: 1,
+        thickness: rustfig_model::LineWidth::ONE,
         pen_color: look.curve.pen_color,
         fill_color: look.curve.fill_color,
         depth: depth.clamp(0, MAX_DEPTH),
@@ -2750,7 +2747,10 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
         let a = Point::new(fig(rect.min.x), fig(rect.min.y));
         let b = Point::new(fig(rect.max.x), fig(rect.max.y));
         let mut frame = thin(LineKind::Solid, depth);
-        frame.thickness = look.curve.thickness.clamp(1, 3);
+        frame.thickness = look
+            .curve
+            .thickness
+            .clamp(rustfig_model::LineWidth::ONE, rustfig_model::LineWidth::whole(3));
         push_part(
             &mut members,
             "frame",
@@ -2775,9 +2775,12 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
     let ax = if origin { fig(mx(cross_x)) } else { fig(rect.min.x) };
     if origin {
         let mut st = thin(LineKind::Solid, depth);
-        st.thickness = look.curve.thickness.clamp(1, 3);
+        st.thickness = look
+            .curve
+            .thickness
+            .clamp(rustfig_model::LineWidth::ONE, rustfig_model::LineWidth::whole(3));
         let arrow = spec.axis_arrows.then(|| Arrow {
-            thickness: f64::from(st.thickness),
+            thickness: st.thickness.units(),
             ..Arrow::default()
         });
         let mut xa = Polyline::new(
@@ -3182,7 +3185,7 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
             }
             let st = Style {
                 line: LineKind::Solid,
-                thickness: 0,
+                thickness: rustfig_model::LineWidth::ZERO,
                 pen_color: fill_color,
                 fill_color,
                 depth: (depth + 2).clamp(0, MAX_DEPTH),
@@ -3227,7 +3230,11 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
             CurveStyle::Bar => {
                 let fill_color = ColorRef(c.fill.as_ref().and_then(|f| f.color).unwrap_or(style.pen_color.0));
                 let bar = Style {
-                    thickness: if c.has_line() { style.thickness } else { 0 },
+                    thickness: if c.has_line() {
+                        style.thickness
+                    } else {
+                        rustfig_model::LineWidth::ZERO
+                    },
                     fill_color,
                     area_fill: c.fill.as_ref().map_or(20, |f| f.density),
                     ..style
@@ -3373,7 +3380,7 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
 fn restyle(
     mut s: Style,
     pen: Option<i32>,
-    thickness: Option<i32>,
+    thickness: Option<rustfig_model::LineWidth>,
     line: Option<&str>,
     style_val: Option<f64>,
 ) -> Style {
@@ -3381,7 +3388,7 @@ fn restyle(
         s.pen_color = ColorRef(c.clamp(-1, rustfig_model::LAST_USER_COLOR));
     }
     if let Some(t) = thickness {
-        s.thickness = t.clamp(0, 10_000);
+        s.thickness = t;
     }
     if let Some(l) = line.and_then(LineKind::from_name) {
         s.line = l;
@@ -3402,7 +3409,7 @@ fn marker(c: &CurveSpec, curve: Style, at: Point) -> Vec<Object> {
     let r = (c.marker_size / 2.0).max(0.5);
     let style = Style {
         line: LineKind::Solid,
-        thickness: 1,
+        thickness: rustfig_model::LineWidth::ONE,
         style_val: 0.0,
         fill_color: curve.pen_color,
         area_fill: if c.marker_fill { 20 } else { -1 },

@@ -34,12 +34,86 @@ impl Default for ColorRef {
     }
 }
 
+/// A line width in 1/80 inch (xfig's unit), kept in tenths: Fig 4 stores
+/// one decimal (V3). Serialized as the number of 1/80 inch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct LineWidth(i32);
+
+impl LineWidth {
+    /// No line.
+    pub const ZERO: LineWidth = LineWidth(0);
+    /// 1/80 inch, the default.
+    pub const ONE: LineWidth = LineWidth(10);
+    /// The widest line a figure holds: 10000/80 inch.
+    pub const MAX: LineWidth = LineWidth(100_000);
+
+    /// `v` in 1/80 inch, rounded to a tenth and kept between 0 and
+    /// [`Self::MAX`]; not finite is 0.
+    pub fn from_units(v: f64) -> LineWidth {
+        if !v.is_finite() {
+            return LineWidth::ZERO;
+        }
+        LineWidth((v * 10.0).round().clamp(0.0, f64::from(Self::MAX.0)) as i32)
+    }
+
+    /// `n` whole 1/80 inch (Fig 3.2's integer widths), clamped as [`Self::from_units`].
+    pub fn whole(n: i32) -> LineWidth {
+        LineWidth(n.clamp(0, Self::MAX.0 / 10).saturating_mul(10))
+    }
+
+    /// The width in 1/80 inch.
+    pub fn units(self) -> f64 {
+        f64::from(self.0) / 10.0
+    }
+
+    /// The width in tenths of 1/80 inch.
+    pub fn tenths(self) -> i32 {
+        self.0
+    }
+
+    /// The nearest whole 1/80 inch (halves round up), for Fig 3.2.
+    pub fn rounded(self) -> i32 {
+        (self.0 + 5) / 10
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl std::fmt::Display for LineWidth {
+    /// `1`, `1.5`: whole widths without a decimal.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0 % 10 == 0 {
+            write!(f, "{}", self.0 / 10)
+        } else {
+            write!(f, "{}.{}", self.0 / 10, self.0 % 10)
+        }
+    }
+}
+
+impl Serialize for LineWidth {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        if self.0 % 10 == 0 {
+            s.serialize_i32(self.0 / 10)
+        } else {
+            s.serialize_f64(self.units())
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for LineWidth {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(LineWidth::from_units(f64::deserialize(d)?))
+    }
+}
+
 /// Graphic attributes shared by ellipses, polylines, splines and arcs.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Style {
     pub line: LineKind,
-    /// Line thickness in 1/80 inch.
-    pub thickness: i32,
+    /// Line width in 1/80 inch, in tenths.
+    pub thickness: LineWidth,
     pub pen_color: ColorRef,
     pub fill_color: ColorRef,
     /// 0–999, larger is further back.
@@ -57,7 +131,7 @@ impl Default for Style {
     fn default() -> Self {
         Style {
             line: LineKind::Solid,
-            thickness: 1,
+            thickness: LineWidth::ONE,
             pen_color: ColorRef::BLACK,
             fill_color: ColorRef::WHITE,
             depth: 50,
@@ -660,7 +734,7 @@ impl Object {
                 }
                 let w = self
                     .style()
-                    .map(|s| rustfig_geom::stroke_width(f64::from(s.thickness)) / 2.0)
+                    .map(|s| rustfig_geom::stroke_width(s.thickness.units()) / 2.0)
                     .unwrap_or(0.0);
                 r.expand(w)
             }
@@ -879,6 +953,35 @@ fn transform_ellipse(t: &Affine, rx: f64, ry: f64, angle: f64) -> (f64, f64, f64
     }
     let na = new_angle.rem_euclid(std::f64::consts::PI);
     (sx, sy, if na.abs() < 1e-9 { 0.0 } else { na })
+}
+
+#[cfg(test)]
+mod line_width_tests {
+    use super::LineWidth;
+
+    #[test]
+    fn tenths_round_and_clamp() {
+        assert_eq!(LineWidth::from_units(1.54).tenths(), 15);
+        assert_eq!(LineWidth::from_units(-3.0), LineWidth::ZERO);
+        assert_eq!(LineWidth::from_units(f64::NAN), LineWidth::ZERO);
+        assert_eq!(LineWidth::from_units(1.0e9), LineWidth::MAX);
+        assert_eq!(LineWidth::whole(3).units(), 3.0);
+        assert_eq!(
+            (
+                LineWidth::from_units(1.5).rounded(),
+                LineWidth::from_units(1.4).rounded()
+            ),
+            (2, 1)
+        );
+        assert_eq!(
+            (LineWidth::from_units(1.5).to_string(), LineWidth::whole(2).to_string()),
+            ("1.5".into(), "2".into())
+        );
+        let j = serde_json::to_string(&[LineWidth::whole(2), LineWidth::from_units(0.5)]).unwrap();
+        assert_eq!(j, "[2,0.5]");
+        let back: Vec<LineWidth> = serde_json::from_str("[3, 1.25]").unwrap();
+        assert_eq!(back, vec![LineWidth::whole(3), LineWidth::from_units(1.3)]);
+    }
 }
 
 #[cfg(test)]

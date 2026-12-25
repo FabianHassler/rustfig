@@ -85,7 +85,7 @@ fn fill_between_sin_and_cos() {
     let f = fills[0];
     assert_eq!(f.kind, PolyKind::Polygon);
     assert_eq!(
-        (f.style.fill_color.0, f.style.area_fill, f.style.thickness),
+        (f.style.fill_color.0, f.style.area_fill, f.style.thickness.rounded()),
         (11, 30, 0)
     );
     assert!(inside(f));

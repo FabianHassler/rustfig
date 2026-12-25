@@ -53,7 +53,7 @@ fn out_of_range_values_are_written_inside_the_readers_ranges() {
         match &mut o.kind {
             ObjectKind::Ellipse(e) => {
                 e.direction = 5;
-                e.style.thickness = -3;
+                e.style.thickness = rustfig_model::LineWidth::from_units(-3.0);
                 e.style.depth = 5000;
                 e.style.area_fill = 99;
                 e.style.style_val = -2.0;

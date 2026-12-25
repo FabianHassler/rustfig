@@ -56,7 +56,7 @@ fn curves_have_their_own_styles_and_share_the_ranges() {
     let ObjectKind::Polyline(first) = &curves[0].kind else {
         panic!()
     };
-    assert_eq!(first.style.thickness, 3);
+    assert_eq!(first.style.thickness, rustfig_model::LineWidth::whole(3));
     assert_eq!(first.style.line, rustfig_model::LineKind::Dashed);
     // The y range fits both: x^2 reaches 9, so the line x stays in the lower part.
     let spec = e.execute("plot.get", &json!({"id": o.id.0})).unwrap();

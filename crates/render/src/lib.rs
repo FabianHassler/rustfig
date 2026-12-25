@@ -709,13 +709,13 @@ mod tests {
     #[test]
     fn banded_raster_equals_single_render() {
         let mut doc = Document::new();
-        for i in 0..4000 {
+        for i in 0..4000i32 {
             let x = f64::from(i % 80) * 150.0;
             let y = f64::from(i / 80) * 150.0;
             let mut style = Style::default();
             style.area_fill = [-1, 20, 41, 45, 50, 62][(i % 6) as usize]; // none, tint, patterns
             style.fill_color = ColorRef::BLACK;
-            style.thickness = 1 + i % 3;
+            style.thickness = rustfig_model::LineWidth::whole(1 + i % 3);
             let p = Polyline::new(
                 rustfig_model::PolyKind::Box,
                 style,
@@ -748,7 +748,7 @@ mod tests {
         let mut doc = Document::new();
         for i in 0..20 {
             let mut style = Style::default();
-            style.thickness = 2;
+            style.thickness = rustfig_model::LineWidth::whole(2);
             let pts: Vec<Point> = (0..500)
                 .map(|k| {
                     let f = f64::from(k);

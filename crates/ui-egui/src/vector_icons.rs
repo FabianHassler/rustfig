@@ -55,7 +55,7 @@ impl VIcon {
 fn style(thickness: i32) -> Style {
     Style {
         line: LineKind::Solid,
-        thickness,
+        thickness: rustfig_model::LineWidth::whole(thickness),
         pen_color: ColorRef::BLACK,
         ..Style::default()
     }

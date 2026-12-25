@@ -36,8 +36,8 @@ use fig2dev::Ctx;
 use rustfig_geom::Point;
 use rustfig_model::{
     pt, Arc, Arrow, CapStyle, ColorRef, DocSettings, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind,
-    Object, ObjectKind, Orientation, PaperSize, Picture, PolyKind, Polyline, Rgb, Spline, SplineKind, Style, Text,
-    Units, UserColor, FIRST_USER_COLOR, LAST_USER_COLOR,
+    LineWidth, Object, ObjectKind, Orientation, PaperSize, Picture, PolyKind, Polyline, Rgb, Spline, SplineKind, Style,
+    Text, Units, UserColor, FIRST_USER_COLOR, LAST_USER_COLOR,
 };
 
 /// How the reader's numbers convert back to the file's.
@@ -168,6 +168,15 @@ impl Conv<'_> {
         }
     }
 
+    /// A line width back in 1/80 inch, tenths kept.
+    fn width(&self, t: i32) -> LineWidth {
+        if self.thick_factor > 0 {
+            LineWidth::from_units(f64::from(t) / f64::from(self.thick_factor))
+        } else {
+            LineWidth::whole(t)
+        }
+    }
+
     /// The color number in the file: user colors were renumbered to
     /// `NUM_STD_COLS` + their index.
     fn color(&self, c: i32) -> ColorRef {
@@ -197,7 +206,7 @@ impl Conv<'_> {
     ) -> Style {
         Style {
             line: LineKind::from_fig(line),
-            thickness: self.thickness(thickness).clamp(0, 10_000),
+            thickness: self.width(thickness),
             pen_color: self.color(pen),
             fill_color: self.color(fill),
             depth: depth.clamp(0, rustfig_model::MAX_DEPTH),
@@ -464,13 +473,13 @@ mod tests {
             b.points,
             vec![pt(150.0, 150.0), pt(1350.0, 150.0), pt(1350.0, 750.0), pt(150.0, 750.0)]
         );
-        assert_eq!((b.style.thickness, b.style.area_fill), (1, -1));
+        assert_eq!((b.style.thickness, b.style.area_fill), (LineWidth::ONE, -1));
         let ObjectKind::Polyline(l) = &doc.objects[1].kind else {
             panic!()
         };
         assert_eq!(
             (l.style.thickness, l.style.pen_color, l.style.line),
-            (2, ColorRef(4), LineKind::Dashed)
+            (LineWidth::whole(2), ColorRef(4), LineKind::Dashed)
         );
         let a = l.forward_arrow.unwrap();
         assert_eq!((a.thickness, a.width, a.height), (1.0, 60.0, 120.0));
@@ -498,7 +507,7 @@ mod tests {
         };
         // The header line holds the first point.
         assert_eq!(s.points, vec![pt(0.0, 0.0), pt(100.0, 100.0), pt(200.0, 0.0)]);
-        assert_eq!(s.style.thickness, 1);
+        assert_eq!(s.style.thickness, LineWidth::ONE);
     }
 
     #[test]
@@ -555,7 +564,7 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        assert_eq!((arcbox.radius, arcbox.style.thickness), (7, 3));
+        assert_eq!((arcbox.radius, arcbox.style.thickness), (7, LineWidth::whole(3)));
         assert_eq!(
             (arcbox.style.pen_color, arcbox.style.fill_color, arcbox.style.depth),
             (ColorRef(32), ColorRef(32), 40)

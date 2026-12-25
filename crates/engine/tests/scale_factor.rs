@@ -28,7 +28,7 @@ fn check(e: &Engine, k: f64) {
                 assert_eq!(p.points[1].x, 2400.0 * k);
                 let a = p.forward_arrow.unwrap();
                 assert_eq!((a.width, a.height), (60.0 * k, 120.0 * k));
-                assert_eq!(p.style.thickness, 2);
+                assert_eq!(p.style.thickness, rustfig_model::LineWidth::whole(2));
                 seen += 1;
             }
             ObjectKind::Text(t) => {

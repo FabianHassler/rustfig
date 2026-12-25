@@ -29,7 +29,7 @@ const ALONG_GAP: f64 = 45.0;
 #[serde(default)]
 pub struct DimlineSettings {
     /// Thickness of the main line and the ticks' default.
-    pub thick: i32,
+    pub thick: rustfig_model::LineWidth,
     pub style: LineKind,
     pub color: i32,
     /// Arrow at the start and the end: xfig's type*2 - 1 + style, or -1 for none (2: filled triangle).
@@ -39,8 +39,8 @@ pub struct DimlineSettings {
     pub arrow_length: f64,
     pub arrow_width: f64,
     pub ticks: bool,
-    pub tick_thick: i32,
-    pub box_thick: i32,
+    pub tick_thick: rustfig_model::LineWidth,
+    pub box_thick: rustfig_model::LineWidth,
     pub box_color: i32,
     pub text_color: i32,
     pub font: i32,
@@ -58,7 +58,7 @@ pub struct DimlineSettings {
 impl Default for DimlineSettings {
     fn default() -> Self {
         DimlineSettings {
-            thick: 1,
+            thick: rustfig_model::LineWidth::ONE,
             style: LineKind::Solid,
             color: 0,
             left_arrow: 2,
@@ -66,8 +66,8 @@ impl Default for DimlineSettings {
             arrow_length: 8.0,
             arrow_width: 4.0,
             ticks: true,
-            tick_thick: 1,
-            box_thick: 1,
+            tick_thick: rustfig_model::LineWidth::ONE,
+            box_thick: rustfig_model::LineWidth::ONE,
             box_color: 7,
             text_color: 0,
             font: 0,
@@ -83,9 +83,6 @@ impl Default for DimlineSettings {
 impl DimlineSettings {
     /// Keep the values in range (hostile `indicator.set` input).
     pub fn sanitize(&mut self) {
-        self.thick = self.thick.clamp(0, 10_000);
-        self.tick_thick = self.tick_thick.clamp(0, 10_000);
-        self.box_thick = self.box_thick.clamp(0, 10_000);
         self.left_arrow = self.left_arrow.clamp(-1, 40);
         self.right_arrow = self.right_arrow.clamp(-1, 40);
         self.precision = self.precision.min(9);
@@ -110,7 +107,7 @@ impl DimlineSettings {
             return None;
         }
         let kind = (v + 1) / 2;
-        let t = f64::from(self.thick.max(1));
+        let t = self.thick.units().max(1.0);
         Some(Arrow {
             kind,
             style: v - (kind * 2 - 1),
@@ -142,8 +139,8 @@ pub fn length_text(length: f64, units: Units, scale: &UnitScale, ruler: &str, pr
     crate::view::length_string(length, units, scale, ruler, precision)
 }
 
-fn line_style(kind: LineKind, thickness: i32, d: &DimlineDefaults) -> (LineKind, f64) {
-    let t = f64::from(thickness);
+fn line_style(kind: LineKind, thickness: rustfig_model::LineWidth, d: &DimlineDefaults) -> (LineKind, f64) {
+    let t = thickness.units();
     match kind {
         LineKind::Solid | LineKind::Default => (kind, 0.0),
         LineKind::Dotted => (kind, d.dot_gap * (t + 1.0) / 2.0),

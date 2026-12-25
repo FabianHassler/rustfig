@@ -19,7 +19,7 @@ pub const MAX_STYLE_NAME: usize = 64;
 #[serde(default)]
 pub struct AttrStyle {
     pub line: LineKind,
-    pub thickness: i32,
+    pub thickness: rustfig_model::LineWidth,
     pub pen_color: i32,
     pub fill_color: i32,
     pub area_fill: i32,
@@ -86,7 +86,7 @@ impl AttrStyle {
     /// settings file are clamped to what the indicator accepts.
     pub fn apply_to(&self, i: &mut Indicator) {
         i.line = self.line;
-        i.thickness = self.thickness.clamp(0, 10_000);
+        i.thickness = self.thickness;
         i.pen_color = self.pen_color;
         i.fill_color = self.fill_color;
         i.area_fill = self.area_fill.clamp(-1, 62);

@@ -29,7 +29,7 @@ fn style(e: &Engine) -> (i32, i32, i32, i32) {
         ObjectKind::Polyline(p) => (
             p.style.area_fill,
             p.style.fill_color.0,
-            p.style.thickness,
+            p.style.thickness.rounded(),
             p.style.pen_color.0,
         ),
         _ => panic!("not a polyline"),
@@ -136,7 +136,11 @@ fn update_settings_honors_the_flags() {
         e.tool_event(ev).unwrap();
     }
     assert_eq!(e.indicator.pen_color, 1);
-    assert_eq!(e.indicator.thickness, 1, "line width flag is off");
+    assert_eq!(
+        e.indicator.thickness,
+        rustfig_model::LineWidth::whole(1),
+        "line width flag is off"
+    );
 }
 
 #[test]

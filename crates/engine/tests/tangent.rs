@@ -294,7 +294,7 @@ fn the_line_takes_the_current_attributes() {
     assert_eq!(o.depth(), 70);
     match &o.kind {
         ObjectKind::Polyline(p) => {
-            assert_eq!(p.style.thickness, 3);
+            assert_eq!(p.style.thickness, rustfig_model::LineWidth::whole(3));
             assert_eq!(p.style.pen_color.0, 4);
             assert!(p.forward_arrow.is_some() && p.backward_arrow.is_none());
         }

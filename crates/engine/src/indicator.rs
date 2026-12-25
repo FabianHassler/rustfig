@@ -280,7 +280,7 @@ impl TextAnchor {
 #[serde(default)]
 pub struct Indicator {
     pub line: LineKind,
-    pub thickness: i32,
+    pub thickness: rustfig_model::LineWidth,
     pub pen_color: i32,
     pub fill_color: i32,
     /// -1 no fill, 0–40 shade/tint, 41–62 pattern.
@@ -368,7 +368,7 @@ impl Default for Indicator {
     fn default() -> Self {
         Indicator {
             line: LineKind::Solid,
-            thickness: 1,
+            thickness: rustfig_model::LineWidth::ONE,
             pen_color: 0,
             fill_color: 7,
             area_fill: -1,
@@ -431,7 +431,7 @@ impl Indicator {
     pub fn style(&self) -> Style {
         Style {
             line: self.line,
-            thickness: self.thickness.clamp(0, 10_000),
+            thickness: self.thickness,
             pen_color: ColorRef(self.pen_color),
             fill_color: ColorRef(self.fill_color),
             depth: self.depth.clamp(0, rustfig_model::MAX_DEPTH),
@@ -455,7 +455,7 @@ impl Indicator {
         if self.arrow_absolute {
             return self.arrow;
         }
-        let line = f64::from(self.thickness.max(1));
+        let line = self.thickness.units().max(1.0);
         let unit = rustfig_geom::FIG_PER_STYLE_UNIT;
         Arrow {
             thickness: self.arrow_mult.0 * line,
@@ -891,7 +891,10 @@ mod tests {
         assert_eq!((i.arrow.width, i.arrow.height), (60.0, 120.0), "DEF_ARROW_WID/HT 4, 8");
         assert_eq!((i.style_val, i.dot_gap), (4.0, 3.0), "DEF_DASHLENGTH, DEF_DOTGAP");
         assert_eq!(i.text_step, 1.0, "cur_textstep (the man page's 1.2 is wrong)");
-        assert_eq!((i.font_size, i.thickness, i.depth, i.box_radius), (12.0, 1, 50, 7));
+        assert_eq!(
+            (i.font_size, i.thickness, i.depth, i.box_radius),
+            (12.0, rustfig_model::LineWidth::ONE, 50, 7)
+        );
         assert_eq!((i.area_fill, i.pen_color, i.fill_color), (-1, 0, 7));
         assert_eq!((i.align_h.as_str(), i.align_v.as_str()), ("none", "none"));
         assert_eq!((i.sides, i.rotate_angle), (6, 90.0));
@@ -921,7 +924,7 @@ mod tests {
     fn json_partial_update() {
         let v = serde_json::json!({"thickness": 3, "line": "dashed"});
         let ind: Indicator = serde_json::from_value(v).unwrap();
-        assert_eq!(ind.thickness, 3);
+        assert_eq!(ind.thickness, rustfig_model::LineWidth::whole(3));
         assert_eq!(ind.line, LineKind::Dashed);
         assert_eq!(ind.font_size, 12.0);
     }

@@ -260,7 +260,7 @@ fn style() -> impl Strategy<Value = Style> {
     )
         .prop_map(|((line, th, pen, fill, depth), (ps, fillstyle, sv, cap, join))| Style {
             line: LineKind::from_fig(line),
-            thickness: th,
+            thickness: LineWidth::whole(th),
             pen_color: pen,
             fill_color: fill,
             depth,
@@ -514,7 +514,7 @@ proptest! {
 
 fn hostile_style() -> Style {
     Style {
-        thickness: i32::MAX,
+        thickness: LineWidth::MAX,
         pen_color: ColorRef(i32::MIN),
         fill_color: ColorRef(99999),
         depth: -5,

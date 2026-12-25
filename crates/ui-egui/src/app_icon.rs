@@ -34,7 +34,7 @@ fn st_at(depth: i32, pen: ColorRef, thickness: i32, fill: Option<ColorRef>) -> S
 fn st(pen: ColorRef, thickness: i32, fill: Option<ColorRef>) -> Style {
     Style {
         line: LineKind::Solid,
-        thickness,
+        thickness: rustfig_model::LineWidth::whole(thickness),
         pen_color: pen,
         fill_color: fill.unwrap_or(ColorRef::WHITE),
         area_fill: if fill.is_some() { 20 } else { -1 },

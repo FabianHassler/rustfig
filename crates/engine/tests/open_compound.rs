@@ -113,7 +113,7 @@ fn editing_inside_keeps_the_compound_together() {
         panic!("ellipse")
     };
     assert_eq!(el.center, Point::new(3000.0, 600.0), "the circle moved inside");
-    assert_eq!(el.style.thickness, 5);
+    assert_eq!(el.style.thickness, rustfig_model::LineWidth::whole(5));
     assert!(e.doc().get(outside).is_some());
     assert_eq!(e.doc().objects.len(), 2, "box and compound");
 }

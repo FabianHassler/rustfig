@@ -218,7 +218,7 @@ pub fn split(o: &Object, fractions: &[f64], arrow: &Arrow) -> Result<Object, Eng
         // (For an arc the head leans on the chord, close enough to find
         // where its line ends.)
         let from = if src.arc { src.curve.at(end - len / 2.0) } else { from };
-        let head = arrowhead(tip, from, &spec, f64::from(src.style.thickness))
+        let head = arrowhead(tip, from, &spec, src.style.thickness.units())
             .ok_or_else(|| EngineError::bad_params("the arrow needs a width"))?;
         let back = tip.dist(head.line_end).min(len * 1.5);
         let next = (end - back).max(start);

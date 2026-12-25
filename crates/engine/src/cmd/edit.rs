@@ -354,7 +354,7 @@ fn picture_from_image(e: &Engine, bytes: &[u8]) -> Result<Object, String> {
         rustfig_geom::Point::new(w * k, h * k),
     );
     let mut pl = Polyline::new(PolyKind::Picture, e.indicator.style(), r.corners().to_vec());
-    pl.style.thickness = 0;
+    pl.style.thickness = rustfig_model::LineWidth::ZERO;
     pl.picture = Some(Picture {
         flipped: false,
         file,

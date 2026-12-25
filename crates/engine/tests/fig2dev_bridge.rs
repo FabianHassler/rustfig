@@ -598,6 +598,15 @@ mod identity {
                 _ => {}
             }
         }
+        // Fig 3.2 has whole line widths only (V3 keeps tenths in the model):
+        // a fractional width cannot take the text path unchanged.
+        let fractional = ls
+            .iter()
+            .filter(|p| p.ends_with("/style/thickness"))
+            .any(|p| v.pointer(p).and_then(Value::as_f64).is_some_and(|t| t.fract() != 0.0));
+        if fractional {
+            return None;
+        }
         serde_json::from_value(v).ok()
     }
 

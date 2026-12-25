@@ -123,7 +123,7 @@ fn box_options_lines_and_rotation() {
     let ObjectKind::Polyline(b) = &c.objects[0].kind else {
         panic!()
     };
-    assert_eq!((b.style.thickness, b.style.area_fill), (0, 30));
+    assert_eq!((b.style.thickness.rounded(), b.style.area_fill), (0, 30));
     assert_eq!(e.doc().rgb(b.style.fill_color).to_hex(), "#ffee00");
     let (ObjectKind::Text(t1), ObjectKind::Text(t2)) = (&c.objects[1].kind, &c.objects[2].kind) else {
         panic!()

@@ -86,7 +86,7 @@ struct Criteria {
     fill: Option<String>,
     depth_min: Option<i32>,
     depth_max: Option<i32>,
-    thickness: Option<i32>,
+    thickness: Option<rustfig_model::LineWidth>,
     line: Option<LineKind>,
     arrows: Option<bool>,
     font: Option<i32>,
@@ -161,7 +161,7 @@ fn parse(p: &Value) -> Result<Criteria, EngineError> {
     if let Some(d) = int(p, "depth_max")? {
         c.depth_max = Some(d);
     }
-    c.thickness = int(p, "thickness")?;
+    c.thickness = opt_num(p, "thickness")?.map(rustfig_model::LineWidth::from_units);
     c.line = match opt_str(p, "line")? {
         Some(n) => {
             Some(LineKind::from_name(n).ok_or_else(|| EngineError::bad_params(format!("unknown line style {n:?}")))?)

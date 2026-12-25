@@ -54,7 +54,7 @@ fn style_common(out: &mut String, s: &Style) {
         out,
         " {} {} {} {} {} {} {} {:.3}",
         s.line.to_fig(),
-        s.thickness.max(0),
+        s.thickness.rounded(),
         s.pen_color.0,
         s.fill_color.0,
         depth(s.depth),

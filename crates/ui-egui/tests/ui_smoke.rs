@@ -448,7 +448,7 @@ fn update_control_flags_in_update_mode() {
     h.get_by_label_contains("Update will change: ");
     assert!(h.state().engine.indicator.updates(UpdateFlag::Depth));
     // The click did not open the button's pop-up or change its value.
-    assert_eq!(h.state().engine.indicator.thickness, 1);
+    assert_eq!(h.state().engine.indicator.thickness, lw(1));
     assert_eq!(open_state(&mut h)["popup"], json!(false));
     h.get_by_label("Clears all update flags").click();
     h.run_steps(2);
@@ -469,11 +469,15 @@ fn attribute_buttons_step_and_choose() {
     h.run_steps(2);
     let at = h.get_by_label("Line Width: 1").rect().center();
     // Right button: next/increase; middle: previous/decrease.
+    // The width steps in halves (V3).
     click_button(&mut h, at, egui::PointerButton::Secondary, egui::Modifiers::NONE);
     click_button(&mut h, at, egui::PointerButton::Secondary, egui::Modifiers::NONE);
-    assert_eq!(h.state().engine.indicator.thickness, 3);
+    assert_eq!(h.state().engine.indicator.thickness, lw(2));
     click_button(&mut h, at, egui::PointerButton::Middle, egui::Modifiers::NONE);
-    assert_eq!(h.state().engine.indicator.thickness, 2);
+    assert_eq!(
+        h.state().engine.indicator.thickness,
+        rustfig_model::LineWidth::from_units(1.5)
+    );
     // Hovering shows xfig's button functions in the mouse indicator.
     h.get_by_label_contains("Left: Menu; middle: Dec/Prev; right: Inc/Next");
     // Left click opens the choice panel; pick a line style.
@@ -1393,7 +1397,7 @@ fn command_line_options_are_not_saved() {
         let x = rustfig_engine::cmdline::resource_table(&[("startlinewidth".into(), "3".into())]);
         rustfig_ui_egui::settings::start_session(&mut a, &x, &o.override_table());
         assert_eq!(a.engine.indicator.font_size, 20.0);
-        assert_eq!(a.engine.indicator.thickness, 3);
+        assert_eq!(a.engine.indicator.thickness, lw(3));
         assert_eq!(a.engine.view.zoom, 2.0);
         let mut h = harness(a);
         h.state_mut()
@@ -1483,7 +1487,7 @@ fn edit_panel_cancel_restores_after_apply_and_geometry_rows_apply() {
     {
         let st = h.state_mut().dialogs.edit.as_mut().unwrap();
         assert_eq!(st.title, "POLYLINE: Box");
-        st.thickness = 9;
+        st.thickness = lw(9);
         if let rustfig_ui_egui::dialogs::Geo::Corners(c) = &mut st.geo {
             c[1] = [900.0, 700.0];
         } else {
@@ -1493,7 +1497,7 @@ fn edit_panel_cancel_restores_after_apply_and_geometry_rows_apply() {
     press_key(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
     let after = h.state().engine.doc().objects[0].clone();
     let ObjectKind::Polyline(p) = &after.kind else { panic!() };
-    assert_eq!((p.style.thickness, p.points[2].x, p.points[2].y), (9, 900.0, 700.0));
+    assert_eq!((p.style.thickness, p.points[2].x, p.points[2].y), (lw(9), 900.0, 700.0));
     // Escape is Cancel: the original comes back.
     press_key(&mut h, egui::Key::Escape, egui::Modifiers::NONE);
     assert!(h.state().dialogs.edit.is_none());
@@ -2382,12 +2386,12 @@ fn live_edit_panel_is_one_undo_step_and_cancel_restores() {
     // Three changes, as made one after the other; each shows on the canvas
     // without Apply.
     for t in [3, 6, 9] {
-        h.state_mut().dialogs.edit.as_mut().unwrap().thickness = t;
+        h.state_mut().dialogs.edit.as_mut().unwrap().thickness = lw(t);
         h.run_steps(2);
         let ObjectKind::Polyline(p) = &first_of(&h, "polyline").kind else {
             panic!()
         };
-        assert_eq!(p.style.thickness, t, "live");
+        assert_eq!(p.style.thickness, lw(t), "live");
     }
     h.state_mut().dialogs.edit.as_mut().unwrap().depth = 77;
     h.run_steps(2);
@@ -2397,7 +2401,7 @@ fn live_edit_panel_is_one_undo_step_and_cancel_restores() {
     let ObjectKind::Polyline(p) = &first_of(&h, "polyline").kind else {
         panic!()
     };
-    assert_eq!((p.style.thickness, p.style.depth), (9, 77));
+    assert_eq!((p.style.thickness, p.style.depth), (lw(9), 77));
     // One undo brings the original back (not an intermediate state).
     assert!(h.state_mut().engine.undo());
     assert_eq!(first_of(&h, "polyline"), before);
@@ -2405,13 +2409,13 @@ fn live_edit_panel_is_one_undo_step_and_cancel_restores() {
     let ObjectKind::Polyline(p) = &first_of(&h, "polyline").kind else {
         panic!()
     };
-    assert_eq!(p.style.thickness, 9);
+    assert_eq!(p.style.thickness, lw(9));
     assert!(h.state().engine.undo_bytes() >= undo_before);
     // Cancel: nothing of the edit remains, and the history has no extra step.
     h.state_mut().engine.undo();
     let doc_before = h.state().engine.doc().clone();
     open_panel(&mut h, "polyline");
-    h.state_mut().dialogs.edit.as_mut().unwrap().thickness = 5;
+    h.state_mut().dialogs.edit.as_mut().unwrap().thickness = lw(5);
     h.run_steps(2);
     h.state_mut().dialogs.edit.as_mut().unwrap().comment = "x".into();
     h.run_steps(2);
@@ -2775,7 +2779,7 @@ fn manage_styles_window_families_and_set() {
         // The field is for new names only: Add empties it and selects the new family.
         assert!(h.state().styles.family_name.is_empty());
         assert_eq!(h.state().styles.family.as_deref(), Some("Report"));
-        h.state_mut().engine.indicator.thickness = 7;
+        h.state_mut().engine.indicator.thickness = lw(7);
         h.get_by_label("Style name").click();
         h.get_by_label("Style name").type_text("Thick");
         h.run_steps(2);
@@ -2784,10 +2788,10 @@ fn manage_styles_window_families_and_set() {
         h.get_by_label("Style Thick");
         assert!(h.state().styles.style_name.is_empty());
         assert_eq!(h.state().styles.style.as_deref(), Some("Thick"));
-        h.state_mut().engine.indicator.thickness = 1;
+        h.state_mut().engine.indicator.thickness = lw(1);
         h.get_by_label("Set style").click();
         h.run_steps(3);
-        assert_eq!(h.state().engine.indicator.thickness, 7);
+        assert_eq!(h.state().engine.indicator.thickness, lw(7));
         h.get_by_label("Delete style").click();
         h.run_steps(3);
         assert!(h.query_by_label("Style Thick").is_none());
@@ -4343,20 +4347,20 @@ fn number_popup_is_live_escape_restores_return_keeps() {
     let mut h = harness(app());
     h.state_mut().engine.set_tool(ToolKind::Polyline);
     h.run_steps(2);
-    assert_eq!(h.state().engine.indicator.thickness, 1);
+    assert_eq!(h.state().engine.indicator.thickness, lw(1));
     h.get_by_label("Line Width: 1").click();
     h.run_steps(3);
     h.get_by_label("Line Width slider");
     h.get_by_label("Line Width value");
     h.get_by_label("Set to 4").click();
     h.run_steps(2);
-    assert_eq!(h.state().engine.indicator.thickness, 4, "live");
+    assert_eq!(h.state().engine.indicator.thickness, lw(4), "live");
     h.get_by_label("Set to 6").click();
     h.run_steps(2);
-    assert_eq!(h.state().engine.indicator.thickness, 6);
+    assert_eq!(h.state().engine.indicator.thickness, lw(6));
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert_eq!(h.state().engine.indicator.thickness, 1, "Escape restores");
+    assert_eq!(h.state().engine.indicator.thickness, lw(1), "Escape restores");
     assert!(h.query_by_label("Set to 4").is_none(), "closed");
     h.get_by_label("Line Width: 1").click();
     h.run_steps(3);
@@ -4364,7 +4368,7 @@ fn number_popup_is_live_escape_restores_return_keeps() {
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    assert_eq!(h.state().engine.indicator.thickness, 8, "Return keeps");
+    assert_eq!(h.state().engine.indicator.thickness, lw(8), "Return keeps");
     assert!(h.query_by_label("Set to 4").is_none(), "closed");
 }
 
@@ -4545,7 +4549,7 @@ fn edit_panel_width_popup_is_live_and_escape_restores() {
     h.run_steps(3);
     h.get_by_label("Set to 6").click();
     h.run_steps(3);
-    assert_eq!(width(&h), 6, "live");
+    assert_eq!(width(&h), lw(6), "live");
     // Escape returns the value it opened with.
     h.key_press(egui::Key::Escape);
     h.run_steps(4);
@@ -4557,7 +4561,7 @@ fn edit_panel_width_popup_is_live_and_escape_restores() {
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
     h.run_steps(4);
-    assert_eq!(width(&h), 8);
+    assert_eq!(width(&h), lw(8));
     let undo_before = h.state().engine.undo_bytes();
     let _ = undo_before;
     h.state_mut().dialogs.edit = None;
@@ -4852,4 +4856,9 @@ fn a_release_off_the_window_ends_the_press() {
     });
     h.run_steps(2);
     assert!(!h.state().engine.tool_busy(), "the press ended");
+}
+
+/// A whole line width in 1/80 inch.
+fn lw(n: i32) -> rustfig_model::LineWidth {
+    rustfig_model::LineWidth::whole(n)
 }

@@ -556,7 +556,7 @@ impl Importer {
         let mut style = Style {
             pen_color,
             fill_color,
-            thickness: 0,
+            thickness: rustfig_model::LineWidth::ZERO,
             area_fill: if fill.is_some() { 20 } else { -1 },
             ..Style::default()
         };
@@ -862,7 +862,7 @@ impl Importer {
             return;
         }
         let st = Style {
-            thickness: 0,
+            thickness: rustfig_model::LineWidth::ZERO,
             ..Style::default()
         };
         let mut pl = Polyline::rect(
@@ -955,9 +955,9 @@ fn apply_stroke(st: &mut Style, s: &usvg::Stroke, scale: f64) {
     let w_in = if w_px.is_finite() { w_px / 96.0 } else { 0.0 };
     // geom::stroke_width: thickness 1 is 1/160 inch, t above 1 is (t - 1)/80.
     st.thickness = if w_in <= 0.0 || w_in < 1.5 / 160.0 {
-        1
+        rustfig_model::LineWidth::ONE
     } else {
-        ((w_in * 80.0).round() as i32 + 1).clamp(1, 500)
+        rustfig_model::LineWidth::whole(((w_in * 80.0).round() as i32 + 1).clamp(1, 500))
     };
     st.cap = match s.linecap() {
         usvg::LineCap::Butt => CapStyle::Butt,
@@ -1605,11 +1605,15 @@ mod tests {
         .unwrap();
         let ps = polys(&r);
         assert_eq!(ps.len(), 3);
-        assert_eq!(ps[0].style.thickness, 0, "the keyhole polygon has no line");
+        assert_eq!(
+            ps[0].style.thickness,
+            rustfig_model::LineWidth::ZERO,
+            "the keyhole polygon has no line"
+        );
         assert!(ps[0].style.area_fill >= 0);
         for ring in &ps[1..] {
             assert_eq!(ring.style.area_fill, -1);
-            assert!(ring.style.thickness > 0);
+            assert!(!ring.style.thickness.is_zero());
         }
     }
 

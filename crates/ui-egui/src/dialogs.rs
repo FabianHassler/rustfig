@@ -108,7 +108,7 @@ pub struct EditState {
     pub is_arc: bool,
     pub pie: bool,
     pub line: LineKind,
-    pub thickness: i32,
+    pub thickness: rustfig_model::LineWidth,
     pub pen: i32,
     pub fill: i32,
     pub area: i32,
@@ -408,7 +408,7 @@ impl Dialogs {
             is_arc: false,
             pie: false,
             line: LineKind::Solid,
-            thickness: 1,
+            thickness: rustfig_model::LineWidth::ONE,
             pen: 0,
             fill: 7,
             area: -1,
@@ -3198,9 +3198,9 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
                         if st.has_style && !st.is_picture {
                             rl(ui, "Width");
                             if let Some(v) =
-                                number_popup(ui, "edit_width", "Width", f64::from(st.thickness), &spec::THICKNESS)
+                                number_popup(ui, "edit_width", "Width", st.thickness.units(), &spec::THICKNESS)
                             {
-                                st.thickness = v.round() as i32;
+                                st.thickness = rustfig_model::LineWidth::from_units(crate::attributes::halves(v));
                             }
                             ui.end_row();
                             rl(ui, "Line style");

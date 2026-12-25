@@ -81,6 +81,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+fn width(ui: &mut Ui, name: &str, v: &mut rustfig_model::LineWidth) {
+    ui.label(name);
+    let sp = crate::attributes::spec::THICKNESS;
+    if let Some(x) = number_popup(ui, name, name, v.units(), &sp) {
+        *v = rustfig_model::LineWidth::from_units(crate::attributes::halves(x).min(500.0));
+    }
+}
+
 fn int(ui: &mut Ui, name: &str, v: &mut i32, hi: i32) {
     ui.label(name);
     let sp = if hi <= 9 {
@@ -259,7 +267,7 @@ fn render_example(app: &App, d: &DimlineSettings, ppp: f32, paper: [u8; 3]) -> O
 fn fields(app: &App, ui: &mut Ui, d: &mut DimlineSettings) {
     ui.strong("Line");
     ui.horizontal(|ui| {
-        int(ui, "Line thickness", &mut d.thick, 500);
+        width(ui, "Line thickness", &mut d.thick);
         ui.label("Style");
         egui::ComboBox::from_id_salt("dimline_style")
             .selected_text(format!("{:?}", d.style))
@@ -274,7 +282,7 @@ fn fields(app: &App, ui: &mut Ui, d: &mut DimlineSettings) {
     });
     ui.strong("Box");
     ui.horizontal(|ui| {
-        int(ui, "Box thickness", &mut d.box_thick, 500);
+        width(ui, "Box thickness", &mut d.box_thick);
         color_box(app, ui, "Box color", &mut d.box_color);
     });
     ui.strong("Arrows");
@@ -290,7 +298,7 @@ fn fields(app: &App, ui: &mut Ui, d: &mut DimlineSettings) {
     ui.strong("Ticks");
     ui.horizontal(|ui| {
         ui.checkbox(&mut d.ticks, "Show ticks");
-        int(ui, "Tick thickness", &mut d.tick_thick, 500);
+        width(ui, "Tick thickness", &mut d.tick_thick);
     });
     ui.strong("Text");
     ui.horizontal(|ui| {

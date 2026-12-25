@@ -455,7 +455,7 @@ impl Conv<'_> {
     fn style(&self, s: &Style) -> Common {
         Common {
             line: s.line.to_fig(),
-            thickness: s.thickness.saturating_mul(self.thick_factor()),
+            thickness: fig2dev::round(s.thickness.units() * f64::from(self.thick_factor())),
             pen: self.color(s.pen_color),
             fill: self.color(s.fill_color),
             depth: s.depth,

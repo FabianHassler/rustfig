@@ -86,7 +86,7 @@ pub(crate) fn style_from(e: &mut Engine, p: &Value) -> Result<Style, EngineError
         s.depth = (v.round() as i32).clamp(0, rustfig_model::MAX_DEPTH);
     }
     if let Some(v) = opt_num(p, "thickness")? {
-        s.thickness = (v.round() as i32).clamp(0, 10_000);
+        s.thickness = rustfig_model::LineWidth::from_units(v);
     }
     if let Some(v) = color_param(e, p, "pen_color")? {
         s.pen_color = ColorRef(v);
@@ -755,7 +755,7 @@ struct TextBox {
     fill_color: ColorRef,
     area_fill: i32,
     pen_color: Option<ColorRef>,
-    thickness: Option<i32>,
+    thickness: Option<rustfig_model::LineWidth>,
 }
 
 /// `box`: `true`/`false`, or `{"margin"?, "fill_color"?, "area_fill"?,
@@ -807,7 +807,7 @@ fn text_box(e: &mut Engine, p: &Value) -> Result<Option<TextBox>, EngineError> {
     };
     let fill_color = color("fill_color")?.unwrap_or(default_fill);
     let pen_color = color("pen_color")?;
-    let thickness = num_of("thickness")?.map(|t| (t.round() as i32).clamp(0, 10_000));
+    let thickness = num_of("thickness")?.map(rustfig_model::LineWidth::from_units);
     Ok(Some(TextBox {
         margin,
         fill_color,
@@ -874,7 +874,7 @@ fn picture(e: &mut Engine, p: &Value) -> CmdResult {
     };
     let r = Rect::new(Point::new(x, y), Point::new(x + w, y + h));
     let mut pl = Polyline::new(PolyKind::Picture, style_from(e, p)?, r.corners().to_vec());
-    pl.style.thickness = 0;
+    pl.style.thickness = rustfig_model::LineWidth::ZERO;
     pl.picture = Some(Picture {
         flipped: false,
         file: path,

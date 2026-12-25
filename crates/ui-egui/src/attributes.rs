@@ -764,6 +764,15 @@ pub(crate) fn font_name(font: i32, postscript: bool) -> String {
 }
 
 /// Middle button (dir −1) and right button (dir +1).
+/// A line width rounded to a half 1/80 inch, the UI's step (V3).
+pub(crate) fn halves(v: f64) -> f64 {
+    if v.is_finite() {
+        (v * 2.0).round() / 2.0
+    } else {
+        0.0
+    }
+}
+
 fn step(app: &mut App, a: Attr, dir: i32) {
     let ind = app.engine.indicator.clone();
     match a {
@@ -838,7 +847,10 @@ fn step(app: &mut App, a: Attr, dir: i32) {
                 set(app, json!({ "linkmode": m }));
             }
         }
-        Attr::LineWidth => set(app, json!({"thickness": (ind.thickness + dir).clamp(0, 500)})),
+        Attr::LineWidth => set(
+            app,
+            json!({"thickness": halves(ind.thickness.units() + 0.5 * f64::from(dir)).clamp(0.0, 500.0)}),
+        ),
         Attr::LineStyle => {
             if let Some(k) = cycle(&LineKind::ALL, ind.line, dir) {
                 set(app, json!({ "line": k }));
@@ -1427,7 +1439,7 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
         Attr::LineWidth => {
             text_right(&ind.thickness.to_string());
             let y = r.center().y;
-            let w = (ind.thickness as f32).clamp(0.5, 8.0);
+            let w = (ind.thickness.units() as f32).clamp(0.5, 8.0);
             p.line_segment([pos2(r.left(), y), pos2(r.right() - 16.0, y)], Stroke::new(w, ink));
         }
         _ => text_right(&value_text(app, a)),
@@ -2227,10 +2239,11 @@ pub(crate) mod spec {
     use super::NumSpec;
     const ANGLES: &[f64] = &[0.0, 15.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 270.0];
     // Ranges as xfig's indicator panel (w_indpanel.c, resources.h).
+    /// Line widths in 1/80 inch, in halves (V3; tenths come with a preference).
     pub const THICKNESS: NumSpec = NumSpec::new(0.0, 500.0)
-        .int()
+        .speed(0.5)
         .slider(0.0, 20.0)
-        .chips(&[0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0]);
+        .chips(&[0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0]);
     pub const DASH: NumSpec = NumSpec::new(0.0, 1000.0)
         .speed(0.1)
         .slider(0.0, 30.0)
@@ -2474,7 +2487,7 @@ fn arrow_size_face(ui: &Ui, ind: &Indicator, rect: Rect, tint: Color32) {
     const W: usize = 44;
     const H: usize = 16;
     let u = rustfig_geom::FIG_PER_STYLE_UNIT;
-    let lw = f64::from(ind.thickness.max(1));
+    let lw = ind.thickness.units().max(1.0);
     let (t, w, l) = if ind.arrow_absolute {
         (ind.arrow.thickness, ind.arrow.width / u, ind.arrow.height / u)
     } else {
@@ -2483,7 +2496,9 @@ fn arrow_size_face(ui: &Ui, ind: &Indicator, rect: Rect, tint: Color32) {
     let sane = |v: f64| if v.is_finite() { v.clamp(0.0, 1000.0) } else { 0.0 };
     let (t, w, l) = (sane(t), sane(w), sane(l));
     let mut st = Style::default();
-    st.thickness = ind.thickness.clamp(1, 20);
+    st.thickness = ind
+        .thickness
+        .clamp(rustfig_model::LineWidth::ONE, rustfig_model::LineWidth::whole(20));
     let mut p = Polyline::new(
         PolyKind::Polyline,
         st,
@@ -2503,7 +2518,7 @@ fn arrow_size_face(ui: &Ui, ind: &Indicator, rect: Rect, tint: Color32) {
         i64::from(ind.arrow.kind) * 2 + i64::from(ind.arrow.style),
         (t * 100.0) as i64 * 1_000_000 + (w * 100.0) as i64,
         (l * 100.0) as i64,
-        i64::from(st.thickness),
+        i64::from(st.thickness.tenths()),
     ];
     // Unscaled, the tip at the right end of the value box.
     let pic = Rect::from_min_size(
@@ -2531,7 +2546,7 @@ fn box_curve_face(ui: &Ui, ind: &Indicator, rect: Rect, tint: Color32) {
     let u = rustfig_geom::FIG_PER_STYLE_UNIT;
     let pt = |x: f64, y: f64| rustfig_geom::Point::new(x * u, y * u);
     let mut st = Style::default();
-    st.thickness = 6;
+    st.thickness = rustfig_model::LineWidth::whole(6);
     // A box far larger than the picture: only its top-left corner shows.
     let mut p = Polyline::new(
         PolyKind::ArcBox,
@@ -2572,7 +2587,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::NumCopies => ("num_copies", f64::from(ind.num_copies), spec::COPIES),
         Attr::NumXCopies => ("num_x_copies", f64::from(ind.num_x_copies), spec::COPIES_XY),
         Attr::NumYCopies => ("num_y_copies", f64::from(ind.num_y_copies), spec::COPIES_XY),
-        Attr::LineWidth => ("thickness", f64::from(ind.thickness), spec::THICKNESS),
+        Attr::LineWidth => ("thickness", ind.thickness.units(), spec::THICKNESS),
         Attr::BoxRadius => ("box_radius", f64::from(ind.box_radius), spec::BOX_RADIUS),
         Attr::TextAngle => ("text_angle", ind.text_angle, spec::ANGLE),
         Attr::FontSize => ("font_size", ind.font_size, spec::FONT_SIZE),
@@ -2584,7 +2599,13 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
     let original = nval_draft(ui, a, v);
     let changed = number_body(ui, &a.name(), &mut v, &sp);
     if changed {
-        let value = if integer { json!(v.round() as i64) } else { json!(v) };
+        let value = if integer {
+            json!(v.round() as i64)
+        } else if field == "thickness" {
+            json!(halves(v))
+        } else {
+            json!(v)
+        };
         let mut m = serde_json::Map::new();
         m.insert(field.into(), value);
         set(app, Value::Object(m));
@@ -2605,7 +2626,13 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         ui.close();
     } else if let Some(ids) = find_targets(app) {
         // Find mode: the matched objects follow the slider as a preview.
-        let value = if integer { json!(v.round() as i64) } else { json!(v) };
+        let value = if integer {
+            json!(v.round() as i64)
+        } else if field == "thickness" {
+            json!(halves(v))
+        } else {
+            json!(v)
+        };
         let mut m = serde_json::Map::new();
         m.insert(field.into(), value);
         app.want_preview(json!({ "ids": ids, "indicator": Value::Object(m) }));

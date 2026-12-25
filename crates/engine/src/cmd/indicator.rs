@@ -104,7 +104,7 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
         serde_json::from_value(cur).map_err(|err| EngineError::bad_params(format!("bad indicator value: {err}")))?;
     // The indicator's ranges are xfig's (resources.h, w_indpanel.c); an
     // object may hold more (read from a figure, set through its panel).
-    ind.thickness = ind.thickness.clamp(0, 500);
+    ind.thickness = ind.thickness.min(rustfig_model::LineWidth::whole(500));
     ind.depth = ind.depth.clamp(0, rustfig_model::MAX_DEPTH);
     ind.area_fill = ind.area_fill.clamp(-1, 62);
     ind.sides = ind.sides.clamp(3, 1000);

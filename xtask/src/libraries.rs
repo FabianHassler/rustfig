@@ -41,7 +41,7 @@ fn p(x: f64, y: f64) -> Point {
 fn style(line: LineKind, thickness: i32, depth: i32) -> Style {
     Style {
         line,
-        thickness,
+        thickness: rustfig_model::LineWidth::whole(thickness),
         depth,
         style_val: match line {
             LineKind::Dashed => 6.0,

@@ -86,7 +86,7 @@ fn scene() -> Engine {
 
 fn thickness(e: &Engine, i: usize) -> i32 {
     match &e.doc().objects[i].kind {
-        ObjectKind::Polyline(p) => p.style.thickness,
+        ObjectKind::Polyline(p) => p.style.thickness.rounded(),
         _ => panic!("not a polyline"),
     }
 }

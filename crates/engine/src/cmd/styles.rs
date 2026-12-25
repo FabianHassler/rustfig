@@ -307,7 +307,7 @@ mod tests {
         let mut e = Engine::new();
         fam(&mut e, "A");
         fam(&mut e, "B");
-        e.indicator.thickness = 5;
+        e.indicator.thickness = rustfig_model::LineWidth::whole(5);
         e.indicator.pen_color = 4;
         e.indicator.fill_color = 2;
         e.indicator.area_fill = 20;
@@ -363,7 +363,7 @@ mod tests {
     fn style_limit_and_prefs_round_trip() {
         let mut e = Engine::new();
         fam(&mut e, "A");
-        e.indicator.thickness = 3;
+        e.indicator.thickness = rustfig_model::LineWidth::whole(3);
         for i in 0..MAX_STYLES {
             e.execute("style.save", &json!({"family": "A", "name": format!("s{i}")}))
                 .unwrap();

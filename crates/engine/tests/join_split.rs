@@ -112,7 +112,7 @@ fn the_new_line_has_the_first_lines_attributes_and_the_far_arrows() {
     // Join the end of a (with its forward arrow) to the start of b.
     join(&mut e, a, "last", Some(b), "first").unwrap();
     let l = poly(&e, 0);
-    assert_eq!((l.style.thickness, l.style.depth), (4, 70));
+    assert_eq!((l.style.thickness.rounded(), l.style.depth), (4, 70));
     assert_eq!(l.style.pen_color.0, 4);
     assert!(l.backward_arrow.is_none(), "a had none at its far end");
     assert!(l.forward_arrow.is_some(), "b's far arrow stays");

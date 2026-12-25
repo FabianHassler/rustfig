@@ -524,7 +524,7 @@ impl Importer {
         let mut st = Style {
             pen_color: color,
             fill_color: color,
-            thickness: 0,
+            thickness: rustfig_model::LineWidth::ZERO,
             ..Style::default()
         };
         if fill {
@@ -850,7 +850,7 @@ impl Importer {
         let (x0, x1) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
         let (y0, y1) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
         let st = Style {
-            thickness: 0,
+            thickness: rustfig_model::LineWidth::ZERO,
             ..Style::default()
         };
         let mut pl = Polyline::rect(
@@ -1165,12 +1165,12 @@ fn apply_stroke(st: &mut Style, s: &StrokeProps, scale: f64) {
     let w_in = if w_pt.is_finite() { w_pt / 72.0 } else { 0.0 };
     // geom::stroke_width: thickness 1 is 1/160 inch, t above 1 is (t - 1)/80.
     st.thickness = if w_in <= 0.0 {
-        1
+        rustfig_model::LineWidth::ONE
     } else {
-        ((w_in * 80.0).round() as i32 + 1).clamp(1, 500)
+        rustfig_model::LineWidth::whole(((w_in * 80.0).round() as i32 + 1).clamp(1, 500))
     };
     if w_in < 1.5 / 160.0 {
-        st.thickness = 1;
+        st.thickness = rustfig_model::LineWidth::ONE;
     }
     st.cap = match s.line_cap {
         Cap::Butt => CapStyle::Butt,
@@ -1392,7 +1392,7 @@ pub(crate) struct Piece {
 /// The object of a piece in `style` (the style of the whole path).
 pub(crate) fn piece_object(p: &Piece, mut style: Style) -> Option<Object> {
     if !p.line {
-        style.thickness = 0;
+        style.thickness = rustfig_model::LineWidth::ZERO;
     }
     if !p.fill {
         style.area_fill = -1;
@@ -1887,7 +1887,7 @@ mod tests {
             1.0,
         );
         // 1 pt = 1.11 / 80 inch: thickness 2.
-        assert_eq!(st.thickness, 2);
+        assert_eq!(st.thickness, rustfig_model::LineWidth::whole(2));
         apply_stroke(
             &mut st,
             &StrokeProps {
@@ -1896,7 +1896,7 @@ mod tests {
             },
             1.0,
         );
-        assert_eq!(st.thickness, 1);
+        assert_eq!(st.thickness, rustfig_model::LineWidth::ONE);
     }
 
     /// A one-page PDF with the content stream, the xref left to the reader's

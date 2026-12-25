@@ -5029,7 +5029,7 @@ mod tests {
         let mut e = fixture(1);
         e.set_tool(ToolKind::Update);
         click(&mut e, 0.0, 0.0, Button::Middle);
-        assert_eq!(e.indicator.thickness, 3);
+        assert_eq!(e.indicator.thickness, rustfig_model::LineWidth::whole(3));
         assert!(e.indicator.forward_arrow && e.indicator.backward_arrow);
     }
 

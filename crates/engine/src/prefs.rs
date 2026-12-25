@@ -591,7 +591,7 @@ impl Prefs {
             self.xfig.insert(k.to_string(), v);
         };
         set("startfontsize", toml::Value::Float(ind.font_size));
-        set("startlinewidth", toml::Value::Integer(i64::from(ind.thickness)));
+        set("startlinewidth", toml::Value::Float(ind.thickness.units()));
         set("startfillstyle", toml::Value::Integer(i64::from(ind.area_fill)));
         set("starttextstep", toml::Value::Float(ind.text_step));
         set(
@@ -711,8 +711,11 @@ impl Prefs {
         if let Some(f) = self.float("startfontsize").filter(|f| (1.0..=500.0).contains(f)) {
             ind.font_size = f;
         }
-        if let Some(t) = self.int("startlinewidth").and_then(|t| i32::try_from(t).ok()) {
-            ind.thickness = t.clamp(0, 500);
+        if let Some(t) = self
+            .float("startlinewidth")
+            .or(self.int("startlinewidth").map(|i| i as f64))
+        {
+            ind.thickness = rustfig_model::LineWidth::from_units(t).min(rustfig_model::LineWidth::whole(500));
         }
         if let Some(f) = self.int("startfillstyle").and_then(|t| i32::try_from(t).ok()) {
             ind.area_fill = f.clamp(-1, 62);
