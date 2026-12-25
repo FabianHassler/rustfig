@@ -409,7 +409,11 @@ fn unit_tangent(k: i32, seg: &Segment, t: f64, forward: bool, at: (f64, f64)) ->
     let near = curve_at(k, seg, if forward { t + 0.05 } else { t - 0.05 });
     let (dx, dy) = (near.0 - at.0, near.1 - at.1);
     let len = dx.hypot(dy);
-    (len > 1e-9).then(|| (dx / len, dy / len))
+    if len > 1e-9 {
+        Some((dx / len, dy / len))
+    } else {
+        None
+    }
 }
 
 /// Control points on the curve's end tangents at the distances that fit

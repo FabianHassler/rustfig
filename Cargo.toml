@@ -6,7 +6,6 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["fig", "xfig", "fig2dev", "converter", "latex"]
 categories = ["graphics", "rendering::data-formats", "multimedia::images"]
