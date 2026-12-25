@@ -7,7 +7,7 @@ name: Scoop
 
 on:
   push:
-    branches: [main]
+    branches: [main, "0.9"]
     paths: ["packaging/scoop/**"]
   workflow_dispatch:
 
