@@ -2087,7 +2087,11 @@ fn field_pts(fp: &Formula, fq: &Formula, c: &CurveSpec, win: [f64; 4]) -> Vec<(f
     let dir = |p: P| -> Option<P> {
         let (a, b) = (fp.eval(&[p.0, p.1]), fq.eval(&[p.0, p.1]));
         let m = a.hypot(b);
-        (m.is_finite() && m > 1e-12 && a.is_finite() && b.is_finite()).then(|| (a / m, b / m))
+        if m.is_finite() && m > 1e-12 && a.is_finite() && b.is_finite() {
+            Some((a / m, b / m))
+        } else {
+            None
+        }
     };
     let inside = |p: P| p.0 >= x0 && p.0 <= x1 && p.1 >= y0 && p.1 <= y1;
     let rk4 = |p: P, s: f64| -> Option<P> {
