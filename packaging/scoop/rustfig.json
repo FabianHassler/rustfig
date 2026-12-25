@@ -6,7 +6,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/FabianHassler/rustfig/releases/download/v0.9.0/rustfig-0.9.0-windows.zip",
-            "hash": "6b584e062e57836dcd9e52e8560b0799420cbab62de3ec10f1186aee6264f03c",
+            "hash": "1badf73478b75c820ff52a30cee04372fb67a562dfada5ebcfc98ce74dd0e307",
             "extract_dir": "rustfig-0.9.0-windows"
         }
     },
