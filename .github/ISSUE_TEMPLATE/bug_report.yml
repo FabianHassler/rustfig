@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in RustFig does not work as it should (either line, 0.9 or 1.0).
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. RustFig has two lines: **0.9** (0.9.x, 0.99, 0.999), the line that keeps xfig's Fig 3.2 format and gets bug fixes, and **1.0**, the new RustFig being developed on `main`. Both take bug reports here.
+  - type: dropdown
+    id: line
+    attributes:
+      label: Which RustFig?
+      options:
+        - "0.9 line (0.9.x, 0.99, 0.999: Fig 3.2)"
+        - "1.0 / main (development build)"
+        - "I don't know"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Help › About RustFig, or `rustfig-cli --version`."
+      placeholder: "0.9.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: ["macOS", "Windows", "Linux", "Web (browser)", "Other"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: "Attach the figure (.fig) if you can: drag it into this field (zip it if GitHub refuses the extension)."
+      placeholder: |
+        1. Open the attached figure
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, the export language and options, messages shown.

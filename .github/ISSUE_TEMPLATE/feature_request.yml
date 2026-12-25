@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea for RustFig 1.0 (the 0.9 line gets bug fixes only).
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do?
+      description: The task you want to do, and how you do it today (in RustFig, xfig or another program).
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Sketches, example figures, links.

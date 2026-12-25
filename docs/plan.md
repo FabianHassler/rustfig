@@ -352,7 +352,7 @@ Decided with the user, 2026-12-24/25: 0.9 (then 0.99, 0.999) is the last line co
 | V9 | **Retired languages** leave the export panel, the CLI and MCP; the manual lists them and points to the 0.9 line. | Tests and docs updated; step 9 (documentation) passes. | 3 |
 | V10 | **Exports from the new model:** widths in tenths, unlimited depths, names; Fig-3.2-equivalent figures export as v0.9.0 did. | Release-check step 2 against v0.9.0 passes for the kept languages. | 10 |
 | V11 | **Release check for 1.0:** step 12 leaves main; step 13 compares with v0.9.0's canvas instead of xfig's; step 11 checks Save as Fig 3.2; step 5 and MCP (step 8) use the new format. | A full run on main passes. | 6 |
-| V12 | **Documentation:** manual topic on the format and on moving from 0.9 and xfig, What's new for 1.0, `docs/fig4.md` linked, CLI, MCP (`rustfig_document`), the skill; the fate of the JSON `.rustfig` (read-only for a while or dropped) decided with the user. | Steps 6, 7 and 9 pass. | 6 |
+| V12 | **Documentation:** a "Coming from other programs" page on the website and in the manual (user 2026-12-25: general idea, three-button mouse, no selection, tags, snapping, typed input, LaTeX text, styles); manual topic on the format and on moving from 0.9 and xfig, What's new for 1.0, `docs/fig4.md` linked, CLI, MCP (`rustfig_document`), the skill; the fate of the JSON `.rustfig` (read-only for a while or dropped) decided with the user. | Steps 6, 7 and 9 pass. | 6 |
 | V13 | **Sketch per object** (H1, moved here: it waits for the new format). | As H1. | 10 |
 | V14 | **The 1.0 release:** version 1.0.0, the tag, packages, CTAN (`cargo xtask ctan v1.0.0`) on the user's go. | Release published; CTAN uploaded by the user. | 4 |
 

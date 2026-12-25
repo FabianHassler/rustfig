@@ -107,6 +107,9 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - People who need Fig 3.2 are sent to RustFig 0.9 or to xfig-qt (user): a short "Need xfig's Fig 3.2 format?" box on the landing page, in the README and in the manual's "Moving from 0.9 and xfig" topic; the same note when 1.0 opens a Fig 3.2 file the first time.
 - Proposed: the 0.9 manual stays online under `/rustfig/0.9/` (built from the `0.9` branch), the web app of 0.9 under `/rustfig/0.9/app/`; 0.9 releases stay on the Releases page, labeled "0.9 line (Fig 3.2)"; the `0.9` branch README says at its top that it is the Fig 3.2 line and links to 1.0; Homebrew keeps a `rustfig@0.9` formula, Scoop and winget a 0.9 manifest.
 
+## Website: coming from other programs (user 2026-12-25)
+- A short page (landing-page section and manual topic) for people who know Inkscape, Illustrator, TikZ, PowerPoint or CAD programs: the general idea (pick a mode, set attributes first, then click; no selection, the mode acts on what you click), the three-button mouse (left, middle, right per mode, shown in the strip above the canvas; middle as left+right or Option/Alt+click), tags for several objects, snapping and typed input, LaTeX text by default, styles and the paper style file; a short table "you would do X, in RustFig you do Y".
+
 ## Open
 - (decided) Right button: a real third action in every mode; Esc cancels, Backspace removes the last point. Buttons per mode: modes.md (draft).
 - (decided 2026-12-25) One generic Undo/Redo over everything that changes the drawing, including the points of an action in progress (Undo while drawing removes the last point; Backspace is a synonym there) and the figure's settings (size, margin, units, export scale, colors, styles, preamble). Esc discards the action in progress. Proposed not undoable: zoom/pan, preferences, current attributes for new objects (open).

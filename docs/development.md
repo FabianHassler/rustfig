@@ -87,6 +87,8 @@ Two lines since 2026-12-25:
 
 fig2dev has the same two branches: `0.9` from v0.9.24 (the line RustFig 0.9 uses) and `main`, which is maintenance only, as its README says; its code moves into RustFig 1.0 (V8).
 
+**Bug reports** for both lines go to the one issue tracker on GitHub: the issue form (`.github/ISSUE_TEMPLATE/bug_report.yml`, read from `main`) asks which line (0.9 or 1.0) and the version. Triage adds a label `0.9`, `1.0` or both; feature requests are for 1.0 only. fig2dev's issues stay in its own repository.
+
 **A bug fix:**
 1. Fix it on `0.9` first (a branch off `0.9`, a test that fails before the fix), with `cargo xtask ci` and `RUSTFIG_REQUIRE_WASM=1` green; the commit names the bug, not a plan task.
 2. Carry it to `main` where the code still exists: `git cherry-pick -x <commit>` (the `-x` line records where it came from); where the code changed, the same fix written anew, its message naming the 0.9 commit. Where 1.0 removed the code, nothing is carried; the 0.9 commit says so.
