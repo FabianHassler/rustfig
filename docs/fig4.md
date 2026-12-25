@@ -1,6 +1,6 @@
 # Fig 4: the RustFig 1.0 file format
 
-Status: **draft for the owner's review** (task V2 in [`plan.md`](plan.md)). It stores what [`redesign.md`](redesign.md) needs. Open choices are collected in section 14.
+Status: **accepted by the owner 2026-12-25** (task V2 in [`plan.md`](plan.md), done). It stores what [`redesign.md`](redesign.md) needs. The choices in section 14 were decided as recommended.
 
 ## 1. The file
 
@@ -261,12 +261,12 @@ text 1000 -750 "$\\hbar\\omega$" size=small
 box -300 -1800 2600 300 radius=150 fill=blue level=10 depth=90
 ```
 
-## 14. Choices for the owner
+## 14. Choices (decided by the owner 2026-12-25, all as recommended)
 
-1. **KDL 2.0** (the current KDL, `#true`, typed values `(cm)8.6`) rather than KDL 1. Recommended: 2.0.
-2. **Coordinates as integers in Fig units** (as decided), with typed units only where the user typed them. Recommended: as written.
-3. **Annotation objects stored by what defines them** (`dimension`, `link`, `brace`, `axes`, `plot`) rather than as groups of plain lines and texts. Recommended: as written; Save as Fig 3.2 writes them as groups.
-4. **Level beyond 100 for old shades** (101–200 = towards black) instead of converting old shades to a darker figure color. Recommended: as written; the UI shows 0–100 and keeps the rest.
-5. **Ids only when referenced, renumbered on save**, so files diff cleanly. Recommended: as written.
-6. **`.figz` inner name `figure.fig`** rather than the archive's own name. Recommended: `figure.fig`.
-7. **The paper style file's header `#FIGSTYLE 4.0`** and extension `.figstyle`. Recommended: as written.
+1. **KDL 2.0** (the current KDL, `#true`, typed values `(cm)8.6`) rather than KDL 1. Decided: 2.0.
+2. **Coordinates as integers in Fig units** (as decided), with typed units only where the user typed them. Decided: as written.
+3. **Annotation objects stored by what defines them** (`dimension`, `link`, `brace`, `axes`, `plot`) rather than as groups of plain lines and texts. Decided: as written; Save as Fig 3.2 writes them as groups.
+4. **Level beyond 100 for old shades** (101–200 = towards black) instead of converting old shades to a darker figure color. Decided: as written; the UI shows 0–100 and keeps the rest.
+5. **Ids only when referenced, renumbered on save**, so files diff cleanly. Decided: as written.
+6. **`.figz` inner name `figure.fig`** rather than the archive's own name. Decided: `figure.fig`.
+7. **The paper style file's header `#FIGSTYLE 4.0`** and extension `.figstyle`. Decided: as written.
