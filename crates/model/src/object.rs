@@ -116,7 +116,7 @@ pub struct Style {
     pub thickness: LineWidth,
     pub pen_color: ColorRef,
     pub fill_color: ColorRef,
-    /// 0–999, larger is further back.
+    /// 0 or more, larger is further back (Fig 3.2: 0–999).
     pub depth: i32,
     pub pen_style: i32,
     /// -1 no fill, 0–40 shades/tints, 41–62 patterns.
@@ -150,8 +150,9 @@ impl Style {
     }
 }
 
-/// Maximum object depth.
-pub const MAX_DEPTH: i32 = 999;
+/// The deepest object depth. Fig 4 has no upper limit (V3); this cap
+/// keeps depth arithmetic within `i32`. Fig 3.2 files hold 0–999.
+pub const MAX_DEPTH: i32 = 1_000_000_000;
 
 /// An arrowhead specification.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

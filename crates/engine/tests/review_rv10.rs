@@ -73,12 +73,13 @@ fn to_front_makes_room_at_depth_zero() {
 }
 
 #[test]
-fn to_back_makes_room_at_depth_999() {
+fn to_back_goes_past_999() {
+    // Depths have no upper limit (V3): the target goes one behind, nothing moves.
     let mut e = Engine::new();
     let a = rect(&mut e, 0, 999);
     let t = rect(&mut e, 1000, 50);
     e.execute("arrange.to_back", &json!({"ids": [t.0]})).unwrap();
-    assert_eq!((depth(&e, t), depth(&e, a)), (999, 998));
+    assert_eq!((depth(&e, t), depth(&e, a)), (1000, 999));
     // Alone in the figure: nothing to get behind.
     let mut e = Engine::new();
     let t = rect(&mut e, 0, 50);

@@ -2252,10 +2252,11 @@ pub(crate) mod spec {
         .int()
         .slider(0.0, 100.0)
         .chips(&[0.0, 5.0, 10.0, 20.0, 50.0]);
-    pub const DEPTH: NumSpec = NumSpec::new(0.0, 999.0)
+    /// Depths have no upper limit (V3; the model caps at `MAX_DEPTH`).
+    pub const DEPTH: NumSpec = NumSpec::new(0.0, rustfig_model::MAX_DEPTH as f64)
         .int()
         .steppers()
-        .chips(&[0.0, 10.0, 50.0, 100.0, 500.0, 999.0]);
+        .chips(&[0.0, 10.0, 50.0, 100.0, 500.0, 1000.0]);
     pub const TEXT_SIZE: NumSpec = NumSpec::new(1.0, 500.0)
         .speed(0.5)
         .slider(1.0, 72.0)

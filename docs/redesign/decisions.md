@@ -105,7 +105,7 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 
 ## Two lines on GitHub and the website (user 2026-12-25; details proposed)
 - The website and the repository's front page present only RustFig 1.0 (user).
-- People who need Fig 3.2 are sent to RustFig 0.9 or to xfig-qt (user): a short "Need xfig's Fig 3.2 format?" box on the landing page, in the README and in the manual's "Moving from 0.9 and xfig" topic; the same note when 1.0 opens a Fig 3.2 file the first time.
+- People who need Fig 3.2 are sent to RustFig 0.9 or to xfig-qt (https://github.com/FabianHassler/xfig-qt) (user): a short "Need xfig's Fig 3.2 format?" box on the landing page, in the README and in the manual's "Moving from 0.9 and xfig" topic; the same note when 1.0 opens a Fig 3.2 file the first time.
 - Proposed: the 0.9 manual stays online under `/rustfig/0.9/` (built from the `0.9` branch), the web app of 0.9 under `/rustfig/0.9/app/`; 0.9 releases stay on the Releases page, labeled "0.9 line (Fig 3.2)"; the `0.9` branch README says at its top that it is the Fig 3.2 line and links to 1.0; Homebrew keeps a `rustfig@0.9` formula, Scoop and winget a 0.9 manifest.
 
 ## Website: coming from other programs (user 2026-12-25)

@@ -84,7 +84,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Set depth",
             menu: "",
             shortcut: "",
-            params: "{\"ids\"?: [id], \"depth\": 0-999}",
+            params: "{\"ids\"?: [id], \"depth\": 0 or more}",
             mutates: true,
             enabled: has_selection_or_ids,
             run: set_depth,
@@ -350,9 +350,9 @@ fn span(o: &rustfig_model::Object) -> (i32, i32) {
 }
 
 /// Bring to front / send to back put the targets in front of (behind) every
-/// other object: when depth 0 (999) is taken, the other objects move one
-/// step back (forward) to make room, so the targets never only tie with a
-/// neighbor. Forward and backward move one depth. A restack that changes
+/// other object: when depth 0 is taken, the other objects move one step
+/// back to make room (at the back there is room up to `MAX_DEPTH`), so the
+/// targets never only tie with a neighbor. Forward and backward move one depth. A restack that changes
 /// nothing leaves the figure (and the undo history) alone.
 fn restack(e: &mut Engine, p: &Value, how: Stack) -> CmdResult {
     let ids = e.target_set(p)?;

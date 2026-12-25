@@ -96,8 +96,8 @@ impl Engine {
             }
             "depth" => {
                 let d = depth
-                    .filter(|d| d.is_finite() && (0.0..=999.0).contains(d))
-                    .ok_or_else(|| EngineError::bad_params("\"depth\" must be a number from 0 to 999"))?;
+                    .filter(|d| d.is_finite() && (0.0..=f64::from(rustfig_model::MAX_DEPTH)).contains(d))
+                    .ok_or_else(|| EngineError::bad_params("\"depth\" must be a number, 0 or more"))?;
                 self.execute("arrange.set_depth", &json!({ "ids": ids, "depth": d.round() }))?;
             }
             other => {

@@ -5,6 +5,7 @@
 
 use rustfig_geom::Point;
 use rustfig_model::{Arrow, Document, Object, ObjectKind, Orientation, PolyKind, Style, Units};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 /// The whole-figure comment line that carries [`Document::export_on_save`]
@@ -49,7 +50,7 @@ fn comments(out: &mut String, c: &[String]) {
     }
 }
 
-fn style_common(out: &mut String, s: &Style) {
+fn style_common(out: &mut String, s: &Style, dm: &DepthMap) {
     let _ = write!(
         out,
         " {} {} {} {} {} {} {} {:.3}",
@@ -57,7 +58,7 @@ fn style_common(out: &mut String, s: &Style) {
         s.thickness.rounded(),
         s.pen_color.0,
         s.fill_color.0,
-        depth(s.depth),
+        dm.get(s.depth),
         s.pen_style,
         s.area_fill.clamp(-1, MAX_FILL),
         f(s.style_val, 3).max(0.0)
@@ -69,9 +70,43 @@ const MAX_FILL: i32 = 21 + 20 + 22 - 1;
 /// The highest font number the reader takes (`MAX_PSFONT`).
 const MAX_FONT: i32 = 34;
 
-/// A depth as the reader takes it (0–999).
-fn depth(d: i32) -> i32 {
-    d.clamp(0, 999)
+/// The deepest depth Fig 3.2 holds.
+const FIG32_MAX_DEPTH: i32 = 999;
+
+/// Depths as Fig 3.2 holds them (0–999). RustFig's depths have no upper
+/// limit (V3); when a figure uses deeper ones, its distinct depths are
+/// spread over 0–999 in the same order (equal depths stay equal), so the
+/// drawing order survives. A figure within 0–999 is written unchanged.
+struct DepthMap(Option<BTreeMap<i32, i32>>);
+
+impl DepthMap {
+    fn new(doc: &Document) -> Self {
+        let used = doc.depths();
+        if used.last().is_none_or(|&d| d <= FIG32_MAX_DEPTH) {
+            return DepthMap(None);
+        }
+        let used: Vec<i32> = used.into_iter().map(|d| d.max(0)).collect();
+        let n = used.len();
+        let mut map = BTreeMap::new();
+        for (k, &d) in used.iter().enumerate() {
+            // k < n, so k * 1000 / n < 1000: 0–999, never decreasing in k,
+            // and strictly increasing while n ≤ 1000.
+            let to = (k as u64 * 1000)
+                .checked_div(n as u64)
+                .and_then(|v| i32::try_from(v).ok())
+                .unwrap_or(FIG32_MAX_DEPTH);
+            map.insert(d, to.min(FIG32_MAX_DEPTH));
+        }
+        DepthMap(Some(map))
+    }
+
+    fn get(&self, d: i32) -> i32 {
+        let d = d.max(0);
+        match &self.0 {
+            None => d.min(FIG32_MAX_DEPTH),
+            Some(m) => m.get(&d).copied().unwrap_or(FIG32_MAX_DEPTH),
+        }
+    }
 }
 
 /// Text flags as the reader takes them (-1, the default, or 0–15).
@@ -169,7 +204,7 @@ fn angle(a: f64) -> f64 {
     }
 }
 
-fn object(out: &mut String, o: &Object) {
+fn object(out: &mut String, o: &Object, dm: &DepthMap) {
     // As xfig's write_ellipse: "get rid of any evil ellipses which have
     // either radius = 0" (fig2dev's reader rejects the whole file for one).
     if let ObjectKind::Ellipse(e) = &o.kind {
@@ -194,7 +229,7 @@ fn object(out: &mut String, o: &Object) {
     match &o.kind {
         ObjectKind::Ellipse(e) => {
             let _ = write!(out, "1 {}", e.kind.to_fig());
-            style_common(out, &e.style);
+            style_common(out, &e.style, dm);
             let _ = writeln!(
                 out,
                 " {} {:.4} {} {} {} {} {} {} {} {}",
@@ -227,7 +262,7 @@ fn object(out: &mut String, o: &Object) {
                 (&None, &None)
             };
             let _ = write!(out, "2 {}", p.kind.to_fig());
-            style_common(out, &p.style);
+            style_common(out, &p.style, dm);
             let _ = writeln!(
                 out,
                 " {} {} {} {} {} {}",
@@ -263,7 +298,7 @@ fn object(out: &mut String, o: &Object) {
             };
             let spts = &s.points;
             let _ = write!(out, "3 {}", s.fig_subtype());
-            style_common(out, &s.style);
+            style_common(out, &s.style, dm);
             let _ = writeln!(
                 out,
                 " {} {} {} {}",
@@ -291,7 +326,7 @@ fn object(out: &mut String, o: &Object) {
                 "4 {} {} {} {} {} {} {:.4} {} {} {} {} {} {}\\001",
                 t.justify.to_fig(),
                 t.color.0,
-                depth(t.depth),
+                dm.get(t.depth),
                 t.pen_style,
                 t.font.clamp(-1, MAX_FONT),
                 // xfig keeps two decimals (`%.2f`); the shortest form of
@@ -310,7 +345,7 @@ fn object(out: &mut String, o: &Object) {
             // Arrows are kept on pie wedges too, as fig2dev reads them.
             let (fa, ba) = (&a.forward_arrow, &a.backward_arrow);
             let _ = write!(out, "5 {}", if a.pie { 2 } else { 1 });
-            style_common(out, &a.style);
+            style_common(out, &a.style, dm);
             let _ = writeln!(
                 out,
                 " {} {} {} {} {:.3} {:.3} {} {} {} {} {} {}",
@@ -339,7 +374,7 @@ fn object(out: &mut String, o: &Object) {
             };
             let _ = writeln!(out, "6 {} {} {} {}", i(a.x), i(a.y), i(z.x), i(z.y));
             for child in rustfig_model::xfig_order(&c.objects) {
-                object(out, child);
+                object(out, child, dm);
             }
             out.push_str("-6\n");
         }
@@ -378,8 +413,9 @@ pub fn write_fig(doc: &Document) -> String {
         let _ = writeln!(out, "0 {} {}", c.number, c.rgb.to_hex());
     }
     // xfig's order: by type, as its object lists are saved (`f_save.c`).
+    let dm = DepthMap::new(doc);
     for o in rustfig_model::xfig_order(&doc.objects) {
-        object(&mut out, o);
+        object(&mut out, o, &dm);
     }
     out
 }

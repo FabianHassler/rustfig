@@ -9,7 +9,7 @@ Buttons that exist (labels as in xfig):
 | Zoom | the zoom factor |
 | Grid Mode | grid style and spacing ([Snap and grid](snap-grid.md)) |
 | Point Posn | how points snap while drawing ([Snap and grid](snap-grid.md)) |
-| Depth | the depth (stacking order): lower is in front |
+| Depth | the depth (stacking order): lower is in front; 0 or more, without an upper limit (a Fig 3.2 file holds 0 to 999: saving spreads deeper depths over that range in the same order) |
 | Rotn Angle | the angle of the rotate modes |
 | Num Sides | sides of a regular polygon |
 | Num Copies, Num X Copies, Num Y Copies | copy counts of the rotate modes and of Copy mode (X and Y make an array) ([Transform](transform.md)) |

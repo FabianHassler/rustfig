@@ -48,7 +48,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 - `edit.paste`: `dx` and `dy` place the objects at once, moved by that offset.
 - `edit.select` (`ids`, `add`) and `edit.select_none` set the selection that commands without `ids` act on; `edit.duplicate` (`ids`, `dx`, `dy`) copies objects as Copy mode does (with smart links on, the attached lines too).
 - `object.get` returns objects as full JSON, and `object.add` adds an object given that way.
-- `arrange.to_front`, `arrange.forward`, `arrange.backward` and `arrange.to_back` (`ids`) change the depth: one step nearer or farther, or in front of (behind) everything else, making room at depth 0 (999) when another object is there.
+- `arrange.to_front`, `arrange.forward`, `arrange.backward` and `arrange.to_back` (`ids`) change the depth: one step nearer or farther, or in front of (behind) everything else, making room at depth 0 when another object is there (depths have no upper limit, so the back always has room).
 - `edit.copy_array`: the array placement of Copy (Num X Copies and Num Y Copies).
 - `arrange.align`: `h` and `v`, each one of none, left, center, right, distribute_centers, distribute_edges, abut. `arrange.align_canvas` aligns every object to the page by the indicator's Vert Align and Horiz Align.
 - `transform.nudge`: moves the selection by a small step (the nudge keys).

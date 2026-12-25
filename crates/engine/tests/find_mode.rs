@@ -124,7 +124,7 @@ fn actions_are_one_undo_step_and_the_set_follows() {
     let before = e.doc().objects.len();
     // Depth.
     assert!(e
-        .execute("find.apply", &json!({"action": "depth", "depth": 1000}))
+        .execute("find.apply", &json!({"action": "depth", "depth": -1}))
         .is_err());
     e.execute("find.apply", &json!({"action": "depth", "depth": 7}))
         .unwrap();

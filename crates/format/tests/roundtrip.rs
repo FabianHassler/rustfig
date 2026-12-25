@@ -348,3 +348,59 @@ fn thin_box_survives_the_file() {
     let back = read_fig(text.as_bytes()).unwrap();
     assert_eq!(back.objects.len(), 2, "{text}");
 }
+
+/// A figure with `n` lines, each at the depth `depth(k)`.
+fn lines_at(n: usize, depth: impl Fn(usize) -> i32) -> rustfig_model::Document {
+    let mut text = String::from("#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n");
+    for k in 0..n {
+        text.push_str(&format!("2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 0 {k} 100 {k}\n"));
+    }
+    let mut doc = read_fig(text.as_bytes()).unwrap();
+    for (k, o) in doc.objects.iter_mut().enumerate() {
+        std::sync::Arc::make_mut(o).set_depth(depth(k));
+    }
+    doc
+}
+
+fn depths_by_y(doc: &rustfig_model::Document) -> Vec<i32> {
+    let mut v: Vec<(i64, i32)> = doc
+        .objects
+        .iter()
+        .map(|o| {
+            let ObjectKind::Polyline(p) = &o.kind else { panic!() };
+            (p.points[0].y.round() as i64, o.depth())
+        })
+        .collect();
+    v.sort();
+    v.into_iter().map(|(_, d)| d).collect()
+}
+
+#[test]
+fn depths_within_fig32_are_written_unchanged() {
+    let doc = lines_at(4, |k| [0, 50, 999, 50][k]);
+    let back = read_fig(write_fig(&doc).as_bytes()).unwrap();
+    assert_eq!(depths_by_y(&back), vec![0, 50, 999, 50]);
+}
+
+#[test]
+fn deep_depths_are_spread_over_fig32_in_order() {
+    let given = [5, 2000, 5000, 70, 2000, 1_000_000_000];
+    let doc = lines_at(given.len(), |k| given[k]);
+    let back = depths_by_y(&read_fig(write_fig(&doc).as_bytes()).unwrap());
+    assert!(back.iter().all(|d| (0..=999).contains(d)), "{back:?}");
+    for i in 0..given.len() {
+        for j in 0..given.len() {
+            // Order and ties are kept exactly (fewer than 1000 depths).
+            assert_eq!(given[i].cmp(&given[j]), back[i].cmp(&back[j]), "{back:?}");
+        }
+    }
+}
+
+#[test]
+fn more_than_a_thousand_deep_depths_keep_their_order() {
+    let n = 2500;
+    let doc = lines_at(n, |k| (k as i32) * 7);
+    let back = depths_by_y(&read_fig(write_fig(&doc).as_bytes()).unwrap());
+    assert!(back.windows(2).all(|w| w[0] <= w[1]));
+    assert_eq!((back[0], back[n - 1]), (0, 999));
+}

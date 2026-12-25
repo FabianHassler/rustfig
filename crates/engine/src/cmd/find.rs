@@ -60,7 +60,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Find: act on matches",
             menu: "",
             shortcut: "",
-            params: "{\"action\": update|depth|delete|group, \"depth\"?: 0-999 (for depth)}  — Find mode: one undo step on all matches; update gives them the indicator's attributes by the update flags, delete empties the match set, group leaves the new compound as the only match; returns {count}",
+            params: "{\"action\": update|depth|delete|group, \"depth\"?: 0 or more (for depth)}  — Find mode: one undo step on all matches; update gives them the indicator's attributes by the update flags, delete empties the match set, group leaves the new compound as the only match; returns {count}",
             mutates: false,
             enabled: always,
             run: find_apply,

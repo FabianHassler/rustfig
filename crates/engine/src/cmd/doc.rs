@@ -36,7 +36,7 @@ pub(crate) fn content_box(e: &Engine) -> Result<BoundingBox, EngineError> {
     .ok_or_else(|| EngineError::bad_params("the drawing has no width or height"))
 }
 
-/// Depths 0–999: the most a depth list can sensibly name.
+/// The most depths one list may name.
 const MAX_DEPTHS: usize = 1000;
 
 pub(super) fn commands() -> Vec<Command> {
@@ -258,7 +258,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Show/hide depths",
             menu: "",
             shortcut: "",
-            params: "{\"depth\"?: 0-999, \"depths\"?: [0-999], \"visible\": bool}  — objects on depths that are off can't be picked or edited",
+            params: "{\"depth\"?: depth (0 or more), \"depths\"?: [depth], \"visible\": bool}  — objects on depths that are off can't be picked or edited",
             mutates: false,
             enabled: always,
             run: |e, p| {

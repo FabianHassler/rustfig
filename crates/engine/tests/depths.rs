@@ -186,3 +186,30 @@ fn export_active_layers_only() {
     assert_eq!(svg.matches("<rect").count(), 1, "{svg}");
     assert!(!svg.contains("<polyline"), "{svg}");
 }
+
+/// Depths have no upper limit (V3): set, shown in the panel, hidden, sent
+/// to the back and drawn behind, all past Fig 3.2's 999.
+#[test]
+fn depths_past_999_work_everywhere() {
+    let mut e = two_depths();
+    let ids: Vec<u64> = e.doc().objects.iter().map(|o| o.id.0).collect();
+    e.execute("arrange.set_depth", &json!({"ids": [ids[0]], "depth": 250_000}))
+        .unwrap();
+    assert_eq!(e.depth_counts(), vec![(60, 1), (250_000, 1)]);
+    e.execute("arrange.to_back", &json!({"ids": [ids[1]]})).unwrap();
+    let d: Vec<i32> = e.doc().objects.iter().map(|o| o.depth()).collect();
+    assert!(d[1] > d[0], "{d:?}");
+    let deepest = d[1];
+    hide(&mut e, deepest);
+    e.execute("depth.set_visible", &json!({"depth": deepest, "visible": true}))
+        .unwrap();
+    // Numbers past the parameters' range are refused, never wrapped.
+    let before = e.doc().objects[0].depth();
+    assert!(e
+        .execute("arrange.set_depth", &json!({"ids": [ids[0]], "depth": 1e12}))
+        .is_err());
+    assert_eq!(e.doc().objects[0].depth(), before);
+    e.execute("arrange.set_depth", &json!({"ids": [ids[0]], "depth": 999_999_999}))
+        .unwrap();
+    assert_eq!(e.doc().objects[0].depth(), 999_999_999);
+}

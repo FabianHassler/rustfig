@@ -384,7 +384,7 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
                     ) {
                         action = Some("update");
                     }
-                    if b(ui, "Set depth", "Give the matches the depth on the button (0-999)") {
+                    if b(ui, "Set depth", "Give the matches the depth on the button") {
                         action = Some("depth");
                     }
                     ui.add_enabled_ui(any, |ui| number(ui, "New depth", &mut st.new_depth, &spec::DEPTH));
@@ -416,7 +416,7 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
 fn run_action(app: &mut App, action: &str) {
     let n = app.find.ids.len();
     let depth = match action {
-        "depth" => Some(app.find.new_depth.clamp(0.0, 999.0)),
+        "depth" => Some(app.find.new_depth.clamp(0.0, f64::from(rustfig_model::MAX_DEPTH))),
         _ => None,
     };
     let done = app.run("find.apply", json!({ "action": action, "depth": depth }));
