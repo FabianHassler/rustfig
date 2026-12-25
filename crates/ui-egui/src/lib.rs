@@ -199,6 +199,8 @@ pub struct App {
     pub mouse_sheet: help_pages::MouseSheet,
     /// The "What's new" window (W18).
     pub whats_new_open: bool,
+    /// A web page to open in the browser on the next frame (Help › Report a bug).
+    pub open_url: Option<String>,
     /// The web self-test waits for the first frames (`?selftest`, release-check step 10).
     pub selftest_pending: bool,
     /// The typed-coordinates window (xfig's keyboard panel, Ctrl+K).
@@ -296,6 +298,7 @@ impl App {
             flag_shown: 0,
             mouse_sheet: help_pages::MouseSheet::default(),
             whats_new_open: false,
+            open_url: None,
             selftest_pending: false,
             point_entry: point_entry::PointEntry::default(),
             // The system's keys by default (decided 2026-11-01); xfig's keys
@@ -688,6 +691,9 @@ impl App {
 
     /// Run one UI frame (guarded against panics).
     pub fn ui(&mut self, ctx: &egui::Context) {
+        if let Some(url) = self.open_url.take() {
+            ctx.open_url(egui::OpenUrl::new_tab(url));
+        }
         key_font::install(ctx);
         platform::note_os(ctx);
         // File dialogs open in the current figure's folder (xfig's cur_file_dir).

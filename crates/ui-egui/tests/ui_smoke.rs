@@ -4862,3 +4862,15 @@ fn a_release_off_the_window_ends_the_press() {
 fn lw(n: i32) -> rustfig_model::LineWidth {
     rustfig_model::LineWidth::whole(n)
 }
+
+/// Help › Report a Bug… opens GitHub's bug form with this version filled in.
+#[test]
+fn report_a_bug_opens_the_form() {
+    let mut h = harness(app());
+    h.state_mut().run("help.report_bug", json!({}));
+    let url = h.state().open_url.clone().unwrap();
+    assert!(url.starts_with("https://github.com/FabianHassler/rustfig/issues/new?template=bug_report.yml"));
+    assert!(url.ends_with(&format!("version={}", env!("CARGO_PKG_VERSION"))));
+    h.run_steps(1);
+    assert!(h.state().open_url.is_none(), "handed to the browser on the next frame");
+}

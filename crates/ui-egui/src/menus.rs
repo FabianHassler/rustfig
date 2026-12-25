@@ -284,6 +284,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{\"topic\"?: string}  — open the bundled manual, at a topic (file name such as \"chop.md\", or its title) or at the first page",
     },
     UiCommand {
+        id: "help.report_bug",
+        label: "Report a Bug…",
+        shortcut: "",
+        params: "{}  — open the bug report form on GitHub in the browser, with this version filled in",
+    },
+    UiCommand {
         id: "app.install_tex_gyre",
         label: "Install TeX Gyre fonts…",
         shortcut: "",
@@ -521,6 +527,7 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
             return Err("Installing fonts is not available on the web".into());
         }
         "help.open" => app.dialogs.help.show(p.get("topic").and_then(Value::as_str))?,
+        "help.report_bug" => app.open_url = Some(bug_report_url()),
         "app.capture" => {
             if !rustfig_os::capture::available() {
                 return Err(rustfig_os::capture::unavailable_reason().to_string());
@@ -685,6 +692,7 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                 Cmd("RustFig Reference (commands)...", "app.commands"),
                 Own("help.command_search"),
                 Own("app.messages"),
+                Own("help.report_bug"),
                 Sep,
                 Cmd("Install TeX Gyre fonts...", "app.install_tex_gyre"),
                 Cmd("About RustFig...", "app.about"),
@@ -1301,6 +1309,15 @@ pub fn xfig_accelerator(id: &str) -> Option<&'static str> {
 }
 
 /// Consume one key press matching an xfig spec exactly.
+/// GitHub's bug report form (`.github/ISSUE_TEMPLATE/bug_report.yml`) with
+/// this build's version filled in.
+pub fn bug_report_url() -> String {
+    format!(
+        "https://github.com/FabianHassler/rustfig/issues/new?template=bug_report.yml&version={}",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
 fn take_xfig_key(ctx: &egui::Context, spec: &str) -> bool {
     let Some((alt, shift, ctrl, key)) = parse_xfig_key(spec) else {
         return false;

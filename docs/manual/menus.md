@@ -29,10 +29,11 @@ RustFig's own menu, right after View. Find: Find Properties (see [Text](draw-tex
 
 ## Help
 
-Sections Learn (RustFig Manual, Keys, Mouse buttons, What's new) and Look up (RustFig Reference, Command search, Message history), then Install TeX Gyre fonts and About RustFig.
+Sections Learn (RustFig Manual, Keys, Mouse buttons, What's new) and Look up (RustFig Reference, Command search, Message history, Report a Bug), then Install TeX Gyre fonts and About RustFig.
 
 - RustFig Manual: this manual (xfig's "Xfig Reference").
 - RustFig Reference (commands): every command with its id and shortcut, filterable. The ids are what [Automation](automation.md) uses.
 - Keys...: every command with its keys in both sets ([Keys](keys.md)). Mouse buttons..., What's new... and Command search... are in [Finding help](help-tools.md); Message history... is the message panel's list ([The window](window.md)).
+- Report a Bug... opens the bug report form on GitHub in your browser, with this version of RustFig filled in; the form asks whether the bug is in the 0.9 line or in 1.0.
 - Install TeX Gyre fonts... downloads the TeX Gyre fonts from CTAN into RustFig's user data folder (native app; see [the font chooser](attributes.md)).
 - About RustFig: version and license; the xfig copyright holders.
