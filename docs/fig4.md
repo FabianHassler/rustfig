@@ -1,0 +1,272 @@
+# Fig 4: the RustFig 1.0 file format
+
+Status: **draft for the owner's review** (task V2 in [`plan.md`](plan.md)). It stores what [`redesign.md`](redesign.md) needs. Open choices are collected in section 14.
+
+## 1. The file
+
+- Extension `.fig`, UTF-8 without a byte-order mark, lines end with LF (CRLF accepted on reading).
+- **Line 1** is the header, not KDL: `#FIG 4.0  Produced by RustFig 1.0.0`. A reader checks `#FIG 4.` and the minor number (section 12); the rest of the line is free text.
+- **Lines 2 to the end** are one [KDL 2.0](https://kdl.dev) document (read and written with the `kdl` crate).
+- The first node is `figure` (the figure's settings); the drawing's objects follow as top-level nodes, in drawing order.
+- A writer emits no KDL comments (`//`, `/* */`, `/-`); a reader skips them, and they are lost on the next save. xfig's comments are `comment` nodes (section 10).
+- Old files: `#FIG 3.x` and older open through the Fig 3.2 reader; a zip opens as `.figz` (section 11).
+
+## 2. Values
+
+| Value | Written as | Notes |
+|---|---|---|
+| Length, coordinate | integer in **Fig units**, 1200 per inch | y grows downwards; metric figures use the same unit (1 mm = 47.244… Fig units). |
+| Typed length | `(mm)12.5`, `(cm)8.6`, `(in)1`, `(pt)10` | accepted on reading everywhere a length is; converted and rounded to Fig units (half away from zero). Written only where the user entered a length in units: the figure size, margin, document size, style values. |
+| Line width | number in 1/80 inch, at most one decimal (`1`, `1.5`) | xfig's unit; 0 = hairline as in xfig. |
+| Angle | degrees, counter-clockwise, up to two decimals | |
+| Percent | integer 0–100 | level (0–200, section 6), opacity |
+| Depth | integer ≥ 0, default 50 | smaller is in front; equal depths draw in file order (later on top, as xfig). |
+| Color | a name (`blue`, `skyblue`) or `"#rrggbb"` | names resolve in section 5. |
+| Boolean | `#true`, `#false` | |
+| Text | KDL string; multi-line strings for text with line breaks; raw strings (`#"…"#`) when the text holds backslashes, as LaTeX does | a writer picks the form that needs no escapes |
+
+Limits a reader enforces (never crash, rules.md): file size, node count, nesting depth (256), points per object, string length; values that are not finite or out of range are errors with a line number; the file is refused, nothing half-read is shown.
+
+## 3. The figure node
+
+```kdl
+figure units=metric {
+    size width=(cm)8.6 margin=(mm)2
+    export scale=100
+    palette "Okabe–Ito"
+    colors {
+        color black "#000000"
+        color blue "#0072B2"
+        color signal "#C1121F"
+    }
+    document-size (pt)10
+    preamble #"""
+        \usepackage{amsmath}
+        """#
+    style-file "paper.figstyle"
+    styles {
+        style curve pen=blue width=1.5
+        style label family=sans size=small
+    }
+    guides {
+        line 0 0 2400 1200
+        circle 1200 1200 600
+    }
+    export-on-save "fig1.pdf" format=pdf
+    comment "drawn for chapter 3"
+}
+```
+
+| Node or property | Meaning | Default when left out |
+|---|---|---|
+| `units=metric\|inches` | the figure's units (rulers, typed input without a suffix) | `metric` |
+| `size width= height= margin=` | each side fixed (a typed length) or automatic (left out); the margin applies to automatic sides | the node left out: both sides automatic, margin 2 mm |
+| `size preset="APS single"` | the preset's name, for the UI only; width and height are still written | — |
+| `export scale=` | percent, used by every export | 100 |
+| `palette` | which palette the figure's colors came from, for the UI only | — |
+| `colors` | the figure's named colors, in palette order (keys 1–9 follow it) | none |
+| `document-size` | LaTeX document font size, for `\small` and the other relative sizes | `(pt)10` |
+| `preamble` | the figure's LaTeX preamble | empty |
+| `style-file` | path of a linked paper style file, relative to the figure | none |
+| `styles` | the figure's styles (section 8), always the full copy | none |
+| `guides` | kept guides: `line x1 y1 x2 y2`, `circle cx cy r`, `horizontal y`, `vertical x`; never exported | none |
+| `export-on-save` | the export that follows every save: path, then the export's parameters | none |
+| `comment` | figure comments (xfig's whole-figure comments) | none |
+
+Gone compared with Fig 3.2: orientation, justification, paper size, magnification (now `export scale`), multiple pages, transparent color, the resolution line, the bounding-box comment.
+
+## 4. Objects: common properties
+
+Every drawn object is a node: geometry as positional values, attributes as properties, detail as child nodes. Properties left out take their default; a writer leaves out every property at its default (or, for an object with a style, every property that equals its style, section 8).
+
+| Property | Values | Default |
+|---|---|---|
+| `pen` | color | `black` |
+| `width` | line width in 1/80 inch | 1 |
+| `dash` | `solid`, `dashed`, `dotted`, `dash-dot`, `dash-dot-dot`, `dash-triple-dot` | `solid` |
+| `dash-length` | 1/80 inch (dash length or dot gap, xfig's style value) | xfig's default for the dash kind |
+| `cap` | `butt`, `round`, `square` | `butt` |
+| `join` | `miter`, `round`, `bevel` | `miter` |
+| `fill`, `level`, `opacity`, `pattern` | section 6 | no fill |
+| `depth` | integer ≥ 0 | 50 |
+| `style` | a style's name (section 8) | none |
+| `sketch` | roughness 1–10; `seed=` an integer | off |
+| `decoration` | `wavy`, `curly`, `zigzag`, `coil`, `hatched`; `amplitude=`, `wavelength=` lengths | none |
+| `id` | integer, unique in the file; written only when something refers to the object (links, attached labels, dimensions) | none |
+| `name` | the object's name (today's `rustfig-name:` comment) | none |
+
+Arrows are child nodes of lines, open splines and arcs:
+
+```kdl
+arrow end kind=triangle filled=#true width=60 length=120 line=1
+arrow start kind=stick
+arrow at=0.5 kind=triangle        // an arrow along the line (0 = start, 1 = end)
+```
+
+`kind`: `stick`, `triangle`, `indented`, `pointed` and xfig's further shapes by name (`circle`, `half-circle`, `square`, `diamond`, `wye`, `bar`, `two-prong`, `crow-foot` …, the list checked against xfig's arrow table before acceptance). `width`, `length` in Fig units; `line` in 1/80 inch; defaults as xfig's.
+
+## 5. Colors
+
+- A name resolves in this order: the figure's `colors`, then the built-in names. A hex value `"#rrggbb"` is used as it is (a typed color the user did not name).
+- **Built-in names:** xfig's 32 standard colors under their xfig names in lower case (`black`, `blue`, `green`, `cyan`, `red`, `magenta`, `yellow`, `white`, `blue4`, `blue3`, `blue2`, `ltblue`, `green4` … `pink`, `gold`, as in xfig's FORMAT3.2), and `gray25`, `gray50`, `gray75`. A figure color may reuse a built-in name; the figure's wins.
+- Old files: standard colors become their names; user colors (32–543) become figure colors named `color32` … unless a comment or the user names them.
+- LaTeX outputs define every used color by its name (`\definecolor{signal}{HTML}{C1121F}`); an unnamed hex gets a generated name in the export only.
+
+## 6. Fill
+
+| Property | Meaning |
+|---|---|
+| `fill` | the fill color; left out = no fill |
+| `level` | 0 = white, 100 = the full color (default), 101–200 = the color mixed with black (200 = black; only from old files' shades) |
+| `opacity` | 0–100, default 100; fills only |
+| `pattern` | `left30`, `right30`, `crosshatch30`, `left45`, `right45`, `crosshatch45`, `bricks`, `vertical-bricks`, `horizontal`, `vertical`, `crosshatch`, `shingles-right`, `shingles-left`, `vertical-shingles-1`, `vertical-shingles-2`, `fish-scales`, `small-fish-scales`, `circles`, `hexagons`, `octagons`, `treads`, `vertical-treads` (xfig's patterns 41–62); drawn in the pen color over the fill at its level |
+
+The pop-up offers a short list of the patterns; all 22 stay valid so old figures keep theirs. Old files: xfig's area fill becomes `level` (tints 21–40 → 95…0, shades 0–19 → 200…105; for white and black/default fills xfig's grays become `fill=black` with a level).
+
+## 7. Object kinds
+
+```kdl
+circle 2400 1800 600                         // cx cy r
+ellipse 2400 1800 900 450 angle=30           // cx cy rx ry
+arc 0 0 600 -600 1200 0                      // three points on the arc, first to last
+arc 0 0 600 -600 1200 0 pie=#true            // closed as a wedge
+elliptic-arc 2400 1800 900 450 from=0 to=135 angle=30
+box 0 0 2400 1200                            // two corners
+box 0 0 2400 1200 radius=120 angle=15        // rounded, tilted about its center
+polygon 1200 1200 1200 600 sides=6           // regular polygon: center, a corner; sides
+polyline 0 0 1200 0 1200 600                 // x y pairs
+polyline 0 0 1200 0 1200 600 closed=#true    // a polygon
+spline 0 0 600 -600 1200 0 kind=smooth       // kind: smooth | through
+spline 0 0 600 -600 1200 0 1800 0 kind=through closed=#true corners="1 3"
+bezier {                                     // per point: x y, or x y in-x in-y out-x out-y
+    p 0 0 0 0 400 -600
+    p 1200 0 800 -600 1600 600
+}
+text 600 300 "$E_1 \\to E_2$"
+picture 0 0 2400 1800 file="pictures/setup.png"
+mark 600 600 kind=dot                        // dot | circle | cross; size=
+group name="detector" { ... }
+```
+
+| Kind | Positional | Properties beyond section 4 |
+|---|---|---|
+| `circle` | cx cy r | — |
+| `ellipse` | cx cy rx ry | `angle` |
+| `arc` | x1 y1 x2 y2 x3 y3 | `pie`; the center and direction are computed |
+| `elliptic-arc` | cx cy rx ry | `from`, `to` (degrees), `angle`, `pie` |
+| `box` | x1 y1 x2 y2 | `radius` (Fig units; rounded box), `angle` (about the center) |
+| `polygon` | cx cy x y | `sides` (regular polygon; stays regular when edited) |
+| `polyline` | x y … (≥ 2 points) | `closed` |
+| `spline` | x y … | `kind=smooth\|through`, `closed`, `corners` (indices of corner points) |
+| `xfig-spline` | x y … | from old files only: `kind=approximated\|interpolated\|x`, `closed`, `shape` (one shape factor per point); drawn with xfig's math, written back unchanged to Fig 3.2 |
+| `bezier` | — (child `p` nodes) | `closed` |
+| `text` | x y "string" | section 9 |
+| `picture` | x1 y1 x2 y2 | `file`, `flipped` |
+| `mark` | x y | `kind`, `size` |
+| `group` | — (children are the members) | `name`; groups nest |
+
+Annotation objects keep what defines them, so they stay editable and follow what they are attached to; exports draw them from that:
+
+| Kind | Positional | Properties | Children |
+|---|---|---|---|
+| `dimension` | x1 y1 x2 y2 | `offset`, `text` (`auto` = the measured length, or a string), `units`, `decimals`, `from=id`, `to=id` | arrows |
+| `angle-mark` | x1 y1 x0 y0 x2 y2 (vertex in the middle) | `radius`, `text` | arrows |
+| `radius-mark` | — | `of=id`, `diameter=#true`, `text` | — |
+| `link` | — | `kind=straight\|elbow\|curved`, `from=id`, `to=id` | `p` route points, arrows |
+| `brace` | x1 y1 x2 y2 | `depth`, `kind=curly\|square\|round` | — |
+| `axes` | x0 y0 | `x-length`, `y-length`, `z-length` (3D), `crossing=corner\|middle`, labels | arrows |
+| `plot` | x1 y1 x2 y2 | the plot's settings (today's plot comment fields, one property each) | `data` (embedded data), `curve` nodes |
+
+Text labels attached to an object carry `to=id`. Array, Fill region and Derive create ordinary objects; nothing links them afterwards.
+
+## 8. Styles
+
+```kdl
+styles {
+    style curve pen=blue width=1.5
+    style curve-dashed base=curve dash=dashed
+    style label family=sans size=small
+}
+polyline 0 0 1200 600 style=curve            // blue, 1.5
+polyline 0 600 1200 0 style=curve width=2    // an override
+```
+
+- A style holds only the properties it names; `base=` takes another style's properties first (no cycles; a cycle is an error).
+- An object's attribute: its own property if written, else its style's, else the default. A writer writes the properties that differ from the style; "Reset to style" removes them.
+- `style-file` links a paper style file (`.figstyle`, the same KDL: a `colors`, `styles`, `preamble`, `document-size` and `size` node at the top level, with the header `#FIGSTYLE 4.0`). The figure always holds a full copy; when the file differs from the copy on opening, RustFig asks before updating.
+- An object naming a style that is missing keeps the name and draws with its own properties and the defaults, with a warning.
+
+## 9. Text
+
+| Property | Meaning | Default |
+|---|---|---|
+| (positional) | x y of the anchor on the baseline, then the string | — |
+| `align` | `left`, `center`, `right` | `left` |
+| `angle` | degrees | 0 |
+| `font` | a font text: `"Times"`, `"Helvetica"`, the PostScript 35 by name, or an installed family | left out = LaTeX text |
+| `family` | LaTeX text: `document`, `roman`, `sans`, `mono` | `document` |
+| `size` | LaTeX: `tiny` … `Huge`, or a typed size `(pt)9.5`; font text: `(pt)10` | `normalsize` / `(pt)12` |
+| `bold`, `italic` | booleans | `#false` |
+| `wrap` | width of wrapped text (a length) | none |
+| `rigid` | the size stays when the figure is scaled | `#false` |
+| `hidden` | drawn as a placeholder on the canvas, exported normally (xfig's hidden) | `#false` |
+| `to` | the id of the object it labels | none |
+
+Text color is `pen`. The text's box is not stored; it is measured when needed. A font text writes the string as it is shown; a LaTeX text writes LaTeX source. Old files: special texts become LaTeX texts; other texts become font texts with their PostScript or LaTeX font by name.
+
+## 10. Names, ids and comments
+
+- `name="…"` names an object (shown in the Edit dialog, searchable).
+- `id=` is written only for objects something refers to, and renumbered from 1 on every save.
+- `comment "…"` child nodes hold xfig's object comments, one per node, in order; on the figure node they are the figure's comments.
+
+## 11. `.figz`
+
+- A zip file (stored or deflated, no encryption) with `figure.fig` at the root and the pictures under `pictures/`.
+- `picture file=` names a path in the archive (`pictures/setup.png`); in a plain `.fig` it is a path relative to the figure's folder (absolute paths are read but never written).
+- Reader limits: number of entries, each entry's and the total's unpacked size, no `..` or absolute paths, `figure.fig` required.
+- Save and Save As choose plain or packed; packing copies linked pictures in, unpacking writes them next to the figure.
+
+## 12. Versions and unknown content
+
+- The header's version is `4.minor`. A minor version only adds (new properties, nodes, values); it never changes a meaning.
+- A reader opens any `4.x`. Properties, child nodes and top-level nodes it does not know are **kept** with their object (unknown top-level nodes as they are, in place) and written back unchanged; a newer minor version than the reader knows gives a warning naming the unknown things.
+- An unknown value of a known property (`dash=wiggly`) is an error for that object: the object keeps its raw node and is not drawn; the figure opens with a warning.
+- A writer writes the lowest minor version that holds what the figure uses.
+- `#FIG 5` and later are refused with a message naming the version.
+
+## 13. A complete example
+
+```kdl
+#FIG 4.0  Produced by RustFig 1.0.0
+figure {
+    size width=(cm)8.6
+    colors {
+        color blue "#0072B2"
+        color vermillion "#D55E00"
+    }
+    styles {
+        style level width=2
+        style transition pen=vermillion width=1.5
+    }
+}
+polyline 0 0 1800 0 style=level
+polyline 0 -1500 1800 -1500 style=level
+polyline 900 0 900 -1500 style=transition {
+    arrow end kind=triangle filled=#true
+}
+text 2000 50 "$\\ket{g}$"
+text 2000 -1450 "$\\ket{e}$"
+text 1000 -750 "$\\hbar\\omega$" size=small
+box -300 -1800 2600 300 radius=150 fill=blue level=10 depth=90
+```
+
+## 14. Choices for the owner
+
+1. **KDL 2.0** (the current KDL, `#true`, typed values `(cm)8.6`) rather than KDL 1. Recommended: 2.0.
+2. **Coordinates as integers in Fig units** (as decided), with typed units only where the user typed them. Recommended: as written.
+3. **Annotation objects stored by what defines them** (`dimension`, `link`, `brace`, `axes`, `plot`) rather than as groups of plain lines and texts. Recommended: as written; Save as Fig 3.2 writes them as groups.
+4. **Level beyond 100 for old shades** (101–200 = towards black) instead of converting old shades to a darker figure color. Recommended: as written; the UI shows 0–100 and keeps the rest.
+5. **Ids only when referenced, renumbered on save**, so files diff cleanly. Recommended: as written.
+6. **`.figz` inner name `figure.fig`** rather than the archive's own name. Recommended: `figure.fig`.
+7. **The paper style file's header `#FIGSTYLE 4.0`** and extension `.figstyle`. Recommended: as written.

@@ -85,14 +85,14 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 3. Checks by hand: Windows install and print hand-off (P3, Printing), Linux Wayland and HiDPI.
 4. Before 1.0: phase R in [docs/plan.md](docs/plan.md) (R1–R7), run by the release check (P10): RustFig against xfig on the whole corpus, fig2dev against C fig2dev for every language and option (differences only from the local list of C bugs, P12), xfig reading RustFig's new files, the documentation and a What's new topic brought up to date, the fig2dev differences documented on GitHub.
 5. The accepted UI proposals (W10-25 to W10-38): Global settings in tabs, Search, library browser, live value pop-ups, mode finder; each asked for separately (spell check dropped 2026-11-01).
-6. 1.0: phase R done (decided 2026-11-11; the user judges parity at 95 %); then the web version (phase C).
-7. After 1.0, with the new format (item 8): H1, a hand-drawn (sketch) option per figure and per object, followed by the canvas and every export ([issue #1](https://github.com/FabianHassler/rustfig/issues/1)).
-8. After 1.0: a new Fig format (e.g. Fig 4.0, JSON or similar) for what Fig 3.2 cannot hold, such as sketch per object, with a conversion back to Fig 3.2 (decided 2026-11-26).
+6. Phase R is done: v0.9.0 released 2026-12-25, the last line compatible with xfig (bug fixes as 0.99 and 0.999 on a `0.9` branch).
+7. 1.0 (phase V in [docs/plan.md](docs/plan.md)): first the redesign of the interface (V0 done, accepted 2026-12-25: [docs/redesign.md](docs/redesign.md)), then the new format Fig 4 (`#FIG 4.0`, KDL, `.figz` with pictures) with Save as Fig 3.2; fig2dev retired, its code moved into RustFig; hand-drawn lines per object ([issue #1](https://github.com/FabianHassler/rustfig/issues/1), H1 as V13).
 
 ## Progress log
 
 | Date | Change |
 |------|--------|
+| 2026-12-25 | V0 done: the 1.0 redesign accepted (docs/redesign.md; decisions and the 36 modes in docs/redesign/): the window, the bar, the color and text pop-ups and named styles decided; phase V planned: Fig 4 in KDL, `.figz`, fig2dev retired, the 0.9 lines frozen. |
 | 2026-12-24 | R5: manual topic What's new (what RustFig adds to xfig, by area), opened by Help > What's new and once after an update; the ROADMAP's features beyond xfig rewritten, a test keeps the two in step. |
 | 2026-12-24 | P10: release-check steps 2 (corpus sample against the previous tag), 3 (fig2dev's suite, byte-identical counts), 4 (perf and bench), 5 (the release app over the control channel: examples, every object kind and a box drawn with the mouse, undo and redo, .fig/.fig.gz, 80 exports in 41 languages, RustFig's own PDF/SVG/PNG opened again, library, settings through Cancel, Ok and a restart), 8 (MCP: every command, round trips, render, the AI examples, hostile messages) and 10 (the site and the web app in headless Chrome, `?selftest`); every step is now written. |
 | 2026-12-24 | R4: release-check steps 6, 7 and 9 (help and manual size, spelling of new words with aspell en_US, documentation: links, index, command names, every command and MCP tool documented, examples run); review notes in docs/doc-review.md; ROADMAP numbers and parity table brought up to date, the fig2dev speed claim measured again. |
