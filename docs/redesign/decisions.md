@@ -110,6 +110,22 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 ## Website: coming from other programs (user 2026-12-25)
 - A short page (landing-page section and manual topic) for people who know Inkscape, Illustrator, TikZ, PowerPoint or CAD programs: the general idea (pick a mode, set attributes first, then click; no selection, the mode acts on what you click), the three-button mouse (left, middle, right per mode, shown in the strip above the canvas; middle as left+right or Option/Alt+click), tags for several objects, snapping and typed input, LaTeX text by default, styles and the paper style file; a short table "you would do X, in RustFig you do Y".
 
+## Settings (decided 2026-12-25: not xfig's settings, new ones the user changes at will; the eight sections accepted)
+- One Settings window (Cmd/Ctrl+,): a search field, sections on the left, each setting one row with a one-line explanation and its own Reset; changes apply at once (no Ok/Cancel); Reset section; import/export of the settings file; nothing about a figure is a setting (that is the Figure tab).
+- General: theme (system, light, dark), UI scale, reopen the last figures as tabs, recent files count, check for updates.
+- New figures: units (metric), size preset and margin, palette (Okabe–Ito), document font size, new text LaTeX or Font, a paper style file to link, "use the current attributes as defaults".
+- Window: bar at the bottom or on top, side panel shown, mouse and keys strip, rulers, grid shown, crosshair, vertex numbers, line lengths while drawing.
+- Drawing: snapping preset (Sketch, Technical, Minimal) and its sources, grid snap on at start, snap distance, hover time to acquire, Shift angle step (15°), line-width steps (halves or tenths), freehand smoothing.
+- Mouse and trackpad: middle button as left+right chord and/or Option/Alt+click, wheel zooms or scrolls, pinch to zoom, two-finger pan.
+- Keys: every key rebindable, conflicts shown, presets (RustFig; xfig-like), printable cheat sheet.
+- LaTeX and fonts: TeX program, typeset texts on the canvas, the global preamble, TeX Gyre fonts, font folders.
+- Files: autosave interval and recovery, save as .fig or .figz by default, default export language and its options, image editor.
+- Gone: the xfig resources table (Advanced tab), xfig resource and command-line names, Ok/Cancel and "apply immediately", the 3D button style.
+
+## Language tools (decided 2026-12-25: drop most)
+- Dropped in 1.0: the spell checker (Edit › Spell check, its external aspell/hunspell command and setting), xfig's i18n input methods and Latin-1 writing; LaTeX texts are checked by LaTeX when typeset.
+- Kept (decided): Find and replace in texts (renaming a label in every figure is common), the character map only as the system's own picker (no RustFig window), reading Latin-1 Fig 3.2 files.
+
 ## Open
 - (decided) Right button: a real third action in every mode; Esc cancels, Backspace removes the last point. Buttons per mode: modes.md (draft).
 - (decided 2026-12-25) One generic Undo/Redo over everything that changes the drawing, including the points of an action in progress (Undo while drawing removes the last point; Backspace is a synonym there) and the figure's settings (size, margin, units, export scale, colors, styles, preamble). Esc discards the action in progress. Proposed not undoable: zoom/pan, preferences, current attributes for new objects (open).
