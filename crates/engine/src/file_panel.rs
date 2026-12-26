@@ -18,7 +18,7 @@ use std::path::Path;
 /// The most entries of one directory the panel lists.
 pub const MAX_ENTRIES: usize = 20_000;
 /// xfig's default filename mask, plus the figures RustFig opens.
-pub const DEFAULT_MASK: &str = "*.fig *.rustfig *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz *.pdf *.svg *.svgz";
+pub const DEFAULT_MASK: &str = "*.fig *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz *.pdf *.svg *.svgz";
 
 /// One piece of a glob pattern.
 enum Tok {

@@ -90,7 +90,6 @@ fn hostile_names_fail_cleanly() {
         json!(5),
         json!(null),
         json!([]),
-        json!("b.rustfig"),
         json!(d.to_string_lossy()),
     ] {
         assert!(e.execute("file.rename", &json!({ "name": name })).is_err(), "{name}");

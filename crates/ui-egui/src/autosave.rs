@@ -109,7 +109,7 @@ mod tests {
         e.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 600, "height": 300}))
             .unwrap();
         a.tick(&e, t0);
-        let copy = dir.join(format!("{}.rustfig", a.id()));
+        let copy = dir.join(format!("{}.recovery", a.id()));
         assert!(!copy.exists(), "not before the pause");
         a.tick(&e, t0 + DEBOUNCE + Duration::from_millis(10));
         assert!(copy.exists(), "after the pause");

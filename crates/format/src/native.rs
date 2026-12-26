@@ -1,4 +1,6 @@
-//! The native `.rustfig` format: the document model as JSON.
+//! The document model as JSON: the lossless copy of an unsaved drawing in
+//! the recovery folder (`ID.recovery`). Not a file format for users any
+//! more (`.rustfig`, removed in 0.9.0): nothing opens or saves it.
 
 use crate::FormatError;
 use rustfig_model::Document;

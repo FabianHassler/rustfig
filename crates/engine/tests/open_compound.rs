@@ -204,11 +204,9 @@ fn saving_and_exporting_see_the_whole_figure() {
     let data =
         |e: &mut Engine, fmt: &str| e.execute("file.save_data", &json!({"format": fmt})).unwrap()["data"].clone();
     let fig = data(&mut e, "fig");
-    let native = data(&mut e, "rustfig");
     let svg = e.execute("file.export_data", &json!({"format": "svg"})).unwrap();
     e.execute("compound.open", &json!({"id": comp.0})).unwrap();
     assert_eq!(data(&mut e, "fig"), fig);
-    assert_eq!(data(&mut e, "rustfig"), native);
     assert_eq!(e.execute("file.export_data", &json!({"format": "svg"})).unwrap(), svg);
     // Reading the saved file gives the closed figure.
     let mut e2 = engine();

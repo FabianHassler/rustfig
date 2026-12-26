@@ -25,7 +25,7 @@ Read when the task needs it:
 | L0 | `rustfig-geom` | `crates/geom` | geometry + hit testing |
 | L1 | `rustfig-model` | `crates/model` | document model, styles, colors, transforms, flattening |
 | L1 | `rustfig-text` | `crates/text` | Fig fonts, metrics, glyph outlines |
-| L2 | `rustfig-format` | `crates/format` | Fig read/write, `.rustfig` JSON, bridge model ↔ fig2dev |
+| L2 | `rustfig-format` | `crates/format` | Fig read/write, the recovery copy's JSON, bridge model ↔ fig2dev |
 | L3 | `rustfig-render` | `crates/render` | document → canvas scene |
 | L4 | `rustfig-engine` | `crates/engine` | commands, undo, tools, view, guard, exports, pictures |
 | L5 | `rustfig-mcp` | `crates/mcp` | MCP server over stdio |

@@ -23,7 +23,8 @@ fn recovery_lists_opens_and_discards() {
             &json!({"x": 0, "y": 0, "width": 1200, "height": 600}),
         )
         .unwrap();
-    let text = rustfig_format::write(other.doc(), rustfig_format::FileFormat::Native).unwrap();
+    // The name 0.9.0 gave the copies: still offered after the update.
+    let text = rustfig_format::write_native(other.doc()).unwrap();
     std::fs::write(dir.join("gone.rustfig"), text).unwrap();
     let original = dir.join("drawing.fig").to_string_lossy().to_string();
     std::fs::write(dir.join("gone.path"), &original).unwrap();
