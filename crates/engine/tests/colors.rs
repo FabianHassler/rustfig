@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! E4: color commands: parsing, editor, recent colors, and
-//! user colors surviving a save and reopen in the Fig file.
+//! Color commands: parsing, the figure's colors by name (V3), recent
+//! colors, and figure colors surviving a save and reopen in the Fig file.
 
 use rustfig_engine::Engine;
 use serde_json::json;
@@ -29,31 +29,86 @@ fn parse_hex_and_x11_names() {
 }
 
 #[test]
-fn editor_new_edit_delete() {
+fn figure_colors_by_name() {
     let mut e = Engine::new();
-    let a = run(&mut e, "color.new", json!({"rgb": "#102030"}))["color"]
-        .as_i64()
-        .unwrap();
-    let b = run(&mut e, "color.new", json!({"rgb": "#102030"}))["color"]
-        .as_i64()
-        .unwrap();
-    assert_eq!((a, b), (32, 33), "new colors get new slots even with equal values");
-    run(&mut e, "color.edit", json!({"color": 32, "rgb": "red"}));
-    assert_eq!(e.doc().colors[0].rgb.to_hex(), "#ff0000");
-    assert!(e.execute("color.edit", &json!({"color": 40, "rgb": "red"})).is_err());
-    assert!(e.execute("color.edit", &json!({"color": 5, "rgb": "red"})).is_err());
-    // A color in use is not deleted.
+    run(&mut e, "color.define", json!({"name": "signal", "rgb": "#102030"}));
+    assert!(
+        e.execute("color.define", &json!({"name": "signal", "rgb": "red"}))
+            .is_err(),
+        "taken"
+    );
+    assert!(
+        e.execute("color.define", &json!({"name": "2bad", "rgb": "red"}))
+            .is_err(),
+        "bad name"
+    );
+    assert!(e
+        .execute("color.define", &json!({"name": "ok", "rgb": "nocolor"}))
+        .is_err());
     run(
         &mut e,
         "shape.rectangle",
-        json!({"x": 0, "y": 0, "width": 600, "height": 600, "pen_color": 33}),
+        json!({"x": 0, "y": 0, "width": 600, "height": 600, "pen_color": "signal"}),
     );
-    assert!(e.execute("color.delete", &json!({"color": 33})).is_err());
-    run(&mut e, "color.delete", json!({"color": 32}));
-    assert_eq!(e.doc().colors.len(), 1);
-    // Undo restores the color.
+    let pen = |e: &Engine| match &e.doc().objects[0].kind {
+        rustfig_model::ObjectKind::Polyline(p) => e.doc().rgb(p.style.pen_color).to_hex(),
+        _ => panic!("box"),
+    };
+    assert_eq!(pen(&e), "#102030");
+    // The object follows the color's value and its name.
+    run(&mut e, "color.set", json!({"color": "signal", "rgb": "red"}));
+    assert_eq!(pen(&e), "#ff0000");
+    run(&mut e, "color.rename", json!({"color": "signal", "name": "alarm"}));
+    let l = run(&mut e, "color.list", json!({}));
+    assert_eq!(l["colors"][0]["name"], "alarm");
+    assert_eq!(l["colors"][0]["used"], true);
+    assert!(e
+        .execute("color.set", &json!({"color": "signal", "rgb": "red"}))
+        .is_err());
+    // Deleting keeps the objects' look: they get the value.
+    run(&mut e, "color.delete", json!({"color": "alarm"}));
+    assert!(e.doc().colors.is_empty());
+    assert_eq!(pen(&e), "#ff0000");
     run(&mut e, "edit.undo", json!({}));
-    assert_eq!(e.doc().colors.len(), 2);
+    assert_eq!(e.doc().colors.len(), 1, "undo gives the color back");
+    // Built-in names and xfig's standard numbers work everywhere; user
+    // color numbers are gone.
+    run(
+        &mut e,
+        "shape.rectangle",
+        json!({"x": 0, "y": 0, "width": 600, "height": 600, "pen_color": "gray50", "fill_color": 4}),
+    );
+    assert!(e
+        .execute(
+            "shape.rectangle",
+            &json!({"x": 0, "y": 0, "width": 6, "height": 6, "pen_color": 33})
+        )
+        .is_err());
+}
+
+#[test]
+fn many_colors_are_fine() {
+    let mut e = Engine::new();
+    for i in 0..700 {
+        run(
+            &mut e,
+            "color.define",
+            json!({"name": format!("c{i}"), "rgb": format!("#{:06x}", 0x100000 + i)}),
+        );
+        run(
+            &mut e,
+            "shape.rectangle",
+            json!({"x": i, "y": 0, "width": 6, "height": 6, "pen_color": format!("#{:06x}", 0x200000 + i)}),
+        );
+    }
+    assert_eq!(e.doc().colors.len(), 700);
+    // Fig 3.2 keeps 512 of them; the save says how many took the nearest.
+    let dir = std::env::temp_dir().join(format!("rustfig-v3-many-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("many.fig");
+    let r = run(&mut e, "file.save", json!({"path": path.to_string_lossy()}));
+    assert_eq!(r["colors_merged"], 700 + 700 - 512, "{r}");
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -68,17 +123,16 @@ fn recent_colors_newest_first_unique_capped() {
     assert_eq!(l.len(), 12);
     assert_eq!(l[0], "#000005");
     assert_eq!(l.iter().filter(|c| *c == "#000005").count(), 1);
-    run(&mut e, "color.use", json!({"color": 4}));
+    run(&mut e, "color.use", json!({"color": "red"}));
     assert_eq!(run(&mut e, "color.recent", json!({}))["colors"][0], "#ff0000");
     assert!(e.prefs_dirty);
 }
 
 #[test]
-fn user_colors_survive_save_and_reopen() {
+fn figure_colors_survive_save_and_reopen() {
     let mut e = Engine::new();
-    let c = run(&mut e, "color.new", json!({"rgb": "#336699"}))["color"]
-        .as_i64()
-        .unwrap();
+    run(&mut e, "color.define", json!({"name": "sea", "rgb": "#336699"}));
+    let c = "sea";
     run(
         &mut e,
         "shape.rectangle",
@@ -92,5 +146,6 @@ fn user_colors_survive_save_and_reopen() {
     run(&mut f, "file.open", json!({"path": path.to_string_lossy()}));
     assert_eq!(f.doc().colors.len(), 1);
     assert_eq!(f.doc().colors[0].rgb.to_hex(), "#336699");
+    assert_eq!(f.doc().colors[0].name, "sea");
     std::fs::remove_dir_all(&dir).ok();
 }

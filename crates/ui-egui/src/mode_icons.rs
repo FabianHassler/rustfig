@@ -10,7 +10,7 @@
 use crate::xfig_icons::{self as xi, Xbm};
 use rustfig_geom::Point;
 use rustfig_model::{
-    Arc, ColorRef, Ellipse, EllipseKind, LineKind, Object, ObjectKind, PolyKind, Polyline, Spline, SplineKind, Style,
+    Arc, Color, Ellipse, EllipseKind, LineKind, Object, ObjectKind, PolyKind, Polyline, Spline, SplineKind, Style,
 };
 
 /// Fig units per icon pixel.
@@ -25,7 +25,7 @@ fn pen(thickness: i32) -> Style {
     Style {
         line: LineKind::Solid,
         thickness: rustfig_model::LineWidth::whole(thickness),
-        pen_color: ColorRef::BLACK,
+        pen_color: Color::BLACK,
         ..Style::default()
     }
 }
@@ -99,7 +99,7 @@ impl Ic {
         let h = size / 2.0;
         let st = Style {
             area_fill: 20,
-            fill_color: ColorRef::BLACK,
+            fill_color: Color::BLACK,
             ..pen(0)
         };
         let (x, y) = (x + 0.5, y + 0.5);
@@ -140,7 +140,7 @@ impl Ic {
     fn fill_ellipse(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, white: bool) -> &mut Ic {
         let st = Style {
             area_fill: 20,
-            fill_color: if white { ColorRef::WHITE } else { ColorRef::BLACK },
+            fill_color: if white { Color::WHITE } else { Color::BLACK },
             ..pen(0)
         };
         self.ellipse_styled(st, cx, cy, rx, ry)
@@ -150,7 +150,7 @@ impl Ic {
     fn fill_rect(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, white: bool) -> &mut Ic {
         let st = Style {
             area_fill: 20,
-            fill_color: if white { ColorRef::WHITE } else { ColorRef::BLACK },
+            fill_color: if white { Color::WHITE } else { Color::BLACK },
             ..pen(0)
         };
         let pts = [(x0, y0), (x1 + 1.0, y0), (x1 + 1.0, y1 + 1.0), (x0, y1 + 1.0)]
@@ -195,7 +195,7 @@ impl Ic {
     fn pixels(&mut self, x0: usize, y0: usize, x1: usize, y1: usize) -> &mut Ic {
         let st = Style {
             area_fill: 20,
-            fill_color: ColorRef::BLACK,
+            fill_color: Color::BLACK,
             ..pen(0)
         };
         let b = self.bitmap;

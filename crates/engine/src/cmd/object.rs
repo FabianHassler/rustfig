@@ -5,8 +5,8 @@ use crate::{Engine, EngineError};
 use rustfig_geom::{polygon_area, polyline_length, Affine, Point, Rect};
 use rustfig_model::Document;
 use rustfig_model::{
-    flatten_object, Arrow, ColorRef, Compound, LineKind, Object, ObjectId, ObjectKind, PolyKind, Polyline, Spline,
-    SplineKind, MAX_DEPTH,
+    flatten_object, Arrow, Compound, LineKind, Object, ObjectId, ObjectKind, PolyKind, Polyline, Spline, SplineKind,
+    MAX_DEPTH,
 };
 use rustfig_render::{TypesetRequest, Typesetter};
 use serde_json::{json, Value};
@@ -448,7 +448,7 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
     let n = for_targets(e, p, &mut |o| {
         if let ObjectKind::Text(t) = &mut o.kind {
             if let Some(v) = pen {
-                t.color = ColorRef(v);
+                t.color = v;
             }
             if let Some(v) = depth {
                 t.depth = v;
@@ -502,10 +502,10 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
                 s.thickness = v;
             }
             if let Some(v) = pen {
-                s.pen_color = ColorRef(v);
+                s.pen_color = v;
             }
             if let Some(v) = fill {
-                s.fill_color = ColorRef(v);
+                s.fill_color = v;
             }
             if let Some(v) = area {
                 s.area_fill = v;

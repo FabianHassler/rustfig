@@ -45,19 +45,13 @@ fn curve_colors_may_be_text() {
         &mut e,
         json!({"curves": [{"expr": "x", "pen_color": "#257de0", "fill": {"color": "red"}}]}),
     );
-    let rgb = e
-        .doc()
-        .colors
-        .iter()
-        .find(|c| c.rgb.to_hex() == "#257de0")
-        .map(|c| c.number)
-        .expect("the color was added");
+    let rgb = rustfig_model::Color::Value(rustfig_model::x_color("#257de0").unwrap());
     let o = e.doc().get(id).unwrap();
     let curve = parts(o, "curve");
     assert!(
         curve
             .iter()
-            .any(|m| matches!(&m.kind, ObjectKind::Polyline(p) if p.style.pen_color.0 == rgb)),
+            .any(|m| matches!(&m.kind, ObjectKind::Polyline(p) if p.style.pen_color == rgb)),
         "the curve has the color"
     );
     // The top-level default and plot.update take text too.

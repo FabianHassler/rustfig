@@ -3,6 +3,7 @@
 // Ported in parts from xfig src/u_redraw.c and src/f_save.c (object type
 // order) (xfig license, see LICENSE-xfig).
 
+use crate::Color;
 use rustfig_geom::{arc_from_three_points, flatten_round_rect, Affine, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc as Shared;
@@ -13,26 +14,6 @@ pub use figbase::style::{CapStyle, JoinStyle, Justify, LineKind};
 /// Stable identity of an object within a document session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
 pub struct ObjectId(pub u64);
-
-/// A Fig color number: -1 default, 0–31 standard, 32–543 user colors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct ColorRef(pub i32);
-
-impl ColorRef {
-    pub const DEFAULT: ColorRef = ColorRef(-1);
-    pub const BLACK: ColorRef = ColorRef(0);
-    pub const WHITE: ColorRef = ColorRef(7);
-
-    pub fn is_default_or_black(self) -> bool {
-        self.0 <= 0
-    }
-}
-
-impl Default for ColorRef {
-    fn default() -> Self {
-        ColorRef::BLACK
-    }
-}
 
 /// A line width in 1/80 inch (xfig's unit), kept in tenths: Fig 4 stores
 /// one decimal (V3). Serialized as the number of 1/80 inch.
@@ -114,8 +95,8 @@ pub struct Style {
     pub line: LineKind,
     /// Line width in 1/80 inch, in tenths.
     pub thickness: LineWidth,
-    pub pen_color: ColorRef,
-    pub fill_color: ColorRef,
+    pub pen_color: Color,
+    pub fill_color: Color,
     /// 0 or more, larger is further back (Fig 3.2: 0–999).
     pub depth: i32,
     pub pen_style: i32,
@@ -132,8 +113,8 @@ impl Default for Style {
         Style {
             line: LineKind::Solid,
             thickness: LineWidth::ONE,
-            pen_color: ColorRef::BLACK,
-            fill_color: ColorRef::WHITE,
+            pen_color: Color::BLACK,
+            fill_color: Color::WHITE,
             depth: 50,
             pen_style: -1,
             area_fill: -1,
@@ -384,7 +365,7 @@ pub mod text_flags {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Text {
     pub justify: Justify,
-    pub color: ColorRef,
+    pub color: Color,
     pub depth: i32,
     pub pen_style: i32,
     /// Font number; meaning depends on the PostScript flag.
@@ -1040,7 +1021,7 @@ mod tests {
     fn text_flip_keeps_readable() {
         let mut o = Object::new(ObjectKind::Text(Text {
             justify: Justify::Left,
-            color: ColorRef::BLACK,
+            color: Color::BLACK,
             depth: 50,
             pen_style: -1,
             font: 0,

@@ -39,12 +39,15 @@ fn indicator_values_stay_in_range() {
     let mut e = Engine::new();
     e.execute(
         "indicator.set",
-        &json!({"pen_color": 100000, "fill_color": -7, "font": 999, "style_val": 1e300,
+        &json!({"font": 999, "style_val": 1e300,
                 "dot_gap": -5, "text_angle": 725.0, "box_radius": -3, "text_step": 1e9}),
     )
     .unwrap();
+    // Colors are names or values; a number past xfig's 31 is refused.
+    assert!(e.execute("indicator.set", &json!({"pen_color": 100000})).is_err());
+    assert!(e.execute("indicator.set", &json!({"fill_color": -7})).is_err());
     let i = &e.indicator;
-    assert_eq!((i.pen_color, i.fill_color, i.font, i.box_radius), (543, -1, 34, 0));
+    assert_eq!((i.font, i.box_radius), (34, 0));
     assert_eq!((i.style_val, i.dot_gap, i.text_step), (1000.0, 0.0, 1000.0));
     assert!((i.text_angle - 5.0).abs() < 1e-9);
 }

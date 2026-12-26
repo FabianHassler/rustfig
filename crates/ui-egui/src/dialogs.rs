@@ -109,8 +109,8 @@ pub struct EditState {
     pub pie: bool,
     pub line: LineKind,
     pub thickness: rustfig_model::LineWidth,
-    pub pen: i32,
-    pub fill: i32,
+    pub pen: rustfig_model::Color,
+    pub fill: rustfig_model::Color,
     pub area: i32,
     pub depth: i32,
     pub style_val: f64,
@@ -409,8 +409,8 @@ impl Dialogs {
             pie: false,
             line: LineKind::Solid,
             thickness: rustfig_model::LineWidth::ONE,
-            pen: 0,
-            fill: 7,
+            pen: rustfig_model::Color::BLACK,
+            fill: rustfig_model::Color::WHITE,
             area: -1,
             depth: o.depth(),
             style_val: 4.0,
@@ -469,8 +469,8 @@ impl Dialogs {
             st.has_style = true;
             st.line = s.line;
             st.thickness = s.thickness;
-            st.pen = s.pen_color.0;
-            st.fill = s.fill_color.0;
+            st.pen = s.pen_color;
+            st.fill = s.fill_color;
             st.area = s.area_fill;
             st.style_val = s.style_val;
             st.cap = s.cap;
@@ -493,7 +493,7 @@ impl Dialogs {
                 st.size = t.size;
                 st.justify = t.justify;
                 st.angle = t.angle.to_degrees();
-                st.pen = t.color.0;
+                st.pen = t.color;
                 st.rigid = t.flags & rustfig_model::text_flags::RIGID != 0;
                 st.special = t.is_special();
                 st.hidden = t.is_hidden();
@@ -3149,7 +3149,9 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
                             rl(ui, "Pen color");
                             if let Some(c) = color_combo(ui, "edit_tcolor", app.engine.doc(), st.pen) {
                                 st.pen = c;
-                            } else if let Some(c) = hovered(ui.ctx(), "edit_tcolor") {
+                            } else if let Some(c) =
+                                crate::panels::hovered_color(ui.ctx(), app.engine.doc(), "edit_tcolor")
+                            {
                                 hover = Some(json!({"pen_color": c}));
                             }
                             ui.end_row();
@@ -3229,14 +3231,17 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
                             rl(ui, "Pen color");
                             if let Some(c) = color_combo(ui, "edit_pen", app.engine.doc(), st.pen) {
                                 st.pen = c;
-                            } else if let Some(c) = hovered(ui.ctx(), "edit_pen") {
+                            } else if let Some(c) = crate::panels::hovered_color(ui.ctx(), app.engine.doc(), "edit_pen")
+                            {
                                 hover = Some(json!({"pen_color": c}));
                             }
                             ui.end_row();
                             rl(ui, "Fill color");
                             if let Some(c) = color_combo(ui, "edit_fill", app.engine.doc(), st.fill) {
                                 st.fill = c;
-                            } else if let Some(c) = hovered(ui.ctx(), "edit_fill") {
+                            } else if let Some(c) =
+                                crate::panels::hovered_color(ui.ctx(), app.engine.doc(), "edit_fill")
+                            {
                                 hover = Some(json!({"fill_color": c}));
                             }
                             ui.end_row();
@@ -3687,7 +3692,7 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                                 ui,
                                 "export_transparent",
                                 doc,
-                                st.settings.transparent,
+                                &st.settings.transparent,
                                 &[(TRANSP_NONE, "None"), (TRANSP_BACKGROUND, "Background")],
                             ) {
                                 st.settings.transparent = c;
@@ -3718,10 +3723,10 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                                 ui,
                                 "export_background",
                                 doc,
-                                st.settings.background,
-                                &[(rustfig_engine::export_panel::COLOR_NONE, "Default")],
+                                st.settings.background.as_deref().unwrap_or("none"),
+                                &[("none", "Default")],
                             ) {
-                                st.settings.background = c;
+                                st.settings.background = (c != "none").then_some(c);
                             }
                             ui.end_row();
                         }

@@ -52,9 +52,10 @@ fn update_ignores_too_many_comment_lines() {
     assert_eq!(std::fs::read_to_string(dir.join("comments.fig.bak")).unwrap(), src);
     let new = std::fs::read_to_string(&fig).unwrap();
     assert!(new.starts_with("#FIG 3.2"), "{new}");
-    // The polyline is kept, and the comment lines as the figure's (xfig
-    // reads comments before the resolution line as the figure's).
-    assert!(new.contains("2 1 0 1 -1 -1 50 -1 -1 0.000 0 0 -1 0 0 2"), "{new}");
+    // The polyline is kept (xfig's default color -1 is black, 0, since
+    // V3), and the comment lines as the figure's (xfig reads comments
+    // before the resolution line as the figure's).
+    assert!(new.contains("2 1 0 1 0 0 50 -1 -1 0.000 0 0 -1 0 0 2"), "{new}");
     assert!(new.contains("\t0 0 100 100"), "{new}");
     assert!(new.lines().filter(|l| l.starts_with('#')).count() >= 102, "{new}");
     let _ = std::fs::remove_dir_all(&dir);

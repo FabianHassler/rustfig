@@ -8,8 +8,7 @@
 
 use rustfig_geom::{Affine, Point};
 use rustfig_model::{
-    Arc, Arrow, CapStyle, ColorRef, Document, JoinStyle, Justify, LineKind, Object, ObjectKind, PolyKind, Polyline,
-    Style,
+    Arc, Arrow, CapStyle, Color, Document, JoinStyle, Justify, LineKind, Object, ObjectKind, PolyKind, Polyline, Style,
 };
 use rustfig_render::raster::{rasterize, Pixmap, RasterOptions};
 use rustfig_render::SceneOptions;
@@ -56,7 +55,7 @@ fn style(thickness: i32) -> Style {
     Style {
         line: LineKind::Solid,
         thickness: rustfig_model::LineWidth::whole(thickness),
-        pen_color: ColorRef::BLACK,
+        pen_color: Color::BLACK,
         ..Style::default()
     }
 }

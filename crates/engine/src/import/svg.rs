@@ -21,7 +21,7 @@ use super::pdf::{
 use hayro::kurbo::{Affine, BezPath, PathEl, Point as KPoint};
 use rustfig_geom::Point;
 use rustfig_model::{
-    text_flags, CapStyle, ColorRef, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind,
+    text_flags, CapStyle, Color, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind,
     Picture, PolyKind, Polyline, Rgb, Style, Text,
 };
 use std::io::Read;
@@ -257,7 +257,6 @@ fn import_inner(bytes: &[u8], stem: &str, dir: Option<&std::path::Path>) -> Resu
         depth: 999,
         rank: 0,
         clips: Vec::new(),
-        out_of_colors: false,
         capped: false,
     };
     // The root viewport clips everything, as in browsers: a rectangular clip.
@@ -284,7 +283,6 @@ struct Importer {
     rank: u8,
     /// The convex clip polygons (Fig units) of the enclosing groups.
     clips: Vec<Vec<(f64, f64)>>,
-    out_of_colors: bool,
     capped: bool,
 }
 
@@ -356,18 +354,9 @@ impl Importer {
         self.objects.push(o);
     }
 
-    fn color(&mut self, rgb: Rgb) -> ColorRef {
-        match self.doc.color_for_rgb(rgb) {
-            Some(c) => c,
-            None => {
-                if !self.out_of_colors {
-                    self.out_of_colors = true;
-                    self.warnings
-                        .push("More than 512 colors: the rest is drawn in black".into());
-                }
-                ColorRef::BLACK
-            }
-        }
+    /// A color as its value: no limit on how many (V3).
+    fn color(&mut self, rgb: Rgb) -> Color {
+        Color::Value(rgb)
     }
 
     /// The color of a paint; gradients become the average of their stops,

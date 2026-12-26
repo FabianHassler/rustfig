@@ -1,14 +1,14 @@
 //! The color picker and editor window (E4, W10-36).
 //!
 //! A hue/saturation square, RGB and HSV fields, a hex or X11-name field,
-//! recently used colors and the drawing's user colors (xfig's color
-//! panel: add, modify, delete, remove unused). Everything it does goes
-//! through the `color.*` commands.
+//! recently used colors and the drawing's own colors by name (V3: define,
+//! change, rename, delete, remove unused). Everything it does goes through
+//! the `color.*` commands.
 
 use crate::App;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke};
 use rustfig_engine::cmd::color::{from_hsv_values, to_hsv};
-use rustfig_model::{ColorRef, Rgb};
+use rustfig_model::{Color, Rgb};
 use serde_json::{json, Value};
 
 /// The current color the picker's "Use" buttons set.
@@ -24,9 +24,9 @@ pub struct ColorDialog {
     /// Hue 0-360, saturation and value 0-100 (the hue stays when saturation is 0).
     hsv: (f32, f32, f32),
     hex: String,
-    /// The user color being edited.
-    selected: Option<i32>,
-    /// A name for keeping the color in the preferences.
+    /// The drawing's color being edited (its name).
+    selected: Option<String>,
+    /// A name: for a new color of the drawing, a rename, or a favorite.
     name: String,
     /// A pick from the screen in progress (E4b).
     pub pick: crate::screen_pick::ScreenPicker,
@@ -63,12 +63,17 @@ impl ColorDialog {
     }
 }
 
-/// Open the window on color `current` (a color number; Default shows black).
-pub fn open(app: &mut App, current: i32) {
-    let rgb = app.engine.doc().rgb(ColorRef(current.max(0)));
+/// Open the window on color `current`.
+pub fn open(app: &mut App, current: Color) {
+    let doc = app.engine.doc();
+    let rgb = doc.rgb(current);
+    let selected = current
+        .figure_id()
+        .and_then(|id| doc.figure_color(id))
+        .map(|f| f.name.clone());
     let d = &mut app.dialogs.color;
     d.open = true;
-    d.selected = (current >= rustfig_model::FIRST_USER_COLOR).then_some(current);
+    d.selected = selected;
     d.set_rgb(rgb);
 }
 
@@ -119,19 +124,18 @@ pub(crate) fn poll_pick(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Make the picker's color the current pen or fill color.
+/// Make the picker's color the current pen or fill color: the drawing's
+/// color chosen while its value is shown (the objects then follow it),
+/// otherwise the value.
 fn use_for(app: &mut App, f: ColorField) {
-    let hex = app.dialogs.color.rgb.to_hex();
-    let number = match app.dialogs.color.selected {
-        Some(n) if app.engine.doc().rgb(ColorRef(n)) == app.dialogs.color.rgb => Some(i64::from(n)),
-        _ => app
-            .run("color.add", json!({ "rgb": hex }))
-            .and_then(|r| r.get("color").and_then(Value::as_i64)),
-    };
-    if let Some(n) = number {
-        app.run("indicator.set", json!({ field_name(f): n }));
-        app.run("color.use", json!({ "color": n }));
-    }
+    let d = &app.dialogs.color;
+    let doc = app.engine.doc();
+    let named = d
+        .selected
+        .clone()
+        .filter(|n| doc.colors.iter().any(|c| &c.name == n && c.rgb == d.rgb));
+    let text = named.unwrap_or_else(|| d.rgb.to_hex());
+    app.run("indicator.set", json!({ field_name(f): text }));
 }
 
 /// The SV square and hue strip; returns true when the color changed.
@@ -377,42 +381,75 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             for c in recent {
                 if swatch_button(ui, c, false, &format!("Recent {}", c.to_hex())) {
-                    app.dialogs.color.selected = None;
                     app.dialogs.color.set_rgb(c);
                 }
             }
         });
     }
-    // The drawing's user colors: the editor.
-    ui.label(egui::RichText::new("Colors in this drawing").small());
-    let user: Vec<(i32, Rgb)> = app.engine.doc().colors.iter().map(|u| (u.number, u.rgb)).collect();
-    if user.is_empty() {
+    // The drawing's own colors, by name: the editor.
+    ui.label(egui::RichText::new("Colors of this drawing").small());
+    let own: Vec<(String, Rgb)> = app
+        .engine
+        .doc()
+        .colors
+        .iter()
+        .map(|u| (u.name.clone(), u.rgb))
+        .collect();
+    if own.is_empty() {
         ui.label(egui::RichText::new("None yet.").weak());
     }
     ui.horizontal_wrapped(|ui| {
-        for (n, c) in &user {
-            let sel = app.dialogs.color.selected == Some(*n);
-            if swatch_button(ui, *c, sel, &format!("User color {n} {}", c.to_hex())) {
-                app.dialogs.color.selected = Some(*n);
+        for (n, c) in &own {
+            let sel = app.dialogs.color.selected.as_ref() == Some(n);
+            if swatch_button(ui, *c, sel, &format!("{n} {}", c.to_hex())) {
+                app.dialogs.color.selected = Some(n.clone());
                 app.dialogs.color.set_rgb(*c);
             }
         }
     });
     let hex = app.dialogs.color.rgb.to_hex();
     ui.horizontal(|ui| {
-        if ui.button("Add as new color").clicked() {
-            if let Some(n) = app
-                .run("color.new", json!({ "rgb": hex }))
-                .and_then(|r| r.get("color").and_then(Value::as_i64))
+        ui.add(
+            egui::TextEdit::singleline(&mut app.dialogs.color.name)
+                .hint_text("Name")
+                .desired_width(110.0),
+        )
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Color name"));
+        let name = app.dialogs.color.name.trim().to_string();
+        if ui
+            .add_enabled(!name.is_empty(), egui::Button::new("Add to this drawing"))
+            .on_hover_text("A color of the drawing under this name: objects using it follow when it changes")
+            .on_disabled_hover_text("Type a name first")
+            .clicked()
+            && app.run("color.define", json!({ "name": name, "rgb": hex })).is_some()
+        {
+            app.dialogs.color.selected = Some(name.clone());
+            app.dialogs.color.name.clear();
+        }
+        if let Some(n) = app.dialogs.color.selected.clone() {
+            if !name.is_empty()
+                && name != n
+                && ui.button(format!("Rename {n}")).clicked()
+                && app.run("color.rename", json!({ "color": n, "name": name })).is_some()
             {
-                app.dialogs.color.selected = i32::try_from(n).ok();
+                app.dialogs.color.selected = Some(name.clone());
+                app.dialogs.color.name.clear();
             }
         }
-        if let Some(n) = app.dialogs.color.selected {
-            if ui.button(format!("Change color {n}")).clicked() {
-                app.run("color.edit", json!({ "color": n, "rgb": hex }));
+    });
+    ui.horizontal(|ui| {
+        if let Some(n) = app.dialogs.color.selected.clone() {
+            if ui
+                .button(format!("Change {n}"))
+                .on_hover_text("Give the color the value shown: every object using it changes")
+                .clicked()
+            {
+                app.run("color.set", json!({ "color": n, "rgb": hex }));
             }
-            if ui.button(format!("Delete color {n}")).clicked()
+            if ui
+                .button(format!("Delete {n}"))
+                .on_hover_text("Objects using it keep its value")
+                .clicked()
                 && app.run("color.delete", json!({ "color": n })).is_some()
             {
                 app.dialogs.color.selected = None;
@@ -424,7 +461,8 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
                 .dialogs
                 .color
                 .selected
-                .is_some_and(|n| user.iter().any(|(u, _)| *u == n));
+                .as_ref()
+                .is_some_and(|n| app.engine.doc().colors.iter().any(|c| &c.name == n));
             if !still {
                 app.dialogs.color.selected = None;
             }
@@ -433,12 +471,6 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
     // Favorites: colors kept for every drawing (E1's list, Global settings >
     // Drawing > Your colors), named or by their hex code.
     ui.horizontal(|ui| {
-        ui.add(
-            egui::TextEdit::singleline(&mut app.dialogs.color.name)
-                .hint_text("Name (optional)")
-                .desired_width(110.0),
-        )
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Color name"));
         if ui
             .button("Keep for all drawings")
             .on_hover_text("A favorite: offered in every color menu, kept for the next start")
@@ -457,7 +489,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             .iter()
             .map(|c| c.rgb.to_ascii_lowercase())
             .collect();
-        let new: Vec<String> = user
+        let new: Vec<String> = own
             .iter()
             .map(|(_, c)| c.to_hex().to_ascii_lowercase())
             .filter(|h| !kept.contains(h))

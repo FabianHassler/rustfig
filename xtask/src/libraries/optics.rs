@@ -11,18 +11,18 @@ use rustfig_geom::Affine;
 const AX: f64 = 900.0;
 const R2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// xfig's standard red (the beams), light blue (glass) and gold.
-const RED: ColorRef = ColorRef(4);
-const GLASS: ColorRef = ColorRef(11);
-const GOLD: ColorRef = ColorRef(31);
+const RED: Color = Color::xfig(4);
+const GLASS: Color = Color::xfig(11);
+const GOLD: Color = Color::xfig(31);
 
 type Pt = (f64, f64);
-type Fill = Option<(ColorRef, i32)>;
+type Fill = Option<(Color, i32)>;
 type Entry = (&'static str, &'static str, &'static str, Vec<Object>);
 
 /// Light gray (a tint of black), dark, white and light blue fills.
-const GRAY: Fill = Some((ColorRef::BLACK, 36));
-const DARK: Fill = Some((ColorRef::BLACK, 20));
-const WHITE: Fill = Some((ColorRef::WHITE, 20));
+const GRAY: Fill = Some((Color::BLACK, 36));
+const DARK: Fill = Some((Color::BLACK, 20));
+const WHITE: Fill = Some((Color::WHITE, 20));
 const GLASSF: Fill = Some((GLASS, 20));
 
 fn pt(q: Pt) -> Point {
@@ -424,7 +424,7 @@ fn sample_holder() -> Vec<Object> {
 
 fn waveplate(tex: &str) -> Vec<Object> {
     vec![
-        rect(2, Some((ColorRef(6), 30)), (840.0, 600.0), (960.0, 1200.0)),
+        rect(2, Some((Color::xfig(6), 30)), (840.0, 600.0), (960.0, 1200.0)),
         line(1, &[(900.0, 600.0), (900.0, 1200.0)]),
         label(AX, 1380.0, tex),
     ]
@@ -587,7 +587,7 @@ fn catalog() -> Vec<Entry> {
             "dichroic_mirror",
             "dichroic mirror at 45 degrees (reflects one wavelength, transmits the other)",
             "Tinted plate; a beam from the left is turned upwards.",
-            vec![plate45((AX, AX), 540.0, 45.0, Some((ColorRef(23), 25)))],
+            vec![plate45((AX, AX), 540.0, 45.0, Some((Color::xfig(23), 25)))],
         ),
         e(
             "beam_splitter_cube",

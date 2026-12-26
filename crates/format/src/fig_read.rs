@@ -79,6 +79,7 @@ pub fn read_fig_messages(src: &[u8], enc: TextEncoding) -> Result<(Document, Vec
             restore_bounding_box(&mut doc);
             restore_export_on_save(&mut doc);
             restore_latex_preamble(&mut doc);
+            crate::fig_colors::restore_color_names(&mut doc);
             Ok((doc, std::mem::take(&mut ctx.messages)))
         }
         Err(_) if ctx.messages.is_empty() => Err(FormatError::new("not a Fig file")),

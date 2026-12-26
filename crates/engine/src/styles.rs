@@ -20,8 +20,8 @@ pub const MAX_STYLE_NAME: usize = 64;
 pub struct AttrStyle {
     pub line: LineKind,
     pub thickness: rustfig_model::LineWidth,
-    pub pen_color: i32,
-    pub fill_color: i32,
+    pub pen_color: rustfig_model::Color,
+    pub fill_color: rustfig_model::Color,
     pub area_fill: i32,
     pub depth: i32,
     pub style_val: f64,

@@ -73,7 +73,7 @@ fn bars_stand_on_the_baseline() {
     // y 0..4 over 3000: the bar 2 high is 1500, standing on the bottom edge.
     assert_eq!((y0, y1), (1500.0, 3000.0));
     assert_eq!(bars[0].kind, PolyKind::Box);
-    assert_eq!(bars[0].style.fill_color.0, 4);
+    assert_eq!(bars[0].style.fill_color, rustfig_model::Color::xfig(4));
     assert_eq!(bars[0].style.area_fill, 20);
     assert!(parts(o, "curve").is_empty(), "no line through the tops");
     let tops: Vec<f64> = bars.iter().map(|b| bounds(b).1).collect();
@@ -85,7 +85,10 @@ fn bars_stand_on_the_baseline() {
     );
     let b = parts(e.doc().get(id).unwrap(), "bar")[0];
     assert_eq!(bounds(b).2 - bounds(b).0, 500.0);
-    assert_eq!((b.style.fill_color.0, b.style.area_fill), (2, 30));
+    assert_eq!(
+        (b.style.fill_color, b.style.area_fill),
+        (rustfig_model::Color::xfig(2), 30)
+    );
     // A baseline: bars hang from it, negative ones too.
     let id = bar_plot(
         &mut e,
@@ -132,8 +135,14 @@ fn grouped_bars_stand_side_by_side() {
     let o = e.doc().get(id).unwrap();
     let bars = parts(o, "bar");
     assert_eq!(bars.len(), 6);
-    let first: Vec<_> = bars.iter().filter(|b| b.style.fill_color.0 == 1).collect();
-    let second: Vec<_> = bars.iter().filter(|b| b.style.fill_color.0 == 2).collect();
+    let first: Vec<_> = bars
+        .iter()
+        .filter(|b| b.style.fill_color == rustfig_model::Color::xfig(1))
+        .collect();
+    let second: Vec<_> = bars
+        .iter()
+        .filter(|b| b.style.fill_color == rustfig_model::Color::xfig(2))
+        .collect();
     for (a, b) in first.iter().zip(&second) {
         let (a, b) = (bounds(a), bounds(b));
         assert!(a.2 <= b.0 + 1e-9, "no overlap: {a:?} {b:?}");

@@ -83,7 +83,7 @@ fn ellipse(c: Pt, rx: f64, ry: f64) -> Object {
 
 fn filled_dot(c: Pt, r: f64) -> Object {
     let mut s = solid(1, 40);
-    s.fill_color = ColorRef::BLACK;
+    s.fill_color = Color::BLACK;
     s.area_fill = 20;
     circle(pt(c), r, s)
 }
@@ -331,7 +331,7 @@ fn bars(y0: f64, dy: f64, halves: &[f64]) -> Vec<Object> {
 fn triangle(filled: bool) -> Object {
     let mut s = solid(2, 50);
     if filled {
-        s.fill_color = ColorRef::BLACK;
+        s.fill_color = Color::BLACK;
         s.area_fill = 20;
     }
     let pp = [(660.0, 600.0), (1140.0, 600.0), (C, 900.0), (660.0, 600.0)];

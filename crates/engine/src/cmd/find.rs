@@ -70,7 +70,7 @@ pub(super) fn commands() -> Vec<Command> {
         label: "Find properties",
         menu: "",
         shortcut: "",
-        params: "{\"kind\"?: line|box|polygon|spline|arc|ellipse|text|picture|compound (or a list of them), \"pen_color\"?: color number, \"fill_color\"?: color number, \"fill\"?: none|filled|pattern, \"depth\"?: n, \"depth_min\"?, \"depth_max\"?: 0-999, \"thickness\"?: n, \"line\"?: line style name, \"arrows\"?: any|none, \"font\"?: font number, \"font_size\"?: points, \"text\"?: substring (case-insensitive), \"inside\"?: bool (also match members of compounds; the result names the top-level compound)}  — read-only; criteria combine with AND; returns {count, ids, items: [{id, type, depth, label}]}; act on the matches with object.update, arrange.set_depth, edit.delete or object.group and \"ids\"",
+        params: "{\"kind\"?: line|box|polygon|spline|arc|ellipse|text|picture|compound (or a list of them), \"pen_color\"?: color (name or #rrggbb), \"fill_color\"?: color, \"fill\"?: none|filled|pattern, \"depth\"?: n, \"depth_min\"?, \"depth_max\"?: 0-999, \"thickness\"?: n, \"line\"?: line style name, \"arrows\"?: any|none, \"font\"?: font number, \"font_size\"?: points, \"text\"?: substring (case-insensitive), \"inside\"?: bool (also match members of compounds; the result names the top-level compound)}  — read-only; criteria combine with AND; returns {count, ids, items: [{id, type, depth, label}]}; act on the matches with object.update, arrange.set_depth, edit.delete or object.group and \"ids\"",
         mutates: false,
         enabled: |e| !e.doc().objects.is_empty(),
         run: find_objects,
@@ -81,8 +81,8 @@ pub(super) fn commands() -> Vec<Command> {
 #[derive(Default)]
 struct Criteria {
     kinds: Vec<String>,
-    pen: Option<i32>,
-    fill_color: Option<i32>,
+    pen: Option<rustfig_model::Color>,
+    fill_color: Option<rustfig_model::Color>,
     fill: Option<String>,
     depth_min: Option<i32>,
     depth_max: Option<i32>,
@@ -121,7 +121,7 @@ fn int(p: &Value, key: &str) -> Result<Option<i32>, EngineError> {
     Ok(opt_num(p, key)?.map(|f| f.round().clamp(-1.0e6, 1.0e6) as i32))
 }
 
-fn parse(p: &Value) -> Result<Criteria, EngineError> {
+fn parse(e: &mut Engine, p: &Value) -> Result<Criteria, EngineError> {
     let mut c = Criteria::default();
     match super::param(p, "kind") {
         None | Some(Value::Null) => {}
@@ -144,8 +144,8 @@ fn parse(p: &Value) -> Result<Criteria, EngineError> {
             )));
         }
     }
-    c.pen = int(p, "pen_color")?;
-    c.fill_color = int(p, "fill_color")?;
+    c.pen = super::shape::color_param(e, p, "pen_color")?;
+    c.fill_color = super::shape::color_param(e, p, "fill_color")?;
     c.fill = match opt_str(p, "fill")? {
         None => None,
         Some(s @ ("none" | "filled" | "pattern")) => Some(s.to_string()),
@@ -244,7 +244,7 @@ fn matches(o: &Object, c: &Criteria) -> bool {
     }
     match &o.kind {
         ObjectKind::Text(t) => {
-            c.pen.is_none_or(|v| t.color.0 == v)
+            c.pen.is_none_or(|v| t.color == v)
                 && c.fill_color.is_none()
                 && c.fill.is_none()
                 && c.thickness.is_none()
@@ -260,8 +260,8 @@ fn matches(o: &Object, c: &Criteria) -> bool {
             c.font.is_none()
                 && c.font_size.is_none()
                 && c.text.is_none()
-                && c.pen.is_none_or(|v| s.pen_color.0 == v)
-                && c.fill_color.is_none_or(|v| s.fill_color.0 == v)
+                && c.pen.is_none_or(|v| s.pen_color == v)
+                && c.fill_color.is_none_or(|v| s.fill_color == v)
                 && c.fill.as_deref().is_none_or(|f| fill_class(s) == f)
                 && c.thickness.is_none_or(|v| s.thickness == v)
                 && c.line.is_none_or(|v| s.line == v)
@@ -292,7 +292,7 @@ fn result_of(hits: &[&Object]) -> Value {
 }
 
 fn find_objects(e: &mut Engine, p: &Value) -> CmdResult {
-    let c = parse(p)?;
+    let c = parse(e, p)?;
     let hits: Vec<&Object> = e
         .doc()
         .objects
@@ -317,7 +317,7 @@ fn find_state(e: &Engine) -> Value {
 }
 
 fn find_set(e: &mut Engine, p: &Value) -> CmdResult {
-    let c = parse(p)?;
+    let c = parse(e, p)?;
     // No criterion at all is an empty set, not every object: the window with
     // nothing ticked has found nothing, and neither have only unknown keys
     // (a misspelled criterion found every object).

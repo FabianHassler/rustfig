@@ -31,13 +31,19 @@ fn text_pen_color_color_and_font_size() {
         .execute("shape.text", &json!({"x": 0, "y": 0, "text": "a", "pen_color": 4}))
         .unwrap();
     assert!(ignored(&r).is_empty(), "{r}");
-    assert_eq!(text_of(&e, r["id"].as_u64().unwrap()).color.0, 4);
+    assert_eq!(
+        text_of(&e, r["id"].as_u64().unwrap()).color,
+        rustfig_model::Color::xfig(4)
+    );
 
     let r = e
         .execute("shape.text", &json!({"x": 0, "y": 0, "text": "b", "color": 2}))
         .unwrap();
     assert!(ignored(&r).is_empty(), "{r}");
-    assert_eq!(text_of(&e, r["id"].as_u64().unwrap()).color.0, 2);
+    assert_eq!(
+        text_of(&e, r["id"].as_u64().unwrap()).color,
+        rustfig_model::Color::xfig(2)
+    );
 
     let r = e
         .execute("shape.text", &json!({"x": 0, "y": 0, "text": "c", "font_size": 17}))
@@ -56,7 +62,7 @@ fn set_attributes_color_and_size_aliases() {
         .unwrap();
     assert!(ignored(&r).is_empty(), "{r}");
     let t = text_of(&e, id);
-    assert_eq!(t.color.0, 5);
+    assert_eq!(t.color, rustfig_model::Color::xfig(5));
     assert_eq!(t.size, 20.0);
     let r = e
         .execute(
@@ -66,7 +72,7 @@ fn set_attributes_color_and_size_aliases() {
         .unwrap();
     assert!(ignored(&r).is_empty(), "{r}");
     let t = text_of(&e, id);
-    assert_eq!((t.color.0, t.size), (1, 12.0));
+    assert_eq!((t.color, t.size), (rustfig_model::Color::xfig(1), 12.0));
 }
 
 #[test]

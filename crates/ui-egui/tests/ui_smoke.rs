@@ -2433,7 +2433,7 @@ fn black_and_white_fill_has_no_tints() {
     open_panel(&mut h, "polyline");
     {
         let st = h.state_mut().dialogs.edit.as_mut().unwrap();
-        st.fill = 7;
+        st.fill = rustfig_model::Color::xfig(7);
         st.area = 30;
     }
     h.run_steps(3);
@@ -2445,7 +2445,7 @@ fn black_and_white_fill_has_no_tints() {
     assert_eq!(p.style.area_fill, 20);
     {
         let st = h.state_mut().dialogs.edit.as_mut().unwrap();
-        st.fill = 4;
+        st.fill = rustfig_model::Color::xfig(4);
         st.area = 30;
     }
     h.run_steps(3);
@@ -2455,8 +2455,16 @@ fn black_and_white_fill_has_no_tints() {
         "a color keeps its tints"
     );
     use rustfig_ui_egui::panels::{limit_fill, plain_fill_color};
-    assert!(plain_fill_color(0) && plain_fill_color(-1) && !plain_fill_color(4));
-    assert_eq!(limit_fill(50, 0), 50, "patterns are not limited");
+    assert!(
+        plain_fill_color(rustfig_model::Color::xfig(0))
+            && plain_fill_color(rustfig_model::Color::xfig(7))
+            && !plain_fill_color(rustfig_model::Color::xfig(4))
+    );
+    assert_eq!(
+        limit_fill(50, rustfig_model::Color::xfig(0)),
+        50,
+        "patterns are not limited"
+    );
 }
 
 /// W10-15: the compound panel: corners, size, depths, texts.
@@ -2658,7 +2666,7 @@ fn edit_panel_fill_style_uses_the_pictorial_panel() {
         ObjectKind::Polyline(p) => p.style.area_fill,
         _ => panic!(),
     };
-    h.state_mut().dialogs.edit.as_mut().unwrap().fill = 4;
+    h.state_mut().dialogs.edit.as_mut().unwrap().fill = rustfig_model::Color::xfig(4);
     h.run_steps(2);
     h.get_by_label("Fill style choices").click();
     h.run_steps(3);
@@ -2680,7 +2688,7 @@ fn edit_panel_fill_style_uses_the_pictorial_panel() {
     assert_eq!(area(&h), 44);
     assert!(h.query_all_by_label("Pattern 3").count() >= 1);
     // Black fill: no tints in the panel.
-    h.state_mut().dialogs.edit.as_mut().unwrap().fill = 0;
+    h.state_mut().dialogs.edit.as_mut().unwrap().fill = rustfig_model::Color::xfig(0);
     h.run_steps(2);
     h.get_by_label("Fill style choices").click();
     h.run_steps(3);
@@ -2704,12 +2712,10 @@ fn color_picker_hex_input_sets_the_pen_color() {
     h.get_by_label("Use as pen color").click();
     h.run_steps(3);
     let e = &h.state().engine;
-    assert_eq!(
-        e.doc().rgb(rustfig_model::ColorRef(e.indicator.pen_color)).to_hex(),
-        "#336699"
-    );
-    // The color is now a user color of the drawing and the most recent one.
-    assert_eq!(e.doc().colors.len(), 1);
+    assert_eq!(e.doc().rgb(e.indicator.pen_color).to_hex(), "#336699");
+    // A typed value stays a value (no color of the drawing), and is the
+    // most recent one.
+    assert!(e.doc().colors.is_empty());
     assert_eq!(
         e.prefs.rustfig.recent_colors.first().map(String::as_str),
         Some("#336699")
@@ -2717,23 +2723,40 @@ fn color_picker_hex_input_sets_the_pen_color() {
 }
 
 #[test]
-fn color_editor_creates_edits_and_deletes_user_colors() {
+fn color_editor_defines_changes_renames_and_deletes_figure_colors() {
     let mut h = harness(app());
     h.state_mut().run("app.colors", json!({}));
     h.run_steps(3);
-    h.get_by_label("Add as new color").click();
+    let name = h.get_by_label("Color name");
+    name.click();
+    name.type_text("sunset");
+    h.run_steps(2);
+    h.get_by_label("Add to this drawing").click();
     h.run_steps(3);
     assert_eq!(h.state().engine.doc().colors.len(), 1);
+    assert_eq!(h.state().engine.doc().colors[0].name, "sunset");
     let hex = h.get_by_label("Color hex or X11 name");
     hex.click();
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     hex.type_text("Dark Orange");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
-    h.get_by_label("Change color 32").click();
+    h.get_by_label("Change sunset").click();
     h.run_steps(3);
     assert_eq!(h.state().engine.doc().colors[0].rgb.to_hex(), "#ff8c00");
-    // Keep it under a name for every drawing.
+    // Using it links the pen color to it by name.
+    h.get_by_label("Use as pen color").click();
+    h.run_steps(3);
+    let e = &h.state().engine;
+    assert_eq!(e.doc().color_name(e.indicator.pen_color), "sunset");
+    // Rename it, and keep it under that name for every drawing.
+    let name = h.get_by_label("Color name");
+    name.click();
+    name.type_text("Dusk");
+    h.run_steps(2);
+    h.get_by_label("Rename sunset").click();
+    h.run_steps(3);
+    assert_eq!(h.state().engine.doc().colors[0].name, "Dusk");
     let name = h.get_by_label("Color name");
     name.click();
     name.type_text("Sunset");
@@ -2750,7 +2773,7 @@ fn color_editor_creates_edits_and_deletes_user_colors() {
             .map(|c| c.name.as_str()),
         Some("Sunset")
     );
-    h.get_by_label("Delete color 32").click();
+    h.get_by_label("Delete Dusk").click();
     h.run_steps(3);
     assert!(h.state().engine.doc().colors.is_empty());
 }
@@ -4383,7 +4406,7 @@ fn edit_panel_hover_previews_fill_and_click_keeps_it() {
         ObjectKind::Polyline(p) => p.style.area_fill,
         _ => panic!(),
     };
-    h.state_mut().dialogs.edit.as_mut().unwrap().fill = 4;
+    h.state_mut().dialogs.edit.as_mut().unwrap().fill = rustfig_model::Color::xfig(4);
     h.run_steps(2);
     let rev = h.state().engine.revision();
     let before = h.state().engine.doc().clone();
@@ -4679,8 +4702,10 @@ fn export_preview_of_an_empty_drawing() {
 #[test]
 fn color_favorites_unnamed_and_all() {
     let mut h = harness(app());
-    h.state_mut().run("color.new", json!({ "rgb": "#123456" }));
-    h.state_mut().run("color.new", json!({ "rgb": "#abcdef" }));
+    h.state_mut()
+        .run("color.define", json!({ "name": "a", "rgb": "#123456" }));
+    h.state_mut()
+        .run("color.define", json!({ "name": "b", "rgb": "#abcdef" }));
     h.state_mut().run("app.colors", json!({}));
     h.run_steps(3);
     h.get_by_label("Keep all for all drawings").click();

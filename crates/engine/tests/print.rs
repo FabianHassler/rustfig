@@ -251,7 +251,7 @@ fn hostile_parameters_are_refused() {
         json!({"printer": "a\nb"}),
         json!({"params": "x ".repeat(5_000)}),
         json!({"overlap": 5}),
-        json!({"background": "red"}),
+        json!({"background": true}),
         json!({"grid_minor": 7}),
     ] {
         for c in ["print.run", "print.pdf", "print.batch_add", "print.settings"] {

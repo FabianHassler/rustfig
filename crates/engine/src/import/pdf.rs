@@ -18,7 +18,7 @@ use hayro::hayro_interpret::{
 use hayro::kurbo::{Affine, BezPath, Cap, Join, PathEl, Point as KPoint, Rect as KRect, Shape};
 use rustfig_geom::Point;
 use rustfig_model::{
-    text_flags, CapStyle, ColorRef, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind,
+    text_flags, CapStyle, Color, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind,
     Picture, PolyKind, Polyline, Rgb, Style, Text,
 };
 use std::collections::{HashMap, VecDeque};
@@ -193,7 +193,7 @@ pub(crate) struct LatexMark {
 
 impl LatexMark {
     /// The special text, its color as `color` gives it.
-    pub fn text(&self, color: ColorRef) -> Text {
+    pub fn text(&self, color: Color) -> Text {
         Text {
             justify: self.justify,
             color,
@@ -366,7 +366,6 @@ struct Importer {
     /// The depth the next object goes to and the highest xfig type rank on it.
     depth: i32,
     rank: u8,
-    out_of_colors: bool,
     capped: bool,
     /// Font names the resolver saw and the fig font chosen per hayro font.
     font_names: Arc<Mutex<VecDeque<String>>>,
@@ -400,7 +399,6 @@ impl Importer {
             image_pixels: 0,
             depth: 999,
             rank: 0,
-            out_of_colors: false,
             capped: false,
             font_names: Arc::default(),
             fonts: HashMap::new(),
@@ -463,18 +461,9 @@ impl Importer {
         self.objects.push(o);
     }
 
-    fn color(&mut self, rgb: Rgb) -> ColorRef {
-        match self.doc.color_for_rgb(rgb) {
-            Some(c) => c,
-            None => {
-                if !self.out_of_colors {
-                    self.out_of_colors = true;
-                    self.warnings
-                        .push("More than 512 colors: the rest is drawn in black".into());
-                }
-                ColorRef::BLACK
-            }
-        }
+    /// A color as its value: no limit on how many (V3).
+    fn color(&mut self, rgb: Rgb) -> Color {
+        Color::Value(rgb)
     }
 
     /// The color of a paint and whether it is visible; patterns and

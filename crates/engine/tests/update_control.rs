@@ -24,13 +24,13 @@ fn engine() -> Engine {
     e
 }
 
-fn style(e: &Engine) -> (i32, i32, i32, i32) {
+fn style(e: &Engine) -> (i32, rustfig_model::Color, i32, rustfig_model::Color) {
     match &e.doc().objects[0].kind {
         ObjectKind::Polyline(p) => (
             p.style.area_fill,
-            p.style.fill_color.0,
+            p.style.fill_color,
             p.style.thickness.rounded(),
-            p.style.pen_color.0,
+            p.style.pen_color,
         ),
         _ => panic!("not a polyline"),
     }
@@ -135,7 +135,7 @@ fn update_settings_honors_the_flags() {
     ] {
         e.tool_event(ev).unwrap();
     }
-    assert_eq!(e.indicator.pen_color, 1);
+    assert_eq!(e.indicator.pen_color, rustfig_model::Color::xfig(1));
     assert_eq!(
         e.indicator.thickness,
         rustfig_model::LineWidth::whole(1),

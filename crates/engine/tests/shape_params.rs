@@ -120,31 +120,36 @@ fn bad_cap_and_arrow_style_say_what_is_allowed() {
 }
 
 #[test]
-fn undefined_user_colors_are_refused() {
+fn unknown_colors_are_refused() {
     let mut e = Engine::new();
     let err = e
         .execute("shape.text", &json!({"x": 0, "y": 0, "text": "a", "color": 44}))
         .unwrap_err();
-    assert!(err.to_string().contains("color.add"), "{err}");
+    assert!(err.to_string().contains("names"), "{err}");
     assert!(e
-        .execute("shape.circle", &json!({"cx": 0, "cy": 0, "r": 100, "fill_color": 40}))
+        .execute(
+            "shape.circle",
+            &json!({"cx": 0, "cy": 0, "r": 100, "fill_color": "nosuchcolor"})
+        )
         .is_err());
     assert!(e.doc().objects.is_empty());
 
-    let c = e.execute("color.add", &json!({"rgb": "#d9d9d9"})).unwrap()["color"]
-        .as_i64()
+    e.execute("color.define", &json!({"name": "mist", "rgb": "#d9d9d9"}))
         .unwrap();
     let r = e
         .execute(
             "shape.circle",
-            &json!({"cx": 0, "cy": 0, "r": 100, "fill_color": c, "area_fill": 20}),
+            &json!({"cx": 0, "cy": 0, "r": 100, "fill_color": "mist", "area_fill": 20}),
         )
         .unwrap();
     assert!(r["id"].is_u64());
     let err = e
-        .execute("object.set_attributes", &json!({"ids": [r["id"]], "pen_color": c + 1}))
+        .execute(
+            "object.set_attributes",
+            &json!({"ids": [r["id"]], "pen_color": "mist2"}),
+        )
         .unwrap_err();
-    assert!(err.to_string().contains("no user color"), "{err}");
+    assert!(err.to_string().contains("mist2"), "{err}");
 }
 
 #[test]

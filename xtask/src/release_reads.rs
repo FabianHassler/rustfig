@@ -45,6 +45,9 @@ pub const MARKERS: &[(&str, &str)] = &[
     ("# rustfig-name: ", "an object's name (F18)"),
     ("# rustfig-font: ", "a text's installed font"),
     ("# Dimension line:", "a dimension line (xfig's own comment)"),
+    ("# RustFigColor ", "a figure color's name (V3)"),
+    ("# RustFigValueColor ", "a color slot that holds a plain value (V3)"),
+    ("# RustFigBuiltinColor ", "a color slot for a built-in gray (V3)"),
 ];
 
 /// Lines of the fixture for the xfig features RustFig writes along: a user color, a LaTeX text

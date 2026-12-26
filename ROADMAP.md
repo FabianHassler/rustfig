@@ -92,6 +92,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-26 | V3: colors by name: the drawing's own colors have names and no 512 limit (objects follow a named color), built-in names for xfig's 32 and three grays, every color parameter takes a name, `#rrggbb` or an X11 name; the Colors window manages them by name; Fig 3.2 keeps the names in comments and merges past 512 colors. |
 | 2026-12-26 | V3: depths without an upper limit (0 or more; commands, fields, Depths panel); saving as Fig 3.2 spreads deeper depths over 0–999 keeping the order. |
 | 2026-12-26 | V0 follow-up (proposal E accepted): the details of the 1.0 modes (docs/redesign/modes.md), style keys and the shortcut modifier mapping (Ctrl = Command, Alt = Mac Control), what Undo leaves out, settings defaults chosen by the project, `.rustfig` read-only; Fig 4 gains `path`, clipping groups, pen opacity, link anchors, axes ticks; new tasks V22 plotting (67 h) and V23 paths, clipping, MCP (20 h); phase V ≈480 h. |
 | 2026-12-25 | V0 and V2 done: the 1.0 redesign accepted (docs/redesign.md; decisions and the 36 modes in docs/redesign/) and the Fig 4 format specified (docs/fig4.md): the window, the bar, the color and text pop-ups and named styles decided; phase V planned: Fig 4 in KDL, `.figz`, fig2dev retired, the 0.9 lines frozen. |

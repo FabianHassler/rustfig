@@ -30,19 +30,23 @@
 //! - Text flags as fig2dev reads them: before Fig 2.1, texts in the
 //!   default font are special (LaTeX) texts, the others PostScript texts.
 
+use crate::fig_colors::{color_of_number, transparent_of_number, FIRST_USER_COLOR, LAST_USER_COLOR};
 use fig2dev::gendev::{FIG_COLOR_NAMES, NUM_STD_COLS};
 use fig2dev::object::{self as f, Compound};
 use fig2dev::Ctx;
 use rustfig_geom::Point;
 use rustfig_model::{
-    pt, Arc, Arrow, CapStyle, ColorRef, DocSettings, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind,
+    pt, Arc, Arrow, CapStyle, Color, DocSettings, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind,
     LineWidth, Object, ObjectKind, Orientation, PaperSize, Picture, PolyKind, Polyline, Rgb, Spline, SplineKind, Style,
-    Text, Units, UserColor, FIRST_USER_COLOR, LAST_USER_COLOR,
+    Text, Units,
 };
+use std::collections::HashMap;
 
 /// How the reader's numbers convert back to the file's.
 struct Conv<'a> {
     ctx: &'a Ctx,
+    /// The document's color for each user color number in the file.
+    users: HashMap<i32, Color>,
     /// Fig units (1200 per inch) per file unit.
     scale: f64,
     /// `round(THICK_SCALE)`, by which `read.c` multiplied thicknesses and
@@ -58,26 +62,31 @@ pub fn to_document(ctx: &Ctx, objects: &Compound) -> Document {
     } else {
         1.0
     };
-    let c = Conv {
-        ctx,
-        scale,
-        thick_factor: fig2dev::round(f64::from(ctx.thick_scale)),
-    };
     let mut doc = Document::new();
     doc.settings = settings(ctx);
     doc.comments = objects.comments.iter().map(|c| c.text.clone()).collect();
+    // User colors become figure colors named `color<number>` (a
+    // `RustFigColor` comment may name them afterwards).
+    let mut users = HashMap::new();
     for (i, u) in ctx.user_colors.iter().enumerate() {
         let Some(&number) = ctx.user_col_indx.get(i) else {
             continue;
         };
-        if !(FIRST_USER_COLOR..=LAST_USER_COLOR).contains(&number) || doc.colors.iter().any(|c| c.number == number) {
+        if !(FIRST_USER_COLOR..=LAST_USER_COLOR).contains(&number) || users.contains_key(&number) {
             continue;
         }
-        doc.colors.push(UserColor {
-            number,
-            rgb: Rgb::new(byte(u.r), byte(u.g), byte(u.b)),
-        });
+        let rgb = Rgb::new(byte(u.r), byte(u.g), byte(u.b));
+        if let Ok(c) = doc.define_color(&format!("color{number}"), rgb) {
+            users.insert(number, c);
+        }
     }
+    doc.settings.transparent_color = transparent_of_number(transparent_number(ctx), &users);
+    let c = Conv {
+        ctx,
+        users,
+        scale,
+        thick_factor: fig2dev::round(f64::from(ctx.thick_scale)),
+    };
     doc.objects = c.compound(objects).into_iter().map(std::sync::Arc::new).collect();
     doc.assign_ids();
     doc
@@ -106,7 +115,8 @@ fn settings(ctx: &Ctx) -> DocSettings {
             100.0
         },
         multiple_pages: ctx.multi_page,
-        transparent_color: transparent_number(ctx),
+        // Set once the colors are known.
+        transparent_color: rustfig_model::Transparent::None,
     }
 }
 
@@ -179,14 +189,14 @@ impl Conv<'_> {
 
     /// The color number in the file: user colors were renumbered to
     /// `NUM_STD_COLS` + their index.
-    fn color(&self, c: i32) -> ColorRef {
+    fn color(&self, c: i32) -> Color {
         if c < NUM_STD_COLS as i32 {
-            return ColorRef(c.max(-1));
+            return color_of_number(c, &self.users);
         }
         let idx = usize::try_from(c - NUM_STD_COLS as i32).ok();
         match idx.and_then(|i| self.ctx.user_col_indx.get(i)) {
-            Some(&n) => ColorRef(n),
-            None => ColorRef::DEFAULT,
+            Some(&n) => color_of_number(n, &self.users),
+            None => Color::BLACK,
         }
     }
 
@@ -479,7 +489,7 @@ mod tests {
         };
         assert_eq!(
             (l.style.thickness, l.style.pen_color, l.style.line),
-            (LineWidth::whole(2), ColorRef(4), LineKind::Dashed)
+            (LineWidth::whole(2), Color::standard(4).unwrap(), LineKind::Dashed)
         );
         let a = l.forward_arrow.unwrap();
         assert_eq!((a.thickness, a.width, a.height), (1.0, 60.0, 120.0));
@@ -519,6 +529,12 @@ mod tests {
             1 3 0 2 0 7 50 -1 -1 0.000 1 0.0000 600 600 300 300 600 600 900 600\n";
         let (_, doc) = read(src, Some("/data/figs/x.fig"));
         let s = &doc.settings;
+        assert_eq!(doc.colors.len(), 1);
+        assert_eq!(
+            (doc.colors[0].name.as_str(), doc.colors[0].rgb),
+            ("color32", Rgb::new(0x12, 0x34, 0x56))
+        );
+        let c32 = Color::Named(doc.colors[0].id);
         assert_eq!(
             (
                 s.orientation,
@@ -536,17 +552,10 @@ mod tests {
                 PaperSize::A4,
                 50.0,
                 true,
-                32
+                rustfig_model::Transparent::Color(c32)
             )
         );
         assert_eq!(doc.comments, ["whole figure"]);
-        assert_eq!(
-            doc.colors,
-            [UserColor {
-                number: 32,
-                rgb: Rgb::new(0x12, 0x34, 0x56)
-            }]
-        );
         let pic = doc
             .objects
             .iter()
@@ -567,7 +576,7 @@ mod tests {
         assert_eq!((arcbox.radius, arcbox.style.thickness), (7, LineWidth::whole(3)));
         assert_eq!(
             (arcbox.style.pen_color, arcbox.style.fill_color, arcbox.style.depth),
-            (ColorRef(32), ColorRef(32), 40)
+            (c32, c32, 40)
         );
         assert_eq!(doc.leaf_count(), 3);
     }

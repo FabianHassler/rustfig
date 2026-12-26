@@ -243,7 +243,7 @@ fn gluon(path: Route) -> Object {
 
 fn dot(c: Point, r: f64) -> Object {
     let mut s = style(LineKind::Solid, 1, 40);
-    s.fill_color = ColorRef::BLACK;
+    s.fill_color = Color::BLACK;
     s.area_fill = 20;
     circle(c, r, s)
 }
@@ -279,7 +279,7 @@ fn momentum(a: Point, b: Point) -> Object {
 fn label(x: f64, y: f64, tex: &str) -> Object {
     Object::new(ObjectKind::Text(Text {
         justify: Justify::Center,
-        color: ColorRef::BLACK,
+        color: Color::BLACK,
         depth: 30,
         pen_style: -1,
         font: 0,
@@ -401,7 +401,7 @@ fn other_parts(out: &mut Vec<Part>) {
     ));
     let c = p(600.0, 600.0);
     let mut s = style(LineKind::Solid, THICK, 40);
-    s.fill_color = ColorRef::WHITE;
+    s.fill_color = Color::WHITE;
     s.area_fill = 45;
     out.push(part(
         "blob_hatched",
@@ -413,7 +413,7 @@ fn other_parts(out: &mut Vec<Part>) {
         vec![c],
     ));
     let mut s = style(LineKind::Solid, THICK, 40);
-    s.fill_color = ColorRef::WHITE;
+    s.fill_color = Color::WHITE;
     s.area_fill = 14;
     out.push(part(
         "blob_gray",
@@ -569,7 +569,7 @@ fn solid(thickness: i32, depth: i32) -> Style {
 
 fn white_box(a: Point, b: Point) -> Object {
     let mut s = solid(THICK, 40);
-    s.fill_color = ColorRef::WHITE;
+    s.fill_color = Color::WHITE;
     s.area_fill = 20;
     Object::new(ObjectKind::Polyline(Polyline::rect(s, a, b)))
 }
@@ -616,7 +616,7 @@ fn ctrl(x: f64, y: f64) -> Object {
 
 fn ctrl_open(x: f64, y: f64) -> Object {
     let mut s = solid(THICK, 40);
-    s.fill_color = ColorRef::WHITE;
+    s.fill_color = Color::WHITE;
     s.area_fill = 20;
     circle(p(x, y), 75.0, s)
 }
@@ -624,7 +624,7 @@ fn ctrl_open(x: f64, y: f64) -> Object {
 /// Target: circle with a cross (the CNOT's plus in a circle).
 fn target(x: f64, y: f64) -> Vec<Object> {
     let mut s = solid(THICK, 40);
-    s.fill_color = ColorRef::WHITE;
+    s.fill_color = Color::WHITE;
     s.area_fill = 20;
     let r = 120.0;
     vec![

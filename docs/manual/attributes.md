@@ -44,14 +44,16 @@ The Update Control box (in Update mode) says which attributes Update applies, an
 
 ## Colors
 
-Click PenColor or FillColor for the color menu: Default, the 32 standard colors, the colors of the drawing and your own colors. Under them are the **recent colors** (the last twelve you used, kept in your settings, not in the drawing) and **More…**.
+Colors have names. The built-in ones are xfig's 32 standard colors (`black`, `blue`, `green4`, …) and `gray25`, `gray50`, `gray75`; a drawing adds its own under names you choose (`signal`, `axis-blue`), with no limit on how many. An object that uses a drawing's color follows it: change the color and every object using it changes. A color can also be a plain value (`#rrggbb`, or an X11 name such as `salmon`), which no other object shares. xfig's Default color is black.
+
+Click PenColor or FillColor for the color menu: the built-in colors, the colors of the drawing and your own colors. Under them are the **recent colors** (the last twelve you used, kept in your settings, not in the drawing) and **More…**.
 
 - **More…** (also Edit > User colors…) opens the Colors window:
   - Pick in the hue/saturation square and the hue strip, or type Red, Green, Blue and Hue, Saturation, Value.
   - Type a hex value (`#rrggbb` or `#rgb`) or an X11 color name such as `Dark Orange` (case and blanks do not matter; matching names are offered while you type) into **Hex or name**.
-  - **Use as pen color** and **Use as fill color** make the color current; a color that is not one of the 32 standard colors becomes a user color of the drawing.
-  - **Colors in this drawing** lists the user colors (numbers 32 to 543), saved in the Fig file. Click one to edit it, then **Change color N** (every object that uses it changes), **Delete color N** (refused while an object uses it) or **Add as new color**. **Remove unused colors** drops those no object uses.
-  - **Pick from screen** takes the color of any pixel on the screen, also in other programs' windows, and shows it in the window; apply it with **Use as pen color** or **Use as fill color** (only then does it become a user color of the drawing). It is an addition: xfig has nothing like it.
+  - **Use as pen color** and **Use as fill color** make the color current: the drawing's color you clicked (while the window shows its value), otherwise the value itself.
+  - **Colors of this drawing** lists the drawing's own colors by name, saved in the file. Type a name and click **Add to this drawing** to add the color shown. Click a color to edit it: **Change** gives it the value shown (every object that uses it changes), **Rename** gives it the name typed, **Delete** removes it (objects that used it keep its value). **Remove unused colors** drops those no object uses.
+  - **Pick from screen** takes the color of any pixel on the screen, also in other programs' windows, and shows it in the window; apply it with **Use as pen color** or **Use as fill color**. It is an addition: xfig has nothing like it.
 <!-- os: mac -->
     On macOS the system's color sampler (a magnifier) opens: click a pixel to take it, Escape cancels. It needs no permission.
 <!-- os: windows -->
@@ -61,6 +63,8 @@ Click PenColor or FillColor for the color menu: Default, the 32 standard colors,
 <!-- os: end -->
     In the web app the button is grayed out: the browser's EyeDropper needs JavaScript.
   - **Keep for all drawings** makes the color a favorite: it is stored in your settings (under the name you type, or its hex code), offered in every drawing's color menus and listed in Global settings > Drawing > Your colors. **Keep all for all drawings** does this for every color of the open drawing that is not a favorite yet.
+
+Saved as Fig 3.2, the drawing's colors become xfig's user colors 32 to 543 and their names go into comment lines that xfig keeps, so RustFig reads the names back; past 512 different colors the rest take the nearest one (a message says so). The commands are `color.define`, `color.set`, `color.rename`, `color.delete`, `color.list` and `color.remove_unused`; every command that takes a color takes a name, `#rrggbb` or an X11 name.
 
 
 ## Styles

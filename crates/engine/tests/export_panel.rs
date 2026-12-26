@@ -185,11 +185,11 @@ fn parameters_per_language() {
     let e = drawing();
     let mut s = PanelSettings::xfig();
     s.border = 4.0;
-    s.background = 7;
+    s.background = Some("white".into());
     s.grid_minor = "1/4".into();
     s.preview = 2;
     s.x_offset = 1.0;
-    s.transparent = 4;
+    s.transparent = "red".into();
     s.quality = 50;
     s.smoothing = Some(2);
     let opts = |id: &str, s: &PanelSettings| params(&e, id, s).get("options").cloned().unwrap_or(json!({}));

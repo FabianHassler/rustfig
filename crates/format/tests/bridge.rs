@@ -55,9 +55,26 @@ fn norm(doc: &Document) -> Document {
     let mut v: Vec<Object> = doc.objects.iter().map(|o| n(o)).collect();
     v.sort_by_key(Object::xfig_type_rank);
     d.objects = v.into_iter().map(std::sync::Arc::new).collect();
-    d.colors.sort_by_key(|c| c.number);
+    // Colors by value: the bridge carries numbers, not names (the Fig
+    // text carries them in comment lines, see `fig_colors`).
+    let src = d.clone();
+    d.map_colors(&mut |c| *c = Color::Value(src.rgb(*c)));
+    if let Transparent::Color(c) = &mut d.settings.transparent_color {
+        *c = Color::Value(src.rgb(*c));
+    }
+    d.colors.clear();
+    d.comments
+        .retain(|l| !l.starts_with("RustFig") || !l.contains("Color "));
     d.next_id = 0;
     d
+}
+
+/// The Fig text without the color name comments (the bridge has no names).
+fn without_names(text: String) -> String {
+    text.lines()
+        .filter(|l| !(l.starts_with("# RustFig") && l.contains("Color ")))
+        .map(|l| format!("{l}\n"))
+        .collect()
 }
 
 fn round_trip(doc: &Document) -> Document {
@@ -171,8 +188,8 @@ fn same(a: &Document, b: &Document, what: &str) {
 
 fn check(doc: &Document, what: &str) {
     assert_eq!(
-        write_fig(&round_trip(doc)),
-        write_fig(doc),
+        without_names(write_fig(&round_trip(doc))),
+        without_names(write_fig(doc)),
         "{what}: Fig text after the round trip"
     );
     same(
@@ -249,8 +266,19 @@ fn corpus_sample_round_trips() {
 
 // ---- generated documents ----
 
-fn color() -> impl Strategy<Value = ColorRef> {
-    prop_oneof![Just(-1), 0..32, Just(32), Just(33), Just(40)].prop_map(ColorRef)
+/// The generated documents' figure colors.
+fn figure_color(k: u32) -> Color {
+    Color::Named(ColorId(FIRST_FIGURE_COLOR_ID + k))
+}
+
+fn color() -> impl Strategy<Value = Color> {
+    prop_oneof![
+        (0..32usize).prop_map(|n| Color::standard(n).unwrap()),
+        (0..3u32).prop_map(figure_color),
+        Just(Color::Value(Rgb::new(7, 8, 9))),
+        Just(Color::Value(Rgb::new(255, 0, 0))),
+        Just(Color::Named(ColorId(33))),
+    ]
 }
 
 fn style() -> impl Strategy<Value = Style> {
@@ -461,7 +489,13 @@ fn document() -> impl Strategy<Value = Document> {
         (
             0..PaperSize::all().len(),
             1..40000,
-            prop_oneof![Just(-2), Just(0), Just(7), Just(32), Just(40)],
+            prop_oneof![
+                Just(Transparent::None),
+                Just(Transparent::Color(Color::BLACK)),
+                Just(Transparent::Color(Color::WHITE)),
+                Just(Transparent::Color(figure_color(0))),
+                Just(Transparent::Color(figure_color(2))),
+            ],
         ),
         comments(),
     )
@@ -480,20 +514,13 @@ fn document() -> impl Strategy<Value = Document> {
                 multiple_pages: multi,
                 transparent_color: trans,
             };
-            d.colors = vec![
-                UserColor {
-                    number: 40,
-                    rgb: Rgb::new(1, 2, 3),
-                },
-                UserColor {
-                    number: 32,
-                    rgb: Rgb::new(255, 128, 0),
-                },
-                UserColor {
-                    number: 33,
-                    rgb: Rgb::new(0, 16, 255),
-                },
-            ];
+            for (name, rgb) in [
+                ("a", Rgb::new(1, 2, 3)),
+                ("b", Rgb::new(255, 128, 0)),
+                ("c", Rgb::new(0, 16, 255)),
+            ] {
+                d.define_color(name, rgb).unwrap();
+            }
             d.comments = cm;
             d.objects = objs.into_iter().map(std::sync::Arc::new).collect();
             d.assign_ids();
@@ -515,8 +542,8 @@ proptest! {
 fn hostile_style() -> Style {
     Style {
         thickness: LineWidth::MAX,
-        pen_color: ColorRef(i32::MIN),
-        fill_color: ColorRef(99999),
+        pen_color: Color::Named(ColorId(u32::MAX)),
+        fill_color: Color::Named(ColorId(99999)),
         depth: -5,
         area_fill: 9999,
         style_val: f64::NAN,
@@ -529,24 +556,9 @@ fn hostile_documents_do_not_panic() {
     let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300, -1e300];
     let mut d = Document::new();
     d.settings.magnification = f64::NAN;
-    d.colors = vec![
-        UserColor {
-            number: -5,
-            rgb: Rgb::new(1, 1, 1),
-        },
-        UserColor {
-            number: 32,
-            rgb: Rgb::new(1, 1, 1),
-        },
-        UserColor {
-            number: 32,
-            rgb: Rgb::new(2, 2, 2),
-        },
-        UserColor {
-            number: 100000,
-            rgb: Rgb::new(1, 1, 1),
-        },
-    ];
+    for k in 0..700u32 {
+        let _ = d.define_color(&format!("c{k}"), Rgb::new(1, (k % 256) as u8, (k / 256) as u8));
+    }
     let mut objs = Vec::new();
     for &v in &bad {
         let p = Point::new(v, -v);
@@ -586,7 +598,7 @@ fn hostile_documents_do_not_panic() {
         ))));
         objs.push(Object::new(ObjectKind::Text(Text {
             justify: Justify::from_fig(77),
-            color: ColorRef(i32::MAX),
+            color: Color::Named(ColorId(12345)),
             depth: i32::MIN,
             pen_style: 0,
             font: i32::MAX,
@@ -612,7 +624,7 @@ fn hostile_documents_do_not_panic() {
     // Deeply nested compounds.
     let mut inner = Object::new(ObjectKind::Text(Text {
         justify: Justify::from_fig(0),
-        color: ColorRef(0),
+        color: Color::BLACK,
         depth: 0,
         pen_style: 0,
         font: 0,

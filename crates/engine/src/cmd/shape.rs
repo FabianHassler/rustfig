@@ -5,7 +5,7 @@ use super::{num, num_or, opt_bool, opt_num, opt_str, points, string, CmdResult, 
 use crate::{import, Engine, EngineError};
 use rustfig_geom::{Point, Rect};
 use rustfig_model::{
-    Arc, CapStyle, ColorRef, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind, Picture, PolyKind,
+    Arc, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind, Picture, PolyKind,
     Polyline, Spline, SplineKind, Style, Text,
 };
 use serde_json::{json, Value};
@@ -89,10 +89,10 @@ pub(crate) fn style_from(e: &mut Engine, p: &Value) -> Result<Style, EngineError
         s.thickness = rustfig_model::LineWidth::from_units(v);
     }
     if let Some(v) = color_param(e, p, "pen_color")? {
-        s.pen_color = ColorRef(v);
+        s.pen_color = v;
     }
     if let Some(v) = color_param(e, p, "fill_color")? {
-        s.fill_color = ColorRef(v);
+        s.fill_color = v;
     }
     if let Some(v) = opt_num(p, "area_fill")? {
         s.area_fill = (v.round() as i32).clamp(-1, 62);
@@ -116,46 +116,33 @@ pub(crate) fn style_from(e: &mut Engine, p: &Value) -> Result<Style, EngineError
     Ok(s)
 }
 
-/// A color parameter: a color number (clamped to the color numbers), or
-/// `#rrggbb`, `#rgb` or an X11 name as the color dialog takes them. A text
-/// color is the standard or user color with that value, else a new user
-/// color (part of the command's one undo step); a number must be a defined
-/// user color or one already used in the figure (a file may refer to one it
-/// does not define), otherwise fig2dev would only find out on export.
-pub(super) fn color_param(e: &mut Engine, p: &Value, key: &str) -> Result<Option<i32>, EngineError> {
+/// A color parameter: a figure color's or built-in name (`signal`,
+/// `blue`), `#rrggbb`, `#rgb` or an X11 name (a plain value), or one of
+/// xfig's standard color numbers 0–31 (-1, xfig's default, is black). User
+/// color numbers are gone (V3): those colors have names now.
+pub(super) fn color_param(e: &mut Engine, p: &Value, key: &str) -> Result<Option<Color>, EngineError> {
     if let Some(Value::String(text)) = super::param(p, key) {
-        if text.chars().count() > 64 {
+        if text.chars().count() > 128 {
             return Err(EngineError::bad_params(format!("{key}: color text too long")));
         }
-        let rgb = rustfig_model::x_color(text.trim()).ok_or_else(|| {
+        let c = e.doc().parse_color(text).ok_or_else(|| {
             EngineError::bad_params(format!(
-                "{key} {text:?} is neither a color number, #rrggbb, #rgb nor an X11 color name"
+                "{key} {text:?} is neither a color of the figure, a built-in name, #rrggbb, #rgb nor an X11 color name"
             ))
         })?;
-        let known = e.doc().colors.iter().any(|u| u.rgb == rgb);
-        let c = e.doc_mut().color_for_rgb(rgb).ok_or_else(|| {
-            EngineError::bad_params(format!(
-                "{key} {text:?}: all 512 user colors are in use (reuse one, or free some with color.remove_unused)"
-            ))
-        })?;
-        if !known {
-            e.prefs.add_recent_color(&rgb.to_hex());
-            e.prefs_dirty = true;
-        }
-        return Ok(Some(c.0));
+        let hex = e.doc().rgb(c).to_hex();
+        e.prefs.add_recent_color(&hex);
+        e.prefs_dirty = true;
+        return Ok(Some(c));
     }
     let Some(v) = opt_num(p, key)? else { return Ok(None) };
-    let c = (v.round() as i32).clamp(-1, rustfig_model::LAST_USER_COLOR);
-    let doc = e.doc();
-    if c >= rustfig_model::FIRST_USER_COLOR
-        && !doc.colors.iter().any(|u| u.number == c)
-        && !doc.used_colors().contains(&c)
-    {
-        return Err(EngineError::bad_params(format!(
-            "{key} {c}: no user color {c} in this figure (define it with color.add)"
-        )));
+    match v.round() as i64 {
+        -1 => Ok(Some(Color::BLACK)),
+        n @ 0..=31 => Ok(Some(Color::xfig(n as u32))),
+        n => Err(EngineError::bad_params(format!(
+            "{key} {n}: colors are names or #rrggbb (xfig's numbers only 0-31)"
+        ))),
     }
-    Ok(Some(c))
 }
 
 pub(super) fn cap_param(p: &Value) -> Result<Option<CapStyle>, EngineError> {
@@ -601,7 +588,7 @@ pub(crate) fn make_text(e: &Engine, origin: Point, s: String) -> Text {
     let ind = &e.indicator;
     Text {
         justify: ind.justify,
-        color: ColorRef(ind.pen_color),
+        color: ind.pen_color,
         depth: ind.depth.clamp(0, rustfig_model::MAX_DEPTH),
         pen_style: -1,
         font: ind.font,
@@ -650,7 +637,7 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
     // `pen_color` as for the other shapes and `object.set_attributes`;
     // `color` is the older name.
     if let Some(c) = color_param(e, p, "pen_color")?.or(color_param(e, p, "color")?) {
-        t.color = ColorRef(c);
+        t.color = c;
     }
     if let Some(d) = opt_num(p, "depth")? {
         t.depth = (d.round() as i32).clamp(0, rustfig_model::MAX_DEPTH);
@@ -752,9 +739,9 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
 /// A text's box (plan Q8): margin and the box's look.
 struct TextBox {
     margin: f64,
-    fill_color: ColorRef,
+    fill_color: Color,
     area_fill: i32,
-    pen_color: Option<ColorRef>,
+    pen_color: Option<Color>,
     thickness: Option<rustfig_model::LineWidth>,
 }
 
@@ -796,14 +783,14 @@ fn text_box(e: &mut Engine, p: &Value) -> Result<Option<TextBox>, EngineError> {
         None if e.indicator.area_fill >= 0 => e.indicator.area_fill,
         None => 20,
     };
-    let default_fill = ColorRef(e.indicator.fill_color);
-    let mut color = |k: &str| -> Result<Option<ColorRef>, EngineError> {
+    let default_fill = e.indicator.fill_color;
+    let mut color = |k: &str| -> Result<Option<Color>, EngineError> {
         if o.get(k).is_none_or(Value::is_null) {
             return Ok(None);
         }
         let mut q = json!({});
         q["c"] = o[k].clone();
-        Ok(color_param(e, &q, "c")?.map(ColorRef))
+        color_param(e, &q, "c")
     };
     let fill_color = color("fill_color")?.unwrap_or(default_fill);
     let pen_color = color("pen_color")?;

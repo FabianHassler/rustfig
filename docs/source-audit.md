@@ -1445,50 +1445,50 @@ Nothing is missing (0 h). Everything in xfig's 2,122 function definitions is por
 | `w_cmdpanel.c` | `refresh_view_menu` | 1828 | replaced | menu bar and menu items from `menus::XFIG_MENUS` and `LAYOUT` (egui menus) |  |
 | `w_color.c` | `alloc_or_store_color` | 264 | not needed | X colormap cell allocation and private colormaps |  |
 | `w_color.c` | `alloc_or_store_colors` | 306 | not needed | X colormap cell allocation and private colormaps |  |
-| `w_color.c` | `create_color_panel` | 314 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `pen_fill_activate` | 872 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `create_color_panel` | 314 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `pen_fill_activate` | 872 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
 | `w_color.c` | `xftcolor_fromcolor` | 884 | not needed | X colormap cell allocation and private colormaps |  |
 | `w_color.c` | `restore_mixed_colors` | 893 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
 | `w_color.c` | `set_mixed_color` | 943 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
-| `w_color.c` | `set_user_color` | 957 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `set_user_color` | 957 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
 | `w_color.c` | `pick_contrast` | 973 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
 | `w_color.c` | `set_mixed_name` | 989 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
-| `w_color.c` | `cancel_color_popup` | 1014 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `add_color` | 1026 | ported | `color.add`, `prefs.add_color`, `color.remove_unused`: user colors created, listed, counted and pruned when unused |  |
+| `w_color.c` | `cancel_color_popup` | 1014 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `add_color` | 1026 | ported | `color.define`, `color.list`, `prefs.add_color`, `color.remove_unused`: the drawing's named colors created, listed and pruned when unused |  |
 | `w_color.c` | `del_color` | 1047 | ported | `color.delete` (refused while an object uses the color; undo restores it) | |
 | `w_color.c` | `undel_color` | 1089 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
-| `w_color.c` | `count_user_colors` | 1112 | ported | `color.add`, `prefs.add_color`, `color.remove_unused`: user colors created, listed, counted and pruned when unused |  |
-| `w_color.c` | `c_user_colors` | 1139 | ported | `color.add`, `prefs.add_color`, `color.remove_unused`: user colors created, listed, counted and pruned when unused |  |
-| `w_color.c` | `count_one` | 1174 | ported | `color.add`, `prefs.add_color`, `color.remove_unused`: user colors created, listed, counted and pruned when unused |  |
-| `w_color.c` | `del_unused_user_colors` | 1183 | ported | `color.add`, `prefs.add_color`, `color.remove_unused`: user colors created, listed, counted and pruned when unused |  |
+| `w_color.c` | `count_user_colors` | 1112 | ported | `color.define`, `color.list`, `prefs.add_color`, `color.remove_unused`: the drawing's named colors created, listed and pruned when unused |  |
+| `w_color.c` | `c_user_colors` | 1139 | ported | `color.define`, `color.list`, `prefs.add_color`, `color.remove_unused`: the drawing's named colors created, listed and pruned when unused |  |
+| `w_color.c` | `count_one` | 1174 | ported | `color.define`, `color.list`, `prefs.add_color`, `color.remove_unused`: the drawing's named colors created, listed and pruned when unused |  |
+| `w_color.c` | `del_unused_user_colors` | 1183 | ported | `color.define`, `color.list`, `prefs.add_color`, `color.remove_unused`: the drawing's named colors created, listed and pruned when unused |  |
 | `w_color.c` | `lookup_color` | 1231 | ported | color names: `figbase` `x_color` (`lookup_X_color`) |  |
 | `w_color.c` | `add_color_cell` | 1264 | not needed | X colormap cell allocation and private colormaps |  |
 | `w_color.c` | `create_cell` | 1355 | not needed | X colormap cell allocation and private colormaps |  |
 | `w_color.c` | `alloc_color_cells` | 1387 | not needed | X colormap cell allocation and private colormaps |  |
 | `w_color.c` | `switch_colormap` | 1424 | not needed | X colormap cell allocation and private colormaps |  |
 | `w_color.c` | `del_color_cell` | 1449 | not needed | X colormap cell allocation and private colormaps |  |
-| `w_color.c` | `color_used` | 1474 | ported | `color.add`, `prefs.add_color`, `color.remove_unused`: user colors created, listed, counted and pruned when unused |  |
-| `w_color.c` | `switch_edit` | 1506 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `set_slider_sensitivity` | 1539 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `set_color_ok` | 1550 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `_set_std_color` | 1569 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `set_std_color` | 1577 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `color_used` | 1474 | ported | `color.define`, `color.list`, `prefs.add_color`, `color.remove_unused`: the drawing's named colors created, listed and pruned when unused |  |
+| `w_color.c` | `switch_edit` | 1506 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `set_slider_sensitivity` | 1539 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `set_color_ok` | 1550 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `_set_std_color` | 1569 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `set_std_color` | 1577 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
 | `w_color.c` | `_pick_memory` | 1631 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
 | `w_color.c` | `pick_memory` | 1646 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
 | `w_color.c` | `lock_toggle` | 1697 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
-| `w_color.c` | `draw_boxed` | 1739 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `erase_boxed` | 1751 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `color_borders` | 1765 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `WhichButton` | 1776 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `update_from_triple` | 1789 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `update_scrl_triple` | 1834 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `update_triple` | 1842 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `move_scroll` | 1868 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `draw_boxed` | 1739 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `erase_boxed` | 1751 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `color_borders` | 1765 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `WhichButton` | 1776 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `update_from_triple` | 1789 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `update_scrl_triple` | 1834 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `update_triple` | 1842 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `move_scroll` | 1868 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
 | `w_color.c` | `StoreMix_and_Mem` | 1940 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
-| `w_color.c` | `Scrolled` | 1965 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `Update_HSV` | 2017 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `ThumbHSV` | 2037 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `Thumbed` | 2060 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `Scrolled` | 1965 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `Update_HSV` | 2017 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `ThumbHSV` | 2037 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `Thumbed` | 2060 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
 | `w_color.c` | `move_lock` | 2106 | replaced | recent colors (`ui-egui/src/color_dialog.rs`), the eyedropper and Undo cover the mix memory, lock and contrast pick (E4) | E4 |
 | `w_color.c` | `next_pencolor` | 2119 | ported | stepping the pen/fill color with the wheel on the indicator button (`attributes`) |  |
 | `w_color.c` | `prev_pencolor` | 2131 | ported | stepping the pen/fill color with the wheel on the indicator button (`attributes`) |  |
@@ -1497,9 +1497,9 @@ Nothing is missing (0 h). Everything in xfig's 2,122 function definitions is por
 | `w_color.c` | `prev_fillcolor` | 2205 | ported | stepping the pen/fill color with the wheel on the indicator button (`attributes`) |  |
 | `w_color.c` | `show_fillcolor` | 2218 | ported | stepping the pen/fill color with the wheel on the indicator button (`attributes`) |  |
 | `w_color.c` | `set_cmap` | 2268 | not needed | X colormap cell allocation and private colormaps |  |
-| `w_color.c` | `HSVToRGB` | 2319 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `RGBToHSV` | 2363 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
-| `w_color.c` | `PctToRGB` | 2406 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.new`, `color.edit`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `HSVToRGB` | 2319 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `RGBToHSV` | 2363 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
+| `w_color.c` | `PctToRGB` | 2406 | replaced | the Colors window (`color_dialog.rs`: picker, RGB/HSV, hex and X11 names, user colors) with `color.define`, `color.set`, `color.rename`, `color.delete`, `color.parse` | E4 |
 | `w_color.c` | `DoGrabPixel` | 2451 | replaced | the eyedropper: `color.eyedropper`, the next canvas click takes an object's color (engine `eyedropper.rs`) | W10-36 |
 | `w_color.c` | `doGrab` | 2496 | replaced | the eyedropper: `color.eyedropper`, the next canvas click takes an object's color (engine `eyedropper.rs`) | W10-36 |
 | `w_color.c` | `xyToWindowCmap` | 2558 | not needed | X colormap cell allocation and private colormaps |  |

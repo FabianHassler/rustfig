@@ -3,7 +3,7 @@
 //! arrow types by name, several lines of text, a cropped render.
 
 use rustfig_engine::Engine;
-use rustfig_model::{ColorRef, ObjectId, ObjectKind, Polyline};
+use rustfig_model::{Color, ObjectId, ObjectKind, Polyline};
 use serde_json::{json, Value};
 
 fn polyline(e: &Engine, r: &Value) -> Polyline {
@@ -19,8 +19,10 @@ fn rect(e: &mut Engine, extra: Value) -> Result<Value, rustfig_engine::EngineErr
     e.execute("shape.rectangle", &p)
 }
 
+/// Typed `#rrggbb` and X11 names are plain values (V3): no figure color is
+/// made, however many.
 #[test]
-fn hex_and_names_make_or_reuse_user_colors_in_one_undo_step() {
+fn hex_and_names_are_values() {
     let mut e = Engine::new();
     let r = rect(
         &mut e,
@@ -28,54 +30,38 @@ fn hex_and_names_make_or_reuse_user_colors_in_one_undo_step() {
     )
     .unwrap();
     let pl = polyline(&e, &r);
-    assert_eq!(e.doc().colors.len(), 2);
+    assert!(e.doc().colors.is_empty());
     assert_eq!(e.doc().rgb(pl.style.pen_color).to_hex(), "#336699");
     assert_eq!(
         e.doc().rgb(pl.style.fill_color),
         rustfig_model::x_color("salmon").unwrap()
     );
-    // The same value again reuses the user color; a standard color is its number.
-    let r = rect(&mut e, json!({"pen_color": "#369", "fill_color": "#ff0000"})).unwrap();
+    let r = rect(&mut e, json!({"pen_color": "#369", "fill_color": "red"})).unwrap();
     let again = polyline(&e, &r);
     assert_eq!(again.style.pen_color, pl.style.pen_color);
-    assert_eq!(again.style.fill_color, ColorRef(4));
-    assert_eq!(e.doc().colors.len(), 2);
-    // Object and shape.text setters too, all in the command's one undo step.
+    assert_eq!(again.style.fill_color, Color::xfig(4), "a built-in name");
     let t = e
         .execute(
             "shape.text",
             &json!({"x": 0, "y": 0, "text": "a", "pen_color": "#010203"}),
         )
         .unwrap();
-    assert_eq!(e.doc().colors.len(), 3);
     e.execute(
         "object.set_attributes",
         &json!({"ids": [t["id"]], "pen_color": "#040506"}),
     )
     .unwrap();
-    assert_eq!(e.doc().colors.len(), 4);
-    assert!(e.undo());
-    assert_eq!(e.doc().colors.len(), 3);
+    assert!(e.doc().colors.is_empty());
 }
 
 #[test]
-fn bad_color_texts_and_a_full_palette_are_clear_errors() {
+fn bad_color_texts_are_clear_errors() {
     let mut e = Engine::new();
     let err = rect(&mut e, json!({"pen_color": "nocolor"})).unwrap_err();
     assert!(err.message.contains("X11 color name"), "{}", err.message);
     assert!(rect(&mut e, json!({"pen_color": "#12"})).is_err());
     assert!(rect(&mut e, json!({"pen_color": "x".repeat(100)})).is_err());
-    for i in 0..512 {
-        e.execute("color.new", &json!({"rgb": format!("#{:06x}", 0x100000 + i)}))
-            .unwrap();
-    }
-    let n = e.doc().objects.len();
-    let err = rect(&mut e, json!({"pen_color": "#abcdef"})).unwrap_err();
-    assert!(err.message.contains("512 user colors"), "{}", err.message);
-    assert_eq!(e.doc().objects.len(), n);
-    assert_eq!(e.doc().colors.len(), 512);
-    // A value that exists still works.
-    assert!(rect(&mut e, json!({"pen_color": "#100005"})).is_ok());
+    assert!(rect(&mut e, json!({"pen_color": "#abcdef"})).is_ok());
 }
 
 #[test]

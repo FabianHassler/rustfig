@@ -10,7 +10,7 @@ use crate::theme::Tokens;
 use crate::{xfig_icons, App};
 use egui::{vec2, Color32, RichText, Sense, Stroke};
 use rustfig_engine::ToolKind;
-use rustfig_model::{Document, LineKind, Rgb, STANDARD_COLORS, STANDARD_COLOR_NAMES};
+use rustfig_model::{Color, Document, LineKind, Rgb, STANDARD_COLORS};
 use serde_json::json;
 
 /// A mode panel button: one of RustFig's tools with xfig's icon, or an xfig
@@ -372,16 +372,9 @@ fn command_button(
 }
 
 /// Color swatch + name.
-fn color_label(doc: &Document, c: i32) -> (Color32, String) {
-    let rgb = doc.rgb(rustfig_model::ColorRef(c));
-    let name = if c < 0 {
-        "Default".to_string()
-    } else if let Some(n) = usize::try_from(c).ok().and_then(|i| STANDARD_COLOR_NAMES.get(i)) {
-        (*n).to_string()
-    } else {
-        format!("User {c}")
-    };
-    (Color32::from_rgb(rgb.r, rgb.g, rgb.b), name)
+fn color_label(doc: &Document, c: Color) -> (Color32, String) {
+    let rgb = doc.rgb(c);
+    (Color32::from_rgb(rgb.r, rgb.g, rgb.b), doc.color_name(c))
 }
 
 /// Fill `r` with color `c`; `Color32::TRANSPARENT` is "no color" (the
@@ -411,8 +404,10 @@ fn swatch(ui: &mut egui::Ui, c: Color32) {
     );
 }
 
-/// A color picker combo; returns the chosen color number.
-pub fn color_combo(ui: &mut egui::Ui, id: &str, doc: &Document, current: i32) -> Option<i32> {
+/// A color picker combo: the built-in colors, then the drawing's own by
+/// name; returns the chosen color. Hovering a choice notes its index in
+/// [`crate::attributes::colors`] under `id` ([`hovered_color`]).
+pub fn color_combo(ui: &mut egui::Ui, id: &str, doc: &Document, current: Color) -> Option<Color> {
     let mut chosen = None;
     let (col, name) = color_label(doc, current);
     ui.horizontal(|ui| {
@@ -421,15 +416,13 @@ pub fn color_combo(ui: &mut egui::Ui, id: &str, doc: &Document, current: i32) ->
             .selected_text(name)
             .width(90.0)
             .show_ui(ui, |ui| {
-                let mut all: Vec<i32> = (-1..32).collect();
-                all.extend(doc.colors.iter().map(|c| c.number));
-                for c in all {
+                for (i, c) in crate::attributes::colors(doc).into_iter().enumerate() {
                     let (col, name) = color_label(doc, c);
                     ui.horizontal(|ui| {
                         swatch(ui, col);
                         let r = ui.selectable_label(c == current, name);
                         if r.hovered() {
-                            crate::attributes::note_hover(ui.ctx(), id, i64::from(c));
+                            crate::attributes::note_hover(ui.ctx(), id, i as i64);
                         }
                         if r.clicked() {
                             chosen = Some(c);
@@ -441,14 +434,30 @@ pub fn color_combo(ui: &mut egui::Ui, id: &str, doc: &Document, current: i32) ->
     chosen
 }
 
-/// [`color_combo`] with its own choices ahead of the colors (the export
-/// panel's "None" and "Background"): `extras` are (value, label), negative
-/// values.
-pub fn color_menu(ui: &mut egui::Ui, id: &str, doc: &Document, current: i32, extras: &[(i32, &str)]) -> Option<i32> {
+/// The color hovered in [`color_combo`] `id`, as the commands take it.
+pub fn hovered_color(ctx: &egui::Context, doc: &Document, id: &str) -> Option<String> {
+    let i = usize::try_from(crate::attributes::hovered(ctx, id)?).ok()?;
+    crate::attributes::colors(doc).get(i).map(|c| doc.color_name(*c))
+}
+
+/// [`color_combo`] for a color kept as text (a name or `#rrggbb`, as the
+/// export and print panels keep theirs), with its own choices ahead of the
+/// colors: `extras` are (value, label), such as the export panel's "none"
+/// and "background".
+pub fn color_menu(
+    ui: &mut egui::Ui,
+    id: &str,
+    doc: &Document,
+    current: &str,
+    extras: &[(&str, &str)],
+) -> Option<String> {
     let mut chosen = None;
-    let label = |c: i32| match extras.iter().find(|(v, _)| *v == c) {
+    let label = |text: &str| match extras.iter().find(|(v, _)| *v == text) {
         Some((_, name)) => (Color32::TRANSPARENT, (*name).to_string()),
-        None => color_label(doc, c),
+        None => match doc.parse_color(text) {
+            Some(c) => color_label(doc, c),
+            None => (Color32::TRANSPARENT, text.to_string()),
+        },
     };
     let (col, name) = label(current);
     ui.horizontal(|ui| {
@@ -457,15 +466,14 @@ pub fn color_menu(ui: &mut egui::Ui, id: &str, doc: &Document, current: i32, ext
             .selected_text(name.clone())
             .width(110.0)
             .show_ui(ui, |ui| {
-                let mut all: Vec<i32> = extras.iter().map(|(v, _)| *v).collect();
-                all.extend(0..32);
-                all.extend(doc.colors.iter().map(|c| c.number));
-                for c in all {
-                    let (col, name) = label(c);
+                let mut all: Vec<String> = extras.iter().map(|(v, _)| (*v).to_string()).collect();
+                all.extend(crate::attributes::colors(doc).into_iter().map(|c| doc.color_name(c)));
+                for text in all {
+                    let (col, name) = label(&text);
                     ui.horizontal(|ui| {
                         swatch(ui, col);
-                        if ui.selectable_label(c == current, name).clicked() {
-                            chosen = Some(c);
+                        if ui.selectable_label(text == current, name).clicked() {
+                            chosen = Some(text.clone());
                         }
                     });
                 }
@@ -491,13 +499,13 @@ pub fn fill_choices() -> Vec<(i32, String)> {
 
 /// xfig shows no tints for the fill colors black, white and default
 /// (`w_indpanel.c`: tints of them are shades or white again).
-pub fn plain_fill_color(fill_color: i32) -> bool {
-    matches!(fill_color, -1 | 0 | 7)
+pub fn plain_fill_color(fill_color: Color) -> bool {
+    fill_color.is_xfig_black() || fill_color.is_xfig_white()
 }
 
 /// The fill value a plain fill color allows (tints become the full color,
 /// shade 20).
-pub fn limit_fill(area: i32, fill_color: i32) -> i32 {
+pub fn limit_fill(area: i32, fill_color: Color) -> i32 {
     if plain_fill_color(fill_color) && (21..=40).contains(&area) {
         20
     } else {
@@ -1014,9 +1022,9 @@ pub fn mouse_indicator(app: &App, ui: &mut egui::Ui, tk: &Tokens) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, summary.clone()));
 }
 
-/// RGB of a color number, for UI swatches.
-pub fn rgb_of(doc: &Document, c: i32) -> Rgb {
-    doc.rgb(rustfig_model::ColorRef(c))
+/// RGB of a color, for UI swatches.
+pub fn rgb_of(doc: &Document, c: Color) -> Rgb {
+    doc.rgb(c)
 }
 
 /// The standard colors (for tests and pickers).

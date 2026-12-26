@@ -6,8 +6,8 @@
 
 use rustfig_geom::{Affine, Point};
 use rustfig_model::{
-    ColorRef, Document, Ellipse, EllipseKind, LineKind, Object, ObjectKind, PolyKind, Polyline, Rgb, Spline,
-    SplineKind, Style, UserColor,
+    Color, Document, Ellipse, EllipseKind, LineKind, Object, ObjectKind, PolyKind, Polyline, Rgb, Spline, SplineKind,
+    Style,
 };
 use rustfig_render::raster::{rasterize, Pixmap, RasterOptions};
 use rustfig_render::SceneOptions;
@@ -16,27 +16,27 @@ use std::sync::Arc;
 /// The drawing's side in Fig units (one icon "pixel" at 64 px = 15 units).
 const SIDE: f64 = 64.0 * 15.0;
 
-const SLATE: ColorRef = ColorRef(32);
-const RUST: ColorRef = ColorRef(33);
-const TEAL: ColorRef = ColorRef(34);
-const PAPER: ColorRef = ColorRef(35);
-const FOLD: ColorRef = ColorRef(36);
+const SLATE: Color = Color::Value(Rgb::new(0x2b, 0x30, 0x3b));
+const RUST: Color = Color::Value(Rgb::new(0xd2, 0x69, 0x2a));
+const TEAL: Color = Color::Value(Rgb::new(0x2a, 0x9d, 0x8f));
+const PAPER: Color = Color::Value(Rgb::new(0xfa, 0xf7, 0xf0));
+const FOLD: Color = Color::Value(Rgb::new(0xd9, 0xd3, 0xc7));
 
 /// A style at `depth` (xfig draws higher depths first; within one depth it
 /// draws ellipses before polylines, so the layers need their own depths).
-fn st_at(depth: i32, pen: ColorRef, thickness: i32, fill: Option<ColorRef>) -> Style {
+fn st_at(depth: i32, pen: Color, thickness: i32, fill: Option<Color>) -> Style {
     Style {
         depth,
         ..st(pen, thickness, fill)
     }
 }
 
-fn st(pen: ColorRef, thickness: i32, fill: Option<ColorRef>) -> Style {
+fn st(pen: Color, thickness: i32, fill: Option<Color>) -> Style {
     Style {
         line: LineKind::Solid,
         thickness: rustfig_model::LineWidth::whole(thickness),
         pen_color: pen,
-        fill_color: fill.unwrap_or(ColorRef::WHITE),
+        fill_color: fill.unwrap_or(Color::WHITE),
         area_fill: if fill.is_some() { 20 } else { -1 },
         ..Style::default()
     }
@@ -49,28 +49,6 @@ fn q(x: f64, y: f64) -> Point {
 
 fn drawing() -> Document {
     let mut doc = Document::new();
-    doc.colors = vec![
-        UserColor {
-            number: 32,
-            rgb: Rgb::new(0x2b, 0x30, 0x3b),
-        },
-        UserColor {
-            number: 33,
-            rgb: Rgb::new(0xd2, 0x69, 0x2a),
-        },
-        UserColor {
-            number: 34,
-            rgb: Rgb::new(0x2a, 0x9d, 0x8f),
-        },
-        UserColor {
-            number: 35,
-            rgb: Rgb::new(0xfa, 0xf7, 0xf0),
-        },
-        UserColor {
-            number: 36,
-            rgb: Rgb::new(0xd9, 0xd3, 0xc7),
-        },
-    ];
     let mut objs = Vec::new();
     // The rounded square.
     let mut bg = Polyline::new(

@@ -118,13 +118,14 @@ fn float(ui: &mut Ui, name: &str, v: &mut f64, lo: f64, hi: f64) {
 /// Digits after the decimal point: a few values, steppers and chips.
 const PRECISION: crate::attributes::NumSpec = crate::attributes::NumSpec::count(0.0, 9.0, &[0.0, 1.0, 2.0, 3.0, 4.0]);
 
-fn color_box(app: &App, ui: &mut Ui, name: &str, c: &mut i32) {
+fn color_box(app: &App, ui: &mut Ui, name: &str, c: &mut rustfig_model::Color) {
+    let doc = app.engine.doc();
     ui.label(name);
     egui::ComboBox::from_id_salt(name)
-        .selected_text(color_name(*c))
+        .selected_text(color_name(doc, *c))
         .show_ui(ui, |ui| {
-            for n in colors(app.engine.doc()) {
-                let sw = egui::RichText::new(format!("■ {}", color_name(n))).color(color32(app.engine.doc(), n));
+            for n in colors(doc) {
+                let sw = egui::RichText::new(format!("■ {}", color_name(doc, n))).color(color32(doc, n));
                 ui.selectable_value(c, n, sw);
             }
         })

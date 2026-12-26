@@ -308,8 +308,8 @@ mod tests {
         fam(&mut e, "A");
         fam(&mut e, "B");
         e.indicator.thickness = rustfig_model::LineWidth::whole(5);
-        e.indicator.pen_color = 4;
-        e.indicator.fill_color = 2;
+        e.indicator.pen_color = rustfig_model::Color::xfig(4);
+        e.indicator.fill_color = rustfig_model::Color::xfig(2);
         e.indicator.area_fill = 20;
         e.indicator.forward_arrow = true;
         e.indicator.font_size = 17.0;

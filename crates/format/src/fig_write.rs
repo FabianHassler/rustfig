@@ -3,6 +3,7 @@
 // Object order ported from xfig src/f_save.c (xfig license, see
 // LICENSE-xfig).
 
+use crate::fig_colors::{transparent_number, FigColorTable};
 use rustfig_geom::Point;
 use rustfig_model::{Arrow, Document, Object, ObjectKind, Orientation, PolyKind, Style, Units};
 use std::collections::BTreeMap;
@@ -50,15 +51,15 @@ fn comments(out: &mut String, c: &[String]) {
     }
 }
 
-fn style_common(out: &mut String, s: &Style, dm: &DepthMap) {
+fn style_common(out: &mut String, s: &Style, w: &Numbers) {
     let _ = write!(
         out,
         " {} {} {} {} {} {} {} {:.3}",
         s.line.to_fig(),
         s.thickness.rounded(),
-        s.pen_color.0,
-        s.fill_color.0,
-        dm.get(s.depth),
+        w.colors.number(s.pen_color),
+        w.colors.number(s.fill_color),
+        w.depths.get(s.depth),
         s.pen_style,
         s.area_fill.clamp(-1, MAX_FILL),
         f(s.style_val, 3).max(0.0)
@@ -69,6 +70,12 @@ fn style_common(out: &mut String, s: &Style, dm: &DepthMap) {
 const MAX_FILL: i32 = 21 + 20 + 22 - 1;
 /// The highest font number the reader takes (`MAX_PSFONT`).
 const MAX_FONT: i32 = 34;
+
+/// The numbers Fig 3.2 needs for depths and colors.
+struct Numbers {
+    depths: DepthMap,
+    colors: FigColorTable,
+}
 
 /// The deepest depth Fig 3.2 holds.
 const FIG32_MAX_DEPTH: i32 = 999;
@@ -204,7 +211,7 @@ fn angle(a: f64) -> f64 {
     }
 }
 
-fn object(out: &mut String, o: &Object, dm: &DepthMap) {
+fn object(out: &mut String, o: &Object, w: &Numbers) {
     // As xfig's write_ellipse: "get rid of any evil ellipses which have
     // either radius = 0" (fig2dev's reader rejects the whole file for one).
     if let ObjectKind::Ellipse(e) = &o.kind {
@@ -229,7 +236,7 @@ fn object(out: &mut String, o: &Object, dm: &DepthMap) {
     match &o.kind {
         ObjectKind::Ellipse(e) => {
             let _ = write!(out, "1 {}", e.kind.to_fig());
-            style_common(out, &e.style, dm);
+            style_common(out, &e.style, w);
             let _ = writeln!(
                 out,
                 " {} {:.4} {} {} {} {} {} {} {} {}",
@@ -262,7 +269,7 @@ fn object(out: &mut String, o: &Object, dm: &DepthMap) {
                 (&None, &None)
             };
             let _ = write!(out, "2 {}", p.kind.to_fig());
-            style_common(out, &p.style, dm);
+            style_common(out, &p.style, w);
             let _ = writeln!(
                 out,
                 " {} {} {} {} {} {}",
@@ -298,7 +305,7 @@ fn object(out: &mut String, o: &Object, dm: &DepthMap) {
             };
             let spts = &s.points;
             let _ = write!(out, "3 {}", s.fig_subtype());
-            style_common(out, &s.style, dm);
+            style_common(out, &s.style, w);
             let _ = writeln!(
                 out,
                 " {} {} {} {}",
@@ -325,8 +332,8 @@ fn object(out: &mut String, o: &Object, dm: &DepthMap) {
                 out,
                 "4 {} {} {} {} {} {} {:.4} {} {} {} {} {} {}\\001",
                 t.justify.to_fig(),
-                t.color.0,
-                dm.get(t.depth),
+                w.colors.number(t.color),
+                w.depths.get(t.depth),
                 t.pen_style,
                 t.font.clamp(-1, MAX_FONT),
                 // xfig keeps two decimals (`%.2f`); the shortest form of
@@ -345,7 +352,7 @@ fn object(out: &mut String, o: &Object, dm: &DepthMap) {
             // Arrows are kept on pie wedges too, as fig2dev reads them.
             let (fa, ba) = (&a.forward_arrow, &a.backward_arrow);
             let _ = write!(out, "5 {}", if a.pie { 2 } else { 1 });
-            style_common(out, &a.style, dm);
+            style_common(out, &a.style, w);
             let _ = writeln!(
                 out,
                 " {} {} {} {} {:.3} {:.3} {} {} {} {} {} {}",
@@ -374,7 +381,7 @@ fn object(out: &mut String, o: &Object, dm: &DepthMap) {
             };
             let _ = writeln!(out, "6 {} {} {} {}", i(a.x), i(a.y), i(z.x), i(z.y));
             for child in rustfig_model::xfig_order(&c.objects) {
-                object(out, child, dm);
+                object(out, child, w);
             }
             out.push_str("-6\n");
         }
@@ -398,24 +405,27 @@ pub fn write_fig(doc: &Document) -> String {
     let _ = writeln!(out, "{}", s.paper.name());
     let _ = writeln!(out, "{:.2}", f(s.magnification, 2));
     out.push_str(if s.multiple_pages { "Multiple\n" } else { "Single\n" });
-    // The reader takes -3 (none) and up.
-    let _ = writeln!(out, "{}", s.transparent_color.max(-3));
+    let w = Numbers {
+        depths: DepthMap::new(doc),
+        colors: FigColorTable::new(doc),
+    };
+    let _ = writeln!(out, "{}", transparent_number(s.transparent_color, &w.colors));
     if let Some(line) = bounding_box_comment(doc) {
         let _ = writeln!(out, "# {line}");
     }
     comments(&mut out, &doc.comments);
     write_export_on_save(&mut out, doc);
     write_latex_preamble(&mut out, doc);
+    for line in w.colors.name_comments() {
+        let _ = writeln!(out, "# {line}");
+    }
     out.push_str("1200 2\n");
-    let mut colors = doc.colors.clone();
-    colors.sort_by_key(|c| c.number);
-    for c in &colors {
+    for c in &w.colors.user {
         let _ = writeln!(out, "0 {} {}", c.number, c.rgb.to_hex());
     }
     // xfig's order: by type, as its object lists are saved (`f_save.c`).
-    let dm = DepthMap::new(doc);
     for o in rustfig_model::xfig_order(&doc.objects) {
-        object(&mut out, o, &dm);
+        object(&mut out, o, &w);
     }
     out
 }

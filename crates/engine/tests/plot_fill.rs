@@ -85,8 +85,8 @@ fn fill_between_sin_and_cos() {
     let f = fills[0];
     assert_eq!(f.kind, PolyKind::Polygon);
     assert_eq!(
-        (f.style.fill_color.0, f.style.area_fill, f.style.thickness.rounded()),
-        (11, 30, 0)
+        (f.style.fill_color, f.style.area_fill, f.style.thickness.rounded()),
+        (rustfig_model::Color::xfig(11), 30, 0)
     );
     assert!(inside(f));
     // Behind the curves and the grid.
@@ -116,7 +116,10 @@ fn fill_to_the_baseline() {
     let f = parts(o, "fill")[0];
     // The default baseline y = 0 is the middle; the color is the curve's.
     assert!(f.points.iter().filter(|p| p.y == 1500.0).count() >= 2);
-    assert_eq!((f.style.fill_color.0, f.style.area_fill), (4, 20));
+    assert_eq!(
+        (f.style.fill_color, f.style.area_fill),
+        (rustfig_model::Color::xfig(4), 20)
+    );
     // A baseline beyond the window sits on its edge.
     let id = add(
         &mut e,

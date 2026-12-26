@@ -15,14 +15,14 @@
 //! [`apply_font_size`](fig2dev::read::apply_font_size)), not a copy.
 
 use super::from_model::{
-    context, give_children, note_arc, note_ellipse, note_line, note_spline, note_text, object_at,
+    context_with, give_children, note_arc, note_ellipse, note_line, note_spline, note_text, object_at,
     whole_figure_comments, whole_figure_comments_text, FigObject,
 };
-use fig2dev::gendev::MAX_USR_COLS;
+use crate::fig_colors::{transparent_number, FigColorTable};
 use fig2dev::object::Compound;
 use fig2dev::read as rd;
 use fig2dev::Ctx;
-use rustfig_model::{Document, FIRST_USER_COLOR, LAST_USER_COLOR};
+use rustfig_model::Document;
 use std::cell::Cell;
 
 /// The objects for the drivers, and `ctx` set as the reader sets it for
@@ -34,10 +34,11 @@ use std::cell::Cell;
 /// `None`: use the text path (see the module doc); `ctx` is then
 /// unspecified.
 pub fn export_objects(doc: &Document, ctx: &mut Ctx) -> Option<Compound> {
-    if ctx.input_encoding.is_some() || !colors_regular(doc) || !comments_ok(&whole_figure_comments_text(doc)) {
+    if ctx.input_encoding.is_some() || !comments_ok(&whole_figure_comments_text(doc)) {
         return None;
     }
-    let header = context(doc);
+    let colors = FigColorTable::new(doc);
+    let header = context_with(doc, &colors);
     // What the reader takes from the header unless an option said so.
     ctx.user_colors = header.user_colors.clone();
     ctx.user_col_indx = header.user_col_indx.clone();
@@ -70,10 +71,7 @@ pub fn export_objects(doc: &Document, ctx: &mut Ctx) -> Option<Compound> {
         ctx.multi_page = header.multi_page;
     }
     if !ctx.transspec {
-        let n = doc.settings.transparent_color;
-        if n < -3 {
-            return None;
-        }
+        let n = transparent_number(doc.settings.transparent_color, &colors);
         ctx.header_transparent = n;
         if !header.gif_transparent.is_empty() {
             ctx.gif_transparent = header.gif_transparent.clone();
@@ -81,22 +79,12 @@ pub fn export_objects(doc: &Document, ctx: &mut Ctx) -> Option<Compound> {
     }
     let before = ctx.messages.len();
     let odd = Cell::new(false);
-    let mut objects = compound(&doc.objects, ctx, 0, &odd)?;
+    let mut objects = compound(&doc.objects, ctx, &colors, 0, &odd)?;
     if odd.get() || ctx.messages.len() != before {
         return None;
     }
     objects.comments = whole_figure_comments(doc);
     Some(objects)
-}
-
-/// Color definitions the reader takes as they are: in range, each number
-/// once, not more than it keeps.
-fn colors_regular(doc: &Document) -> bool {
-    let mut numbers: Vec<i32> = doc.colors.iter().map(|c| c.number).collect();
-    numbers.sort_unstable();
-    numbers.len() <= MAX_USR_COLS
-        && numbers.windows(2).all(|w| w[0] != w[1])
-        && numbers.iter().all(|n| (FIRST_USER_COLOR..=LAST_USER_COLOR).contains(n))
 }
 
 /// Whether the reader keeps these comment lines as the model has them: not
@@ -110,6 +98,7 @@ fn comments_ok(lines: &[String]) -> bool {
 fn compound<O: AsRef<rustfig_model::Object>>(
     objs: &[O],
     ctx: &mut Ctx,
+    colors: &FigColorTable,
     depth: usize,
     odd: &Cell<bool>,
 ) -> Option<Compound> {
@@ -118,7 +107,7 @@ fn compound<O: AsRef<rustfig_model::Object>>(
     }
     let mut com = Compound::default();
     for o in rustfig_model::xfig_order(objs) {
-        let mut obj = object_at(o, ctx, odd);
+        let mut obj = object_at(o, ctx, colors, odd);
         // (xfig leaves out an ellipse with a radius of 0, comments and all.)
         if matches!(&obj, FigObject::Ellipse(e) if e.radiuses.x == 0 || e.radiuses.y == 0) {
             continue;
@@ -131,7 +120,7 @@ fn compound<O: AsRef<rustfig_model::Object>>(
             return None;
         }
         if let (FigObject::Compound(inner), rustfig_model::ObjectKind::Compound(c)) = (&mut obj, &o.kind) {
-            give_children(inner, compound(&c.objects, ctx, depth + 1, odd)?);
+            give_children(inner, compound(&c.objects, ctx, colors, depth + 1, odd)?);
         }
         fix(obj, ctx)?.push_into(&mut com);
     }

@@ -1,9 +1,7 @@
 //! The current drawing attributes (xfig's indicator panel) and grid/snap modes.
 
 use rustfig_geom::Point;
-use rustfig_model::{
-    Arrow, CapStyle, ColorRef, JoinStyle, Justify, LineKind, Object, ObjectKind, PolyKind, Style, Units,
-};
+use rustfig_model::{Arrow, CapStyle, Color, JoinStyle, Justify, LineKind, Object, ObjectKind, PolyKind, Style, Units};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -281,8 +279,8 @@ impl TextAnchor {
 pub struct Indicator {
     pub line: LineKind,
     pub thickness: rustfig_model::LineWidth,
-    pub pen_color: i32,
-    pub fill_color: i32,
+    pub pen_color: Color,
+    pub fill_color: Color,
     /// -1 no fill, 0–40 shade/tint, 41–62 pattern.
     pub area_fill: i32,
     pub depth: i32,
@@ -369,8 +367,8 @@ impl Default for Indicator {
         Indicator {
             line: LineKind::Solid,
             thickness: rustfig_model::LineWidth::ONE,
-            pen_color: 0,
-            fill_color: 7,
+            pen_color: Color::BLACK,
+            fill_color: Color::WHITE,
             area_fill: -1,
             depth: 50,
             // xfig's start values (mode.c, main.c's resource defaults).
@@ -432,8 +430,8 @@ impl Indicator {
         Style {
             line: self.line,
             thickness: self.thickness,
-            pen_color: ColorRef(self.pen_color),
-            fill_color: ColorRef(self.fill_color),
+            pen_color: self.pen_color,
+            fill_color: self.fill_color,
             depth: self.depth.clamp(0, rustfig_model::MAX_DEPTH),
             pen_style: -1,
             area_fill: self.area_fill.clamp(-1, 62),
@@ -534,7 +532,7 @@ impl Indicator {
         let style = self.style();
         if let ObjectKind::Text(t) = &mut o.kind {
             if self.updates(F::PenColor) {
-                t.color = ColorRef(self.pen_color);
+                t.color = self.pen_color;
             }
             if self.updates(F::Depth) {
                 t.depth = style.depth;
@@ -665,7 +663,7 @@ impl Indicator {
         if let ObjectKind::Text(t) = &o.kind {
             use rustfig_model::text_flags::*;
             if p {
-                self.pen_color = t.color.0;
+                self.pen_color = t.color;
             }
             if dp {
                 self.depth = t.depth;
@@ -709,10 +707,10 @@ impl Indicator {
                 self.thickness = s.thickness;
             }
             if p {
-                self.pen_color = s.pen_color.0;
+                self.pen_color = s.pen_color;
             }
             if fc {
-                self.fill_color = s.fill_color.0;
+                self.fill_color = s.fill_color;
             }
             if dp {
                 self.depth = s.depth;
@@ -895,7 +893,10 @@ mod tests {
             (i.font_size, i.thickness, i.depth, i.box_radius),
             (12.0, rustfig_model::LineWidth::ONE, 50, 7)
         );
-        assert_eq!((i.area_fill, i.pen_color, i.fill_color), (-1, 0, 7));
+        assert_eq!(
+            (i.area_fill, i.pen_color, i.fill_color),
+            (-1, Color::BLACK, Color::WHITE)
+        );
         assert_eq!((i.align_h.as_str(), i.align_v.as_str()), ("none", "none"));
         assert_eq!((i.sides, i.rotate_angle), (6, 90.0));
         assert_eq!(i.linkmode, LinkMode::Off, "cur_linkmode 0 (SMART_OFF)");

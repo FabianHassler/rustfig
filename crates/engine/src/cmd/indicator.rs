@@ -75,9 +75,6 @@ pub(super) fn commands() -> Vec<Command> {
     ]
 }
 
-/// The largest color number (the 32 standard and 512 user colors).
-const MAX_COLOR: i32 = 543;
-
 fn set(e: &mut Engine, p: &Value) -> CmdResult {
     let Value::Object(changes) = p else {
         return Err(EngineError::bad_params("expected an object of indicator fields"));
@@ -98,7 +95,15 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
         if !fields.contains_key(k) {
             return Err(EngineError::bad_params(format!("unknown indicator field {k:?}")));
         }
-        fields.insert(k.clone(), v.clone());
+        // Colors by the figure's names too (serde alone knows only the
+        // built-in ones).
+        let v = if matches!(k.as_str(), "pen_color" | "fill_color") {
+            let c = super::shape::color_param(e, p, k)?.unwrap_or_default();
+            serde_json::to_value(c).map_err(|err| EngineError::internal(err.to_string()))?
+        } else {
+            v.clone()
+        };
+        fields.insert(k.clone(), v);
     }
     let mut ind: Indicator =
         serde_json::from_value(cur).map_err(|err| EngineError::bad_params(format!("bad indicator value: {err}")))?;
@@ -150,8 +155,6 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     }
     // The rest within what a figure can hold (an object drawn with an
     // out-of-range value was clamped only when written).
-    ind.pen_color = ind.pen_color.clamp(-1, MAX_COLOR);
-    ind.fill_color = ind.fill_color.clamp(-1, MAX_COLOR);
     ind.font = ind.font.clamp(-1, 34);
     ind.style_val = ind.style_val.clamp(0.0, 1000.0);
     ind.dot_gap = ind.dot_gap.clamp(0.0, 1000.0);

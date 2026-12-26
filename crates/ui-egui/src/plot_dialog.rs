@@ -111,7 +111,7 @@ impl FillFields {
             },
             y: num(Some(g.y)),
             curve: g.curve.map(|c| c.to_string()).unwrap_or_else(|| "2".into()),
-            color: g.color.map(|c| c.to_string()).unwrap_or_default(),
+            color: g.color.as_ref().map(|c| c.0.clone()).unwrap_or_default(),
             density: g.density.to_string(),
         }
     }
@@ -135,7 +135,7 @@ impl FillFields {
             color: if self.color.trim().is_empty() {
                 None
             } else {
-                Some(whole(&self.color, "color")?)
+                Some(plot::PlotColor(self.color.trim().to_string()))
             },
             density: whole(&self.density, "density")?,
         }))

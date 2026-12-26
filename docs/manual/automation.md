@@ -57,7 +57,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 
 ## Colors and styles
 
-- `color.*`: `color.parse`, `color.new`, `color.edit`, `color.delete`, `color.recent` and so on, for the user colors.
+- `color.*`: `color.define`, `color.set`, `color.rename`, `color.delete`, `color.list` for the drawing's named colors; `color.parse`, `color.recent` and so on.
 - `color.use` (`color`, or `rgb` as `#rrggbb`) puts a color first in the recent colors.
 - `style.family_add`, `style.family_delete`, `style.family_rename`, `style.save`, `style.apply`, `style.rename`, `style.delete` and `style.list`, each with a `family` parameter: the saved styles.
 

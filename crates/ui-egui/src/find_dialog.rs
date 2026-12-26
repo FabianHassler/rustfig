@@ -5,7 +5,7 @@
 //! another mode, Escape or closing the window ends the mode.
 
 use crate::attributes::{line_menu, number_popup, spec};
-use crate::panels::color_menu;
+use crate::panels::color_combo;
 use crate::App;
 use rustfig_model::LineKind;
 use serde_json::{json, Value};
@@ -40,8 +40,8 @@ pub struct FindState {
     pub kind: usize,
     pub thickness: f64,
     pub line: LineKind,
-    pub pen: i32,
-    pub fill_color: i32,
+    pub pen: rustfig_model::Color,
+    pub fill_color: rustfig_model::Color,
     /// Index into [`FILLS`].
     pub fill: usize,
     /// Index into [`ARROW_NAMES`]: 0 with arrows, 1 without.
@@ -83,8 +83,8 @@ impl Default for FindState {
             kind: 0,
             thickness: 1.0,
             line: LineKind::ALL.first().copied().unwrap_or_default(),
-            pen: 0,
-            fill_color: 7,
+            pen: rustfig_model::Color::BLACK,
+            fill_color: rustfig_model::Color::WHITE,
             fill: 0,
             arrows: 0,
             depth_min: 50.0,
@@ -284,13 +284,13 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
 
                         ui.checkbox(&mut st.on_pen, "Pen color");
                         ui.add_enabled_ui(st.on_pen, |ui| {
-                            if let Some(c) = color_menu(ui, "find_pen", doc, st.pen, &[]) {
+                            if let Some(c) = color_combo(ui, "find_pen", doc, st.pen) {
                                 st.pen = c;
                             }
                         });
                         ui.checkbox(&mut st.on_fill_color, "Fill color");
                         ui.add_enabled_ui(st.on_fill_color, |ui| {
-                            if let Some(c) = color_menu(ui, "find_fill", doc, st.fill_color, &[]) {
+                            if let Some(c) = color_combo(ui, "find_fill", doc, st.fill_color) {
                                 st.fill_color = c;
                             }
                         });

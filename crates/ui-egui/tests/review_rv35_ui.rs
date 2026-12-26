@@ -5,7 +5,7 @@ use egui::vec2;
 use egui_kittest::Harness;
 use rustfig_engine::Engine;
 use rustfig_geom::Point;
-use rustfig_model::{ColorRef, ObjectKind};
+use rustfig_model::{Color, ObjectKind};
 use rustfig_ui_egui::dialogs::{changed_params, ScriptedDialogs};
 use rustfig_ui_egui::App;
 use serde_json::json;
@@ -33,7 +33,7 @@ fn recolor(h: &mut Harness<'static, App>, i: usize) {
         app.dialogs.open_edit(&app.engine, id);
     }
     h.run_steps(2);
-    h.state_mut().dialogs.edit.as_mut().unwrap().pen = 4;
+    h.state_mut().dialogs.edit.as_mut().unwrap().pen = rustfig_model::Color::xfig(4);
     h.run_steps(3);
 }
 
@@ -61,7 +61,7 @@ fn apply_changes_only_what_was_changed() {
         }
         let o = Arc::make_mut(&mut doc.objects[1]);
         if let ObjectKind::Polyline(p) = &mut o.kind {
-            p.style.fill_color = ColorRef(7);
+            p.style.fill_color = Color::xfig(7);
             p.style.area_fill = 30;
         }
     }
@@ -73,7 +73,7 @@ fn apply_changes_only_what_was_changed() {
     let ObjectKind::Ellipse(el) = &doc.objects[0].kind else {
         panic!()
     };
-    assert_eq!(el.style.pen_color, ColorRef(4), "the pen color was applied");
+    assert_eq!(el.style.pen_color, Color::xfig(4), "the pen color was applied");
     assert_eq!(
         (el.start, el.end),
         (Point::new(1000.0, 1100.0), Point::new(1500.0, 1400.0))
@@ -82,7 +82,7 @@ fn apply_changes_only_what_was_changed() {
     let ObjectKind::Polyline(p) = &doc.objects[1].kind else {
         panic!()
     };
-    assert_eq!(p.style.pen_color, ColorRef(4));
+    assert_eq!(p.style.pen_color, Color::xfig(4));
     assert_eq!(p.style.area_fill, 30);
 }
 

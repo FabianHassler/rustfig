@@ -266,14 +266,14 @@ fn gif_transparent_color_from_the_option_or_the_figure() {
     assert_eq!(corner_alpha(&doc, &[('t', "#ffffff")]), 0);
     assert_eq!(corner_alpha(&doc, &[('t', "#ff0000")]), 255);
     // The figure's own transparent color (header line 9): 7 is white.
-    doc.settings.transparent_color = 7;
+    doc.settings.transparent_color = rustfig_model::Transparent::Color(rustfig_model::Color::WHITE);
     assert_eq!(corner_alpha(&doc, &[]), 0);
     // -t overrides it.
     assert_eq!(corner_alpha(&doc, &[('t', "black")]), 255);
-    // None (-2), default (-1) and an undefined user color give none.
-    for n in [-2, -1, 40] {
-        doc.settings.transparent_color = n;
-        assert_eq!(corner_alpha(&doc, &[]), 255, "{n}");
+    // None and the default color give none.
+    for t in [rustfig_model::Transparent::None, rustfig_model::Transparent::Default] {
+        doc.settings.transparent_color = t;
+        assert_eq!(corner_alpha(&doc, &[]), 255, "{t:?}");
     }
 }
 

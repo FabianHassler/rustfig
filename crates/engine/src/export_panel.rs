@@ -11,15 +11,55 @@
 
 use crate::{Engine, EngineError};
 use rustfig_geom::Rect;
-use rustfig_model::{ColorRef, PaperSize, Units};
+use rustfig_model::{PaperSize, Units};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-/// xfig's `COLOR_NONE`: no background color chosen.
-pub const COLOR_NONE: i32 = -1;
-/// xfig's `TRANSP_NONE` / `TRANSP_BACKGROUND` for the GIF transparent color.
-pub const TRANSP_NONE: i32 = -2;
-pub const TRANSP_BACKGROUND: i32 = -3;
+/// The GIF transparent color's two choices besides a color.
+pub const TRANSP_NONE: &str = "none";
+pub const TRANSP_BACKGROUND: &str = "background";
+
+/// A color the panel keeps as text, as typed for any figure: a name or
+/// `#rrggbb` (V3). RustFig 0.9 kept xfig's numbers: a negative one is none
+/// (`TRANSP_NONE` -2, `TRANSP_BACKGROUND` -3 for the transparent color),
+/// 0–31 the standard colors, more the names reading a Fig file gives user
+/// colors (`color32`).
+pub(crate) fn legacy_color_text(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => Some(s.trim().to_string()),
+        Value::Number(n) => match n.as_i64()? {
+            -3 => Some(TRANSP_BACKGROUND.into()),
+            n @ 0..=31 => rustfig_model::builtin_color_name(n as usize).map(str::to_string),
+            n if n >= 32 => Some(format!("color{n}")),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The value of a color field: text, a number or null.
+fn color_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Value, D::Error> {
+    let v = Value::deserialize(d)?;
+    if matches!(v, Value::String(_) | Value::Number(_) | Value::Null) {
+        Ok(v)
+    } else {
+        Err(serde::de::Error::custom("a color is a name, #rrggbb or null"))
+    }
+}
+
+pub(crate) fn de_color_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(legacy_color_text(&color_value(d)?).filter(|t| t != TRANSP_BACKGROUND))
+}
+
+fn de_transparent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(legacy_color_text(&color_value(d)?).unwrap_or_else(|| TRANSP_NONE.into()))
+}
+
+/// Color text a figure can resolve (a name or a value), not too long.
+fn valid_color_text(t: &str) -> bool {
+    t.len() <= 2 * rustfig_model::MAX_COLOR_NAME
+        && (rustfig_model::valid_color_name(t) || rustfig_model::x_color(t).is_some())
+}
 /// The most a grid, border or offset text may be (sanity cap).
 const MAX_NUMBER: f64 = 1.0e6;
 
@@ -29,8 +69,9 @@ const MAX_NUMBER: f64 = 1.0e6;
 pub struct PanelSettings {
     /// Border around the figure: points (1/72 inch), pixels for bitmaps.
     pub border: f64,
-    /// Background color number, `COLOR_NONE` for none.
-    pub background: i32,
+    /// Background color (a name or `#rrggbb`), none by default.
+    #[serde(deserialize_with = "de_color_text")]
+    pub background: Option<String>,
     /// Minor and major grid spacing as the menu gives them ("None", "1/4",
     /// "10" …), in the figure's unit (inches or mm).
     pub grid_minor: String,
@@ -46,8 +87,10 @@ pub struct PanelSettings {
     pub y_offset: f64,
     pub x_unit: u8,
     pub y_unit: u8,
-    /// GIF transparent color: a color number, `TRANSP_NONE` or `TRANSP_BACKGROUND`.
-    pub transparent: i32,
+    /// GIF transparent color: a color (name or `#rrggbb`), `TRANSP_NONE`
+    /// or `TRANSP_BACKGROUND`.
+    #[serde(deserialize_with = "de_transparent")]
+    pub transparent: String,
     /// Bitmaps: resolution (RustFig's addition), smoothing (fig2dev's `-S`:
     /// 1 none, 2 some, 4 more) and JPEG quality.
     pub dpi: f64,
@@ -87,7 +130,7 @@ impl PanelSettings {
     pub fn xfig() -> PanelSettings {
         PanelSettings {
             border: 0.0,
-            background: COLOR_NONE,
+            background: None,
             grid_minor: "None".into(),
             grid_major: "None".into(),
             preview: 0,
@@ -97,7 +140,7 @@ impl PanelSettings {
             y_offset: 0.0,
             x_unit: 0,
             y_unit: 0,
-            transparent: TRANSP_NONE,
+            transparent: TRANSP_NONE.into(),
             dpi: 150.0,
             smoothing: Some(1),
             quality: 75,
@@ -124,11 +167,12 @@ impl PanelSettings {
         self.preview = self.preview.min(3);
         self.x_unit = self.x_unit.min(2);
         self.y_unit = self.y_unit.min(2);
-        if !(COLOR_NONE..=2047).contains(&self.background) {
-            self.background = COLOR_NONE;
+        if self.background.as_deref().is_some_and(|t| !valid_color_text(t)) {
+            self.background = None;
         }
-        if !(TRANSP_BACKGROUND..=2047).contains(&self.transparent) {
-            self.transparent = TRANSP_NONE;
+        let t = self.transparent.as_str();
+        if t != TRANSP_NONE && t != TRANSP_BACKGROUND && !valid_color_text(t) {
+            self.transparent = TRANSP_NONE.into();
         }
         if !matches!(self.smoothing, None | Some(1) | Some(2) | Some(4)) {
             self.smoothing = Some(1);
@@ -278,9 +322,13 @@ pub fn offset_points(value: f64, unit: u8) -> i64 {
     }
 }
 
-fn hex(e: &Engine, n: i32) -> String {
-    let c = e.doc().rgb(ColorRef(n));
-    format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
+/// The color text's value in the figure (black when it names no color).
+fn hex(e: &Engine, text: &str) -> String {
+    let c = e
+        .doc()
+        .parse_color(text)
+        .map_or(rustfig_model::Rgb::BLACK, |c| e.doc().rgb(c));
+    c.to_hex()
 }
 
 /// The `file.export` parameters (the export's `options`, `background`,
@@ -296,8 +344,8 @@ pub fn params(e: &Engine, id: &str, s: &PanelSettings) -> Map<String, Value> {
     if r.border && s.border > 0.0 {
         options.insert("b".into(), json!(s.border));
     }
-    if r.background && s.background != COLOR_NONE {
-        out.insert("background".into(), json!(hex(e, s.background)));
+    if let Some(b) = s.background.as_deref().filter(|_| r.background) {
+        out.insert("background".into(), json!(hex(e, b)));
     }
     if r.grid {
         if let Some(g) = grid_spec(&s.grid_minor, &s.grid_major, units) {
@@ -372,7 +420,7 @@ pub fn params(e: &Engine, id: &str, s: &PanelSettings) -> Map<String, Value> {
         let color = if s.transparent == TRANSP_BACKGROUND {
             "#ffffff".to_string()
         } else {
-            hex(e, s.transparent)
+            hex(e, &s.transparent)
         };
         if s.transparent == TRANSP_BACKGROUND {
             out.insert("background".into(), json!(color));

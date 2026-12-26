@@ -21,5 +21,8 @@ pub mod to_model;
 
 pub use bounds::{document_bounds, object_bounds};
 pub use export::export_objects;
-pub use from_model::{context, driver_compound, driver_objects, from_model, note_usage, object_to_fig2dev, FigObject};
+pub use from_model::{
+    context, context_with, driver_compound, driver_objects, from_model, note_usage, object_to_fig2dev,
+    object_to_fig2dev_with, FigObject,
+};
 pub use to_model::to_document;

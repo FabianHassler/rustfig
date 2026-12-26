@@ -9,7 +9,7 @@
 use crate::view::UnitScale;
 use rustfig_geom::Point;
 use rustfig_model::{
-    Arrow, CapStyle, ColorRef, Compound, JoinStyle, Justify, LineKind, Object, ObjectKind, PolyKind, Polyline, Style,
+    Arrow, CapStyle, Color, Compound, JoinStyle, Justify, LineKind, Object, ObjectKind, PolyKind, Polyline, Style,
     Text, Units,
 };
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,7 @@ pub struct DimlineSettings {
     /// Thickness of the main line and the ticks' default.
     pub thick: rustfig_model::LineWidth,
     pub style: LineKind,
-    pub color: i32,
+    pub color: Color,
     /// Arrow at the start and the end: xfig's type*2 - 1 + style, or -1 for none (2: filled triangle).
     pub left_arrow: i32,
     pub right_arrow: i32,
@@ -41,8 +41,8 @@ pub struct DimlineSettings {
     pub ticks: bool,
     pub tick_thick: rustfig_model::LineWidth,
     pub box_thick: rustfig_model::LineWidth,
-    pub box_color: i32,
-    pub text_color: i32,
+    pub box_color: Color,
+    pub text_color: Color,
     pub font: i32,
     pub font_size: f64,
     pub postscript: bool,
@@ -60,7 +60,7 @@ impl Default for DimlineSettings {
         DimlineSettings {
             thick: rustfig_model::LineWidth::ONE,
             style: LineKind::Solid,
-            color: 0,
+            color: Color::BLACK,
             left_arrow: 2,
             right_arrow: 2,
             arrow_length: 8.0,
@@ -68,8 +68,8 @@ impl Default for DimlineSettings {
             ticks: true,
             tick_thick: rustfig_model::LineWidth::ONE,
             box_thick: rustfig_model::LineWidth::ONE,
-            box_color: 7,
-            text_color: 0,
+            box_color: Color::WHITE,
+            text_color: Color::BLACK,
             font: 0,
             font_size: 12.0,
             postscript: true,
@@ -96,9 +96,6 @@ impl DimlineSettings {
             self.font_size = 12.0;
         }
         self.font_size = self.font_size.clamp(1.0, 2000.0);
-        self.color = self.color.clamp(-1, 543);
-        self.box_color = self.box_color.clamp(-1, 543);
-        self.text_color = self.text_color.clamp(-1, 543);
     }
 
     /// `backward_dim_arrow` / `forward_dim_arrow`: the arrow of an end.
@@ -121,7 +118,7 @@ impl DimlineSettings {
 
 /// What a new dimension line takes from the rest of the indicator.
 pub struct DimlineDefaults {
-    pub pen_color: i32,
+    pub pen_color: Color,
     pub depth: i32,
     pub join: JoinStyle,
     pub style_val: f64,
@@ -164,8 +161,8 @@ pub fn create(
     let main_style = Style {
         line: kind,
         thickness: s.thick,
-        pen_color: ColorRef(s.color),
-        fill_color: ColorRef::WHITE,
+        pen_color: s.color,
+        fill_color: Color::WHITE,
         depth,
         pen_style: -1,
         area_fill: -1,
@@ -182,8 +179,8 @@ pub fn create(
     let box_style = Style {
         line: LineKind::Solid,
         thickness: s.box_thick,
-        pen_color: ColorRef(d.pen_color),
-        fill_color: ColorRef(s.box_color),
+        pen_color: d.pen_color,
+        fill_color: s.box_color,
         depth: depth - 1,
         pen_style: -1,
         // Full saturation of the fill color.
@@ -210,8 +207,8 @@ pub fn create(
             let tick_style = Style {
                 line: LineKind::Solid,
                 thickness: s.tick_thick,
-                pen_color: ColorRef(s.color),
-                fill_color: ColorRef::WHITE,
+                pen_color: s.color,
+                fill_color: Color::WHITE,
                 depth,
                 pen_style: -1,
                 area_fill: -1,
@@ -231,7 +228,7 @@ pub fn create(
 
     let mut label = Object::new(ObjectKind::Text(Text {
         justify: Justify::Center,
-        color: ColorRef(s.text_color),
+        color: s.text_color,
         depth: depth - 2,
         pen_style: -1,
         font: s.font,
@@ -324,7 +321,7 @@ pub fn recompute(o: &mut Object, s: &DimlineSettings, fmt: &dyn Fn(f64) -> Strin
                 // The user deleted it: make a new one.
                 let mut t = Object::new(ObjectKind::Text(Text {
                     justify: Justify::Center,
-                    color: ColorRef(s.text_color),
+                    color: s.text_color,
                     depth: 0,
                     pen_style: -1,
                     font: s.font,
@@ -438,7 +435,7 @@ mod tests {
     #[test]
     fn horizontal_dimension_line() {
         let d = DimlineDefaults {
-            pen_color: 0,
+            pen_color: Color::BLACK,
             depth: 50,
             join: JoinStyle::Miter,
             style_val: 4.0,
@@ -467,7 +464,7 @@ mod tests {
     #[test]
     fn dimension_line_label_uses_fractions() {
         let d = DimlineDefaults {
-            pen_color: 0,
+            pen_color: Color::BLACK,
             depth: 50,
             join: JoinStyle::Miter,
             style_val: 4.0,

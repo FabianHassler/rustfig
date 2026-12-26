@@ -1,13 +1,12 @@
-//! Colors (E4): parsing hex and X11 names, the color editor (new, edit,
-//! delete user colors), recently used colors.
-//!
-//! The editor follows xfig's color panel (`w_color.c`: Add, Modify, Delete;
-//! a color in use is not deleted, as xfig's `del_color` keeps it).
-// Ported from xfig src/w_color.c (xfig license, see LICENSE-xfig).
+//! Colors: parsing hex and X11 names, the figure's own colors by name
+//! (define, rename, set, delete, list; V3, decided 2026-12-26), recently
+//! used colors.
+// Ported from xfig src/w_color.c (xfig license, see LICENSE-xfig): the HSV
+// conversion.
 
 use super::{always, num, opt_num, opt_str, string, CmdResult, Command};
 use crate::{Engine, EngineError};
-use rustfig_model::{ColorRef, Rgb, FIRST_USER_COLOR, LAST_USER_COLOR};
+use rustfig_model::{Color, ColorId, Rgb};
 use serde_json::{json, Value};
 
 pub(super) fn commands() -> Vec<Command> {
@@ -43,34 +42,54 @@ pub(super) fn commands() -> Vec<Command> {
             run: names,
         },
         Command {
-            id: "color.new",
-            label: "New user color",
+            id: "color.define",
+            label: "Define figure color",
             menu: "",
             shortcut: "",
-            params: "{\"rgb\": \"#rrggbb\" | X11 name}  — adds a user color in the lowest free slot (32-543) even if its value exists; returns {\"color\": number}",
+            params: "{\"name\": string, \"rgb\": \"#rrggbb\" | X11 name}  — adds a color to the figure under that name (a letter, then letters, digits, - _ .); objects then use it by name; returns {\"color\": name}",
             mutates: true,
             enabled: always,
-            run: new_color,
+            run: define,
         },
         Command {
-            id: "color.edit",
-            label: "Change user color",
+            id: "color.rename",
+            label: "Rename figure color",
             menu: "",
             shortcut: "",
-            params: "{\"color\": 32-543, \"rgb\": \"#rrggbb\" | X11 name}  — gives an existing user color a new value; objects that use it change with it",
+            params: "{\"color\": name, \"name\": new name}  — the objects using it keep it",
             mutates: true,
             enabled: always,
-            run: edit,
+            run: rename,
+        },
+        Command {
+            id: "color.set",
+            label: "Change figure color",
+            menu: "",
+            shortcut: "",
+            params: "{\"color\": name, \"rgb\": \"#rrggbb\" | X11 name}  — gives a figure color a new value; every object using it changes with it",
+            mutates: true,
+            enabled: always,
+            run: set,
         },
         Command {
             id: "color.delete",
-            label: "Delete user color",
+            label: "Delete figure color",
             menu: "",
             shortcut: "",
-            params: "{\"color\": 32-543}  — removes a user color; refused while an object uses it",
+            params: "{\"color\": name}  — removes a figure color; objects using it keep its value, unnamed",
             mutates: true,
             enabled: always,
             run: delete,
+        },
+        Command {
+            id: "color.list",
+            label: "Figure colors",
+            menu: "",
+            shortcut: "",
+            params: "{}  — {\"colors\": [{\"name\", \"rgb\", \"used\": bool}, …]} the figure's own colors, in order",
+            mutates: false,
+            enabled: always,
+            run: list,
         },
         Command {
             id: "color.recent",
@@ -87,7 +106,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Note color as used",
             menu: "",
             shortcut: "",
-            params: "{\"color\": color number | \"rgb\": \"#rrggbb\"}  — puts the color first in the recent colors",
+            params: "{\"color\": name | \"#rrggbb\" | X11 name}  — puts the color first in the recent colors",
             mutates: false,
             enabled: always,
             run: use_color,
@@ -172,14 +191,19 @@ fn names(_: &mut Engine, p: &Value) -> CmdResult {
     Ok(json!({ "names": list }))
 }
 
-fn user_number(p: &Value) -> Result<i32, EngineError> {
-    let n = num(p, "color")?;
-    if n.fract() != 0.0 || n < f64::from(FIRST_USER_COLOR) || n > f64::from(LAST_USER_COLOR) {
-        return Err(EngineError::bad_params(format!(
-            "color must be a user color number {FIRST_USER_COLOR}-{LAST_USER_COLOR}"
-        )));
-    }
-    Ok(n as i32)
+/// The figure color a parameter names.
+fn figure_color(e: &Engine, p: &Value, key: &str) -> Result<ColorId, EngineError> {
+    let name = string(p, key)?;
+    e.doc()
+        .colors
+        .iter()
+        .find(|f| f.name == name)
+        .map(|f| f.id)
+        .ok_or_else(|| EngineError::bad_params(format!("the figure has no color named {name:?}")))
+}
+
+fn color_error(err: rustfig_model::ColorError) -> EngineError {
+    EngineError::bad_params(err.to_string())
 }
 
 fn note_recent(e: &mut Engine, rgb: Rgb) {
@@ -187,40 +211,44 @@ fn note_recent(e: &mut Engine, rgb: Rgb) {
     e.prefs_dirty = true;
 }
 
-fn new_color(e: &mut Engine, p: &Value) -> CmdResult {
+fn define(e: &mut Engine, p: &Value) -> CmdResult {
+    let name = string(p, "name")?;
     let rgb = rgb_param(p, "rgb")?;
-    let c = e
-        .doc_mut()
-        .new_user_color(rgb)
-        .ok_or_else(|| EngineError::bad_params("all 512 user colors are in use"))?;
+    e.doc_mut().define_color(name.trim(), rgb).map_err(color_error)?;
     note_recent(e, rgb);
-    Ok(json!({"color": c.0}))
+    Ok(json!({"color": name.trim()}))
 }
 
-fn edit(e: &mut Engine, p: &Value) -> CmdResult {
-    let n = user_number(p)?;
+fn rename(e: &mut Engine, p: &Value) -> CmdResult {
+    let id = figure_color(e, p, "color")?;
+    let name = string(p, "name")?;
+    e.doc_mut().rename_color(id, name.trim()).map_err(color_error)?;
+    Ok(json!({"color": name.trim()}))
+}
+
+fn set(e: &mut Engine, p: &Value) -> CmdResult {
+    let id = figure_color(e, p, "color")?;
     let rgb = rgb_param(p, "rgb")?;
-    let u = e
-        .doc_mut()
-        .colors
-        .iter_mut()
-        .find(|u| u.number == n)
-        .ok_or_else(|| EngineError::bad_params(format!("no user color {n}")))?;
-    u.rgb = rgb;
+    e.doc_mut().set_color(id, rgb).map_err(color_error)?;
     note_recent(e, rgb);
-    Ok(json!({"color": n}))
+    Ok(json!({"color": string(p, "color")?, "rgb": rgb.to_hex()}))
 }
 
 fn delete(e: &mut Engine, p: &Value) -> CmdResult {
-    let n = user_number(p)?;
-    if !e.doc().colors.iter().any(|u| u.number == n) {
-        return Err(EngineError::bad_params(format!("no user color {n}")));
-    }
-    if e.doc().used_colors().contains(&n) {
-        return Err(EngineError::bad_params(format!("color {n} is used by an object")));
-    }
-    e.doc_mut().colors.retain(|u| u.number != n);
-    Ok(json!({"color": n}))
+    let id = figure_color(e, p, "color")?;
+    e.doc_mut().delete_color(id).map_err(color_error)?;
+    Ok(json!({"deleted": string(p, "color")?}))
+}
+
+fn list(e: &mut Engine, _: &Value) -> CmdResult {
+    let used = e.doc().used_colors();
+    let colors: Vec<Value> = e
+        .doc()
+        .colors
+        .iter()
+        .map(|f| json!({"name": f.name, "rgb": f.rgb.to_hex(), "used": used.contains(&Color::Named(f.id))}))
+        .collect();
+    Ok(json!({ "colors": colors }))
 }
 
 fn recent(e: &mut Engine, _: &Value) -> CmdResult {
@@ -228,19 +256,17 @@ fn recent(e: &mut Engine, _: &Value) -> CmdResult {
 }
 
 fn use_color(e: &mut Engine, p: &Value) -> CmdResult {
-    let rgb = if super::param(p, "rgb").is_some() {
-        rgb_param(p, "rgb")?
+    let key = if super::param(p, "rgb").is_some() {
+        "rgb"
     } else {
-        let n = num(p, "color")?;
-        if n.fract() != 0.0 || !(0.0..=f64::from(LAST_USER_COLOR)).contains(&n) {
-            return Err(EngineError::bad_params("color must be a color number 0-543"));
-        }
-        let n = n as i32;
-        if n >= FIRST_USER_COLOR && !e.doc().colors.iter().any(|u| u.number == n) {
-            return Err(EngineError::bad_params(format!("no user color {n}")));
-        }
-        e.doc().rgb(ColorRef(n))
+        "color"
     };
+    let text = string(p, key)?;
+    let c = e
+        .doc()
+        .parse_color(&text)
+        .ok_or_else(|| EngineError::bad_params(format!("{text:?} is not a color")))?;
+    let rgb = e.doc().rgb(c);
     note_recent(e, rgb);
     Ok(json!({"rgb": rgb.to_hex()}))
 }

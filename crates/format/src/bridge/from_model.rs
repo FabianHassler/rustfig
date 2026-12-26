@@ -12,9 +12,9 @@
 //! - closed polylines get their first point again at the end, boxes keep
 //!   their four corners plus the repeat, arrowheads of closed shapes, of
 //!   closed splines and of pie arcs are left out (the file has none);
-//! - user colors are numbered `NUM_STD_COLS` + index in the order of the
-//!   color definitions (sorted by number); a user color that isn't
-//!   defined becomes the default color, as the reader makes it;
+//! - colors get the numbers [`FigColorTable`] gives them (the writer's),
+//!   then user colors become `NUM_STD_COLS` + index in the order of the
+//!   color definitions, as the reader makes them;
 //! - texts lose `\u{1}` and stop at a NUL, comments split at newlines;
 //! - `Ctx::std_color_used`, `pattern_used` and `arrow_used` are noted as
 //!   the reader notes them ([`note_usage`]).
@@ -25,13 +25,12 @@
 //! any other (the reader leaves it as the file has it). [`super::export`]
 //! does what the reader does, for the exports (plan D7).
 
+use crate::fig_colors::{transparent_number, FigColorTable};
 use fig2dev::gendev::{FIG_COLOR_NAMES, MAX_USR_COLS, NUM_STD_COLS};
 use fig2dev::object::{self as f, Compound};
 use fig2dev::{Ctx, Figure};
 use rustfig_geom::Point;
-use rustfig_model::{
-    Arrow, ColorRef, Document, ObjectKind, Orientation, PolyKind, Style, Units, FIRST_USER_COLOR, LAST_USER_COLOR,
-};
+use rustfig_model::{Arrow, Color, Document, ObjectKind, Orientation, PolyKind, Style, Units};
 use std::cell::Cell;
 
 /// Compounds nested deeper than this are cut off (as the reader refuses
@@ -103,14 +102,13 @@ fn fpoint(p: Point) -> f::Point {
 /// ppi, the settings the reader takes from the header, user colors as the
 /// reader numbers them).
 pub fn context(doc: &Document) -> Ctx {
-    let mut colors: Vec<_> = doc
-        .colors
-        .iter()
-        .filter(|c| (FIRST_USER_COLOR..=LAST_USER_COLOR).contains(&c.number))
-        .collect();
-    colors.sort_by_key(|c| c.number);
-    colors.dedup_by_key(|c| c.number);
+    context_with(doc, &FigColorTable::new(doc))
+}
+
+/// [`context`] with the document's color numbers already made.
+pub fn context_with(doc: &Document, colors: &FigColorTable) -> Ctx {
     let list: Vec<(i32, u8, u8, u8)> = colors
+        .user
         .iter()
         .take(MAX_USR_COLS)
         .map(|c| (c.number, c.rgb.r, c.rgb.g, c.rgb.b))
@@ -125,7 +123,7 @@ pub fn context(doc: &Document) -> Ctx {
     ctx.mag = mag;
     ctx.fontmag = mag;
     ctx.multi_page = s.multiple_pages;
-    ctx.gif_transparent = transparent_name(&ctx, s.transparent_color);
+    ctx.gif_transparent = transparent_name(&ctx, transparent_number(s.transparent_color, colors));
     ctx
 }
 
@@ -147,8 +145,9 @@ fn transparent_name(ctx: &Ctx, number: i32) -> String {
 /// The whole document as fig2dev's figure: the context and the objects,
 /// splines as splines (see [`driver_objects`] for what drivers take).
 pub fn from_model(doc: &Document) -> Figure {
-    let mut ctx = context(doc);
-    let mut objects = compound_of(&doc.objects, &ctx, 0);
+    let colors = FigColorTable::new(doc);
+    let mut ctx = context_with(doc, &colors);
+    let mut objects = compound_of(&doc.objects, &ctx, &colors, 0);
     objects.comments = whole_figure_comments(doc);
     note_usage(&mut ctx, &objects);
     Figure { ctx, objects }
@@ -198,6 +197,8 @@ pub(super) fn whole_figure_comments_text(doc: &Document) -> Vec<String> {
     let mut lines: Vec<String> = crate::fig_write::bounding_box_comment(doc).into_iter().collect();
     lines.extend(doc.comments.iter().cloned());
     lines.extend(crate::fig_write::latex_preamble_comments(doc));
+    // The figure colors' names, as the writer puts them after the preamble.
+    lines.extend(FigColorTable::new(doc).name_comments());
     lines
 }
 
@@ -217,13 +218,18 @@ pub(super) fn comments(lines: &[String]) -> Vec<f::Comment> {
         .collect()
 }
 
-fn compound_of<O: AsRef<rustfig_model::Object>>(objs: &[O], ctx: &Ctx, depth: usize) -> Compound {
+fn compound_of<O: AsRef<rustfig_model::Object>>(
+    objs: &[O],
+    ctx: &Ctx,
+    colors: &FigColorTable,
+    depth: usize,
+) -> Compound {
     let mut com = Compound::default();
     if depth > MAX_DEPTH {
         return com;
     }
     for o in rustfig_model::xfig_order(objs) {
-        object_below(o, ctx, depth).push_into(&mut com);
+        object_below(o, ctx, colors, depth).push_into(&mut com);
     }
     com
 }
@@ -239,16 +245,23 @@ pub(super) fn give_children(inner: &mut Compound, kids: Compound) {
     inner.compounds = kids.compounds;
 }
 
-/// One object as fig2dev's, for the context `ctx` (from [`context`]).
+/// One object as fig2dev's, for the context `ctx` (from [`context`]), for
+/// its geometry: colors other than the standard ones become black.
 pub fn object_to_fig2dev(o: &rustfig_model::Object, ctx: &Ctx) -> FigObject {
-    object_below(o, ctx, 0)
+    object_below(o, ctx, &FigColorTable::default(), 0)
+}
+
+/// [`object_to_fig2dev`] with the figure's color numbers (`ctx` made by
+/// [`context_with`] from the same table), for drawing.
+pub fn object_to_fig2dev_with(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorTable) -> FigObject {
+    object_below(o, ctx, colors, 0)
 }
 
 /// [`object_at`] with the children of a compound.
-fn object_below(o: &rustfig_model::Object, ctx: &Ctx, depth: usize) -> FigObject {
-    let mut obj = object_at(o, ctx, &Cell::new(false));
+fn object_below(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorTable, depth: usize) -> FigObject {
+    let mut obj = object_at(o, ctx, colors, &Cell::new(false));
     if let (FigObject::Compound(inner), ObjectKind::Compound(c)) = (&mut obj, &o.kind) {
-        give_children(inner, compound_of(&c.objects, ctx, depth + 1));
+        give_children(inner, compound_of(&c.objects, ctx, colors, depth + 1));
     }
     obj
 }
@@ -256,8 +269,8 @@ fn object_below(o: &rustfig_model::Object, ctx: &Ctx, depth: usize) -> FigObject
 /// One object as fig2dev's; `odd` is set where the Fig file the writer
 /// makes would draw a message from the reader (a color that doesn't exist,
 /// an arrowhead it drops), which an export through objects must not hide.
-pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, odd: &Cell<bool>) -> FigObject {
-    let c = Conv { ctx, odd };
+pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorTable, odd: &Cell<bool>) -> FigObject {
+    let c = Conv { ctx, colors, odd };
     let cm = comments(&rustfig_model::comments_with_local_font(o));
     match &o.kind {
         ObjectKind::Ellipse(e) => {
@@ -428,6 +441,7 @@ struct Common {
 
 struct Conv<'a> {
     ctx: &'a Ctx,
+    colors: &'a FigColorTable,
     odd: &'a Cell<bool>,
 }
 
@@ -438,12 +452,12 @@ impl Conv<'_> {
 
     /// A color number as the objects carry it: user colors become
     /// `NUM_STD_COLS` + their index, an undefined one the default.
-    fn color(&self, c: ColorRef) -> i32 {
-        if c.0 < NUM_STD_COLS as i32 {
-            self.odd.set(self.odd.get() || c.0 < f::DEFAULT);
-            return c.0.max(-1);
+    fn color(&self, c: Color) -> i32 {
+        let n = self.colors.number(c);
+        if n < NUM_STD_COLS as i32 {
+            return n.max(-1);
         }
-        match self.ctx.user_col_indx.iter().position(|&n| n == c.0) {
+        match self.ctx.user_col_indx.iter().position(|&u| u == n) {
             Some(idx) => NUM_STD_COLS as i32 + idx as i32,
             None => {
                 self.odd.set(true);

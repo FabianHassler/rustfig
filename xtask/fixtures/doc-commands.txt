@@ -1,7 +1,7 @@
 # Commands that the manual documents through the mode, panel or automation interface that runs
 # them, not by id or menu label (release-check step 9): ID TOPIC[,TOPIC]. Sorted.
 arrange.align_to transform.md
-color.add attributes.md
+color.define attributes.md
 color.from_hsv attributes.md
 color.names attributes.md
 compound.close compounds.md

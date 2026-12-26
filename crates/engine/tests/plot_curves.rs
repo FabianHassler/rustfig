@@ -25,10 +25,10 @@ fn parts<'a>(o: &'a Object, kind: &str) -> Vec<&'a Object> {
         .collect()
 }
 
-fn pen(o: &Object) -> i32 {
+fn pen(o: &Object) -> rustfig_model::Color {
     match &o.kind {
-        ObjectKind::Polyline(p) => p.style.pen_color.0,
-        ObjectKind::Ellipse(e) => e.style.pen_color.0,
+        ObjectKind::Polyline(p) => p.style.pen_color,
+        ObjectKind::Ellipse(e) => e.style.pen_color,
         _ => panic!("unexpected part"),
     }
 }
@@ -51,8 +51,8 @@ fn curves_have_their_own_styles_and_share_the_ranges() {
     let o = plot(&e, r["id"].as_u64().unwrap());
     let curves = parts(&o, "curve");
     assert_eq!(curves.len(), 2);
-    let pens: Vec<i32> = curves.iter().map(|c| pen(c)).collect();
-    assert_eq!(pens, vec![4, 1]);
+    let pens: Vec<rustfig_model::Color> = curves.iter().map(|c| pen(c)).collect();
+    assert_eq!(pens, vec![rustfig_model::Color::xfig(4), rustfig_model::Color::xfig(1)]);
     let ObjectKind::Polyline(first) = &curves[0].kind else {
         panic!()
     };
@@ -116,7 +116,7 @@ fn the_plot_style_applies_where_a_curve_sets_none() {
     let o = plot(&e, r["id"].as_u64().unwrap());
     let c = parts(&o, "curve");
     assert!(!c.is_empty());
-    assert!(c.iter().all(|c| pen(c) == 2));
+    assert!(c.iter().all(|c| pen(c) == rustfig_model::Color::xfig(2)));
     assert!(o.depth() == 120);
 }
 

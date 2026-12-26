@@ -16,7 +16,7 @@
 //!
 // Ported from xfig src/u_print.c, src/w_print.c (xfig license, see LICENSE-xfig).
 
-use crate::export_panel::{self, PanelSettings, COLOR_NONE};
+use crate::export_panel::{self, PanelSettings};
 use crate::{Engine, EngineError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -34,8 +34,9 @@ pub const MAX_PREVIEW_EDGE: u32 = 2048;
 pub struct PrintSettings {
     /// Multiple pages overlap ("Overlap" / "No Overlap").
     pub overlap: bool,
-    /// Background color number, `COLOR_NONE` for none.
-    pub background: i32,
+    /// Background color (a name or `#rrggbb`), none by default.
+    #[serde(deserialize_with = "export_panel::de_color_text")]
+    pub background: Option<String>,
     /// Minor and major grid spacing as the menus give them ("None", "1/4", "10" …).
     pub grid_minor: String,
     pub grid_major: String,
@@ -49,7 +50,7 @@ impl Default for PrintSettings {
     fn default() -> Self {
         PrintSettings {
             overlap: false,
-            background: COLOR_NONE,
+            background: None,
             grid_minor: "None".into(),
             grid_major: "None".into(),
             all_layers: true,
@@ -64,7 +65,7 @@ impl PrintSettings {
         let grids = PanelSettings {
             grid_minor: std::mem::take(&mut self.grid_minor),
             grid_major: std::mem::take(&mut self.grid_major),
-            background: self.background,
+            background: self.background.take(),
             ..PanelSettings::xfig()
         }
         .sanitized();
@@ -174,7 +175,7 @@ pub fn make_pdf(e: &Engine, s: &PrintSettings) -> Result<(Vec<u8>, Vec<String>),
     let panel = PanelSettings {
         pdf_page_mode: true,
         overlap: s.overlap,
-        background: s.background,
+        background: s.background.clone(),
         grid_minor: s.grid_minor.clone(),
         grid_major: s.grid_major.clone(),
         ..PanelSettings::xfig()

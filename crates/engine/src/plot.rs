@@ -12,7 +12,7 @@
 
 use rustfig_geom::{Point, Rect};
 use rustfig_model::{
-    text_flags, Arrow, ColorRef, Compound, Ellipse, EllipseKind, Justify, LineKind, Object, ObjectKind, PolyKind,
+    text_flags, Arrow, Color, Compound, Ellipse, EllipseKind, Justify, LineKind, Object, ObjectKind, PolyKind,
     Polyline, Style, Text, MAX_DEPTH,
 };
 use serde::{Deserialize, Serialize};
@@ -474,6 +474,47 @@ pub fn parse_equation(src: &str, vars: &[&str]) -> Result<Formula, String> {
 // ---- the plot's parameters -----------------------------------------------
 
 /// What is plotted.
+/// A color in a plot's settings, as text: a figure color's or built-in
+/// name, `#rrggbb` or an X11 name (V3). Saved so in the plot's comment;
+/// RustFig 0.9 saved xfig's numbers, read as the names RustFig gives them
+/// (`red`, `color32`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlotColor(pub String);
+
+impl<'de> Deserialize<'de> for PlotColor {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Text(String),
+            Number(i64),
+        }
+        Ok(PlotColor(match Raw::deserialize(d)? {
+            Raw::Text(t) => t,
+            Raw::Number(n) if (0..32).contains(&n) => rustfig_model::builtin_color_name(n as usize)
+                .unwrap_or("black")
+                .to_string(),
+            Raw::Number(n) if n >= 32 => format!("color{n}"),
+            Raw::Number(_) => "black".to_string(),
+        }))
+    }
+}
+
+impl PlotColor {
+    /// Text a color can be: not empty, not too long, a name or a value.
+    pub fn is_valid(&self) -> bool {
+        let t = self.0.trim();
+        !t.is_empty()
+            && t.len() <= 2 * rustfig_model::MAX_COLOR_NAME
+            && (rustfig_model::valid_color_name(t) || rustfig_model::x_color(t).is_some())
+    }
+
+    /// The color with the figure's colors `figure` (black when unknown).
+    pub fn resolve(&self, figure: &[rustfig_model::FigureColor]) -> Color {
+        rustfig_model::parse_color_in(figure, &self.0).unwrap_or(Color::BLACK)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlotMode {
@@ -729,7 +770,7 @@ pub struct PlotSpec {
     /// Depth of every part (`None`: the indicator's).
     pub depth: Option<i32>,
     /// The curves' style where a curve sets none (`None`: the indicator's).
-    pub pen_color: Option<i32>,
+    pub pen_color: Option<PlotColor>,
     pub thickness: Option<rustfig_model::LineWidth>,
     pub line: Option<String>,
     pub style_val: Option<f64>,
@@ -777,7 +818,7 @@ pub struct CurveFill {
     /// The baseline's y value (kept inside the window).
     pub y: f64,
     /// Fill color (`None`: the curve's pen color).
-    pub color: Option<i32>,
+    pub color: Option<PlotColor>,
     /// Xfig's area fill: 0 black ... 20 the full color ... 40 white.
     pub density: i32,
 }
@@ -815,7 +856,7 @@ pub struct CurveSpec {
     pub points: Vec<[f64; 2]>,
     /// Samples of a function (`None`: the plot's); markers stand at them.
     pub samples: Option<usize>,
-    pub pen_color: Option<i32>,
+    pub pen_color: Option<PlotColor>,
     pub thickness: Option<rustfig_model::LineWidth>,
     /// A line style name, or `"none"` for markers alone.
     pub line: Option<String>,
@@ -911,11 +952,8 @@ impl CurveSpec {
                 return Err(at(&format!("unknown line style {name:?}")));
             }
         }
-        if self
-            .pen_color
-            .is_some_and(|c| !(-1..=rustfig_model::LAST_USER_COLOR).contains(&c))
-        {
-            return Err(at("pen_color is not a color number"));
+        if self.pen_color.as_ref().is_some_and(|c| !c.is_valid()) {
+            return Err(at("pen_color is not a color"));
         }
         if self
             .style_val
@@ -984,10 +1022,8 @@ impl CurveSpec {
             if !(0..=40).contains(&f.density) {
                 return Err(at("the fill density is 0 (black) to 40 (white), 20 the full color"));
             }
-            if f.color
-                .is_some_and(|c| !(-1..=rustfig_model::LAST_USER_COLOR).contains(&c))
-            {
-                return Err(at("the fill color is not a color number"));
+            if f.color.as_ref().is_some_and(|c| !c.is_valid()) {
+                return Err(at("the fill color is not a color"));
             }
         }
         Ok(())
@@ -1158,7 +1194,7 @@ impl PlotSpec {
         }
         // The plot's own style, as for a curve.
         CurveSpec {
-            pen_color: self.pen_color,
+            pen_color: self.pen_color.clone(),
             thickness: self.thickness,
             line: self.line.clone(),
             style_val: self.style_val,
@@ -2602,7 +2638,9 @@ fn ticks(lo: f64, hi: f64, log: bool, spec: &TickSpec) -> Result<Vec<Tick>, Stri
 #[derive(Debug, Clone)]
 pub struct PlotLook {
     pub curve: Style,
-    pub text_color: ColorRef,
+    /// The figure's colors, for the colors the spec names.
+    pub figure_colors: Vec<rustfig_model::FigureColor>,
+    pub text_color: Color,
     pub font: i32,
     pub font_size: f64,
     pub postscript: bool,
@@ -2733,7 +2771,7 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
     // The curves' style: the indicator's, then the plot's, then the curve's.
     let base = restyle(
         Style { depth, ..look.curve },
-        spec.pen_color,
+        spec.pen_color.as_ref().map(|c| c.resolve(&look.figure_colors)),
         spec.thickness,
         spec.line.as_deref(),
         spec.style_val,
@@ -3167,7 +3205,11 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
                     .collect()
             }
         };
-        let fill_color = ColorRef(f.color.unwrap_or(c.pen_color.unwrap_or(base.pen_color.0)));
+        let fill_color = f
+            .color
+            .as_ref()
+            .or(c.pen_color.as_ref())
+            .map_or(base.pen_color, |c| c.resolve(&look.figure_colors));
         let mut drawn = 0;
         for poly in polys {
             let mut pts: Vec<Point> = Vec::with_capacity(poly.len());
@@ -3213,7 +3255,13 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
     }
     let bar_count = curves.iter().filter(|c| c.style == CurveStyle::Bar).count();
     for (i, (((_, marks), c), runs)) in pieces.iter().zip(&marks).zip(&curves).zip(&clipped).enumerate() {
-        let style = restyle(base, c.pen_color, c.thickness, c.line.as_deref(), c.style_val);
+        let style = restyle(
+            base,
+            c.pen_color.as_ref().map(|c| c.resolve(&look.figure_colors)),
+            c.thickness,
+            c.line.as_deref(),
+            c.style_val,
+        );
         let mut drawn = 0;
         let ser = series.get(i).map(Vec::as_slice).unwrap_or_default();
         // Grouped bars: this curve's bar among the bar curves of the plot.
@@ -3228,7 +3276,11 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
         match c.style {
             CurveStyle::Line => {}
             CurveStyle::Bar => {
-                let fill_color = ColorRef(c.fill.as_ref().and_then(|f| f.color).unwrap_or(style.pen_color.0));
+                let fill_color = c
+                    .fill
+                    .as_ref()
+                    .and_then(|f| f.color.as_ref())
+                    .map_or(style.pen_color, |c| c.resolve(&look.figure_colors));
                 let bar = Style {
                     thickness: if c.has_line() {
                         style.thickness
@@ -3379,13 +3431,13 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
 /// `s` with the style values that are given.
 fn restyle(
     mut s: Style,
-    pen: Option<i32>,
+    pen: Option<Color>,
     thickness: Option<rustfig_model::LineWidth>,
     line: Option<&str>,
     style_val: Option<f64>,
 ) -> Style {
     if let Some(c) = pen {
-        s.pen_color = ColorRef(c.clamp(-1, rustfig_model::LAST_USER_COLOR));
+        s.pen_color = c;
     }
     if let Some(t) = thickness {
         s.thickness = t;
@@ -3702,7 +3754,8 @@ mod tests {
         };
         let look = PlotLook {
             curve: Style::default(),
-            text_color: ColorRef::BLACK,
+            figure_colors: Vec::new(),
+            text_color: Color::BLACK,
             font: 0,
             font_size: 12.0,
             postscript: true,
@@ -3910,7 +3963,8 @@ mod tests {
     fn a_plot_has_a_total_work_budget() {
         let look = PlotLook {
             curve: Style::default(),
-            text_color: ColorRef::BLACK,
+            figure_colors: Vec::new(),
+            text_color: Color::BLACK,
             font: 0,
             font_size: 12.0,
             postscript: true,
@@ -3942,7 +3996,8 @@ mod tests {
     fn builds_a_compound() {
         let look = PlotLook {
             curve: Style::default(),
-            text_color: ColorRef::BLACK,
+            figure_colors: Vec::new(),
+            text_color: Color::BLACK,
             font: 0,
             font_size: 12.0,
             postscript: true,
@@ -3975,7 +4030,8 @@ mod tests {
     fn kinds(s: &PlotSpec) -> std::collections::BTreeMap<String, usize> {
         let look = PlotLook {
             curve: Style::default(),
-            text_color: ColorRef::BLACK,
+            figure_colors: Vec::new(),
+            text_color: Color::BLACK,
             font: 0,
             font_size: 12.0,
             postscript: true,

@@ -144,12 +144,12 @@ fn shapes_text_and_images_map_to_fig_objects() {
                     e.doc().rgb(p.style.fill_color),
                     rustfig_engine::model::Rgb::new(255, 0, 0)
                 );
-                assert_eq!(p.style.fill_color.0, 4, "red is the standard color 4");
+                assert_eq!(e.doc().rgb(p.style.fill_color).to_hex(), "#ff0000", "red");
                 assert_eq!(p.style.area_fill, 20);
             }
             ObjectKind::Polyline(p) if p.kind == PolyKind::Polyline => {
                 assert_eq!(p.style.line, rustfig_engine::model::LineKind::Dashed);
-                assert_eq!(p.style.pen_color.0, 1, "blue is 1");
+                assert_eq!(e.doc().rgb(p.style.pen_color).to_hex(), "#0000ff", "blue");
                 assert_eq!(p.points.len(), 3);
             }
             _ => {}

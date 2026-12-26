@@ -856,40 +856,15 @@ fn list_dir(e: &mut Engine, p: &Value) -> CmdResult {
     Ok(json!({"dir": l.dir, "dirs": l.dirs, "files": l.files}))
 }
 
-/// The objects of `other` with its user colors mapped into the document
-/// (shared by Merge and the clipboard's Paste).
+/// The objects of `other` with its figure colors taken into the document
+/// by name (shared by Merge and the clipboard's Paste): a name the figure
+/// lacks is added, one it has with another value gets a new name.
 pub(crate) fn mapped_objects(e: &mut Engine, other: Document) -> Vec<rustfig_model::Object> {
-    // Map user colors of the merged document into this one.
-    let mut map = std::collections::BTreeMap::new();
-    for c in &other.colors {
-        let n = e
-            .doc_mut()
-            .color_for_rgb(c.rgb)
-            .map(|r| r.0)
-            .unwrap_or(rustfig_model::ColorRef::BLACK.0);
-        map.insert(c.number, n);
+    let mut objects: Vec<rustfig_model::Object> = other.objects.iter().map(|o| (**o).clone()).collect();
+    let doc = e.doc_mut();
+    for o in &mut objects {
+        o.map_colors(&mut |c| *c = doc.adopt_color(&other, *c));
     }
-    fn remap(objs: &mut [rustfig_model::Object], map: &std::collections::BTreeMap<i32, i32>) {
-        for o in objs {
-            let m = |c: &mut rustfig_model::ColorRef| {
-                if let Some(n) = map.get(&c.0) {
-                    c.0 = *n;
-                }
-            };
-            match &mut o.kind {
-                ObjectKind::Text(t) => m(&mut t.color),
-                ObjectKind::Compound(c) => remap(&mut c.objects, map),
-                _ => {
-                    if let Some(s) = o.style_mut() {
-                        m(&mut s.pen_color);
-                        m(&mut s.fill_color);
-                    }
-                }
-            }
-        }
-    }
-    let mut objects: Vec<rustfig_model::Object> = other.objects.into_iter().map(Arc::unwrap_or_clone).collect();
-    remap(&mut objects, &map);
     objects
 }
 
@@ -1041,6 +1016,13 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
         (Some(o), Some(n)) => rebase_fn(o, n),
         _ => None,
     };
+    // Fig 3.2 holds 512 colors besides the standard ones: the rest take
+    // the nearest (V3).
+    let merged = if format == FileFormat::Fig {
+        rustfig_format::fig_colors::FigColorTable::new(&*scope_doc(e, p)?).merged
+    } else {
+        0
+    };
     let text = match &rebase {
         Some(f) => {
             let mut doc = scope_doc(e, p)?.into_owned();
@@ -1105,9 +1087,18 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
     // The save itself stands whatever the automatic export does (E15).
     let export_error = export_after_save(e, &path, part);
     if export_error.is_none() && e.doc().export_on_save.is_none() {
-        e.set_status(format!("Saved {path}"));
+        if merged > 0 {
+            e.set_status(format!(
+                "Saved {path}: {merged} colors past Fig 3.2's 512 took the nearest one"
+            ));
+        } else {
+            e.set_status(format!("Saved {path}"));
+        }
     }
     let mut result = json!({ "path": path });
+    if merged > 0 {
+        result["colors_merged"] = json!(merged);
+    }
     if let Some(error) = export_error {
         result["export_on_save_error"] = json!(error);
     }

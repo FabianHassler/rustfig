@@ -465,8 +465,8 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         "app.colors" => {
             let current = p
                 .get("color")
-                .and_then(Value::as_i64)
-                .and_then(|c| i32::try_from(c).ok())
+                .and_then(Value::as_str)
+                .and_then(|t| app.engine.doc().parse_color(t))
                 .unwrap_or(app.engine.indicator.pen_color);
             crate::color_dialog::open(app, current);
         }

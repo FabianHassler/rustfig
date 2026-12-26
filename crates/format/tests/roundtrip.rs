@@ -183,7 +183,10 @@ fn header_without_centring_line() {
     let doc = rustfig_format::read_fig(src.as_bytes()).unwrap();
     assert!(doc.settings.center);
     assert_eq!(doc.settings.units, rustfig_model::Units::Metric);
-    assert_eq!(doc.settings.transparent_color, 0);
+    assert_eq!(
+        doc.settings.transparent_color,
+        rustfig_model::Transparent::Color(rustfig_model::Color::BLACK)
+    );
     assert_eq!(doc.objects.len(), 1);
     let flush = src.replace("Portrait\n", "Portrait\nFlush left\n");
     assert!(!rustfig_format::read_fig(flush.as_bytes()).unwrap().settings.center);
@@ -403,4 +406,43 @@ fn more_than_a_thousand_deep_depths_keep_their_order() {
     let back = depths_by_y(&read_fig(write_fig(&doc).as_bytes()).unwrap());
     assert!(back.windows(2).all(|w| w[0] <= w[1]));
     assert_eq!((back[0], back[n - 1]), (0, 999));
+}
+
+/// Colors survive a Fig 3.2 save and reopening (V3): figure colors keep
+/// their names, plain values stay plain, built-in grays stay built-in, and
+/// xfig reads the file (user colors 32 and up).
+#[test]
+fn colors_by_name_survive_fig32() {
+    use rustfig_model::{Color, Rgb};
+    let mut doc = lines_at(4, |_| 50);
+    let signal = doc.define_color("signal", Rgb::new(0xc1, 0x12, 0x1f)).unwrap();
+    let pens = [
+        signal,
+        Color::Value(Rgb::new(1, 2, 3)),
+        Color::builtin("gray50").unwrap(),
+        Color::standard(4).unwrap(),
+    ];
+    for (o, c) in doc.objects.iter_mut().zip(pens) {
+        std::sync::Arc::make_mut(o).style_mut().unwrap().pen_color = c;
+    }
+    let text = write_fig(&doc);
+    assert!(
+        text.contains("\n0 32 #c1121f\n") && text.contains("# RustFigColor 32 signal\n"),
+        "{text}"
+    );
+    let back = read_fig(text.as_bytes()).unwrap();
+    assert!(back.comments.is_empty(), "{:?}", back.comments);
+    assert_eq!(back.colors.len(), 1);
+    assert_eq!(back.colors[0].name, "signal");
+    let mut got: Vec<(i64, String)> = back
+        .objects
+        .iter()
+        .map(|o| {
+            let ObjectKind::Polyline(p) = &o.kind else { panic!() };
+            (p.points[0].y.round() as i64, back.color_name(p.style.pen_color))
+        })
+        .collect();
+    got.sort();
+    let names: Vec<&str> = got.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(names, ["signal", "#010203", "gray50", "red"]);
 }

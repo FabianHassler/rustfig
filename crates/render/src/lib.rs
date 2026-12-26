@@ -213,7 +213,7 @@ use fig2dev::scene::build::{Builder, TextOptions};
 use fig2dev::scene::picture_prims;
 use rustfig_format::bridge::FigObject;
 use rustfig_geom::{ArrowSpec, Point, Rect, Seg};
-use rustfig_model::{Arrow, ColorRef, Document, Object, ObjectKind, PolyKind};
+use rustfig_model::{Arrow, Color, Document, Object, ObjectKind, PolyKind};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -335,11 +335,12 @@ fn sorted_leaves<'a>(doc: &'a Document, opts: &SceneOptions) -> Vec<(&'a Object,
 fn leaf_prims(doc: &Document, leaves: &[(&Object, bool)], opts: &SceneOptions) -> Vec<Prim> {
     let mut prims = Vec::with_capacity(leaves.len());
     // fig2dev's builder draws the shapes (DD4): the figure's context, once per run of leaves.
-    let mut ctx = rustfig_format::bridge::context(doc);
+    let colors = rustfig_format::fig_colors::FigColorTable::new(doc);
+    let mut ctx = rustfig_format::bridge::context_with(doc, &colors);
     let mut builder = Builder::new(&ctx, TextOptions::default());
     for &(o, gray) in leaves {
         let first = prims.len();
-        object_prims(doc, o, opts, &mut ctx, &mut builder, &mut prims);
+        object_prims(doc, o, opts, (&mut ctx, &colors), &mut builder, &mut prims);
         if gray {
             if let Some(new) = prims.get_mut(first..) {
                 new.iter_mut().for_each(Prim::gray_out);
@@ -349,7 +350,7 @@ fn leaf_prims(doc: &Document, leaves: &[(&Object, bool)], opts: &SceneOptions) -
     prims
 }
 
-fn color(doc: &Document, c: ColorRef) -> Rgba {
+fn color(doc: &Document, c: Color) -> Rgba {
     Rgba::opaque(doc.rgb(c))
 }
 
@@ -470,7 +471,7 @@ fn object_prims(
     doc: &Document,
     o: &Object,
     opts: &SceneOptions,
-    ctx: &mut fig2dev::Ctx,
+    (ctx, colors): (&mut fig2dev::Ctx, &rustfig_format::fig_colors::FigColorTable),
     builder: &mut Builder,
     out: &mut Vec<Prim>,
 ) {
@@ -537,7 +538,7 @@ fn object_prims(
             // Lines, splines, arcs and ellipses as the exports draw them: through the bridge to
             // fig2dev's objects and its scene builder, the one implementation of arrowheads,
             // clipping, fills, patterns and line styles.
-            match &rustfig_format::bridge::object_to_fig2dev(o, ctx) {
+            match &rustfig_format::bridge::object_to_fig2dev_with(o, ctx, colors) {
                 FigObject::Line(l) => builder.line(ctx, l),
                 FigObject::Spline(sp) => builder.spline(ctx, sp),
                 FigObject::Arc(a) => builder.arc(ctx, a),
@@ -714,7 +715,7 @@ mod tests {
             let y = f64::from(i / 80) * 150.0;
             let mut style = Style::default();
             style.area_fill = [-1, 20, 41, 45, 50, 62][(i % 6) as usize]; // none, tint, patterns
-            style.fill_color = ColorRef::BLACK;
+            style.fill_color = Color::BLACK;
             style.thickness = rustfig_model::LineWidth::whole(1 + i % 3);
             let p = Polyline::new(
                 rustfig_model::PolyKind::Box,
@@ -792,7 +793,7 @@ mod tests {
         let mut doc = Document::new();
         doc.objects.push(std::sync::Arc::new(Object::new(ObjectKind::Text(Text {
             justify: Justify::Left,
-            color: ColorRef::BLACK,
+            color: Color::BLACK,
             depth: 50,
             pen_style: -1,
             font: 0,
@@ -830,7 +831,7 @@ mod tests {
         front.depth = 10;
         let mut back = Style::default();
         back.depth = 90;
-        back.pen_color = ColorRef(4);
+        back.pen_color = Color::xfig(4);
         doc.objects
             .push(std::sync::Arc::new(Object::new(ObjectKind::Polyline(Polyline::rect(
                 front,
@@ -854,7 +855,7 @@ mod tests {
     fn rect_at(depth: i32, pen: i32, x: f64) -> Object {
         let mut st = Style::default();
         st.depth = depth;
-        st.pen_color = ColorRef(pen);
+        st.pen_color = Color::xfig(pen as u32);
         Object::new(ObjectKind::Polyline(Polyline::rect(
             st,
             Point::new(x, 0.0),
@@ -881,7 +882,7 @@ mod tests {
         doc.objects.push(std::sync::Arc::new(rect_at(50, 4, 0.0))); // red line
         let mut st = Style::default();
         st.depth = 50;
-        st.pen_color = ColorRef(1); // blue arc
+        st.pen_color = Color::xfig(1); // blue arc
         let arc = FigArc::through(
             st,
             Point::new(0.0, 0.0),
@@ -935,7 +936,7 @@ mod tests {
         let mut doc = Document::new();
         let mut st = Style::default();
         st.depth = 30;
-        st.pen_color = ColorRef(4);
+        st.pen_color = Color::xfig(4);
         doc.objects
             .push(std::sync::Arc::new(Object::new(ObjectKind::Polyline(Polyline::rect(
                 st,

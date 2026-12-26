@@ -3,7 +3,7 @@
 
 use rustfig_engine::Engine;
 use rustfig_geom::{Point, Rect};
-use rustfig_model::{ColorRef, Object, ObjectKind, PolyKind, Text};
+use rustfig_model::{Color, Object, ObjectKind, PolyKind, Text};
 use serde_json::{json, Value};
 
 fn texts(o: &Object, out: &mut Vec<Text>) {
@@ -89,7 +89,7 @@ fn indicator_anchor_and_box_are_the_defaults() {
     };
     assert_eq!(b.kind, PolyKind::Box);
     assert_eq!(b.style.depth, t.depth + 1);
-    assert_eq!(b.style.fill_color, ColorRef(6));
+    assert_eq!(b.style.fill_color, Color::xfig(6));
     assert_eq!(b.style.area_fill, 20);
     // The box is the text's box plus the margin, and the top anchor puts the text's top at the point.
     let tb = bbox(t);

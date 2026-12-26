@@ -1637,10 +1637,9 @@ mod tests {
         // Nothing changed, or the colors: the whole raster.
         assert_eq!(changed_region(&after, &after, &opts, t, w, h), None);
         let mut recolored = after.clone();
-        recolored.colors.push(rustfig_model::UserColor {
-            number: 32,
-            rgb: rustfig_model::Rgb { r: 1, g: 2, b: 3 },
-        });
+        recolored
+            .define_color("c32", rustfig_model::Rgb { r: 1, g: 2, b: 3 })
+            .unwrap();
         assert_eq!(changed_region(&after, &recolored, &opts, t, w, h), None);
     }
 

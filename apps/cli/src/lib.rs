@@ -17,11 +17,11 @@ const USAGE: &str = "usage:
         file and the flags, never on your settings: the Export panel's defaults
         (as File > Export with Reset to xfig defaults), the figure's own LaTeX
         preamble, TeX from the PATH (--tex names a program). Flags set a panel row:
-          --border N (points; pixels for bitmaps)   --background N|none|#rrggbb
+          --border N (points; pixels for bitmaps)   --background NAME|N|none|#rrggbb
           --grid MINOR[:MAJOR] (1/4, 10, None)      --preview none|ascii|color|mono
           --page-mode | --no-page-mode              --offset X,Y (each in, cm or fig)
           --overlap | --no-overlap                  --dpi N   --smoothing none|some|more
-          --quality N   --transparent N|none|background|#rrggbb
+          --quality N   --transparent NAME|N|none|background|#rrggbb
           --embed | --no-embed   --latex | --no-latex (typeset LaTeX texts with TeX)
           --hpgl-font, --hpgl-pcl (and --no-...)    --asy-splines guide|hobby|exact
         formats LANG lists the flags a language takes. --option passes one of
@@ -134,12 +134,21 @@ fn number(flag: &str, v: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("{flag} needs a number, not {v:?}"))
 }
 
-fn color_number(flag: &str, v: &str) -> Result<i64, String> {
-    v.trim()
-        .parse::<i64>()
-        .ok()
-        .filter(|n| (0..=2047).contains(n))
-        .ok_or_else(|| format!("{flag} needs a color number (0-31 or a user color), none or #rrggbb, not {v:?}"))
+/// A color flag's value as the panel reads it: a color name (one of the
+/// figure's or a built-in one), or xfig's number 0-31.
+fn color_number(flag: &str, v: &str) -> Result<serde_json::Value, String> {
+    let v = v.trim();
+    if let Ok(n) = v.parse::<i64>() {
+        return if (0..=31).contains(&n) {
+            Ok(json!(n))
+        } else {
+            Err(format!("{flag} needs a color name, 0-31, none or #rrggbb, not {v:?}"))
+        };
+    }
+    if v.is_empty() || v.len() > 128 {
+        return Err(format!("{flag} needs a color name, 0-31, none or #rrggbb"));
+    }
+    Ok(json!(v))
 }
 
 /// An offset with its unit (`1.5`, `2cm`, `600fig`): the panel's value and
@@ -179,7 +188,7 @@ fn panel_overrides(args: &[String]) -> Result<(JsonMap, JsonMap), String> {
         };
         match flag {
             "--border" => set("border", json!(number(flag, v)?)),
-            "--background" if v.eq_ignore_ascii_case("none") => set("background", json!(-1)),
+            "--background" if v.eq_ignore_ascii_case("none") => set("background", Value::Null),
             "--background" if v.starts_with('#') => {
                 direct.insert("background".into(), json!(v));
             }
@@ -437,10 +446,10 @@ fn synthetic(n: usize) -> Document {
         let y = (i / cols) as f64 * 300.0;
         let mut s = Style::default();
         s.depth = (i % 100) as i32;
-        s.pen_color = rustfig_model::ColorRef((i % 32) as i32);
+        s.pen_color = rustfig_model::Color::xfig((i % 32) as u32);
         if i % 3 == 0 {
             s.area_fill = 20;
-            s.fill_color = rustfig_model::ColorRef(((i + 5) % 32) as i32);
+            s.fill_color = rustfig_model::Color::xfig(((i + 5) % 32) as u32);
         }
         let kind = match i % 5 {
             0 => ObjectKind::Polyline(Polyline::rect(s, Point::new(x, y), Point::new(x + 200.0, y + 150.0))),

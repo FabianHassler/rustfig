@@ -74,7 +74,7 @@ fn update_keeps_curve_styles_it_does_not_change() {
     assert!(r["warnings"].to_string().contains("bogus"), "{r}");
     let g = e.execute("plot.get", &json!({"id": id})).unwrap();
     let c = &g["spec"]["curves"];
-    assert_eq!(c[0]["pen_color"], 4);
+    assert_eq!(c[0]["pen_color"], "red");
     assert_eq!(c[0]["line"], "dashed");
     assert_eq!(c[0]["style_val"], 6.0);
     assert_eq!(c[0]["expr"], "x");

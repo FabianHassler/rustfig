@@ -10,7 +10,7 @@ use crate::theme::Tokens;
 use crate::App;
 use egui::{pos2, vec2, Color32, Painter, Pos2, Rect, Sense, Stroke, Ui};
 use rustfig_engine::{arrow_choice, arrow_choice_of, AngleGeom, Indicator, LinkMode, SnapMode, ToolKind, UpdateFlag};
-use rustfig_model::{area_fill_color, CapStyle, ColorRef, Document, JoinStyle, Justify, LineKind, Rgb};
+use rustfig_model::{area_fill_color, CapStyle, Color, Document, JoinStyle, Justify, LineKind, Rgb};
 use serde_json::{json, Value};
 
 /// The attribute buttons, in xfig's order (`ind_switches` in `w_indpanel.c`).
@@ -578,29 +578,47 @@ fn grid_unit(app: &App) -> rustfig_engine::GridUnit {
     rustfig_engine::GridUnit::named(units(app), &app.engine.unit_scale)
 }
 
-/// Colors offered: Default, the 32 standard colors, then user colors.
-pub(crate) fn colors(doc: &Document) -> Vec<i32> {
-    let mut v: Vec<i32> = (-1..32).collect();
-    v.extend(doc.colors.iter().map(|c| c.number));
+/// Colors offered: the built-in ones (xfig's 32 and three grays), then the
+/// drawing's own, by name (V3).
+pub(crate) fn colors(doc: &Document) -> Vec<Color> {
+    let mut v: Vec<Color> = (0..rustfig_model::BUILTIN_COLOR_COUNT)
+        .filter_map(|i| u32::try_from(i).ok())
+        .map(|i| Color::Named(rustfig_model::ColorId(i)))
+        .collect();
+    v.extend(doc.colors.iter().map(|c| Color::Named(c.id)));
     v
 }
 
-pub(crate) fn color_name(c: i32) -> String {
-    if c < 0 {
-        "Default".to_string()
-    } else if let Some(n) = usize::try_from(c)
-        .ok()
-        .and_then(|i| rustfig_model::STANDARD_COLOR_NAMES.get(i))
-    {
-        (*n).to_string()
-    } else {
-        format!("User {c}")
-    }
+/// A color's name as the panels show it: its name, or `#rrggbb`.
+pub(crate) fn color_name(doc: &Document, c: Color) -> String {
+    doc.color_name(c)
 }
 
-pub(crate) fn color32(doc: &Document, c: i32) -> Color32 {
-    let rgb = doc.rgb(ColorRef(c));
+pub(crate) fn color32(doc: &Document, c: Color) -> Color32 {
+    let rgb = doc.rgb(c);
     Color32::from_rgb(rgb.r, rgb.g, rgb.b)
+}
+
+/// A favorite color (the preferences' list) for a drawing: the drawing's
+/// color of that name when it has the same value, else a new color of the
+/// drawing under the name when it is free and a valid name, else the value.
+pub(crate) fn favorite_color(app: &mut App, name: &str, hex: &str) -> String {
+    let doc = app.engine.doc();
+    let rgb = rustfig_model::Rgb::from_hex(hex);
+    if let Some(f) = doc.colors.iter().find(|f| f.name == name) {
+        return if Some(f.rgb) == rgb {
+            name.to_string()
+        } else {
+            hex.to_string()
+        };
+    }
+    if rustfig_model::valid_color_name(name)
+        && Color::builtin(name).is_none()
+        && app.run("color.define", json!({ "name": name, "rgb": hex })).is_some()
+    {
+        return name.to_string();
+    }
+    hex.to_string()
 }
 
 /// xfig's arrow type choices: type 0, then types 1–14 hollow and filled
@@ -688,8 +706,8 @@ fn value_text(app: &App, a: Attr) -> String {
         Attr::DimLine => "settings".to_string(),
         Attr::VAlign => ind.align_v.clone(),
         Attr::HAlign => ind.align_h.clone(),
-        Attr::PenColor => color_name(ind.pen_color),
-        Attr::FillColor => color_name(ind.fill_color),
+        Attr::PenColor => color_name(app.engine.doc(), ind.pen_color),
+        Attr::FillColor => color_name(app.engine.doc(), ind.fill_color),
         Attr::FillStyle => match ind.area_fill {
             -1 => "none".into(),
             f @ 0..=20 => format!("shade {f}"),
@@ -827,13 +845,13 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             };
             if let Some(c) = cycle(&colors(app.engine.doc()), cur, dir) {
                 let mut m = serde_json::Map::new();
-                m.insert(field.into(), json!(c));
+                m.insert(field.into(), json!(app.engine.doc().color_name(c)));
                 set(app, Value::Object(m));
             }
         }
         // xfig darkens and lightens the fill one step at a time.
         Attr::FillStyle => {
-            let plain = matches!(ind.fill_color, -1 | 0 | 7);
+            let plain = ind.fill_color.is_xfig_black() || ind.fill_color.is_xfig_white();
             set(app, json!({"area_fill": step_fill(ind.area_fill, plain, dir)}));
         }
         Attr::ArcType => set(app, json!({"pie_arc": !ind.pie_arc})),
@@ -1427,7 +1445,7 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
             p.text(
                 button.left_top() + vec2(4.0, 17.0),
                 egui::Align2::LEFT_TOP,
-                color_name(c),
+                color_name(doc, c),
                 small,
                 ink,
             );
@@ -1455,7 +1473,7 @@ fn fill_swatch(
     p: &Painter,
     r: Rect,
     doc: &Document,
-    (pen_color, fill_color): (i32, i32),
+    (pen_color, fill_color): (Color, Color),
     area_fill: i32,
     ink: Color32,
     tk: &Tokens,
@@ -1472,19 +1490,19 @@ fn fill_swatch(
             );
         }
         f @ 0..=40 => {
-            let base = doc.rgb(ColorRef(fill_color));
-            let rgb = area_fill_color(base, fill_color < 1, fill_color == 7, f).unwrap_or(base);
+            let base = doc.rgb(fill_color);
+            let rgb = area_fill_color(base, fill_color.is_xfig_black(), fill_color.is_xfig_white(), f).unwrap_or(base);
             p.rect_filled(r, 0.0, Color32::from_rgb(rgb.r, rgb.g, rgb.b));
         }
         kind => {
-            let bg: Rgb = doc.rgb(ColorRef(fill_color));
+            let bg: Rgb = doc.rgb(fill_color);
             p.rect_filled(r, 0.0, Color32::from_rgb(bg.r, bg.g, bg.b));
             if let Some(t) = rustfig_render::pattern::tile(kind) {
                 // Pattern space has y up; 0.7 points per pattern unit keeps
                 // the lines of the dense patterns apart.
                 let (tw, th) = (t.width.max(1.0), t.height.max(1.0));
                 let s = 0.7;
-                let pen = doc.rgb(ColorRef(pen_color.max(0)));
+                let pen = doc.rgb(pen_color);
                 let pen = Color32::from_rgb(pen.r, pen.g, pen.b);
                 let painter = p.with_clip_rect(r);
                 let ny = (f64::from(r.height()) / (th * s)).ceil() as i32 + 1;
@@ -1547,7 +1565,7 @@ fn cell(ui: &mut Ui, size: egui::Vec2, selected: bool, name: &str, paint: impl F
 pub(crate) fn fill_choices_grid(
     ui: &mut Ui,
     doc: &Document,
-    (pen, fill): (i32, i32),
+    (pen, fill): (Color, Color),
     current: i32,
     tk: &Tokens,
 ) -> Option<i32> {
@@ -1555,7 +1573,7 @@ pub(crate) fn fill_choices_grid(
     let ink = ui.visuals().text_color();
     ui.label("Fill Style");
     egui::Grid::new("fill_shades").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
-        let plain = matches!(fill, -1 | 0 | 7);
+        let plain = fill.is_xfig_black() || fill.is_xfig_white();
         for (i, f) in (-1..=40).filter(|f| !(plain && (21..=40).contains(f))).enumerate() {
             let name = if f < 0 { "none".to_string() } else { format!("{f}") };
             if cell(ui, vec2(32.0, 32.0), current == f, &name, |p, r| {
@@ -1596,7 +1614,7 @@ pub(crate) fn fill_choices_grid(
 
 /// The edit panel's fill style: a button showing the current fill that opens
 /// the indicator's choice panel, and xfig's words for it beside it.
-pub(crate) fn fill_menu(ui: &mut Ui, doc: &Document, (pen, fill): (i32, i32), current: i32) -> Option<i32> {
+pub(crate) fn fill_menu(ui: &mut Ui, doc: &Document, (pen, fill): (Color, Color), current: i32) -> Option<i32> {
     let tk = Tokens::for_dark(ui.visuals().dark_mode);
     let mut chosen = None;
     ui.horizontal(|ui| {
@@ -1727,27 +1745,19 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 ind.fill_color
             };
             let doc_colors = colors(app.engine.doc());
-            let mut chosen = None;
+            let mut chosen: Option<String> = None;
             egui::Grid::new(("colors", field))
                 .spacing(vec2(2.0, 2.0))
                 .show(ui, |ui| {
                     let muted = crate::theme::Tokens::for_dark(ui.visuals().dark_mode).muted;
                     for (i, c) in doc_colors.iter().enumerate() {
                         let col = color32(app.engine.doc(), *c);
-                        let name = color_name(*c);
+                        let name = color_name(app.engine.doc(), *c);
                         if cell(ui, vec2(34.0, 20.0), *c == cur, &name, |p, r| {
                             p.rect_filled(r, 1.0, col);
-                            if *c < 0 {
-                                p.text(
-                                    r.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    "Def",
-                                    egui::FontId::proportional(9.0),
-                                    muted,
-                                );
-                            }
+                            p.rect_stroke(r, 1.0, Stroke::new(1.0_f32, muted), egui::StrokeKind::Inside);
                         }) {
-                            chosen = Some(*c);
+                            chosen = Some(name);
                         }
                         if i % 7 == 6 {
                             ui.end_row();
@@ -1767,12 +1777,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                             if cell(ui, vec2(34.0, 20.0), false, &uc.name, |p, r| {
                                 p.rect_filled(r, 1.0, col);
                             }) {
-                                if let Some(r) = app.run("color.add", json!({ "rgb": uc.rgb })) {
-                                    chosen = r
-                                        .get("color")
-                                        .and_then(Value::as_i64)
-                                        .and_then(|c| i32::try_from(c).ok());
-                                }
+                                chosen = Some(favorite_color(app, &uc.name, &uc.rgb));
                             }
                             if i % 7 == 6 {
                                 ui.end_row();
@@ -1798,12 +1803,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                         if cell(ui, vec2(22.0, 20.0), false, &format!("Recent {hex}"), |p, r| {
                             p.rect_filled(r, 1.0, col);
                         }) {
-                            if let Some(r) = app.run("color.add", json!({ "rgb": hex })) {
-                                chosen = r
-                                    .get("color")
-                                    .and_then(Value::as_i64)
-                                    .and_then(|c| i32::try_from(c).ok());
-                            }
+                            chosen = Some(hex);
                         }
                     }
                 });

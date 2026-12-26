@@ -47,7 +47,8 @@ fn round_trip(doc: &Document) -> Document {
 fn out_of_range_values_are_written_inside_the_readers_ranges() {
     let mut doc = base();
     let n = count(&doc);
-    doc.settings.transparent_color = -10;
+    doc.settings.transparent_color =
+        rustfig_model::Transparent::Color(rustfig_model::Color::Named(rustfig_model::ColorId(999_999)));
     for o in &mut doc.objects {
         let o = std::sync::Arc::make_mut(o);
         match &mut o.kind {

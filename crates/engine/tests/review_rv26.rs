@@ -89,17 +89,15 @@ fn prefs_get_and_user_colors() {
         .contains("123456"));
 }
 
-/// Only the user colors no object uses go; the others keep their numbers.
+/// Only the figure colors no object uses go.
 #[test]
 fn unused_colors_are_removed() {
     let mut e = Engine::new();
-    let used = e.execute("color.add", &json!({"rgb": "#102030"})).unwrap()["color"]
-        .as_i64()
+    let used = "used";
+    e.execute("color.define", &json!({"name": used, "rgb": "#102030"}))
         .unwrap();
-    let unused = e.execute("color.add", &json!({"rgb": "#405060"})).unwrap()["color"]
-        .as_i64()
+    e.execute("color.define", &json!({"name": "unused", "rgb": "#405060"}))
         .unwrap();
-    assert_ne!(used, unused);
     e.execute(
         "shape.rectangle",
         &json!({"x": 0, "y": 0, "width": 1200, "height": 600, "pen_color": used}),
@@ -107,8 +105,8 @@ fn unused_colors_are_removed() {
     .unwrap();
     let r = e.execute("color.remove_unused", &json!({})).unwrap();
     assert_eq!(r["removed"], 1, "{r}");
-    let numbers: Vec<i64> = e.doc().colors.iter().map(|c| i64::from(c.number)).collect();
-    assert_eq!(numbers, vec![used]);
+    let names: Vec<&str> = e.doc().colors.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, vec![used]);
     e.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(e.doc().colors.len(), 2, "undo gives the color back");
 }

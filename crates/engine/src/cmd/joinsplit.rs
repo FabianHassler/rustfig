@@ -305,6 +305,7 @@ fn join(e: &mut Engine, p: &Value) -> CmdResult {
 }
 
 /// What a cut produces.
+#[allow(clippy::large_enum_variant)] // short-lived: the result of one cut
 pub(crate) enum Cut {
     /// One object (a polygon, box or closed spline opened).
     One(ObjectKind),

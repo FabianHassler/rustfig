@@ -177,7 +177,6 @@ fn rect_round_rect_circle_ellipse_and_path() {
         e.doc().rgb(b.style.fill_color),
         rustfig_engine::model::Rgb::new(255, 0, 0)
     );
-    assert_eq!(b.style.fill_color.0, 4, "standard red");
     assert_eq!(b.style.area_fill, 20);
     assert_eq!(b.style.thickness, rustfig_model::LineWidth::whole(0), "no stroke");
     assert_eq!((b.points[0].x, b.points[0].y), (125.0, 125.0));
@@ -187,7 +186,7 @@ fn rect_round_rect_circle_ellipse_and_path() {
     };
     assert_eq!(rb.kind, PolyKind::ArcBox);
     assert_eq!(rb.radius, 5, "6 px = 75 units = 5/80 inch");
-    assert_eq!(rb.style.pen_color.0, 1, "blue");
+    assert_eq!(e.doc().rgb(rb.style.pen_color).to_hex(), "#0000ff", "blue");
     assert_eq!(rb.style.area_fill, -1);
     assert!(rb.style.thickness.rounded() >= 2);
     let ObjectKind::Ellipse(c) = &o[2].kind else {

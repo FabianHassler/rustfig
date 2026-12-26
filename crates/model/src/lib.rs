@@ -5,9 +5,11 @@
 //! fields, stable object ids and geometry helpers. It knows nothing about
 //! files, rendering or the UI.
 
+mod color;
 mod geometry;
 mod object;
 
+pub use color::*;
 pub use figbase::color::{area_fill_color, x_color, x_color_names, Rgb, STANDARD_COLORS, STANDARD_COLOR_NAMES};
 pub use geometry::{arc_geom, flatten_object, FlatPath};
 pub use object::*;
@@ -113,8 +115,8 @@ pub struct DocSettings {
     /// Export and print magnification in percent.
     pub magnification: f64,
     pub multiple_pages: bool,
-    /// Transparent color for GIF export (-3 background, -2 none, -1 default, or a color number).
-    pub transparent_color: i32,
+    /// The color GIF export makes transparent.
+    pub transparent_color: Transparent,
 }
 
 impl Default for DocSettings {
@@ -126,7 +128,7 @@ impl Default for DocSettings {
             paper: PaperSize::LETTER,
             magnification: 100.0,
             multiple_pages: false,
-            transparent_color: -2,
+            transparent_color: Transparent::None,
         }
     }
 }
@@ -171,18 +173,6 @@ impl BoundingBox {
     }
 }
 
-/// A user-defined color (Fig color numbers 32–543).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UserColor {
-    pub number: i32,
-    pub rgb: Rgb,
-}
-
-/// First user color number.
-pub const FIRST_USER_COLOR: i32 = 32;
-/// Last user color number.
-pub const LAST_USER_COLOR: i32 = 543;
-
 /// A whole drawing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Document {
@@ -203,8 +193,9 @@ pub struct Document {
     /// `# RustFigBoundingBox x1 y1 x2 y2` comment line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bounding_box: Option<BoundingBox>,
+    /// The figure's own colors, by name (objects refer to them).
     #[serde(default)]
-    pub colors: Vec<UserColor>,
+    pub colors: Vec<FigureColor>,
     /// Top-level objects, shared so an undo snapshot copies pointers;
     /// change one through [`std::sync::Arc::make_mut`] (or [`Document::object_mut`]).
     pub objects: Vec<std::sync::Arc<Object>>,
@@ -278,34 +269,6 @@ impl Document {
                 self.reassign_ids(child);
             }
         }
-    }
-
-    /// RGB value of a color number (default/unknown colors are black).
-    pub fn rgb(&self, c: ColorRef) -> Rgb {
-        match c.0 {
-            n if (0..32).contains(&n) => STANDARD_COLORS.get(n as usize).copied().unwrap_or(Rgb::BLACK),
-            n if n >= FIRST_USER_COLOR => self
-                .colors
-                .iter()
-                .find(|u| u.number == n)
-                .map(|u| u.rgb)
-                .unwrap_or(Rgb::BLACK),
-            _ => Rgb::BLACK,
-        }
-    }
-
-    /// Find a color number for `rgb`, adding a user color if needed.
-    /// Returns `None` when all user color slots are taken.
-    pub fn color_for_rgb(&mut self, rgb: Rgb) -> Option<ColorRef> {
-        if let Some(i) = STANDARD_COLORS.iter().position(|c| *c == rgb) {
-            return Some(ColorRef(i as i32));
-        }
-        if let Some(u) = self.colors.iter().find(|u| u.rgb == rgb) {
-            return Some(ColorRef(u.number));
-        }
-        let number = (FIRST_USER_COLOR..=LAST_USER_COLOR).find(|n| !self.colors.iter().any(|u| u.number == *n))?;
-        self.colors.push(UserColor { number, rgb });
-        Some(ColorRef(number))
     }
 
     /// Top-level object with the given id.
@@ -481,37 +444,6 @@ impl Document {
         v
     }
 
-    /// Drop user colors no object refers to.
-    pub fn remove_unused_colors(&mut self) {
-        let used = self.used_colors();
-        self.colors.retain(|c| used.contains(&c.number));
-    }
-
-    /// Color numbers that some object uses (pen, fill, text).
-    pub fn used_colors(&self) -> std::collections::BTreeSet<i32> {
-        let mut used = std::collections::BTreeSet::new();
-        self.for_each_leaf(&mut |o| {
-            if let Some(s) = o.style() {
-                used.insert(s.pen_color.0);
-                used.insert(s.fill_color.0);
-            }
-            if let ObjectKind::Text(t) = &o.kind {
-                used.insert(t.color.0);
-            }
-        });
-        used
-    }
-
-    /// Add a user color in the lowest free slot, even when another slot
-    /// holds the same RGB (xfig's color editor "Add"). `None` when all
-    /// 512 slots are taken.
-    pub fn new_user_color(&mut self, rgb: Rgb) -> Option<ColorRef> {
-        let number = (FIRST_USER_COLOR..=LAST_USER_COLOR).find(|n| !self.colors.iter().any(|u| u.number == *n))?;
-        self.colors.push(UserColor { number, rgb });
-        self.colors.sort_by_key(|u| u.number);
-        Some(ColorRef(number))
-    }
-
     /// The page's width and height in Fig units, landscape swapped. Metric
     /// drawings count 450 units per cm, so a page is 2.54 × 450 units per
     /// inch there (xfig's `redraw_pageborder`, and `e_align.c` aligning to the page).
@@ -616,20 +548,6 @@ mod tests {
         let a = d.alloc_id();
         let b = d.alloc_id();
         assert_ne!(a, b);
-    }
-
-    #[test]
-    fn user_colors() {
-        let mut d = Document::new();
-        assert_eq!(d.color_for_rgb(Rgb::new(255, 0, 0)), Some(ColorRef(4)));
-        let c = d.color_for_rgb(Rgb::new(1, 2, 3)).unwrap();
-        assert_eq!(c, ColorRef(32));
-        assert_eq!(d.rgb(c), Rgb::new(1, 2, 3));
-        assert_eq!(d.color_for_rgb(Rgb::new(1, 2, 3)), Some(c));
-        for i in 0..600u32 {
-            let _ = d.color_for_rgb(Rgb::new((i % 256) as u8, (i / 256) as u8, 77));
-        }
-        assert!(d.colors.len() <= 512);
     }
 
     #[test]

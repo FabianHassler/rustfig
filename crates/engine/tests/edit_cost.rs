@@ -6,7 +6,7 @@
 
 use rustfig_engine::Engine;
 use rustfig_geom::Point;
-use rustfig_model::{ColorRef, Document, Justify, Object, ObjectKind, PolyKind, Polyline, Style, Text};
+use rustfig_model::{Color, Document, Justify, Object, ObjectKind, PolyKind, Polyline, Style, Text};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ fn large(n: usize) -> Document {
         let kind = if i % 10 == 0 {
             ObjectKind::Text(Text {
                 justify: Justify::Left,
-                color: ColorRef::BLACK,
+                color: Color::BLACK,
                 depth: 50,
                 pen_style: -1,
                 font: 0,

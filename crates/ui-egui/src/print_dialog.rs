@@ -12,7 +12,7 @@
 
 use crate::dialogs::{text_combo, GRID_INCH, GRID_MM};
 use crate::App;
-use rustfig_engine::export_panel::{figure_size, COLOR_NONE};
+use rustfig_engine::export_panel::figure_size;
 use rustfig_engine::print::{self, PrintSettings};
 use rustfig_model::{Orientation, PaperSize, Units};
 use serde_json::json;
@@ -187,10 +187,10 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
                                 ui,
                                 "print_background",
                                 doc,
-                                st.settings.background,
-                                &[(COLOR_NONE, "None")],
+                                st.settings.background.as_deref().unwrap_or("none"),
+                                &[("none", "None")],
                             ) {
-                                st.settings.background = c;
+                                st.settings.background = (c != "none").then_some(c);
                             }
                             ui.end_row();
                             ui.label("Grid");

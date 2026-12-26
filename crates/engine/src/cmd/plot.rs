@@ -7,7 +7,7 @@ use super::{always, num_or, opt_str, CmdResult, Command};
 use crate::plot::{self, PlotLook, PlotMode, PlotSpec};
 use crate::{Engine, EngineError, UiRequest};
 use rustfig_geom::{Point, Rect};
-use rustfig_model::{ColorRef, Object, ObjectId, ObjectKind};
+use rustfig_model::{Object, ObjectId, ObjectKind};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -55,7 +55,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Add plot",
             menu: "",
             shortcut: "",
-            params: "{\"x\"?: 0, \"y\"?: 0, \"width\"?: 4800, \"height\"?: 3000 (the frame, Fig units), plus the plot's parameters}  — draw a plot as one compound; returns {id, curves, points, markers, bars (bars, stems and error bar lines), warnings} (a curve outside the ranges: curves 0 and a warning; a curve leaving the y range is cut at the window). Parameters: mode \"function\" (y = f(x): \"expr\"; empty: only frame, ticks and labels, with xmin..ymax given) | \"parametric\" (\"xt\", \"yt\" in t; \"tmin\", \"tmax\") | \"data\" (\"file\" and 1-based columns \"xcol\" (0: row number), \"ycol\"; \"data\": the text itself instead of the file), \"xmin\" \"xmax\" \"ymin\" \"ymax\" (null: fit), \"samples\" (400, refined where the curve bends; no line across poles), \"frame\" (true: the box), \"xticks\" and \"yticks\" ({\"ticks\": true (marks), \"numbers\": true, \"manual\", \"first\", \"step\", \"count\", \"minor\", \"length\", \"dir\": in|out|both, \"format\", \"decimals\", \"scale\": power of ten the numbers are divided by (x10^n at the axis end; not on log axes), \"comma\": decimal comma, \"labels\": [[value, \"text\"]...] (own labels and categories: the ticks stand at these values, the texts as typed), \"rotate\": degrees counterclockwise}; ticks sit on the frame's edges even when the box is off), \"axes\": \"frame\" (ticks and numbers on the box's edges) | \"origin\" (axes crossing at (0, 0) or the nearest edge of the range, arrows and axis labels at the tips, ticks and numbers on one side; no box) | \"none\" (curves only; the old false turns frame, ticks and numbers off), \"axis_arrows\" (true: arrowheads of origin axes), \"grid\" (with \"grid_minor\": lines at the minor ticks too, \"grid_style\": dotted|dashed|solid for the major lines), \"log_x\", \"log_y\", \"xlabel\", \"ylabel\", \"latex\" (the axis labels are LaTeX text with the TeX flag), \"latex_numbers\" (the tick numbers too, in math mode: $-1.5$, $10^{3}$; both for all-LaTeX text). Expressions: + - * / ^, parentheses, pi, e, sin cos tan asin acos atan sinh cosh tanh exp ln log log10 log2 sqrt abs floor ceil sign heaviside gamma lgamma erf erfc j0 j1 y0 y1 i0 i1 k0 k1, atan2 min max pow(a,b) jn(n,x) yn(n,x) in(n,x) kn(n,x); several curves: \"curves\": [{the curve's source as above: \"expr\" | \"xt\", \"yt\", \"tmin\", \"tmax\" | \"file\", \"xcol\", \"ycol\" | \"data\" (text) | \"points\": [[x, y]...]; \"mode\"? (default from the source; also \"polar\" (\"expr\" = r in t or theta, tmin/tmax), \"implicit\" (\"expr\" = f(x,y) or an equation \"x^2+y^2=1\", marching squares over the ranges, default -10..10, \"samples\" cells per axis up to 300), \"derivative\"/\"integral\" (\"of\": number from 1 of an earlier curve), \"field\" (\"xt\", \"yt\" = P and Q in x, y; \"starts\": [[x, y]...] up to 60, \"field_steps\" each way (400), \"field_step\" length (1/100 of the window diagonal); RK4, linear axes)), \"samples\", \"pen_color\", \"thickness\", \"line\" (a line style or \"none\": markers only), \"style_val\", \"marker\": none|circle|square|triangle|diamond|cross|plus (at the data points or the samples), \"marker_size\" (Fig units, 75), \"marker_fill\" (true), \"fill\": {\"curve\": n (fill between this curve and curve n, from 1) | \"y\": baseline value (default 0, {} fills to the x axis), \"color\" (default the curve's), \"density\" (0-40, 20 full color)} (a polygon without outline behind the curves), \"style\": line|bar|stem (bars and stems rise from \"baseline\" (0); \"bar_width\": fraction of the x spacing (0.8); several bar curves stand side by side), \"yerr\": [error per point, or one for all] (data curves; kept in the figure) or \"yerr_col\" (column of \"file\" or \"data\"), \"err_cap\" (cap width in Fig units, 60)}] (at most 50; the ranges fit them all; inline data and points are kept in the figure, up to 20000 points, so plot.update redraws without them); a relative \"file\" is read from the figure's folder (as pictures; from the working directory when it is not there or the figure is not saved); \"depth\" (all parts), \"pen_color\", \"thickness\", \"line\", \"style_val\" (the curves' style where a curve sets none; colors as numbers or #rrggbb, #rgb, X11 names, as in shape.*), \"font_size\" (points, 6-72: the axis labels, the numbers 80% of it); the font comes from the indicator, and so do the font size, depth and style when not given; \"first\", \"step\" or \"count\" in the ticks make them manual unless \"manual\" is given",
+            params: "{\"x\"?: 0, \"y\"?: 0, \"width\"?: 4800, \"height\"?: 3000 (the frame, Fig units), plus the plot's parameters}  — draw a plot as one compound; returns {id, curves, points, markers, bars (bars, stems and error bar lines), warnings} (a curve outside the ranges: curves 0 and a warning; a curve leaving the y range is cut at the window). Parameters: mode \"function\" (y = f(x): \"expr\"; empty: only frame, ticks and labels, with xmin..ymax given) | \"parametric\" (\"xt\", \"yt\" in t; \"tmin\", \"tmax\") | \"data\" (\"file\" and 1-based columns \"xcol\" (0: row number), \"ycol\"; \"data\": the text itself instead of the file), \"xmin\" \"xmax\" \"ymin\" \"ymax\" (null: fit), \"samples\" (400, refined where the curve bends; no line across poles), \"frame\" (true: the box), \"xticks\" and \"yticks\" ({\"ticks\": true (marks), \"numbers\": true, \"manual\", \"first\", \"step\", \"count\", \"minor\", \"length\", \"dir\": in|out|both, \"format\", \"decimals\", \"scale\": power of ten the numbers are divided by (x10^n at the axis end; not on log axes), \"comma\": decimal comma, \"labels\": [[value, \"text\"]...] (own labels and categories: the ticks stand at these values, the texts as typed), \"rotate\": degrees counterclockwise}; ticks sit on the frame's edges even when the box is off), \"axes\": \"frame\" (ticks and numbers on the box's edges) | \"origin\" (axes crossing at (0, 0) or the nearest edge of the range, arrows and axis labels at the tips, ticks and numbers on one side; no box) | \"none\" (curves only; the old false turns frame, ticks and numbers off), \"axis_arrows\" (true: arrowheads of origin axes), \"grid\" (with \"grid_minor\": lines at the minor ticks too, \"grid_style\": dotted|dashed|solid for the major lines), \"log_x\", \"log_y\", \"xlabel\", \"ylabel\", \"latex\" (the axis labels are LaTeX text with the TeX flag), \"latex_numbers\" (the tick numbers too, in math mode: $-1.5$, $10^{3}$; both for all-LaTeX text). Expressions: + - * / ^, parentheses, pi, e, sin cos tan asin acos atan sinh cosh tanh exp ln log log10 log2 sqrt abs floor ceil sign heaviside gamma lgamma erf erfc j0 j1 y0 y1 i0 i1 k0 k1, atan2 min max pow(a,b) jn(n,x) yn(n,x) in(n,x) kn(n,x); several curves: \"curves\": [{the curve's source as above: \"expr\" | \"xt\", \"yt\", \"tmin\", \"tmax\" | \"file\", \"xcol\", \"ycol\" | \"data\" (text) | \"points\": [[x, y]...]; \"mode\"? (default from the source; also \"polar\" (\"expr\" = r in t or theta, tmin/tmax), \"implicit\" (\"expr\" = f(x,y) or an equation \"x^2+y^2=1\", marching squares over the ranges, default -10..10, \"samples\" cells per axis up to 300), \"derivative\"/\"integral\" (\"of\": number from 1 of an earlier curve), \"field\" (\"xt\", \"yt\" = P and Q in x, y; \"starts\": [[x, y]...] up to 60, \"field_steps\" each way (400), \"field_step\" length (1/100 of the window diagonal); RK4, linear axes)), \"samples\", \"pen_color\", \"thickness\", \"line\" (a line style or \"none\": markers only), \"style_val\", \"marker\": none|circle|square|triangle|diamond|cross|plus (at the data points or the samples), \"marker_size\" (Fig units, 75), \"marker_fill\" (true), \"fill\": {\"curve\": n (fill between this curve and curve n, from 1) | \"y\": baseline value (default 0, {} fills to the x axis), \"color\" (default the curve's), \"density\" (0-40, 20 full color)} (a polygon without outline behind the curves), \"style\": line|bar|stem (bars and stems rise from \"baseline\" (0); \"bar_width\": fraction of the x spacing (0.8); several bar curves stand side by side), \"yerr\": [error per point, or one for all] (data curves; kept in the figure) or \"yerr_col\" (column of \"file\" or \"data\"), \"err_cap\" (cap width in Fig units, 60)}] (at most 50; the ranges fit them all; inline data and points are kept in the figure, up to 20000 points, so plot.update redraws without them); a relative \"file\" is read from the figure's folder (as pictures; from the working directory when it is not there or the figure is not saved); \"depth\" (all parts), \"pen_color\", \"thickness\", \"line\", \"style_val\" (the curves' style where a curve sets none; colors as in shape.*: names of the figure's colors, built-in names, #rrggbb, #rgb, X11 names), \"font_size\" (points, 6-72: the axis labels, the numbers 80% of it); the font comes from the indicator, and so do the font size, depth and style when not given; \"first\", \"step\" or \"count\" in the ticks make them manual unless \"manual\" is given",
             mutates: true,
             enabled: always,
             run: add,
@@ -77,7 +77,8 @@ fn look(e: &Engine) -> PlotLook {
     let i = &e.indicator;
     PlotLook {
         curve: i.style(),
-        text_color: ColorRef(i.pen_color),
+        figure_colors: e.doc().colors.clone(),
+        text_color: i.pen_color,
         font: i.font,
         font_size: i.font_size,
         postscript: i.postscript,
@@ -197,20 +198,19 @@ fn read_spec_keys(p: &Value) {
     }
 }
 
-/// A color given as text (`#rrggbb`, `#rgb`, an X11 name) as its number, as
-/// the shape commands take it.
+/// A color given as the shape commands take it, as the text the plot keeps:
+/// its name, or `#rrggbb`.
 fn color_number(e: &mut Engine, v: &mut Value) -> Result<(), EngineError> {
-    if v.is_string() {
-        let c = super::shape::color_param(e, &json!({ "c": v.clone() }), "c")?;
-        if let Some(c) = c {
-            *v = json!(c);
+    if !v.is_null() {
+        if let Some(c) = super::shape::color_param(e, &json!({ "c": v.clone() }), "c")? {
+            *v = json!(e.doc().color_name(c));
         }
     }
     Ok(())
 }
 
-/// The given parameters as the plot spec reads them: colors as text become
-/// numbers, and ticks given a `first`, `step` or `count` without `manual`
+/// The given parameters as the plot spec reads them: colors become their
+/// names (or `#rrggbb`), and ticks given a `first`, `step` or `count` without `manual`
 /// are manual.
 fn given(e: &mut Engine, p: &Value) -> Result<Value, EngineError> {
     let mut p = p.clone();
