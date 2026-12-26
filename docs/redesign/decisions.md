@@ -145,3 +145,14 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - Plotting (accepted; long-term goal: an excellent 2D plotting program): legend, heat map with color maps, color bar, contours, second x/y axes, histogram, scatter colored or sized by a column, linked data files reloaded on change, annotations at data coordinates, panels with shared axes and (a)/(b) labels, x error bars and bands. After 1.0: date axes, broken axes, fits, quiver from data, NumPy/HDF5.
 - The mode details (proposal E, part A) accepted (owner 2026-12-26), A5 with optional ticks (off by default); written into [`modes.md`](modes.md).
 - xfig's Meta+letter menu keys follow the modifier mapping: Alt on Windows and Linux, Control on the Mac (owner 2026-12-26).
+
+## Colors and fonts in the model (2026-12-26; the owner: xfig's color handling is awkward and old-fashioned, make it modern; palettes as decided)
+- A color is a value: a figure color by name, or a plain `#rrggbb`. xfig's color numbers, the 512 user-color slots and the "default" color (old files: black) leave the model.
+- Figure colors are linked by name: changing `signal`'s value recolors every object using it (one undo step); renaming keeps the objects. Unnamed colors are fixed values. Palettes (Okabe–Ito default, Tol, viridis…, xfig's 32 as one palette) add their colors to the figure by name.
+- Managed in a Colors list in the side panel's Figure tab (rename, change, add, delete unused, import `\definecolor`); picking in the bar's color pop-up (V18). xfig's color editor and the User colors window go.
+- Color numbers only at the edges: reading Fig 3.2 (standard colors → their names, user colors → `color32`…), Save as Fig 3.2 and today's exports (a number table built when writing; past 512 colors the nearest, with a message).
+- Commands take names or `#rrggbb`; `color.define`, `color.rename`, `color.set`, `color.delete`, `palette.list`, `palette.apply`.
+- Fonts by name: a text's font is a name; the PostScript 35 and the LaTeX fonts are built-in font sets offered like palettes in the text pop-up (owner 2026-12-26), next to installed fonts.
+- No 512-color limit (owner 2026-12-26): only Save as Fig 3.2 keeps it (nearest beyond, with a message); exports build a number table until V8, then take colors directly.
+- Palettes stay small, at most 16 colors (owner 2026-12-26: larger ones are not useful); sequential maps (viridis, cividis) are color maps for heat maps and offer a few evenly spaced samples as a palette; a loaded palette shows its first 16 colors with a note.
+- A LaTeX palette: xcolor's 19 base colors under their xcolor names (owner 2026-12-26; the 16 limit is a guide, not strict). PostScript and PDF have no named colors; xcolor's 68 `dvipsnames` and the X11/CSS names are accepted when a color is typed, not offered as palettes.
