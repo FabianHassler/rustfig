@@ -430,14 +430,8 @@ impl Dialogs {
             rigid: false,
             special: false,
             hidden: false,
-            // The object's name has a row of its own: its comment line is not shown.
-            comment: o
-                .comments
-                .iter()
-                .filter(|c| !c.starts_with(rustfig_engine::NAME_COMMENT))
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n"),
+            // (The object's name has a row of its own.)
+            comment: o.comments.join("\n"),
             geo: Geo::None,
             fig_units: false,
             picture_file: String::new(),

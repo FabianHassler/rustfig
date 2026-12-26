@@ -115,11 +115,14 @@ fn removing_the_name_keeps_other_comments() {
     name(&mut e, a, "first");
     name(&mut e, a, "second");
     let get = |e: &mut Engine| e.execute("object.get", &json!({"ids": [a]})).unwrap()["objects"][0]["comments"].clone();
-    assert_eq!(get(&mut e), json!(["rustfig-name: second", "my note"]));
+    // The name is no comment line (V3: it lives in the object's extras).
+    assert_eq!(get(&mut e), json!(["my note"]));
+    assert_eq!(listed(&mut e)[0]["name"], "second");
     // Setting the comment again keeps the name.
     e.execute("object.set_attributes", &json!({"ids": [a], "comment": "other"}))
         .unwrap();
-    assert_eq!(get(&mut e), json!(["rustfig-name: second", "other"]));
+    assert_eq!(get(&mut e), json!(["other"]));
+    assert_eq!(listed(&mut e)[0]["name"], "second");
     name(&mut e, a, "");
     assert_eq!(get(&mut e), json!(["other"]));
     assert!(listed(&mut e)[0].get("name").is_none());

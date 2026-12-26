@@ -1,4 +1,4 @@
-# Per-object extras in the model (V3 sketch, 2026-12-26, for the owner)
+# Per-object extras in the model (V3 sketch, 2026-12-26; answered by the owner the same day)
 
 The last V3 slice: room in the model for what an object carries beyond xfig's
 fields. `docs/fig4.md` already decides what the file stores (section 4: `name`,
@@ -94,7 +94,9 @@ values stay on the object), and names each drop in its list of changes
 - Fuzz tests cover the new parameters and hostile `RawNode` trees: capped
   depth and size, as the reader caps.
 
-## Questions for the owner
+## Questions for the owner (answered 2026-12-26)
+
+Decided: sketch and decoration are **attributes** (in `Style`); the figure's sketch switch **and** a per-object override, both.
 
 1. **Sketch and decoration: attributes or extras?** fig4 lists them with the
    common properties. Recommended: attributes (in `Style`). The indicator

@@ -634,10 +634,7 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
         };
         for o in e.doc_mut().objects.iter_mut() {
             if ids.contains(&o.id) {
-                // The name line stays: it is not part of the user's comment.
-                let keep = crate::object_name(o).map(|n| format!("{} {n}", crate::NAME_COMMENT));
-                let o = Arc::make_mut(o);
-                o.comments = keep.into_iter().chain(lines.iter().cloned()).collect();
+                Arc::make_mut(o).comments = lines.clone();
             }
         }
     }
@@ -645,11 +642,7 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
         let ids = e.target_set(p)?;
         for o in e.doc_mut().objects.iter_mut() {
             if ids.contains(&o.id) {
-                let o = Arc::make_mut(o);
-                o.comments.retain(|c| !c.starts_with(crate::NAME_COMMENT));
-                if !n.is_empty() {
-                    o.comments.insert(0, format!("{} {n}", crate::NAME_COMMENT));
-                }
+                Arc::make_mut(o).set_name(Some(n.clone()));
             }
         }
     }

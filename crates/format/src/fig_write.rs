@@ -232,7 +232,7 @@ fn object(out: &mut String, o: &Object, w: &Numbers) {
         }
         _ => {}
     }
-    comments(out, &rustfig_model::comments_with_local_font(o));
+    comments(out, &rustfig_model::comments_for_file(o));
     match &o.kind {
         ObjectKind::Ellipse(e) => {
             let _ = write!(out, "1 {}", e.kind.to_fig());

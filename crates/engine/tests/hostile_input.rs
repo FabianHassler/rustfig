@@ -30,7 +30,7 @@ fn many_names_are_looked_up_quickly() {
         for k in 0..n {
             let mut o = proto.clone();
             o.id = rustfig_model::ObjectId(id + 1 + k);
-            o.comments = vec![format!("{} n{k}", rustfig_engine::NAME_COMMENT)];
+            o.set_name(Some(format!("n{k}")));
             doc.objects.push(Arc::new(o));
         }
         doc.next_id = id + 2 + n;

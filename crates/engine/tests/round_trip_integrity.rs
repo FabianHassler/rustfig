@@ -49,20 +49,22 @@ fn the_name_line_is_not_doubled_by_a_comment_edit() {
     let id = rect(&mut e);
     e.execute("object.set_attributes", &json!({"ids": [id], "name": "door"}))
         .unwrap();
-    // The edit panel sent the comment as it showed it, name line included.
-    let shown = e.doc().objects[0].comments.join("\n");
+    // A comment that carries a name line (typed or pasted from a file):
+    // the line is dropped, the name stays the object's own.
     e.execute(
         "object.set_attributes",
-        &json!({"ids": [id], "comment": format!("{shown}\nmy note")}),
+        &json!({"ids": [id], "comment": format!("{} other\nmy note", rustfig_engine::NAME_COMMENT)}),
     )
     .unwrap();
-    let comments = &e.doc().objects[0].comments;
-    let names = comments
-        .iter()
-        .filter(|c| c.starts_with(rustfig_engine::NAME_COMMENT))
-        .count();
-    assert_eq!(names, 1, "{comments:?}");
-    assert!(comments.iter().any(|c| c == "my note"), "{comments:?}");
+    let o = &e.doc().objects[0];
+    assert_eq!(o.comments, vec!["my note".to_string()]);
+    assert_eq!(o.name(), Some("door"));
+    // The file keeps it as one comment line.
+    let fig = e.execute("file.save_data", &json!({"format": "fig"})).unwrap()["data"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(fig.matches(rustfig_engine::NAME_COMMENT).count(), 1, "{fig}");
 }
 
 #[test]

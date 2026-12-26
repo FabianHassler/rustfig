@@ -425,15 +425,19 @@ pub fn nearest_ps_font(kind: FontKind, bold: bool, italic: bool) -> i32 {
 }
 
 /// The comments of `o` as the Fig file keeps them: a text's local font
-/// comes first.
-pub fn comments_with_local_font(o: &Object) -> Vec<String> {
-    let mut v = o.comments.clone();
+/// first, then the name, then the user's comments.
+pub fn comments_for_file(o: &Object) -> Vec<String> {
+    let mut v = Vec::with_capacity(o.comments.len() + 2);
     if let ObjectKind::Text(Text {
         local_font: Some(n), ..
     }) = &o.kind
     {
-        v.insert(0, local_font_comment(n));
+        v.push(local_font_comment(n));
     }
+    if let Some(n) = o.name() {
+        v.push(crate::name_comment(n));
+    }
+    v.extend(o.comments.iter().cloned());
     v
 }
 
@@ -547,6 +551,11 @@ pub struct Object {
     pub comments: Vec<String>,
     #[serde(flatten)]
     pub kind: ObjectKind,
+    /// What belongs to this object beyond its kind and attributes (V3,
+    /// `docs/redesign/extras.md`): its name, style link and unknown 4.x
+    /// content. `None` for nearly every object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extras: Option<Box<crate::Extras>>,
 }
 
 impl AsRef<Object> for Object {
@@ -564,14 +573,25 @@ impl Object {
         }
     }
 
-    /// Move a `rustfig-font:` comment line of a text into
-    /// [`Text::local_font`] (what the Fig reader does); other comments stay.
-    pub fn take_local_font(mut self) -> Object {
+    /// Move the comment lines that carry data into their fields (what the
+    /// Fig reader does): a text's `rustfig-font:` into [`Text::local_font`],
+    /// `rustfig-name:` into the name. Other comments stay.
+    pub fn take_data_comments(mut self) -> Object {
         if let ObjectKind::Text(t) = &mut self.kind {
             if let Some(pos) = self.comments.iter().position(|c| parse_local_font_comment(c).is_some()) {
                 let line = self.comments.remove(pos);
                 t.local_font = parse_local_font_comment(&line).map(str::to_string);
             }
+        }
+        if let Some(pos) = self
+            .comments
+            .iter()
+            .position(|c| crate::parse_name_comment(c).is_some())
+        {
+            let line = self.comments.remove(pos);
+            // Further name lines are dropped too: one name per object.
+            self.comments.retain(|c| crate::parse_name_comment(c).is_none());
+            self.set_name(crate::parse_name_comment(&line).map(str::to_string));
         }
         self
     }
@@ -581,6 +601,31 @@ impl Object {
             id: ObjectId(0),
             comments: Vec::new(),
             kind,
+            extras: None,
+        }
+    }
+
+    /// The object's name, if it has one.
+    pub fn name(&self) -> Option<&str> {
+        self.extras.as_ref()?.name.as_deref()
+    }
+
+    /// Name the object (`None` or an empty name removes it).
+    pub fn set_name(&mut self, name: Option<String>) {
+        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        self.extras_mut().name = name;
+        self.drop_empty_extras();
+    }
+
+    /// The extras, made when missing.
+    pub fn extras_mut(&mut self) -> &mut crate::Extras {
+        self.extras.get_or_insert_with(Default::default)
+    }
+
+    /// Forget extras that hold nothing (so equal objects compare equal).
+    pub fn drop_empty_extras(&mut self) {
+        if self.extras.as_ref().is_some_and(|x| x.is_empty()) {
+            self.extras = None;
         }
     }
 

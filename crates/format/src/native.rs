@@ -55,6 +55,8 @@ pub fn read_native(src: &[u8]) -> Result<Document, FormatError> {
         )));
     }
     let mut doc = env.document;
+    // RustFig 0.9 kept names as comment lines.
+    doc.take_data_comments();
     doc.assign_ids();
     Ok(doc)
 }

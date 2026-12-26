@@ -269,7 +269,7 @@ impl Conv<'_> {
             out.push(with_comments(ObjectKind::Spline(self.spline(s)), &s.comments));
         }
         for t in &com.texts {
-            out.push(with_comments(ObjectKind::Text(self.text(t)), &t.comments).take_local_font());
+            out.push(with_comments(ObjectKind::Text(self.text(t)), &t.comments));
         }
         out
     }
@@ -446,7 +446,8 @@ impl Conv<'_> {
 fn with_comments(kind: ObjectKind, comments: &[f::Comment]) -> Object {
     let mut o = Object::new(kind);
     o.comments = comments.iter().map(|c| c.text.clone()).collect();
-    o
+    // The name and a text's installed font leave the comments (V3).
+    o.take_data_comments()
 }
 
 #[cfg(test)]

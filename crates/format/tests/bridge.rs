@@ -668,6 +668,7 @@ fn arcs_keep_center_and_pie_arrows() {
             id: Default::default(),
             comments: vec![],
             kind: ObjectKind::Arc(a),
+            extras: None,
         }));
     }
     let check_arcs = |d: &Document, what: &str| {

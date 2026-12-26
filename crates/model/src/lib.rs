@@ -6,11 +6,13 @@
 //! files, rendering or the UI.
 
 mod color;
+mod extras;
 mod font;
 mod geometry;
 mod object;
 
 pub use color::*;
+pub use extras::*;
 pub use figbase::color::{area_fill_color, x_color, x_color_names, Rgb, STANDARD_COLORS, STANDARD_COLOR_NAMES};
 pub use font::*;
 pub use geometry::{arc_geom, flatten_object, FlatPath};
@@ -323,6 +325,7 @@ impl Document {
                     id: obj.id,
                     comments: obj.comments,
                     kind: ObjectKind::Compound(Compound::default()),
+                    extras: obj.extras,
                 };
                 self.objects = c.objects.into_iter().map(Shared::new).collect();
                 self.open.push(OpenLevel {
@@ -340,6 +343,7 @@ impl Document {
                         id: obj.id,
                         comments: obj.comments,
                         kind,
+                        extras: obj.extras,
                     }),
                 );
                 self.objects = parent;

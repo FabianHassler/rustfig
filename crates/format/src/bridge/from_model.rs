@@ -271,7 +271,7 @@ fn object_below(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorTable, de
 /// an arrowhead it drops), which an export through objects must not hide.
 pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorTable, odd: &Cell<bool>) -> FigObject {
     let c = Conv { ctx, colors, odd };
-    let cm = comments(&rustfig_model::comments_with_local_font(o));
+    let cm = comments(&rustfig_model::comments_for_file(o));
     match &o.kind {
         ObjectKind::Ellipse(e) => {
             let st = c.style(&e.style);

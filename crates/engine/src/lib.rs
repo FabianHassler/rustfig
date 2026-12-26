@@ -1352,17 +1352,13 @@ pub fn fix_text_metrics(t: &mut Text) {
     t.height = m.ascent;
 }
 
-/// The comment line that names an object: `rustfig-name: NAME` (Fig
-/// comments survive the file; xfig and fig2dev ignore the line).
-pub const NAME_COMMENT: &str = "rustfig-name:";
+/// The comment line that keeps a name in Fig 3.2: `rustfig-name: NAME`
+/// (xfig and fig2dev ignore it; the reader moves it into the name).
+pub use rustfig_model::NAME_COMMENT;
 
-/// The name of `o` (its `rustfig-name:` comment line), if it has one.
+/// The name of `o`, if it has one.
 pub fn object_name(o: &Object) -> Option<&str> {
-    o.comments
-        .iter()
-        .find_map(|c| c.strip_prefix(NAME_COMMENT))
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
+    o.name()
 }
 
 #[cfg(test)]
