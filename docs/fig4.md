@@ -10,6 +10,7 @@ Status: **accepted by the owner 2026-12-25** (task V2 in [`plan.md`](plan.md), d
 - The first node is `figure` (the figure's settings); the drawing's objects follow as top-level nodes, in drawing order.
 - A writer emits no KDL comments (`//`, `/* */`, `/-`); a reader skips them, and they are lost on the next save. xfig's comments are `comment` nodes (section 10).
 - Old files: `#FIG 3.x` and older open through the Fig 3.2 reader; a zip opens as `.figz` (section 11).
+- **Compressed `.fig`** (decided by the owner 2026-12-26): a `.fig` may hold the same text gzip-compressed; the reader recognizes gzip by its first bytes, whatever the extension. RustFig saves a figure compressed when its text is larger than a setting ("Compress figures larger than", default 1 MB, 0 = never), under the same file name. A file once saved compressed stays compressed until the user saves it plain (no switching back and forth around the threshold). The message line says so ("Saved (compressed, 1.4 MB → 210 KB)"); Save As offers plain or compressed. Save as Fig 3.2 never compresses by itself (xfig cannot read it); `.fig.gz` stays an explicit choice there. Packing pictures is `.figz` (section 11), a separate thing.
 
 ## 2. Values
 
