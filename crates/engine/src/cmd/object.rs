@@ -49,7 +49,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Set attributes",
             menu: "",
             shortcut: "",
-            params: "{\"ids\"?: [id], \"line\"?, \"thickness\"?, \"pen_color\"? (or \"color\"), \"fill_color\"?, \"area_fill\"?, \"depth\"?, \"style_val\"?, \"cap\"?: butt|round|projecting, \"join\"?: miter|round|bevel, \"forward_arrow\"?: bool, \"backward_arrow\"?: bool, \"arrow_kind\"?: 0-14 or a name as shape.* (dot, circle, bar, ...), \"arrow_style\"?: hollow|filled (or 0|1), \"arrow_width\"?, \"arrow_height\"?, \"radius\"?, \"font\"?, \"local_font\"?: string|null (installed font; applied after font and postscript), \"font_size\"? (or \"size\"), \"justify\"?, \"angle\"?: degrees, \"text\"?, \"postscript\"?: bool, \"hidden\"?: bool, \"rigid\"?: bool, \"special\"?: bool (as shape.text: without postscript and font it leaves the PostScript font), \"pie\"?: bool, \"flipped\"?: bool (pictures), \"arrow_thickness\"?, \"comment\"?: string, \"name\"?: string (1-100 characters, kept in the file as a comment line; \"\" removes it; names need not be unique: `names` in any command that takes `ids` selects every top-level object carrying it), \"texts\"?: [string] (compound: the texts directly in it, in order), \"forward_arrow_spec\"?, \"backward_arrow_spec\"?: {kind, style, thickness, width, height}, \"geometry\"?: as object.set_geometry without id}",
+            params: "{\"ids\"?: [id], \"line\"?, \"thickness\"?, \"pen_color\"? (or \"color\"), \"fill_color\"?, \"area_fill\"?, \"depth\"?, \"style_val\"?, \"cap\"?: butt|round|projecting, \"join\"?: miter|round|bevel, \"forward_arrow\"?: bool, \"backward_arrow\"?: bool, \"arrow_kind\"?: 0-14 or a name as shape.* (dot, circle, bar, ...), \"arrow_style\"?: hollow|filled (or 0|1), \"arrow_width\"?, \"arrow_height\"?, \"radius\"?, \"font\"?: name or number as shape.text, \"local_font\"?: string|null (installed font; applied after font and postscript), \"font_size\"? (or \"size\"), \"justify\"?, \"angle\"?: degrees, \"text\"?, \"postscript\"?: bool, \"hidden\"?: bool, \"rigid\"?: bool, \"special\"?: bool (as shape.text: without postscript and font it leaves the PostScript font), \"pie\"?: bool, \"flipped\"?: bool (pictures), \"arrow_thickness\"?, \"comment\"?: string, \"name\"?: string (1-100 characters, kept in the file as a comment line; \"\" removes it; names need not be unique: `names` in any command that takes `ids` selects every top-level object carrying it), \"texts\"?: [string] (compound: the texts directly in it, in order), \"forward_arrow_spec\"?, \"backward_arrow_spec\"?: {kind, style, thickness, width, height}, \"geometry\"?: as object.set_geometry without id}",
             mutates: true,
             enabled: |_| true,
             run: set_attributes,
@@ -73,6 +73,16 @@ pub(super) fn commands() -> Vec<Command> {
             mutates: false,
             enabled: always,
             run: local_fonts,
+        },
+        Command {
+            id: "text.fonts",
+            label: "List built-in fonts",
+            menu: "",
+            shortcut: "",
+            params: "{\"set\"?: postscript|latex}  — the built-in font sets by name, as `font` takes them: {\"postscript\": [the PostScript 35], \"latex\": [LaTeX Default, LaTeX Roman, ...]} (or the one set asked for); installed fonts: text.local_fonts",
+            mutates: false,
+            enabled: always,
+            run: builtin_fonts,
         },
         Command {
             id: "object.set_geometry",
@@ -335,6 +345,20 @@ fn set_local_font(e: &mut Engine, p: &Value) -> CmdResult {
     Ok(json!({"count": n}))
 }
 
+fn builtin_fonts(_e: &mut Engine, p: &Value) -> CmdResult {
+    use rustfig_model::TextFont;
+    match opt_str(p, "set")? {
+        None => Ok(json!({
+            "postscript": TextFont::set_names("postscript"),
+            "latex": TextFont::set_names("latex"),
+        })),
+        Some(set @ ("postscript" | "latex")) => Ok(json!({ set: TextFont::set_names(set) })),
+        Some(other) => Err(EngineError::bad_params(format!(
+            "unknown font set {other:?} (postscript, latex)"
+        ))),
+    }
+}
+
 fn local_fonts(_e: &mut Engine, p: &Value) -> CmdResult {
     let query = opt_str(p, "query")?.unwrap_or("").to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
@@ -410,7 +434,7 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
     let area = int("area_fill", -1, 62)?;
     let depth = int("depth", 0, MAX_DEPTH)?;
     let radius = int("radius", 0, 100_000)?;
-    let font = int("font", -1, 34)?;
+    let font = super::shape::font_param(p, "font")?;
     let local = local_choice(p)?;
     let style_val = opt_num(p, "style_val")?.map(|v| v.clamp(0.0, 1000.0));
     let font_size = opt_num(p, "font_size")?
@@ -453,12 +477,8 @@ pub(super) fn set_attributes_inner(e: &mut Engine, p: &Value) -> CmdResult {
             if let Some(v) = depth {
                 t.depth = v;
             }
-            if let Some(v) = font {
-                // (The edit panel sends the unchanged number along.)
-                if t.font != v {
-                    t.local_font = None;
-                }
-                t.font = v;
+            if let Some(c) = &font {
+                super::shape::apply_font(t, c);
             }
             if let Some(c) = &local {
                 apply_local(t, c);

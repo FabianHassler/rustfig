@@ -6,11 +6,13 @@
 //! files, rendering or the UI.
 
 mod color;
+mod font;
 mod geometry;
 mod object;
 
 pub use color::*;
 pub use figbase::color::{area_fill_color, x_color, x_color_names, Rgb, STANDARD_COLORS, STANDARD_COLOR_NAMES};
+pub use font::*;
 pub use geometry::{arc_geom, flatten_object, FlatPath};
 pub use object::*;
 

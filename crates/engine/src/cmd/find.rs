@@ -70,7 +70,7 @@ pub(super) fn commands() -> Vec<Command> {
         label: "Find properties",
         menu: "",
         shortcut: "",
-        params: "{\"kind\"?: line|box|polygon|spline|arc|ellipse|text|picture|compound (or a list of them), \"pen_color\"?: color (name or #rrggbb), \"fill_color\"?: color, \"fill\"?: none|filled|pattern, \"depth\"?: n, \"depth_min\"?, \"depth_max\"?: 0-999, \"thickness\"?: n, \"line\"?: line style name, \"arrows\"?: any|none, \"font\"?: font number, \"font_size\"?: points, \"text\"?: substring (case-insensitive), \"inside\"?: bool (also match members of compounds; the result names the top-level compound)}  — read-only; criteria combine with AND; returns {count, ids, items: [{id, type, depth, label}]}; act on the matches with object.update, arrange.set_depth, edit.delete or object.group and \"ids\"",
+        params: "{\"kind\"?: line|box|polygon|spline|arc|ellipse|text|picture|compound (or a list of them), \"pen_color\"?: color (name or #rrggbb), \"fill_color\"?: color, \"fill\"?: none|filled|pattern, \"depth\"?: n, \"depth_min\"?, \"depth_max\"?: 0-999, \"thickness\"?: n, \"line\"?: line style name, \"arrows\"?: any|none, \"font\"?: font name (as shape.text) or number, \"font_size\"?: points, \"text\"?: substring (case-insensitive), \"inside\"?: bool (also match members of compounds; the result names the top-level compound)}  — read-only; criteria combine with AND; returns {count, ids, items: [{id, type, depth, label}]}; act on the matches with object.update, arrange.set_depth, edit.delete or object.group and \"ids\"",
         mutates: false,
         enabled: |e| !e.doc().objects.is_empty(),
         run: find_objects,
@@ -89,7 +89,7 @@ struct Criteria {
     thickness: Option<rustfig_model::LineWidth>,
     line: Option<LineKind>,
     arrows: Option<bool>,
-    font: Option<i32>,
+    font: Option<super::shape::FontChoice>,
     font_size: Option<f64>,
     text: Option<String>,
     inside: bool,
@@ -178,7 +178,7 @@ fn parse(e: &mut Engine, p: &Value) -> Result<Criteria, EngineError> {
             )))
         }
     };
-    c.font = int(p, "font")?;
+    c.font = super::shape::font_param(p, "font")?;
     c.font_size = opt_num(p, "font_size")?;
     c.text = opt_str(p, "text")?.map(str::to_lowercase);
     c.inside = opt_bool(p, "inside")?.unwrap_or(false);
@@ -249,7 +249,11 @@ fn matches(o: &Object, c: &Criteria) -> bool {
                 && c.fill.is_none()
                 && c.thickness.is_none()
                 && c.line.is_none()
-                && c.font.is_none_or(|v| t.font == v)
+                && c.font.as_ref().is_none_or(|v| match v {
+                    super::shape::FontChoice::Number(n) => t.font == *n,
+                    super::shape::FontChoice::Font(f) => t.text_font() == *f,
+                    super::shape::FontChoice::Installed(name, _) => t.local_font.as_deref() == Some(name.as_str()),
+                })
                 && c.font_size.is_none_or(|v| (t.size - v).abs() < 0.01)
                 && c.text
                     .as_ref()

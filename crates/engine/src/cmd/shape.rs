@@ -62,7 +62,7 @@ pub(super) fn commands() -> Vec<Command> {
         shape_cmd!(
             "shape.text",
             "Add text",
-            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: number, \"postscript\"?: bool, \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the PostScript font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?}",
+            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the PostScript font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?}",
             text
         ),
         shape_cmd!(
@@ -114,6 +114,60 @@ pub(crate) fn style_from(e: &mut Engine, p: &Value) -> Result<Style, EngineError
         s.join = v;
     }
     Ok(s)
+}
+
+/// A font parameter's choice.
+#[derive(Debug, Clone)]
+pub(crate) enum FontChoice {
+    /// xfig's font number; its meaning follows the PostScript flag.
+    Number(i32),
+    /// A built-in font by name (V3): the PostScript 35, `Default`, `LaTeX …`.
+    Font(rustfig_model::TextFont),
+    /// An installed font and its nearest PostScript font number.
+    Installed(String, i32),
+}
+
+/// A font parameter: a name (`Times-Roman`, `Helvetica Bold`, `LaTeX
+/// Sans Serif`, `Default`, or an installed font as `text.local_fonts` lists
+/// it) or xfig's number (-1 to 34, meaning set by `postscript`).
+pub(crate) fn font_param(p: &Value, key: &str) -> Result<Option<FontChoice>, EngineError> {
+    match super::param(p, key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            if s.chars().count() > rustfig_model::MAX_FONT_NAME {
+                return Err(EngineError::bad_params(format!("{key}: font name too long")));
+            }
+            if let Some(f) = rustfig_model::TextFont::builtin(s) {
+                return Ok(Some(FontChoice::Font(f)));
+            }
+            match crate::local_font_choice(s) {
+                Ok((name, n)) => Ok(Some(FontChoice::Installed(name, n))),
+                Err(_) => Err(EngineError::bad_params(format!(
+                    "{key} {s:?} is neither a PostScript font (Times-Roman, Helvetica-Bold, ...), Default, a LaTeX font (LaTeX Roman, LaTeX Bold, LaTeX Italic, LaTeX Sans Serif, LaTeX Typewriter, LaTeX Default) nor an installed font (text.local_fonts)"
+                ))),
+            }
+        }
+        Some(_) => Ok(opt_num(p, key)?.map(|v| FontChoice::Number((v.round() as i32).clamp(-1, 34)))),
+    }
+}
+
+/// Give text `t` the font chosen.
+pub(crate) fn apply_font(t: &mut rustfig_model::Text, c: &FontChoice) {
+    match c {
+        FontChoice::Number(v) => {
+            // (The edit panel sends the unchanged number along.)
+            if t.font != *v {
+                t.local_font = None;
+            }
+            t.font = *v;
+        }
+        FontChoice::Font(f) => t.set_text_font(f.clone()),
+        FontChoice::Installed(name, n) => {
+            t.font = *n;
+            t.set_text_font(rustfig_model::TextFont::Installed(name.clone()));
+            crate::fix_text_metrics(t);
+        }
+    }
 }
 
 /// A color parameter: a figure color's or built-in name (`signal`,
@@ -614,9 +668,11 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
     if let Some(v) = opt_num(p, "size")?.or(opt_num(p, "font_size")?) {
         t.size = v.clamp(1.0, 2000.0);
     }
-    if let Some(v) = opt_num(p, "font")? {
-        t.font = (v.round() as i32).clamp(-1, 34);
-        t.local_font = None;
+    if let Some(c) = font_param(p, "font")? {
+        if let FontChoice::Number(_) = c {
+            t.local_font = None;
+        }
+        apply_font(&mut t, &c);
     }
     if let Some(ps) = opt_bool(p, "postscript")? {
         if ps {
@@ -836,7 +892,7 @@ pub(crate) fn latex_text(t: &mut rustfig_model::Text, special: bool, p: &Value) 
     t.flags |= SPECIAL;
     if opt_bool(p, "postscript")?.is_none() && t.flags & POSTSCRIPT != 0 {
         t.flags &= !POSTSCRIPT;
-        if opt_num(p, "font")?.is_none() {
+        if super::param(p, "font").is_none_or(Value::is_null) {
             t.font = 0;
             t.local_font = None;
         }

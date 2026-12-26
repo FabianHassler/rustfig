@@ -95,6 +95,21 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
         if !fields.contains_key(k) {
             return Err(EngineError::bad_params(format!("unknown indicator field {k:?}")));
         }
+        // A font by name (V3) sets the number, the PostScript flag and the
+        // installed font together.
+        if k == "font" && v.is_string() {
+            use super::shape::FontChoice;
+            let (n, ps, local) = match super::shape::font_param(p, k)? {
+                Some(FontChoice::Font(rustfig_model::TextFont::PostScript(n))) => (n, true, None),
+                Some(FontChoice::Font(rustfig_model::TextFont::Latex(n))) => (n, false, None),
+                Some(FontChoice::Installed(name, n)) => (n, true, Some(name)),
+                _ => continue,
+            };
+            fields.insert("font".into(), json!(n));
+            fields.insert("postscript".into(), json!(ps));
+            fields.insert("local_font".into(), json!(local));
+            continue;
+        }
         // Colors by the figure's names too (serde alone knows only the
         // built-in ones).
         let v = if matches!(k.as_str(), "pen_color" | "fill_color") {

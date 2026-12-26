@@ -28,6 +28,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 ## Text and LaTeX
 
 - `tool.event`: the text-editing keys also run through the control channel and `tool.event` as `superscript`, `subscript`, `kill_to_end`, `kill_to_start` and `kill_selection`.
+- Fonts by name: every command that takes `font` (`shape.text`, `object.set_attributes`, `indicator.set`, `edit.find_objects`) takes a name: one of the PostScript 35 (`Times-Roman`, `Helvetica-Bold`, or with blanks, `Times Roman`), `Default`, a LaTeX font (`LaTeX Roman`, `LaTeX Bold`, `LaTeX Italic`, `LaTeX Sans Serif`, `LaTeX Typewriter`, `LaTeX Default`) or an installed font; xfig's numbers with `postscript` still work. `text.fonts` lists the two built-in sets.
 - `text.set_local_font`: a font name or `null`, for the selection or `ids`; it also sets the font for new text. `text.local_fonts` lists the local fonts. `object.set_attributes` takes the `local_font` parameter.
 - `text.insert_char`: inserts a character from the character map.
 - `text.spell_check`: runs the spell checker (also over MCP).
