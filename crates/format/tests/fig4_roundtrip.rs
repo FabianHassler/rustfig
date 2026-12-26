@@ -1,0 +1,196 @@
+//! V4: every figure of the corpus through Fig 4 and back. Fig 3.2 → model →
+//! Fig 4 text → model → the same Fig 4 text. Also reports how large and how
+//! fast Fig 4 is against Fig 3.2 (`--nocapture`).
+//!
+//! CI runs the test fixtures; the whole corpus (fixtures, fig2dev's test
+//! figures, the libraries) with
+//! `cargo test --release -p rustfig-format --test fig4_roundtrip -- --ignored --nocapture`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use rustfig_format::fig4::{read_fig4, write_fig4};
+use rustfig_format::{read_fig, write_fig};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn figures(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut v: Vec<PathBuf> = rd.filter_map(|e| Some(e.ok()?.path())).collect();
+    v.sort();
+    for p in v {
+        if p.is_dir() {
+            figures(&p, out);
+        } else if p.extension().is_some_and(|e| e == "fig") {
+            out.push(p);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Totals {
+    files: usize,
+    bytes32: usize,
+    bytes4: usize,
+    read32: Duration,
+    read4: Duration,
+    tree4: Duration,
+}
+
+fn check(dirs: &[&str]) -> Totals {
+    let mut files = Vec::new();
+    for d in dirs {
+        figures(&root().join(d), &mut files);
+    }
+    let mut t = Totals::default();
+    let mut bad = Vec::new();
+    for f in &files {
+        let bytes = std::fs::read(f).unwrap();
+        let Ok(doc) = read_fig(&bytes) else { continue };
+        // Fig 3.2 as RustFig writes it, so both sides are the same figure.
+        let fig32 = write_fig(&doc);
+        let text = write_fig4(&doc);
+        let s = Instant::now();
+        let again = read_fig(fig32.as_bytes());
+        t.read32 += s.elapsed();
+        if again.is_err() {
+            continue;
+        }
+        let s = Instant::now();
+        let body = text.split_once('\n').map_or("", |b| b.1);
+        let _ = std::hint::black_box(rustfig_format::fig4::kdl::parse(body));
+        t.tree4 += s.elapsed();
+        let s = Instant::now();
+        let back = read_fig4(text.as_bytes());
+        t.read4 += s.elapsed();
+        let (back, warnings) = match back {
+            Ok(b) => b,
+            Err(e) => {
+                bad.push(format!("{}: {e}", f.display()));
+                continue;
+            }
+        };
+        if !warnings.is_empty() {
+            bad.push(format!("{}: warnings {warnings:?}", f.display()));
+        }
+        let text2 = write_fig4(&back);
+        if text2 != text {
+            let line = text.lines().zip(text2.lines()).position(|(a, b)| a != b);
+            let show = |s: &str| line.and_then(|l| s.lines().nth(l)).unwrap_or("(length)").to_string();
+            bad.push(format!(
+                "{}: differs at line {line:?}\n  first:  {}\n  second: {}",
+                f.display(),
+                show(&text),
+                show(&text2)
+            ));
+        }
+        if back.objects.len() != doc.objects.len() {
+            bad.push(format!(
+                "{}: {} objects, {} back",
+                f.display(),
+                doc.objects.len(),
+                back.objects.len()
+            ));
+        }
+        t.files += 1;
+        t.bytes32 += fig32.len();
+        t.bytes4 += text.len();
+    }
+    assert!(
+        bad.is_empty(),
+        "{} of {} figures:\n{}",
+        bad.len(),
+        t.files,
+        bad.join("\n")
+    );
+    t
+}
+
+fn report(t: &Totals) {
+    eprintln!(
+        "{} figures: Fig 3.2 {:.1} MB, Fig 4 {:.1} MB ({:.0} %); reading Fig 3.2 {:?}, Fig 4 {:?} (tree alone {:?})",
+        t.files,
+        t.bytes32 as f64 / 1e6,
+        t.bytes4 as f64 / 1e6,
+        100.0 * t.bytes4 as f64 / t.bytes32.max(1) as f64,
+        t.read32,
+        t.read4,
+        t.tree4
+    );
+}
+
+#[test]
+fn fixtures_round_trip() {
+    let t = check(&["crates/engine/tests/fixtures", "crates/format/tests/fixtures"]);
+    assert!(t.files > 0);
+    report(&t);
+}
+
+#[test]
+#[ignore]
+fn corpus_round_trip() {
+    let t = check(&[
+        "crates/engine/tests/fixtures",
+        "old/fig2dev-3.2.9a/fig2dev/tests/data",
+        "libraries",
+    ]);
+    report(&t);
+}
+
+mod fuzz {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn sample() -> String {
+        let bytes = std::fs::read(root().join("crates/format/tests/sample.fig")).unwrap();
+        write_fig4(&read_fig(&bytes).unwrap())
+    }
+
+    /// Reading anything gives a figure or an error, never a panic; what it
+    /// reads writes and reads again.
+    fn survives(src: &[u8]) {
+        if let Ok((doc, _)) = read_fig4(src) {
+            let text = write_fig4(&doc);
+            let (again, _) = read_fig4(text.as_bytes()).unwrap_or_else(|e| panic!("{e}\n{text}"));
+            assert_eq!(write_fig4(&again), text);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        #[test]
+        fn random_bytes(data in proptest::collection::vec(any::<u8>(), 0..2048)) {
+            let mut src = b"#FIG 4.0\n".to_vec();
+            src.extend(data);
+            survives(&src);
+        }
+
+        #[test]
+        fn mutated_sample(pos in 0usize..4000, byte in any::<u8>(), cut in 0usize..4000) {
+            let mut src = sample().into_bytes();
+            let n = src.len();
+            if let Some(b) = src.get_mut(pos % n) { *b = byte; }
+            src.truncate(n - cut % (n / 4).max(1));
+            survives(&src);
+        }
+
+        #[test]
+        fn token_soup(tokens in proptest::collection::vec(prop_oneof![
+            Just("polyline"), Just("box"), Just("circle"), Just("ellipse"), Just("arc"), Just("text"),
+            Just("group"), Just("xfig-spline"), Just("picture"), Just("polygon"), Just("figure"), Just("colors"),
+            Just("color"), Just("arrow"), Just("comment"), Just("{"), Just("}"), Just("\n"), Just(" 0"), Just(" -5"),
+            Just(" 1e308"), Just(" 99999999999999999999"), Just(" (mm)3"), Just(" (pt)12"), Just(" \"x\""),
+            Just(" pen=red"), Just(" fill=white"), Just(" level=250"), Just(" pattern=bricks"), Just(" depth=-1"),
+            Just(" depth=999999"), Just(" width=#nan"), Just(" angle=#inf"), Just(" kind=x"), Just(" sides=3"),
+            Just(" shape=\"1 0 -1\""), Just(" closed=#true"), Just(" radius=10"), Just(" end"), Just(" start"),
+            Just(" font=\"Times-Bold\""), Just(" family=sans"), Just(" size=huge"), Just(" name=\"n\""),
+            Just(" units=inches"), Just(" \"#ff0000\""), Just(" foo=1"), Just(" /-"), Just(";"),
+        ], 0..80)) {
+            let src = format!("#FIG 4.0\n{}", tokens.concat());
+            survives(src.as_bytes());
+        }
+    }
+}

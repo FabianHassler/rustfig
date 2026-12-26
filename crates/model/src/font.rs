@@ -41,25 +41,30 @@ impl TextFont {
     /// `Default`, a PostScript name (`Times-Roman`) or its display name
     /// (`Times Roman`), `LaTeX Bold`. Installed fonts are not looked up here.
     pub fn builtin(name: &str) -> Option<TextFont> {
-        let key = |s: &str| -> String {
+        // Compared without building strings: called for every text read.
+        fn key(s: &str) -> impl Iterator<Item = char> + '_ {
             s.chars()
                 .filter(|c| !matches!(c, ' ' | '-' | '_'))
                 .flat_map(char::to_lowercase)
-                .collect()
-        };
-        let k = key(name);
-        if k.is_empty() || name.len() > MAX_FONT_NAME {
-            return None;
         }
-        if k == "default" {
-            return Some(TextFont::PostScript(-1));
-        }
-        if let Some(n) = (0..PS_FONT_COUNT).find(|&n| key(ps_font_name(n)) == k || key(ps_font_display_name(n)) == k) {
+        // The exact names first: what RustFig writes.
+        if let Some(n) = (0..PS_FONT_COUNT).find(|&n| ps_font_name(n) == name) {
             return Some(TextFont::PostScript(n));
         }
-        let latex = k.strip_prefix("latex")?;
+        let same = |a: &str| key(a).eq(key(name));
+        if key(name).next().is_none() || name.len() > MAX_FONT_NAME {
+            return None;
+        }
+        if same("default") {
+            return Some(TextFont::PostScript(-1));
+        }
+        if let Some(n) = (0..PS_FONT_COUNT).find(|&n| same(ps_font_name(n)) || same(ps_font_display_name(n))) {
+            return Some(TextFont::PostScript(n));
+        }
+        let latex: String = key(name).collect();
+        let latex = latex.strip_prefix("latex")?;
         (0..LATEX_FONT_COUNT)
-            .find(|&n| key(latex_font_name(n)) == latex)
+            .find(|&n| key(latex_font_name(n)).eq(latex.chars()))
             .map(TextFont::Latex)
     }
 

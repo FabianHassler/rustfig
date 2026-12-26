@@ -1,0 +1,886 @@
+//! Reading Fig 4 (`docs/fig4.md`) into the model: the header, then the
+//! KDL tree ([`super::kdl`]) node by node. What this version does not know
+//! is kept and written back (section 12): unknown properties and child
+//! nodes with their object, unknown top-level nodes in place. An object
+//! with a value this version cannot read is kept the same way, with a
+//! warning, and not drawn.
+
+use super::kdl::{self, Entry, Node, Value};
+use super::names;
+use super::text::string_value;
+use crate::FormatError;
+use rustfig_geom::Point;
+use rustfig_model::{
+    parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
+    ExportOnSave, Extras, FigureColor, FontKind, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode,
+    Rgb, Spline, Style, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
+};
+
+/// The minor version this reader knows.
+pub const KNOWN_MINOR: u32 = 0;
+/// Most objects (members of groups counted), as the Fig 3.2 reader.
+pub const MAX_OBJECTS: usize = 2_000_000;
+/// Most points of one object.
+pub const MAX_POINTS: usize = 1_000_000;
+
+/// Read a Fig 4 file: the figure and the warnings (newer minor version,
+/// objects kept unread).
+pub fn read_fig4(src: &[u8]) -> Result<(Document, Vec<String>), FormatError> {
+    if src.len() > crate::MAX_FILE_BYTES {
+        return Err(FormatError::new("file is too large"));
+    }
+    let text = std::str::from_utf8(src).map_err(|e| {
+        let line = 1 + src
+            .get(..e.valid_up_to())
+            .map_or(0, |b| b.iter().filter(|&&c| c == b'\n').count());
+        FormatError::at(line, "a Fig 4 file is UTF-8 text")
+    })?;
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    let (header, body) = text.split_once('\n').unwrap_or((text, ""));
+    let minor = header_minor(header.trim_end_matches('\r'))?;
+    let mut warnings = Vec::new();
+    if minor > KNOWN_MINOR {
+        warnings.push(format!(
+            "This figure uses Fig 4.{minor}; this RustFig reads Fig 4.{KNOWN_MINOR}. What it does not know is kept unchanged."
+        ));
+    }
+    let nodes = kdl::parse(body).map_err(|e| FormatError::at(kdl::line_of(body, e.offset) + 1, e.message))?;
+    let mut r = Reader {
+        body,
+        doc: Document::default(),
+        warnings,
+        count: 0,
+    };
+    r.doc.settings.units = Units::Metric;
+    let mut rest: &[Node] = &nodes;
+    if let Some((first, tail)) = nodes.split_first() {
+        if first.name == "figure" {
+            r.figure(first)?;
+            rest = tail;
+        }
+    }
+    for n in rest {
+        if let Some(o) = r.object_or_keep(n, true)? {
+            r.doc.objects.push(std::sync::Arc::new(o));
+        }
+    }
+    r.doc.assign_ids();
+    Ok((r.doc, r.warnings))
+}
+
+/// The minor version from `#FIG 4.N …`.
+fn header_minor(h: &str) -> Result<u32, FormatError> {
+    let Some(v) = h.strip_prefix("#FIG ") else {
+        return Err(FormatError::at(1, "not a Fig file (the first line starts with #FIG)"));
+    };
+    let ver: String = v
+        .trim_start()
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let (major, minor) = ver.split_once('.').unwrap_or((&ver, "0"));
+    match major.parse::<u32>() {
+        Ok(4) => Ok(minor.parse::<u32>().unwrap_or(0)),
+        Ok(m) if m > 4 => Err(FormatError::at(
+            1,
+            format!("Fig {ver} is newer than this RustFig reads (Fig 4); a newer RustFig opens it"),
+        )),
+        _ => Err(FormatError::at(1, format!("Fig {ver} is not Fig 4"))),
+    }
+}
+
+struct Reader<'s> {
+    body: &'s str,
+    doc: Document,
+    warnings: Vec<String>,
+    count: usize,
+}
+
+/// A problem with one object: it is kept unread.
+type Bad = String;
+
+/// A node's properties, the last of a name winning (KDL); records which
+/// ones were used, so the rest are kept as unknown.
+struct Props<'n, 'a> {
+    node: &'n Node<'a>,
+    /// The named entries (few), each with whether it was used: lookups
+    /// never scan an object's coordinates.
+    props: Vec<(&'n Entry<'a>, bool)>,
+}
+
+impl<'n, 'a> Props<'n, 'a> {
+    fn new(node: &'n Node<'a>) -> Self {
+        Props {
+            node,
+            props: node
+                .entries
+                .iter()
+                .filter(|e| e.name.is_some())
+                .map(|e| (e, false))
+                .collect(),
+        }
+    }
+
+    fn get(&mut self, key: &str) -> Option<&'n Entry<'a>> {
+        let mut found = None;
+        for (e, used) in &mut self.props {
+            if e.name.as_deref() == Some(key) {
+                *used = true;
+                found = Some(*e);
+            }
+        }
+        found
+    }
+
+    fn args(&self) -> impl Iterator<Item = &'n Entry<'a>> {
+        self.node.entries.iter().filter(|e| e.name.is_none())
+    }
+
+    fn str(&mut self, key: &str) -> Result<Option<&'n str>, Bad> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(Entry {
+                value: Value::Str(s), ..
+            }) => Ok(Some(s)),
+            Some(_) => Err(format!("{key}= takes a name or a text")),
+        }
+    }
+
+    fn bool(&mut self, key: &str) -> Result<bool, Bad> {
+        match self.get(key) {
+            None => Ok(false),
+            Some(Entry {
+                value: Value::Bool(b), ..
+            }) => Ok(*b),
+            Some(_) => Err(format!("{key}= takes #true or #false")),
+        }
+    }
+
+    fn num(&mut self, key: &str) -> Result<Option<f64>, Bad> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(e) => number(e).map(Some).map_err(|m| format!("{key}=: {m}")),
+        }
+    }
+
+    fn length(&mut self, key: &str) -> Result<Option<f64>, Bad> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(e) => length(e).map(Some).map_err(|m| format!("{key}=: {m}")),
+        }
+    }
+
+    fn length_exact(&mut self, key: &str) -> Result<Option<f64>, Bad> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(e) => length_exact(e).map(Some).map_err(|m| format!("{key}=: {m}")),
+        }
+    }
+
+    /// The properties nobody used, as a nameless raw node.
+    fn unknown(&self) -> Option<RawNode> {
+        let props: Vec<(String, String)> = self
+            .props
+            .iter()
+            .filter(|(_, used)| !used)
+            .map(|(e, _)| (e.name.as_deref().unwrap_or("").to_string(), value_text(e)))
+            .collect();
+        (!props.is_empty()).then(|| RawNode {
+            props,
+            ..RawNode::default()
+        })
+    }
+}
+
+/// A plain number.
+fn number(e: &Entry) -> Result<f64, Bad> {
+    let v = match e.value {
+        Value::Int(i) => i as f64,
+        Value::Float(f) => f,
+        _ => return Err("a number is expected".into()),
+    };
+    if !v.is_finite() {
+        return Err("the number is not finite".into());
+    }
+    Ok(v)
+}
+
+/// A length in Fig units: plain, or typed `(mm)`, `(cm)`, `(in)`, `(pt)`;
+/// rounded to whole Fig units (coordinates).
+fn length(e: &Entry) -> Result<f64, Bad> {
+    length_exact(e).map(f64::round)
+}
+
+/// A length in Fig units, not rounded (arrowhead sizes keep decimals).
+fn length_exact(e: &Entry) -> Result<f64, Bad> {
+    let v = number(e)?;
+    let scale = match e.ty.as_deref() {
+        None => 1.0,
+        Some("in") => 1200.0,
+        Some("cm") => 1200.0 / 2.54,
+        Some("mm") => 1200.0 / 25.4,
+        Some("pt") => 1200.0 / 72.0,
+        Some(t) => return Err(format!("unknown unit ({t})")),
+    };
+    let v = v * scale;
+    if v.abs() > 1e12 {
+        return Err("the length is too large".into());
+    }
+    Ok(v)
+}
+
+/// A value as KDL text, for content kept unread.
+fn value_text(e: &Entry) -> String {
+    let ty =
+        e.ty.as_deref()
+            .map(|t| format!("({})", super::text::bare_or_quoted(t)))
+            .unwrap_or_default();
+    let v = match &e.value {
+        // On one line: kept content is written back where its node is.
+        Value::Str(s) => {
+            let one = string_value(s, 0);
+            if one.contains('\n') {
+                format!("{:?}", s.as_ref()).replace("\\'", "'")
+            } else {
+                one
+            }
+        }
+        Value::Int(i) => i.to_string(),
+        Value::Float(f) if f.is_nan() => "#nan".into(),
+        Value::Float(f) if f.is_infinite() => if *f > 0.0 { "#inf" } else { "#-inf" }.into(),
+        Value::Float(f) => {
+            let s = format!("{f:?}");
+            if s.contains(['.', 'e', 'E']) {
+                s
+            } else {
+                format!("{s}.0")
+            }
+        }
+        Value::Bool(b) => if *b { "#true" } else { "#false" }.into(),
+        Value::Null => "#null".into(),
+    };
+    format!("{ty}{v}")
+}
+
+/// A node kept as it is.
+fn raw(n: &Node) -> RawNode {
+    RawNode {
+        name: super::text::bare_or_quoted(&n.name),
+        args: n.entries.iter().filter(|e| e.name.is_none()).map(value_text).collect(),
+        props: n
+            .entries
+            .iter()
+            .filter_map(|e| Some((super::text::bare_or_quoted(e.name.as_deref()?), value_text(e))))
+            .collect(),
+        children: n.children.iter().flatten().map(raw).collect(),
+    }
+}
+
+/// Positional numbers as points (Fig units, typed lengths allowed).
+fn points(p: &Props) -> Result<Vec<Point>, Bad> {
+    let v: Vec<f64> = p.args().map(length).collect::<Result<_, _>>()?;
+    if v.len() % 2 != 0 {
+        return Err("coordinates come in x y pairs".into());
+    }
+    if v.len() / 2 > MAX_POINTS {
+        return Err(format!("more than {MAX_POINTS} points"));
+    }
+    Ok(v.as_chunks::<2>().0.iter().map(|[x, y]| Point::new(*x, *y)).collect())
+}
+
+/// Exactly `n` positional numbers.
+fn fixed<const N: usize>(p: &Props) -> Result<[f64; N], Bad> {
+    let v: Vec<f64> = p.args().map(length).collect::<Result<_, _>>()?;
+    v.try_into()
+        .map_err(|v: Vec<f64>| format!("{N} numbers are expected, not {}", v.len()))
+}
+
+impl Reader<'_> {
+    fn line(&self, n: &Node) -> usize {
+        kdl::line_of(self.body, n.offset) + 1
+    }
+
+    fn color(&self, s: &str) -> Result<Color, Bad> {
+        parse_color_in(&self.doc.colors, s).ok_or_else(|| format!("unknown color {s:?}"))
+    }
+
+    fn figure(&mut self, f: &Node) -> Result<(), FormatError> {
+        let mut p = Props::new(f);
+        match p.str("units") {
+            Ok(Some("inches")) => self.doc.settings.units = Units::Inches,
+            Ok(Some("metric") | None) => {}
+            Ok(Some(u)) => return Err(FormatError::at(self.line(f), format!("unknown units {u:?}"))),
+            Err(m) => return Err(FormatError::at(self.line(f), m)),
+        }
+        for c in f.children.iter().flatten() {
+            let (body, offset) = (self.body, c.offset);
+            let bad = move |m: String| FormatError::at(kdl::line_of(body, offset) + 1, m);
+            let mut cp = Props::new(c);
+            match c.name.as_ref() {
+                "export" => {
+                    if let Some(s) = cp.num("scale").map_err(bad)? {
+                        self.doc.settings.magnification = s;
+                    }
+                }
+                "colors" => {
+                    for (k, col) in c.children.iter().flatten().enumerate() {
+                        let line = || kdl::line_of(self.body, col.offset) + 1;
+                        let args: Vec<&str> = col
+                            .entries
+                            .iter()
+                            .filter_map(|e| match (&e.name, &e.value) {
+                                (None, Value::Str(s)) => Some(s.as_ref()),
+                                _ => None,
+                            })
+                            .collect();
+                        let (Some(name), Some(hex)) = (args.first(), args.get(1)) else {
+                            return Err(FormatError::at(line(), "a color is: color NAME \"#rrggbb\""));
+                        };
+                        let rgb = rustfig_model::x_color(hex)
+                            .ok_or_else(|| FormatError::at(line(), format!("{hex:?} is not a color value")))?;
+                        if self.doc.colors.len() >= rustfig_model::MAX_FIGURE_COLORS {
+                            return Err(FormatError::at(line(), "too many colors"));
+                        }
+                        self.doc.colors.push(FigureColor {
+                            id: ColorId(FIRST_FIGURE_COLOR_ID + k as u32),
+                            name: (*name).to_string(),
+                            rgb,
+                        });
+                    }
+                }
+                "preamble" => {
+                    if let Some(Entry {
+                        value: Value::Str(s), ..
+                    }) = cp.args().next()
+                    {
+                        self.doc.latex_preamble = s.to_string();
+                    }
+                }
+                "bounding-box" => {
+                    let [x1, y1, x2, y2] = fixed::<4>(&cp).map_err(bad)?;
+                    self.doc.bounding_box = BoundingBox::new((x1 as i32, y1 as i32), (x2 as i32, y2 as i32));
+                }
+                "export-on-save" => {
+                    let Some(Entry {
+                        value: Value::Str(path),
+                        ..
+                    }) = cp.args().next()
+                    else {
+                        return Err(bad("export-on-save names a file".into()));
+                    };
+                    self.doc.export_on_save = Some(ExportOnSave {
+                        path: path.to_string(),
+                        params: json_of(c),
+                    });
+                }
+                "comment" => {
+                    if let Some(Entry {
+                        value: Value::Str(s), ..
+                    }) = cp.args().next()
+                    {
+                        self.doc.comments.push(s.to_string());
+                    }
+                }
+                // size, palette, document-size, styles, guides …: later
+                // tasks; kept as unknown so nothing is lost.
+                _ => self.doc.unknown_nodes.push((usize::MAX, raw(c))),
+            }
+        }
+        // Figure children kept unknown come back inside the figure node
+        // only when the writer learns them; until then they go first.
+        for u in &mut self.doc.unknown_nodes {
+            u.0 = 0;
+        }
+        Ok(())
+    }
+
+    /// An object, or `None` when the node is kept unread (with a warning
+    /// where it should have been readable).
+    fn object_or_keep(&mut self, n: &Node, top: bool) -> Result<Option<Object>, FormatError> {
+        self.count += 1;
+        if self.count > MAX_OBJECTS {
+            return Err(FormatError::at(
+                self.line(n),
+                format!("more than {MAX_OBJECTS} objects"),
+            ));
+        }
+        match self.object(n) {
+            Ok(Some(o)) => Ok(Some(o)),
+            Ok(None) => {
+                self.keep(n, top);
+                Ok(None)
+            }
+            Err(m) => {
+                let line = self.line(n);
+                self.warnings.push(format!("line {line}: {} kept unread: {m}", n.name));
+                self.keep(n, top);
+                Ok(None)
+            }
+        }
+    }
+
+    fn keep(&mut self, n: &Node, top: bool) {
+        if top {
+            let at = self.doc.objects.len();
+            self.doc.unknown_nodes.push((at, raw(n)));
+        }
+    }
+
+    /// `Ok(None)`: a node this version does not draw.
+    fn object(&mut self, n: &Node) -> Result<Option<Object>, Bad> {
+        let mut p = Props::new(n);
+        let kind = match n.name.as_ref() {
+            "polyline" => {
+                let pts = points(&p)?;
+                if pts.is_empty() {
+                    return Err("a polyline needs points".into());
+                }
+                let closed = p.bool("closed")?;
+                let mut l = Polyline::new(
+                    if closed { PolyKind::Polygon } else { PolyKind::Polyline },
+                    self.style(&mut p)?,
+                    pts,
+                );
+                l.radius = -1;
+                self.arrows(n, &mut l.forward_arrow, &mut l.backward_arrow)?;
+                ObjectKind::Polyline(l)
+            }
+            "box" | "picture" => {
+                let [x1, y1, x2, y2] = fixed::<4>(&p)?;
+                let pts = vec![
+                    Point::new(x1, y1),
+                    Point::new(x2, y1),
+                    Point::new(x2, y2),
+                    Point::new(x1, y2),
+                ];
+                let (kind, radius, picture) = if n.name == "picture" {
+                    let file = p.str("file")?.unwrap_or("").to_string();
+                    let flipped = p.bool("flipped")?;
+                    (
+                        PolyKind::Picture,
+                        -1,
+                        Some(Picture {
+                            flipped,
+                            file,
+                            image: None,
+                        }),
+                    )
+                } else {
+                    match p.length("radius")? {
+                        Some(r) => (PolyKind::ArcBox, (r.max(0.0) / 15.0).round().min(1e6) as i32, None),
+                        None => (PolyKind::Box, -1, None),
+                    }
+                };
+                let mut l = Polyline::new(kind, self.style(&mut p)?, pts);
+                l.radius = radius;
+                l.picture = picture;
+                ObjectKind::Polyline(l)
+            }
+            "polygon" => {
+                let [cx, cy, x, y] = fixed::<4>(&p)?;
+                let sides = p.num("sides")?.unwrap_or(0.0);
+                if !(3.0..=1000.0).contains(&sides) || sides.fract() != 0.0 {
+                    return Err("sides= is a whole number from 3 to 1000".into());
+                }
+                let k = sides as usize;
+                let (dx, dy) = (x - cx, y - cy);
+                let pts = (0..k)
+                    .map(|i| {
+                        let a = std::f64::consts::TAU * i as f64 / sides;
+                        Point::new(cx + dx * a.cos() - dy * a.sin(), cy + dx * a.sin() + dy * a.cos())
+                    })
+                    .collect();
+                let mut l = Polyline::new(PolyKind::Polygon, self.style(&mut p)?, pts);
+                l.radius = -1;
+                ObjectKind::Polyline(l)
+            }
+            "xfig-spline" | "spline" => {
+                let pts = points(&p)?;
+                if pts.len() < 2 {
+                    return Err("a spline needs two points".into());
+                }
+                let kind_name = p.str("kind")?.unwrap_or("approximated");
+                let kind = match (n.name.as_ref(), kind_name) {
+                    // RustFig's own splines (V16) are drawn as xfig's until then.
+                    ("spline", "smooth") => rustfig_model::SplineKind::Approximated,
+                    ("spline", "through") => rustfig_model::SplineKind::Interpolated,
+                    (_, k) => names::spline_kind_from(k).ok_or_else(|| format!("unknown spline kind {k:?}"))?,
+                };
+                let closed = p.bool("closed")?;
+                let mut s = Spline::new(kind, closed, self.style(&mut p)?, pts);
+                if let Some(shape) = p.str("shape")? {
+                    let v: Vec<f64> = shape
+                        .split_whitespace()
+                        .map(|t| {
+                            t.parse::<f64>()
+                                .ok()
+                                .filter(|f| f.is_finite())
+                                .map(|f| f.clamp(-1.0, 1.0))
+                        })
+                        .collect::<Option<_>>()
+                        .ok_or("shape= holds numbers from -1 to 1")?;
+                    if v.len() != s.points.len() {
+                        return Err("shape= has one number per point".into());
+                    }
+                    s.shapes = v;
+                }
+                self.arrows(n, &mut s.forward_arrow, &mut s.backward_arrow)?;
+                ObjectKind::Spline(s)
+            }
+            "arc" => {
+                let [x1, y1, x2, y2, x3, y3] = fixed::<6>(&p)?;
+                let (a, b, c) = (Point::new(x1, y1), Point::new(x2, y2), Point::new(x3, y3));
+                let pie = p.bool("pie")?;
+                let style = self.style(&mut p)?;
+                let mut arc = Arc::through(style, a, b, c, pie).unwrap_or(Arc {
+                    pie,
+                    style,
+                    ccw: false,
+                    forward_arrow: None,
+                    backward_arrow: None,
+                    center: Point::new((x1 + x3) / 2.0, (y1 + y3) / 2.0),
+                    points: [a, b, c],
+                });
+                self.arrows(n, &mut arc.forward_arrow, &mut arc.backward_arrow)?;
+                ObjectKind::Arc(arc)
+            }
+            "circle" => {
+                let [cx, cy, r] = fixed::<3>(&p)?;
+                let style = self.style(&mut p)?;
+                let c = Point::new(cx, cy);
+                ObjectKind::Ellipse(Ellipse {
+                    kind: EllipseKind::CircleRadius,
+                    style,
+                    direction: 1,
+                    angle: 0.0,
+                    center: c,
+                    radii: Point::new(r, r),
+                    start: c,
+                    end: Point::new(cx + r, cy),
+                })
+            }
+            "ellipse" => {
+                let [cx, cy, rx, ry] = fixed::<4>(&p)?;
+                let angle = p.num("angle")?.unwrap_or(0.0).to_radians();
+                let style = self.style(&mut p)?;
+                let c = Point::new(cx, cy);
+                ObjectKind::Ellipse(Ellipse {
+                    kind: EllipseKind::EllipseRadii,
+                    style,
+                    direction: 1,
+                    angle,
+                    center: c,
+                    radii: Point::new(rx, ry),
+                    start: c,
+                    end: Point::new(cx + rx, cy + ry),
+                })
+            }
+            "text" => ObjectKind::Text(self.text(&mut p)?),
+            "group" => {
+                let mut members = Vec::new();
+                for c in n.children.iter().flatten() {
+                    if c.name == "comment" {
+                        continue;
+                    }
+                    match self.object(c) {
+                        Ok(Some(o)) => {
+                            self.count += 1;
+                            if self.count > MAX_OBJECTS {
+                                return Err(format!("more than {MAX_OBJECTS} objects"));
+                            }
+                            members.push(o);
+                        }
+                        // A member this version cannot draw stays with the
+                        // group (written back after the members).
+                        Ok(None) => {}
+                        Err(m) => return Err(m),
+                    }
+                }
+                ObjectKind::Compound(Compound { objects: members })
+            }
+            _ => return Ok(None),
+        };
+        let mut o = Object::new(kind);
+        if let Some(name) = p.str("name")? {
+            o.set_name(Some(name.to_string()));
+        }
+        if let Some(style) = p.str("style")? {
+            o.extras_mut().style = Some(style.to_string());
+        }
+        // Children: comments, arrows (read above), group members (read
+        // above); the rest is kept.
+        let mut unknown: Vec<RawNode> = p.unknown().into_iter().collect();
+        for c in n.children.iter().flatten() {
+            match c.name.as_ref() {
+                "comment" => {
+                    if let Some(Entry {
+                        value: Value::Str(s), ..
+                    }) = c.entries.iter().find(|e| e.name.is_none())
+                    {
+                        o.comments.push(s.to_string());
+                    }
+                }
+                "arrow"
+                    if matches!(
+                        o.kind,
+                        ObjectKind::Polyline(_) | ObjectKind::Spline(_) | ObjectKind::Arc(_)
+                    ) => {}
+                _ if matches!(o.kind, ObjectKind::Compound(_)) && is_object_kind(&c.name) => {}
+                _ => unknown.push(raw(c)),
+            }
+        }
+        if !unknown.is_empty() {
+            o.extras_mut().unknown = unknown;
+        }
+        o.drop_empty_extras();
+        Ok(Some(o))
+    }
+
+    /// Section 4's common properties and section 6's fill.
+    fn style(&self, p: &mut Props) -> Result<Style, Bad> {
+        let mut s = Style::default();
+        if let Some(c) = p.str("pen")? {
+            s.pen_color = self.color(c)?;
+        }
+        if let Some(w) = p.num("width")? {
+            if w < 0.0 {
+                return Err("width= is 0 or more".into());
+            }
+            s.thickness = LineWidth::from_units(w);
+        }
+        if let Some(d) = p.str("dash")? {
+            s.line = names::dash_from(d).ok_or_else(|| format!("unknown dash {d:?}"))?;
+        }
+        s.style_val = match p.num("dash-length")? {
+            Some(v) => v.clamp(0.0, 1e6),
+            None => names::default_dash_length(s.line),
+        };
+        if let Some(c) = p.str("cap")? {
+            s.cap = names::cap_from(c).ok_or_else(|| format!("unknown cap {c:?}"))?;
+        }
+        if let Some(j) = p.str("join")? {
+            s.join = names::join_from(j).ok_or_else(|| format!("unknown join {j:?}"))?;
+        }
+        let fill = p.str("fill")?;
+        let level = p.num("level")?;
+        let pattern = match p.str("pattern")? {
+            Some(name) => Some(
+                names::PATTERNS
+                    .iter()
+                    .position(|x| *x == name)
+                    .ok_or_else(|| format!("unknown pattern {name:?}"))?,
+            ),
+            None => None,
+        };
+        if fill.is_some() || pattern.is_some() {
+            let color = match fill {
+                Some(c) => self.color(c)?,
+                None => Color::WHITE,
+            };
+            let level = level.unwrap_or(100.0).round().clamp(0.0, 200.0) as i32;
+            let (fc, af) = names::style_fill(color, level, pattern);
+            s.fill_color = fc;
+            s.area_fill = af;
+        }
+        if let Some(d) = p.num("depth")? {
+            if d < 0.0 || d > f64::from(MAX_DEPTH) || d.fract() != 0.0 {
+                return Err(format!("depth= is a whole number from 0 to {MAX_DEPTH}"));
+            }
+            s.depth = d as i32;
+        }
+        Ok(s)
+    }
+
+    fn arrows(&self, n: &Node, fwd: &mut Option<Arrow>, back: &mut Option<Arrow>) -> Result<(), Bad> {
+        for c in n.children.iter().flatten().filter(|c| c.name == "arrow") {
+            let mut p = Props::new(c);
+            let at = match p.args().next() {
+                Some(Entry {
+                    value: Value::Str(s), ..
+                }) => s.to_string(),
+                _ => return Err("an arrow is at start or end".into()),
+            };
+            let filled = p.bool("filled")?;
+            let (kind, style) = match p.get("kind") {
+                None => (0, 0),
+                Some(Entry {
+                    value: Value::Str(k), ..
+                }) => names::arrow_from(k, filled).ok_or_else(|| format!("unknown arrow kind {k:?}"))?,
+                Some(Entry {
+                    value: Value::Int(k), ..
+                }) => ((*k).clamp(0, 100) as i32, i32::from(filled)),
+                Some(_) => return Err("kind= names an arrowhead".into()),
+            };
+            let d = Arrow::default();
+            let a = Arrow {
+                kind,
+                style,
+                thickness: p.num("line")?.unwrap_or(d.thickness).clamp(0.0, 1e4),
+                width: p.length_exact("width")?.unwrap_or(d.width).clamp(0.0, 1e7),
+                height: p.length_exact("length")?.unwrap_or(d.height).clamp(0.0, 1e7),
+            };
+            match at.as_str() {
+                "end" => *fwd = Some(a),
+                "start" => *back = Some(a),
+                other => return Err(format!("an arrow is at start or end, not {other:?}")),
+            }
+        }
+        Ok(())
+    }
+
+    fn text(&self, p: &mut Props) -> Result<Text, Bad> {
+        let mut args = p.args();
+        let (Some(x), Some(y), Some(s)) = (args.next(), args.next(), args.next()) else {
+            return Err("a text is: text X Y \"string\"".into());
+        };
+        let (x, y) = (length(x)?, length(y)?);
+        let Value::Str(s) = &s.value else {
+            return Err("the text's string is in quotes".into());
+        };
+        if s.len() > crate::MAX_TEXT_BYTES {
+            return Err("the text is too long".into());
+        }
+        let mut t = Text {
+            justify: rustfig_model::Justify::Left,
+            color: Color::BLACK,
+            depth: 50,
+            pen_style: -1,
+            font: 0,
+            size: names::FONT_DEFAULT_SIZE,
+            angle: 0.0,
+            flags: 0,
+            height: 0.0,
+            length: 0.0,
+            origin: Point::new(x, y),
+            text: s.to_string(),
+            local_font: None,
+        };
+        if let Some(a) = p.str("align")? {
+            t.justify = names::align_from(a).ok_or_else(|| format!("unknown align {a:?}"))?;
+        }
+        t.angle = p.num("angle")?.unwrap_or(0.0).to_radians();
+        if let Some(font) = p.str("font")? {
+            match TextFont::builtin(font) {
+                Some(f) => t.set_text_font(f),
+                None => {
+                    if font.len() > rustfig_model::MAX_FONT_NAME {
+                        return Err("the font name is too long".into());
+                    }
+                    let lower = font.to_lowercase();
+                    let kind = if lower.contains("mono") || lower.contains("courier") || lower.contains("code") {
+                        FontKind::Mono
+                    } else if lower.contains("sans") || lower.contains("helvetica") || lower.contains("arial") {
+                        FontKind::Sans
+                    } else {
+                        FontKind::Serif
+                    };
+                    let bold = lower.contains("bold");
+                    let italic = lower.contains("italic") || lower.contains("oblique");
+                    t.set_text_font(TextFont::PostScript(rustfig_model::nearest_ps_font(kind, bold, italic)));
+                    t.local_font = Some(font.to_string());
+                }
+            }
+            t.size = names::FONT_DEFAULT_SIZE;
+        } else {
+            let family = p.str("family")?.unwrap_or("document");
+            let (bold, italic) = (p.bool("bold")?, p.bool("italic")?);
+            let (font, ps) =
+                names::latex_font(family, bold, italic).ok_or_else(|| format!("unknown family {family:?}"))?;
+            t.font = font;
+            t.flags |= text_flags::SPECIAL;
+            if ps {
+                t.flags |= text_flags::POSTSCRIPT;
+            }
+            t.size = names::LATEX_DEFAULT_SIZE;
+        }
+        match p.get("size") {
+            None => {}
+            Some(Entry {
+                value: Value::Str(n), ..
+            }) => t.size = names::latex_size(n).ok_or_else(|| format!("unknown size {n:?}"))?,
+            Some(e) => {
+                let v = number(e)?;
+                t.size = match e.ty.as_deref() {
+                    None | Some("pt") => v,
+                    Some("mm") => v * 72.0 / 25.4,
+                    Some("cm") => v * 72.0 / 2.54,
+                    Some("in") => v * 72.0,
+                    Some(u) => return Err(format!("unknown unit ({u})")),
+                };
+                if !(0.0..=10_000.0).contains(&t.size) {
+                    return Err("size= is out of range".into());
+                }
+            }
+        }
+        if p.bool("rigid")? {
+            t.flags |= text_flags::RIGID;
+        }
+        if p.bool("hidden")? {
+            t.flags |= text_flags::HIDDEN;
+        }
+        if let Some(c) = p.str("pen")? {
+            t.color = self.color(c)?;
+        }
+        if let Some(d) = p.num("depth")? {
+            if d < 0.0 || d > f64::from(MAX_DEPTH) || d.fract() != 0.0 {
+                return Err(format!("depth= is a whole number from 0 to {MAX_DEPTH}"));
+            }
+            t.depth = d as i32;
+        }
+        Ok(t)
+    }
+}
+
+fn is_object_kind(name: &str) -> bool {
+    matches!(
+        name,
+        "polyline"
+            | "box"
+            | "picture"
+            | "polygon"
+            | "spline"
+            | "xfig-spline"
+            | "arc"
+            | "circle"
+            | "ellipse"
+            | "text"
+            | "group"
+    )
+}
+
+/// The export parameters of `export-on-save` (the writer's inverse).
+fn json_of(n: &Node) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::Value as J;
+    let scalar = |v: &Value| -> J {
+        match v {
+            Value::Str(s) => J::String(s.to_string()),
+            Value::Int(i) => i64::try_from(*i).map(J::from).unwrap_or(J::Null),
+            Value::Float(f) => serde_json::Number::from_f64(*f).map(J::Number).unwrap_or(J::Null),
+            Value::Bool(b) => J::Bool(*b),
+            Value::Null => J::Null,
+        }
+    };
+    let mut m = serde_json::Map::new();
+    for e in &n.entries {
+        if let Some(k) = &e.name {
+            m.insert(k.to_string(), scalar(&e.value));
+        }
+    }
+    for c in n.children.iter().flatten() {
+        let args: Vec<&Entry> = c.entries.iter().filter(|e| e.name.is_none()).collect();
+        let is_list = !args.is_empty()
+            || c.entries
+                .iter()
+                .any(|e| e.name.as_deref() == Some("list") && e.value == Value::Bool(true));
+        let v = if is_list {
+            J::Array(args.iter().map(|e| scalar(&e.value)).collect())
+        } else {
+            J::Object(json_of(c))
+        };
+        m.insert(c.name.to_string(), v);
+    }
+    m
+}
+
+#[allow(dead_code)]
+fn _uses(_: Rgb, _: Extras) {}

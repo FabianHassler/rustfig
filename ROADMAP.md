@@ -92,6 +92,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-26 | V4: Fig 4 reader and writer (not yet used by Open and Save): a fast lenient KDL parser of our own, round trip of all 2674 corpus figures to the same text, unknown content kept; 84 % of Fig 3.2's size, reading as fast (31 ms against 28 ms for the corpus). |
 | 2026-12-26 | V3: fonts by name: every command that takes a font takes `Times-Roman`, `LaTeX Sans Serif` or an installed font's name (numbers still work); `text.fonts` lists the PostScript and LaTeX sets. |
 | 2026-12-26 | V3: colors by name: the drawing's own colors have names and no 512 limit (objects follow a named color), built-in names for xfig's 32 and three grays, every color parameter takes a name, `#rrggbb` or an X11 name; the Colors window manages them by name; Fig 3.2 keeps the names in comments and merges past 512 colors. |
 | 2026-12-26 | V3: depths without an upper limit (0 or more; commands, fields, Depths panel); saving as Fig 3.2 spreads deeper depths over 0–999 keeping the order. |

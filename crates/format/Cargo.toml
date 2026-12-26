@@ -22,4 +22,5 @@ bzip2.workspace = true
 lzma-rust2.workspace = true
 
 [dev-dependencies]
+kdl.workspace = true
 proptest.workspace = true

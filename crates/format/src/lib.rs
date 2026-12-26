@@ -4,6 +4,7 @@
 pub mod bridge;
 pub mod compress;
 pub mod embed;
+pub mod fig4;
 pub mod fig_colors;
 mod fig_read;
 mod fig_write;

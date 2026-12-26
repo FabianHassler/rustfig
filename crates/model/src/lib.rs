@@ -200,6 +200,11 @@ pub struct Document {
     /// The figure's own colors, by name (objects refer to them).
     #[serde(default)]
     pub colors: Vec<FigureColor>,
+    /// Top-level nodes of a Fig 4 file this version does not know, or
+    /// objects it could not read (`docs/fig4.md` section 12): each with the
+    /// index in `objects` it stood before, written back there unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_nodes: Vec<(usize, RawNode)>,
     /// Top-level objects, shared so an undo snapshot copies pointers;
     /// change one through [`std::sync::Arc::make_mut`] (or [`Document::object_mut`]).
     pub objects: Vec<std::sync::Arc<Object>>,

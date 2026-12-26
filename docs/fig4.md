@@ -8,6 +8,7 @@ Status: **accepted by the owner 2026-12-25** (task V2 in [`plan.md`](plan.md), d
 - **Line 1** is the header, not KDL: `#FIG 4.0  Produced by RustFig 1.0.0`. A reader checks `#FIG 4.` and the minor number (section 12); the rest of the line is free text.
 - **Lines 2 to the end** are one [KDL 2.0](https://kdl.dev) document (read and written with the `kdl` crate).
 - The first node is `figure` (the figure's settings); the drawing's objects follow as top-level nodes, in drawing order.
+- A writer indents children by two spaces (decided by the owner 2026-12-26: smaller files for nested groups).
 - A writer emits no KDL comments (`//`, `/* */`, `/-`); a reader skips them, and they are lost on the next save. xfig's comments are `comment` nodes (section 10).
 - Old files: `#FIG 3.x` and older open through the Fig 3.2 reader; a zip opens as `.figz` (section 11).
 - **Compression is `.figz`** (decided by the owner 2026-12-26): a `.fig` is always plain text; the one compressed form is the packed `.figz` (section 11, entries deflated), which also carries pictures. Save never changes a file's name by itself: when a plain figure's text passes a setting ("Suggest packing figures larger than", default 1 MB, 0 = never), the message line suggests File > Save As packed. A `.fig.gz` opens (Fig 3.2 and older files); Save as Fig 3.2 may still write `.fig.gz` when asked.
@@ -71,10 +72,11 @@ figure units=metric {
 | `style-file` | path of a linked paper style file, relative to the figure | none |
 | `styles` | the figure's styles (section 8), always the full copy | none |
 | `guides` | kept guides: `line x1 y1 x2 y2`, `circle cx cy r`, `horizontal y`, `vertical x`; never exported | none |
-| `export-on-save` | the export that follows every save: path, then the export's parameters | none |
+| `export-on-save` | the export that follows every save: path, then the export's parameters (scalars as properties, objects as child nodes, lists as a child node's arguments; an empty list as `name list=#true`) | none |
 | `comment` | figure comments (xfig's whole-figure comments) | none |
+| `bounding-box x1 y1 x2 y2` | a fixed export box in Fig units (Fig 3.2's bounding-box comment); kept until `size` replaces it (V4 note, 2026-12-26) | none |
 
-Gone compared with Fig 3.2: orientation, justification, paper size, magnification (now `export scale`), multiple pages, transparent color, the resolution line, the bounding-box comment.
+Gone compared with Fig 3.2: orientation, justification, paper size, magnification (now `export scale`), multiple pages, transparent color, the resolution line (the bounding-box comment became `bounding-box`).
 
 ## 4. Objects: common properties
 
