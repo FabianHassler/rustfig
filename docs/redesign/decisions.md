@@ -56,7 +56,7 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - Adopted from the reviews: Shift only constrains (smooth/corner = double click in Points); click-again cycles stacked objects; Delete right = copy to clipboard; Edit dialog with point coordinates and comment; zoom box and fit on keys; rule 1 drag-vs-click and visible reference point; rule 3 right = general form; line decorations (wavy, curly, zigzag, coil, hatched) and arrow position as attributes; library with categories, snap points, rotation, own items; plots with legend, fits, error bars, embedded data, refresh; grouped panel; F1 over a mode, "what changed since xfig".
 - Press-drag in Polyline draws a single straight segment; press-drag in Smooth spline draws freehand, fitted into a smooth spline (decided): rule 2 press-drag = the simplest complete object of the mode.
 - Tags work in every mode (decided): shown as markers, Esc or Undo clears them; Align, Move, Rotate, Delete, Update… act on the tagged objects; grouping stays optional (e.g. to re-align later).
-- Snapping today "is not good": redesign around inferred guides (object points, alignment, extensions, parallel/perpendicular, angles, equal spacing; near the pointer; acquire by hovering; snap key; Guide mode for kept ones). Open: what fails today.
+- Snapping today "is not good": redesign around inferred guides (object points, alignment, extensions, parallel/perpendicular, angles, equal spacing; near the pointer; acquire by hovering; snap key; Guide mode for kept ones). Nothing fails today (user 2026-12-26): the aim is friendlier snapping, chiefly the visible snaps, `;` (toggle) and `'` (acquire).
 
 ## Snapping (accepted by the user 2026-12-25, from snap-1-survey, snap-2-rustfig-today, snap-3-spec)
 - One snap engine (`Engine::place`) replaces today's four mechanisms (grid rounding, Angle Geom, per-click Snap menu, smart-link proximity).
@@ -100,7 +100,8 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - Update mode: middle takes the object's style and overrides; left applies the style (linked) and the marked fields; right: every object alike.
 - Where: always embedded in the figure (it opens the same anywhere); optionally linked to a paper style file (`paper.figstyle`, KDL) next to the figures, holding styles, palette, LaTeX preamble, document size and figure-size preset. On open, if the file differs: "Update styles from paper.figstyle?". Side panel, Figure tab: a Styles section (list, edit, link file).
 - xfig's Manage Styles (families in the settings) goes; its saved styles become user styles. Exports resolve styles to attributes (TikZ may later write `\\tikzset` styles).
-- Keys for styles (e.g. Alt+1…9 applies a style to the object under the pointer): decided later, the user leans towards yes.
+- Keys for styles (user 2026-12-26): yes, the style in slot 1…9 of the Style list goes to the object under the pointer or the tagged objects, in any mode: Alt+1…9 on Windows and Linux, Control+1…9 on the Mac; rebindable; "Reset to style" stays a bar button.
+- Modifier mapping for keyboard shortcuts (user 2026-12-26): Windows/Linux Ctrl = Mac Command (zoom keeps Ctrl+0/1, Cmd+0/1); Windows/Linux Alt = Mac Control (Option types characters on many Mac layouts). Mouse modifiers are separate (decided 2026-12-26 for 1.0): on the Mac, Option+click is the middle button and both Control+click (the macOS convention) and Cmd+click (XQuartz's) the right; on Windows and Linux Alt+click is the middle button. Ctrl+click has no other meaning in 1.0.
 
 ## Two lines on GitHub and the website (user 2026-12-25; details proposed)
 - The website and the repository's front page present only RustFig 1.0 (user).
@@ -116,7 +117,7 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - New figures: units (metric), size preset and margin, palette (Okabe–Ito), document font size, new text LaTeX or Font, a paper style file to link, "use the current attributes as defaults".
 - Window: bar at the bottom or on top, side panel shown, mouse and keys strip, rulers, grid shown, crosshair, vertex numbers, line lengths while drawing.
 - Drawing: snapping preset (Sketch, Technical, Minimal) and its sources, grid snap on at start, snap distance, hover time to acquire, Shift angle step (15°), line-width steps (halves or tenths), freehand smoothing.
-- Mouse and trackpad: middle button as left+right chord and/or Option/Alt+click, wheel zooms or scrolls, pinch to zoom, two-finger pan.
+- Mouse and trackpad: which modifier + left click gives the middle and the right button, on every system (decided 2026-12-26): one check box per modifier and button (Alt/Option, Ctrl/Control, Cmd), none to all on, a modifier on for both buttons shown as a conflict; defaults as above (Mac: Option → middle, Control and Cmd → right; Windows/Linux: Alt → middle); the middle button as left+right chord, wheel zooms or scrolls, pinch to zoom, two-finger pan.
 - Keys: every key rebindable, conflicts shown, presets (RustFig; xfig-like), printable cheat sheet.
 - LaTeX and fonts: TeX program, typeset texts on the canvas, the global preamble, TeX Gyre fonts, font folders.
 - Files: autosave interval and recovery, save as .fig or .figz by default, default export language and its options, image editor.
@@ -128,7 +129,7 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 
 ## Open
 - (decided) Right button: a real third action in every mode; Esc cancels, Backspace removes the last point. Buttons per mode: modes.md (draft).
-- (decided 2026-12-25) One generic Undo/Redo over everything that changes the drawing, including the points of an action in progress (Undo while drawing removes the last point; Backspace is a synonym there) and the figure's settings (size, margin, units, export scale, colors, styles, preamble). Esc discards the action in progress. Proposed not undoable: zoom/pan, preferences, current attributes for new objects (open).
+- (decided 2026-12-25) One generic Undo/Redo over everything that changes the drawing, including the points of an action in progress (Undo while drawing removes the last point; Backspace is a synonym there) and the figure's settings (size, margin, units, export scale, colors, styles, preamble). Esc discards the action in progress. Not undoable (decided 2026-12-26): zoom and pan, the mode, preferences, the bar's attributes for new objects, tags (Undo clears them); kept guides are undoable.
 - (decided 2026-12-25) No selection: each mode acts on the object clicked, Edit mode puts one object in the bar, tags act on several (user).
 - (decided 2026-12-25) Editing an object: Edit mode, the bar edits it live; middle button opens the full dialog.
 - (decided 2026-12-25) All 36 modes in modes.md confirmed by the user, Connect, Dimension, Guide, Derive, Fill region and Array included.
@@ -137,3 +138,10 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - (decided 2026-12-25) Bottom bar, color and font pop-ups: see Window and Color and font pop-ups.
 - (decided 2026-12-25) Boxes and rounded boxes store an angle (tilted boxes stay boxes: resizable, rounded corners); Rotate turns boxes by any angle; Save as Fig 3.2 writes a tilted box as a polygon. Drawing a tilted box (decided): right button, three clicks — two corners of one edge (its direction is the angle, Shift snaps to 15°), then the height.
 - (decided 2026-12-25) No check of the buttons against xfig's set_mousefun: the buttons in modes.md are agreed (user).
+
+## Proposal E (2026-12-26)
+- Settings (user): new options become user settings with a default the project chooses; no approval per option.
+- MCP and features (accepted): `rustfig mcp --dir`; the new modes as commands, objects addressed by id; boolean operations (union, subtract, intersect, exclude) on Join/Split's right button into a `path` with even-odd fill; clipping groups (`clip=#true`, Group mode and the Edit panel); pen opacity (color pop-up, Pen tab). Gradients after 1.0 (1.1).
+- Plotting (accepted; long-term goal: an excellent 2D plotting program): legend, heat map with color maps, color bar, contours, second x/y axes, histogram, scatter colored or sized by a column, linked data files reloaded on change, annotations at data coordinates, panels with shared axes and (a)/(b) labels, x error bars and bands. After 1.0: date axes, broken axes, fits, quiver from data, NumPy/HDF5.
+- The mode details (proposal E, part A) accepted (owner 2026-12-26), A5 with optional ticks (off by default); written into [`modes.md`](modes.md).
+- xfig's Meta+letter menu keys follow the modifier mapping: Alt on Windows and Linux, Control on the Mac (owner 2026-12-26).

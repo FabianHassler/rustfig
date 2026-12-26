@@ -118,7 +118,7 @@ Merged from xfig: Copy into Move, Polygon into Polyline, Label into Text, Chop i
 - Objects link to a style and keep their own overrides; editing a style changes every object that uses it, as one undo step; "Reset to style" drops the overrides.
 - The Style field ends the bar; fields that differ from the style are marked; "Save as style…".
 - Styles are stored in the figure, which opens the same anywhere, and can be linked to a **paper style file** (`paper.figstyle`) next to the figures, with the styles, palette, preamble, document size and size preset of a paper; when it changes, RustFig asks before updating.
-- xfig's Manage Styles window goes. Keys for styles: later (leaning yes).
+- xfig's Manage Styles window goes. Alt+1…9 (Mac: Control+1…9) apply the styles in the Style list's order; shortcut modifiers map Ctrl ↔ Command and Alt ↔ Mac Control.
 
 ## 12. What comes after acceptance
 

@@ -83,6 +83,7 @@ Every drawn object is a node: geometry as positional values, attributes as prope
 |---|---|---|
 | `pen` | color | `black` |
 | `width` | line width in 1/80 inch | 1 |
+| `pen-opacity` | 0–100 (added 2026-12-26) | 100 |
 | `dash` | `solid`, `dashed`, `dotted`, `dash-dot`, `dash-dot-dot`, `dash-triple-dot` | `solid` |
 | `dash-length` | 1/80 inch (dash length or dot gap, xfig's style value) | xfig's default for the dash kind |
 | `cap` | `butt`, `round`, `square` | `butt` |
@@ -163,7 +164,8 @@ group name="detector" { ... }
 | `text` | x y "string" | section 9 |
 | `picture` | x1 y1 x2 y2 | `file`, `flipped` |
 | `mark` | x y | `kind`, `size` |
-| `group` | — (children are the members) | `name`; groups nest |
+| `group` | — (children are the members) | `name`; `clip=#true`: the first member (a closed object) clips the others (added 2026-12-26); groups nest |
+| `path` | — (child `sub` nodes, each `x y …` with `closed=` and `corners`/Bézier points as in `bezier`) | `fill-rule=even-odd\|nonzero` (default even-odd): an area with holes, made by Fill region and the boolean operations (added 2026-12-26); Save as Fig 3.2 writes its subpaths as polygons |
 
 Annotation objects keep what defines them, so they stay editable and follow what they are attached to; exports draw them from that:
 
@@ -172,9 +174,9 @@ Annotation objects keep what defines them, so they stay editable and follow what
 | `dimension` | x1 y1 x2 y2 | `offset`, `text` (`auto` = the measured length, or a string), `units`, `decimals`, `from=id`, `to=id` | arrows |
 | `angle-mark` | x1 y1 x0 y0 x2 y2 (vertex in the middle) | `radius`, `text` | arrows |
 | `radius-mark` | — | `of=id`, `diameter=#true`, `text` | — |
-| `link` | — | `kind=straight\|elbow\|curved`, `from=id`, `to=id` | `p` route points, arrows |
+| `link` | — | `kind=straight\|elbow\|curved`, `from=id`, `to=id`, `from-at=fx,fy` / `to-at=` (a fixed point as fractions of the object's box; left out = on the boundary toward the other end; added 2026-12-26) | `p` route points, arrows |
 | `brace` | x1 y1 x2 y2 | `depth`, `kind=curly\|square\|round` | — |
-| `axes` | x0 y0 | `x-length`, `y-length`, `z-length` (3D), `crossing=corner\|middle`, labels | arrows |
+| `axes` | x0 y0 | `x-length`, `y-length`, `z-length` (3D), `crossing=corner\|middle`, labels, `ticks=` spacing (off by default), `numbers=#true` | arrows |
 | `plot` | x1 y1 x2 y2 | the plot's settings (today's plot comment fields, one property each) | `data` (embedded data), `curve` nodes |
 
 Text labels attached to an object carry `to=id`. Array, Fill region and Derive create ordinary objects; nothing links them afterwards.
