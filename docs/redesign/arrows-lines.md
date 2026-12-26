@@ -39,8 +39,12 @@ users make their own arrowheads **by drawing them** in RustFig.
   (middle arrows of field lines and currents).
 - Users' own arrowheads: **drawn in RustFig**. Draw the head at any size,
   select it, right-button choice "Make arrowhead from selection" (a choice
-  of the right button, no new menu item); RustFig scales it to a unit box
-  with the tip at the selection's rightmost point and asks for a name.
+  of the right button, no new menu item). The canvas then shows where the
+  line will be: a **gray half-infinite line** ending at the tip (the owner,
+  2026-12-26). It starts at the selection's rightmost point, pointing
+  right; the user drags the tip and turns the line until head and line fit,
+  then names the head. RustFig scales it to a unit box from there. Editing
+  a user arrowhead later shows the same gray line.
   Closed parts are filled areas, open parts strokes. Stored as an
   `arrow-shapes` block (paths in the unit box) in the figure; "Add to paper
   style" puts it in the `.figstyle` file. The file stays text, so a shape
