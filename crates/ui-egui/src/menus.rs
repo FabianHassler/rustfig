@@ -403,7 +403,7 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
                     dialogs::DirKind::Figure,
                     "figure.fig",
                     "Figures",
-                    &["fig", "gz", "Z", "bz2", "xz"],
+                    &["fig", "figz", "gz", "Z", "bz2", "xz"],
                 )
             }) {
                 let r = app

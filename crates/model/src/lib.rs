@@ -178,6 +178,20 @@ impl BoundingBox {
 }
 
 /// A whole drawing.
+/// A picture inside a packed `.figz`: its name in the archive and its bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackedPicture {
+    pub name: String,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl Document {
+    /// The bytes of the packed picture `name`.
+    pub fn packed_picture(&self, name: &str) -> Option<&std::sync::Arc<Vec<u8>>> {
+        self.packed_pictures.iter().find(|p| p.name == name).map(|p| &p.bytes)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Document {
     pub settings: DocSettings,
@@ -205,6 +219,11 @@ pub struct Document {
     /// index in `objects` it stood before, written back there unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unknown_nodes: Vec<(usize, RawNode)>,
+    /// The pictures a packed `.figz` carries (`docs/fig4.md` section 11),
+    /// by the name pictures refer to them with; found before files on disk.
+    /// Not saved in the figure text: the zip holds them.
+    #[serde(skip)]
+    pub packed_pictures: Vec<PackedPicture>,
     /// Top-level objects, shared so an undo snapshot copies pointers;
     /// change one through [`std::sync::Arc::make_mut`] (or [`Document::object_mut`]).
     pub objects: Vec<std::sync::Arc<Object>>,

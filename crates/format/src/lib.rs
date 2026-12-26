@@ -9,6 +9,7 @@ pub mod fig4;
 pub mod fig_colors;
 mod fig_read;
 mod fig_write;
+pub mod figz;
 mod native;
 
 pub use compress::{unpack, unpack_file, Compression, MAX_DECOMPRESSED_BYTES};
@@ -95,17 +96,30 @@ impl fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
+/// Whether a Fig file's header names Fig 4 or later (`#FIG 4.0`).
+pub fn is_fig4(src: &[u8]) -> bool {
+    src.strip_prefix(b"#FIG ")
+        .and_then(|r| r.iter().position(|c| !c.is_ascii_digit()).map(|n| r.get(..n)))
+        .flatten()
+        .and_then(|d| std::str::from_utf8(d).ok()?.parse::<u32>().ok())
+        .is_some_and(|major| major >= 4)
+}
+
 /// Document file formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileFormat {
     Fig,
+    /// The packed figure, `.figz` (a zip: the figure and its pictures).
+    Figz,
 }
 
 impl FileFormat {
     /// Guess from a file name's extension.
     pub fn from_path(path: &str) -> Option<FileFormat> {
         let lower = path.to_ascii_lowercase();
-        if lower.ends_with(".fig") || lower.ends_with(".xfig") {
+        if lower.ends_with(".figz") {
+            Some(FileFormat::Figz)
+        } else if lower.ends_with(".fig") || lower.ends_with(".xfig") {
             Some(FileFormat::Fig)
         } else {
             None
@@ -114,6 +128,9 @@ impl FileFormat {
 
     /// Guess from file content.
     pub fn sniff(src: &[u8]) -> Option<FileFormat> {
+        if figz::is_zip(src) {
+            return Some(FileFormat::Figz);
+        }
         let head = src.get(..src.len().min(64)).unwrap_or(src);
         let trimmed: Vec<u8> = head.iter().copied().skip_while(u8::is_ascii_whitespace).collect();
         // Fig 1.3 has no "#FIG" line: it starts with "ppi coord_sys w h".
@@ -142,6 +159,9 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
     // made the file "unrecognized".
     let src: &[u8] = unpacked.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&unpacked);
     match FileFormat::sniff(src) {
+        Some(FileFormat::Figz) => figz::read_figz(src),
+        // Fig 4 (KDL); Fig 3.2 and older through fig2dev's reader.
+        Some(FileFormat::Fig) if is_fig4(src) => fig4::read_fig4(src),
         Some(FileFormat::Fig) => read_fig_messages(src, TextEncoding::Auto),
         None => match embed::extract_figure(src)? {
             // A PDF, SVG or PNG export with the figure inside (plan E16).
@@ -156,5 +176,14 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
 pub fn write(doc: &Document, format: FileFormat) -> Result<String, FormatError> {
     match format {
         FileFormat::Fig => Ok(write_fig(doc)),
+        FileFormat::Figz => Err(FormatError::new("a packed figure is bytes: use write_bytes")),
+    }
+}
+
+/// Serialize a document as the file's bytes (text formats as UTF-8).
+pub fn write_bytes(doc: &Document, format: FileFormat) -> Result<Vec<u8>, FormatError> {
+    match format {
+        FileFormat::Figz => figz::write_figz(doc),
+        FileFormat::Fig => Ok(write_fig(doc).into_bytes()),
     }
 }

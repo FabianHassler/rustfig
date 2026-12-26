@@ -115,7 +115,7 @@ pub fn open_pick(app: &mut App, pick: &WebPick) {
     if name.is_empty() {
         name = "figure.fig".to_string();
     }
-    let embedded = !matches!(extension(&name).as_str(), "fig" | "xfig")
+    let embedded = !matches!(extension(&name).as_str(), "fig" | "xfig" | "figz")
         && rustfig_engine::Compression::from_fig_path(&name).is_none();
     if embedded {
         name = match name.rsplit_once('.') {
@@ -223,8 +223,9 @@ pub fn browser_download(name: &str, bytes: &[u8]) -> Result<(), String> {
 pub fn save(app: &mut App) {
     let current = app.engine.path().map(base_name).filter(|n| !n.is_empty());
     let name = current.unwrap_or_else(|| "figure.fig".to_string());
-    let format = "fig";
-    // A .fig.gz/.bz2/.xz/.Z name downloads the compressed bytes.
+    // A .figz name downloads the packed figure; a .fig.gz/.bz2/.xz/.Z name
+    // the compressed bytes.
+    let format = if extension(&name) == "figz" { "figz" } else { "fig" };
     let Some(r) = app.run("file.save_data", json!({ "format": format, "name": name })) else {
         return;
     };

@@ -4,7 +4,7 @@
 pub mod pdf;
 pub mod svg;
 
-use rustfig_model::{Document, Object, ObjectKind, RasterImage};
+use rustfig_model::{Document, Object, ObjectKind, PackedPicture, RasterImage};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -110,6 +110,12 @@ pub fn load_picture(path: &Path) -> Result<RasterImage, String> {
     } else {
         stored_picture(&path.to_string_lossy())
     };
+    load_picture_from(path, stored)
+}
+
+/// [`load_picture`] with the file's bytes given (`stored`), else read from
+/// `path`; `path` names the picture in messages.
+pub fn load_picture_from(path: &Path, stored: Option<Arc<Vec<u8>>>) -> Result<RasterImage, String> {
     if let Ok(meta) = std::fs::metadata(path) {
         if meta.len() > MAX_PICTURE_BYTES {
             return Err(format!("{}: file too large", path.display()));
@@ -196,30 +202,56 @@ fn load_picture_direct(path: &Path) -> Result<RasterImage, String> {
 }
 
 /// Load every picture in the document; returns messages for failures.
+/// A packed figure's pictures come from the figure, the rest from disk.
 pub fn load_all_pictures(doc: &mut Document, base: Option<&Path>) -> Vec<String> {
     let mut errors = Vec::new();
-    fn walk(objs: &mut [Object], base: Option<&Path>, errors: &mut Vec<String>) {
+    let packed = doc.packed_pictures.clone();
+    fn walk(objs: &mut [Object], base: Option<&Path>, packed: &[PackedPicture], errors: &mut Vec<String>) {
         for o in objs {
             match &mut o.kind {
                 ObjectKind::Polyline(p) => {
                     if let Some(pic) = &mut p.picture {
                         if pic.image.is_none() && !pic.file.is_empty() {
-                            match load_picture(&resolve(&pic.file, base)) {
+                            let inside = packed.iter().find(|x| x.name == pic.file);
+                            let loaded = match inside {
+                                Some(x) => load_picture_from(Path::new(&pic.file), Some(Arc::clone(&x.bytes))),
+                                None => load_picture(&resolve(&pic.file, base)),
+                            };
+                            match loaded {
                                 Ok(img) => pic.image = Some(Arc::new(img)),
                                 Err(e) => errors.push(e),
                             }
                         }
                     }
                 }
-                ObjectKind::Compound(c) => walk(&mut c.objects, base, errors),
+                ObjectKind::Compound(c) => walk(&mut c.objects, base, packed, errors),
                 _ => {}
             }
         }
     }
     for o in &mut doc.objects {
-        walk(std::slice::from_mut(std::sync::Arc::make_mut(o)), base, &mut errors);
+        // Only objects with a picture to load are copied (shared otherwise).
+        if needs_load(o) {
+            walk(
+                std::slice::from_mut(std::sync::Arc::make_mut(o)),
+                base,
+                &packed,
+                &mut errors,
+            );
+        }
     }
     errors
+}
+
+fn needs_load(o: &Object) -> bool {
+    match &o.kind {
+        ObjectKind::Polyline(p) => p
+            .picture
+            .as_ref()
+            .is_some_and(|pic| pic.image.is_none() && !pic.file.is_empty()),
+        ObjectKind::Compound(c) => c.objects.iter().any(needs_load),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

@@ -749,7 +749,9 @@ pub const LINE_STYLE_VALUE_HELP: &str = "A Fig file keeps one number per line, i
 
 /// Extensions offered when picking a figure: also PDF, SVG and PNG exports
 /// with the figure embedded (E16).
-pub const FIGURE_EXTS: &[&str] = &["fig", "xfig", "gz", "Z", "z", "bz2", "xz", "pdf", "svg", "svgz", "png"];
+pub const FIGURE_EXTS: &[&str] = &[
+    "fig", "figz", "xfig", "gz", "Z", "z", "bz2", "xz", "pdf", "svg", "svgz", "png",
+];
 /// Extensions offered when picking a picture: xfig's picture types
 /// (`f_picobj.c`: EPS/PS, PDF, GIF, PCX, PPM, TIFF, XBM, JPEG, PNG, XPM),
 /// BMP, and compressed files (`.gz`, `.Z`), which fig2dev's reader unpacks.
@@ -1546,6 +1548,7 @@ struct GlobalDraft {
     freehand: i64,
     recent: i64,
     save_versions: i64,
+    suggest_pack_kb: i64,
     image_editor: String,
     spell: String,
     /// Defaults was pressed: Ok also puts RustFig's look rows (keyboard
@@ -1580,6 +1583,7 @@ impl GlobalDraft {
         self.freehand = num("freehand_resolution");
         self.recent = num("max_recent_files");
         self.save_versions = num("save_versions");
+        self.suggest_pack_kb = num("suggest_pack_kb");
         self.image_editor = text("image_editor");
         self.spell = text("spellcheckcommand");
         for r in rustfig_engine::prefs::RESOURCES.iter().filter(|r| r.in_ui()) {
@@ -1613,6 +1617,7 @@ impl GlobalDraft {
             freehand: int("freehand_resolution", 25),
             recent: i64::try_from(e.prefs.recent_max()).unwrap_or(9),
             save_versions: int("save_versions", 5),
+            suggest_pack_kb: int("suggest_pack_kb", 1000),
             image_editor: text("image_editor", rustfig_engine::prefs::SYSTEM_OPEN),
             spell: text("spellcheckcommand", "aspell list < %f"),
             reset_look: false,
@@ -1714,6 +1719,11 @@ const GLOBAL_ROWS: &[(GlobalTab, &str, &str)] = &[
         GlobalTab::Files,
         "Saved versions kept",
         "save_versions -save_versions backup",
+    ),
+    (
+        GlobalTab::Files,
+        "Suggest packing past (kB)",
+        "suggest_pack_kb figz packed zip size",
     ),
     (GlobalTab::Programs, "Image editor", "image_editor -image_editor"),
     (
@@ -1936,6 +1946,12 @@ fn global_tab_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, tab: G
                     &mut d.save_versions,
                     0..=50,
                     "Older versions of a file, kept in the recovery folder at each save (0: none)",
+                ),
+                (
+                    "Suggest packing past (kB)",
+                    &mut d.suggest_pack_kb,
+                    0..=1_000_000,
+                    "Saving a plain .fig larger than this many kB suggests Save As packed (.figz); 0: never",
                 ),
             ] {
                 if show(label) {
@@ -2251,6 +2267,7 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
         ("freehand_resolution", was.freehand, now.freehand),
         ("max_recent_files", was.recent, now.recent),
         ("save_versions", was.save_versions, now.save_versions),
+        ("suggest_pack_kb", was.suggest_pack_kb, now.suggest_pack_kb),
     ];
     for (name, a, b) in ints {
         if a != b {

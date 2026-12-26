@@ -137,7 +137,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "List folder",
             menu: "",
             shortcut: "",
-            params: "{\"dir\"?: string (default: the file's folder, else the working folder), \"mask\"?: string (blank-separated globs, default \"*.fig *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz\"), \"hidden\"?: bool}  — the file list of xfig's Open/Merge panel: {dir, dirs (first \"..\"), files}",
+            params: "{\"dir\"?: string (default: the file's folder, else the working folder), \"mask\"?: string (blank-separated globs, default \"*.fig *.figz *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz\"), \"hidden\"?: bool}  — the file list of xfig's Open/Merge panel: {dir, dirs (first \"..\"), files}",
             mutates: false,
             enabled: always,
             run: list_dir,
@@ -177,7 +177,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Save to data",
             menu: "",
             shortcut: "",
-            params: "{\"format\"?: \"fig\", \"part\"?: bool (only the visible part while a compound is open), \"name\"?: string (a compressed Fig name such as x.fig.gz returns the compressed bytes)}  — returns {\"data\": string} or {\"base64\": string}",
+            params: "{\"format\"?: \"fig\" | \"figz\" (packed: base64), \"part\"?: bool (only the visible part while a compound is open), \"name\"?: string (a compressed Fig name such as x.fig.gz returns the compressed bytes)}  — returns {\"data\": string} or {\"base64\": string}",
             mutates: false,
             enabled: always,
             run: save_data,
@@ -518,6 +518,10 @@ fn open_data(e: &mut Engine, p: &Value) -> CmdResult {
     }
     let (mut doc, mut warnings) = parse(&bytes)?;
     warnings.extend(vet_export_on_save(&mut doc, None));
+    // A packed figure brings its pictures (V5).
+    if !doc.packed_pictures.is_empty() {
+        warnings.extend(import::load_all_pictures(&mut doc, None));
+    }
     let count = doc.objects.len();
     e.replace_document(doc, opt_str(p, "name")?.map(str::to_string));
     if opt_bool(p, "recovered")?.unwrap_or(false) {
@@ -1025,20 +1029,48 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
     } else {
         0
     };
-    let text = match &rebase {
-        Some(f) => {
-            let mut doc = scope_doc(e, p)?.into_owned();
-            rebase_pictures_doc(&mut doc, f);
-            rustfig_format::write(&doc, format)
+    // V5: a packed figure takes its linked pictures in; a plain one saved
+    // from a packed figure gets them written next to it. `renames`: the
+    // picture names the figure takes on once saved.
+    let mut notes: Vec<String> = Vec::new();
+    let mut renames = std::collections::HashMap::new();
+    let mut now_packed = None;
+    let data = if format == FileFormat::Figz {
+        let mut doc = scope_doc(e, p)?.into_owned();
+        let (map, missing) = crate::packing::pack_pictures(&mut doc, old_dir.as_deref());
+        notes.extend(missing);
+        renames = map;
+        let data = rustfig_format::write_bytes(&doc, format).map_err(|err| EngineError::format(err.to_string()))?;
+        now_packed = Some(doc.packed_pictures);
+        data
+    } else {
+        let mut doc = scope_doc(e, p)?.into_owned();
+        #[cfg(not(target_arch = "wasm32"))]
+        if !doc.packed_pictures.is_empty() {
+            if let Some(dir) = &new_dir {
+                let dir = if dir.as_os_str().is_empty() {
+                    Path::new(".")
+                } else {
+                    dir.as_path()
+                };
+                renames = crate::packing::unpack_pictures(&doc, dir).map_err(EngineError::io)?;
+                crate::packing::rename_pictures(&mut doc, &renames);
+                now_packed = Some(Vec::new());
+            }
         }
-        None => rustfig_format::write(&*scope_doc(e, p)?, format),
-    }
-    .map_err(|err| EngineError::format(err.to_string()))?;
-    // Saving to NAME.fig.gz/.Z/.bz2/.xz writes the same Fig text compressed.
-    let data = match rustfig_format::Compression::from_fig_path(&path) {
-        Some(kind) => rustfig_format::compress::compress(text.as_bytes(), kind)
-            .map_err(|err| EngineError::format(err.to_string()))?,
-        None => text.into_bytes(),
+        if let Some(f) = &rebase {
+            // Packed pictures now lie next to the new file: their names stay.
+            let packed: Vec<String> = doc.packed_pictures.iter().map(|x| x.name.clone()).collect();
+            let keep = |n: &str| packed.iter().any(|x| x == n) || renames.values().any(|x| x == n);
+            rebase_pictures_doc(&mut doc, &|n: &str| if keep(n) { n.to_string() } else { f(n) });
+        }
+        let text = rustfig_format::write(&doc, format).map_err(|err| EngineError::format(err.to_string()))?;
+        // Saving to NAME.fig.gz/.Z/.bz2/.xz writes the same Fig text compressed.
+        match rustfig_format::Compression::from_fig_path(&path) {
+            Some(kind) => rustfig_format::compress::compress(text.as_bytes(), kind)
+                .map_err(|err| EngineError::format(err.to_string()))?,
+            None => text.into_bytes(),
+        }
     };
     // xfig's write_bak (w_file.c renamefile): the file saved over is kept
     // as NAME.bak. A copy, so a failing write leaves the original in place.
@@ -1072,9 +1104,22 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
         None => backup_error,
     };
     written?;
-    if let Some(f) = &rebase {
-        if !part {
-            rebase_pictures_doc(e.doc_mut(), f);
+    if !part {
+        if let Some(f) = &rebase {
+            if format != FileFormat::Figz {
+                let packed: Vec<String> = e.doc().packed_pictures.iter().map(|x| x.name.clone()).collect();
+                rebase_pictures_doc(e.doc_mut(), &|n: &str| {
+                    if packed.iter().any(|x| x == n) {
+                        n.to_string()
+                    } else {
+                        f(n)
+                    }
+                });
+            }
+        }
+        crate::packing::rename_pictures(e.doc_mut(), &renames);
+        if let Some(pictures) = now_packed {
+            e.doc_mut().packed_pictures = pictures;
         }
     }
     // Save Part writes a file of its own: the figure keeps its name and its
@@ -1088,8 +1133,18 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
 
     // The save itself stands whatever the automatic export does (E15).
     let export_error = export_after_save(e, &path, part);
+    // V5: a large plain figure suggests packing (the setting, in kB).
+    let limit = e.prefs.int("suggest_pack_kb").unwrap_or(1000).max(0);
+    let suggest = format == FileFormat::Fig && limit > 0 && data.len() as i64 > limit.saturating_mul(1000);
     if export_error.is_none() && e.doc().export_on_save.is_none() {
-        if merged > 0 {
+        if let Some(first) = notes.first() {
+            e.set_status(format!("Saved {path}; {first}"));
+        } else if suggest {
+            e.set_status(format!(
+                "Saved {path} ({:.1} MB): File > Save As a packed figure (.figz) makes it smaller",
+                data.len() as f64 / 1e6
+            ));
+        } else if merged > 0 {
             e.set_status(format!(
                 "Saved {path}: {merged} colors past Fig 3.2's 512 took the nearest one"
             ));
@@ -1098,6 +1153,12 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
         }
     }
     let mut result = json!({ "path": path });
+    if !notes.is_empty() {
+        result["warnings"] = json!(notes);
+    }
+    if suggest {
+        result["suggest_packing"] = json!(true);
+    }
     if merged > 0 {
         result["colors_merged"] = json!(merged);
     }
@@ -1570,8 +1631,16 @@ fn through_links(path: &Path) -> std::path::PathBuf {
 fn save_data(e: &mut Engine, p: &Value) -> CmdResult {
     let format = match opt_str(p, "format")?.unwrap_or("fig") {
         "fig" | "xfig" => FileFormat::Fig,
+        "figz" => FileFormat::Figz,
         other => return Err(EngineError::bad_params(format!("unknown format {other:?}"))),
     };
+    // A packed figure (V5): the bytes in base64, its pictures taken in.
+    if format == FileFormat::Figz {
+        let mut doc = scope_doc(e, p)?.into_owned();
+        let (_, missing) = crate::packing::pack_pictures(&mut doc, doc_dir(e).as_deref());
+        let data = rustfig_format::write_bytes(&doc, format).map_err(|err| EngineError::format(err.to_string()))?;
+        return Ok(json!({"base64": crate::base64(&data), "warnings": missing}));
+    }
     let text = rustfig_format::write(&*scope_doc(e, p)?, format).map_err(|err| EngineError::format(err.to_string()))?;
     // With the name of a compressed Fig file the result is the compressed
     // bytes in base64 (the browser's Save downloads them).

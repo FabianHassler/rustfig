@@ -25,6 +25,7 @@ pub mod latex_preview;
 pub mod library;
 mod links;
 pub mod midarrow;
+mod packing;
 pub mod picture;
 pub mod plot;
 pub mod prefs;

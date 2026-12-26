@@ -3516,6 +3516,7 @@ dependencies = [
  "rustfig-model",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

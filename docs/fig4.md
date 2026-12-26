@@ -6,7 +6,7 @@ Status: **accepted by the owner 2026-12-25** (task V2 in [`plan.md`](plan.md), d
 
 - Extension `.fig`, UTF-8 without a byte-order mark, lines end with LF (CRLF accepted on reading).
 - **Line 1** is the header, not KDL: `#FIG 4.0  Produced by RustFig 1.0.0`. A reader checks `#FIG 4.` and the minor number (section 12); the rest of the line is free text.
-- **Lines 2 to the end** are one [KDL 2.0](https://kdl.dev) document (read and written with the `kdl` crate).
+- **Lines 2 to the end** are one [KDL 2.0](https://kdl.dev) document (read by RustFig's own lenient parser, V4).
 - The first node is `figure` (the figure's settings); the drawing's objects follow as top-level nodes, in drawing order.
 - A writer indents children by two spaces (decided by the owner 2026-12-26: smaller files for nested groups).
 - A writer emits no KDL comments (`//`, `/* */`, `/-`); a reader skips them, and they are lost on the next save. xfig's comments are `comment` nodes (section 10).
@@ -228,8 +228,9 @@ Text color is `pen`. The text's box is not stored; it is measured when needed. A
 ## 11. `.figz`
 
 - A zip file (deflated; stored entries are read; no encryption) with `figure.fig` at the root and the pictures under `pictures/`.
-- `picture file=` names a path in the archive (`pictures/setup.png`); in a plain `.fig` it is a path relative to the figure's folder (absolute paths are read but never written).
-- Reader limits: number of entries, each entry's and the total's unpacked size, no `..` or absolute paths, `figure.fig` required.
+- `picture file=` names a path in the archive; in a plain `.fig` it is a path relative to the figure's folder (absolute paths are read but never written). Packing keeps a plain relative name (`img/a.png`) as the archive path and gives others `pictures/` and the file name, so unpacking writes each picture where the plain figure's name finds it (V5, 2026-12-26).
+- Writers deflate `figure.fig` and the pictures, except PNG, JPEG and GIF, which are stored as they are; every entry has the date 1980-01-01, so the same figure packs to the same bytes. Entries no picture names are left out.
+- Reader limits: 10,000 entries, a picture 256 MB unpacked, all entries 1 GB, `figure.fig` the file limit; no `..`, absolute paths or backslashes (such entries are left out with a warning), no encryption; `figure.fig` required, and `figure.fig` may hold Fig 4 or Fig 3.2.
 - Save and Save As choose plain or packed; packing copies linked pictures in, unpacking writes them next to the figure.
 
 ## 12. Versions and unknown content

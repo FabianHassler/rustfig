@@ -178,6 +178,25 @@ mod fuzz {
         }
 
         #[test]
+        fn mutated_packed_figure(pos in 0usize..100_000, byte in any::<u8>(), cut in 0usize..100_000) {
+            use rustfig_format::figz::{read_figz, write_figz};
+            let (mut doc, _) = read_fig4(sample().as_bytes()).unwrap();
+            doc.packed_pictures.push(rustfig_model::PackedPicture {
+                name: "pictures/a.xpm".into(),
+                bytes: std::sync::Arc::new(b"/* XPM */ static char *a[] = {\"1 1 1 1\", \"a c #ff0000\", \"a\"};".to_vec()),
+            });
+            let mut src = write_figz(&doc).unwrap();
+            let n = src.len();
+            if let Some(b) = src.get_mut(pos % n) { *b = byte; }
+            src.truncate(n - cut % (n / 4).max(1));
+            if let Ok((doc, _)) = read_figz(&src) {
+                let again = write_figz(&doc).unwrap();
+                let (back, _) = read_figz(&again).unwrap();
+                assert_eq!(write_figz(&back).unwrap(), again);
+            }
+        }
+
+        #[test]
         fn token_soup(tokens in proptest::collection::vec(prop_oneof![
             Just("polyline"), Just("box"), Just("circle"), Just("ellipse"), Just("arc"), Just("text"),
             Just("group"), Just("xfig-spline"), Just("picture"), Just("polygon"), Just("figure"), Just("colors"),
