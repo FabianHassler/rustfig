@@ -156,3 +156,14 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - No 512-color limit (owner 2026-12-26): only Save as Fig 3.2 keeps it (nearest beyond, with a message); exports build a number table until V8, then take colors directly.
 - Palettes stay small, at most 16 colors (owner 2026-12-26: larger ones are not useful); sequential maps (viridis, cividis) are color maps for heat maps and offer a few evenly spaced samples as a palette; a loaded palette shows its first 16 colors with a note.
 - A LaTeX palette: xcolor's 19 base colors under their xcolor names (owner 2026-12-26; the 16 limit is a guide, not strict). PostScript and PDF have no named colors; xcolor's 68 `dvipsnames` and the X11/CSS names are accepted when a color is typed, not offered as palettes.
+
+## Per-object extras (2026-12-26, [`extras.md`](extras.md))
+
+- Sketch and decoration are attributes (in `Style`: the indicator sets them, Update copies them, styles hold them).
+- Sketch: the figure's switch turns it on for everything; an object's own value overrides it.
+- Extras that belong to one object (name, style link, unknown 4.x content) sit in a boxed `Object::extras`; comments stop carrying data.
+
+## Arrows and line styles (2026-12-26, [`arrows-lines.md`](arrows-lines.md))
+
+- Dash patterns and arrowheads scale with the line width by default (decided by the owner); old figures keep absolute sizes.
+- A nicer built-in set of line styles (dash patterns, double line) and arrows (stealth, LaTeX, harpoons, …); users add their own: line styles as patterns, arrowheads drawn and made with "Make arrowhead from selection" (recommended).
