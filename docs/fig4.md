@@ -10,7 +10,7 @@ Status: **accepted by the owner 2026-12-25** (task V2 in [`plan.md`](plan.md), d
 - The first node is `figure` (the figure's settings); the drawing's objects follow as top-level nodes, in drawing order.
 - A writer emits no KDL comments (`//`, `/* */`, `/-`); a reader skips them, and they are lost on the next save. xfig's comments are `comment` nodes (section 10).
 - Old files: `#FIG 3.x` and older open through the Fig 3.2 reader; a zip opens as `.figz` (section 11).
-- **Compressed `.fig`** (decided by the owner 2026-12-26): a `.fig` may hold the same text gzip-compressed; the reader recognizes gzip by its first bytes, whatever the extension. RustFig saves a figure compressed when its text is larger than a setting ("Compress figures larger than", default 1 MB, 0 = never), under the same file name. A file once saved compressed stays compressed until the user saves it plain (no switching back and forth around the threshold). The message line says so ("Saved (compressed, 1.4 MB → 210 KB)"); Save As offers plain or compressed. Save as Fig 3.2 never compresses by itself (xfig cannot read it); `.fig.gz` stays an explicit choice there. Packing pictures is `.figz` (section 11), a separate thing.
+- **Compression is `.figz`** (decided by the owner 2026-12-26): a `.fig` is always plain text; the one compressed form is the packed `.figz` (section 11, entries deflated), which also carries pictures. Save never changes a file's name by itself: when a plain figure's text passes a setting ("Suggest packing figures larger than", default 1 MB, 0 = never), the message line suggests File > Save As packed. A `.fig.gz` opens (Fig 3.2 and older files); Save as Fig 3.2 may still write `.fig.gz` when asked.
 
 ## 2. Values
 
@@ -225,7 +225,7 @@ Text color is `pen`. The text's box is not stored; it is measured when needed. A
 
 ## 11. `.figz`
 
-- A zip file (stored or deflated, no encryption) with `figure.fig` at the root and the pictures under `pictures/`.
+- A zip file (deflated; stored entries are read; no encryption) with `figure.fig` at the root and the pictures under `pictures/`.
 - `picture file=` names a path in the archive (`pictures/setup.png`); in a plain `.fig` it is a path relative to the figure's folder (absolute paths are read but never written).
 - Reader limits: number of entries, each entry's and the total's unpacked size, no `..` or absolute paths, `figure.fig` required.
 - Save and Save As choose plain or packed; packing copies linked pictures in, unpacking writes them next to the figure.
