@@ -365,6 +365,13 @@ Scope (user 2026-12-26): everything in this phase goes into 1.0; a new feature t
 | V22 | **Plotting** (accepted 2026-12-26, proposal E part D; long-term goal: an excellent 2D plotting program): legend; heat map with color maps; color bar; contours from a grid or f(x,y); second x/y axes; histogram; scatter colored or sized by a column; linked data files reloaded on change; annotations at data coordinates; panels with shared axes and (a)/(b) labels; x error bars and bands. All in Plot mode and the Plot dialog, stored in the `plot` node, reachable over MCP. | Engine and dialog tests per feature; every kept export language draws them; the old plot comments read unchanged. | 67 |
 | V23 | **Paths, clipping, opacity, MCP** (accepted 2026-12-26, proposal E part C): the `path` object (subpaths, even-odd); boolean operations on Join/Split's right button; clipping groups (Group mode, Edit panel); pen opacity (color pop-up); `rustfig mcp --dir`; relative paths from the figure's folder, else that directory. Gradients after 1.0. | Engine and UI tests; fuzz entries for the new commands; exports carry clipping, holes and pen opacity. | 20 |
 
+**For 1.1** (decided by the owner 2026-12-26):
+
+| ID | Task | Acceptance | h |
+|---|---|---|---|
+| X1 | **Typst export** (CeTZ drawing, texts typeset by the document as with TikZ). | A figure exported to Typst compiles with `typst compile` and matches the PDF export; LaTeX-special texts noted. | 12 |
+| X2 | **WebP export** (raster, lossless and lossy, with the PNG export's options). | WebP files open in browsers and match the PNG export pixel for pixel when lossless. | 3 |
+
 ## Phase H: hand-drawn style, after phase R (asked 2026-11-25, GitHub issue #1; ≈10 h)
 
 Asked in [issue #1](https://github.com/FabianHassler/rustfig/issues/1): a hand-drawn look like draw.io's "Sketch" style. Decided 2026-11-25: a sketch option of the figure, saved with it, that every export follows; the objects stay clean Fig 3.2 objects, so xfig shows the clean drawing. Decided 2026-11-26 (after pdav's reply on the issue): after 1.0 a new Fig format (e.g. Fig 4.0, JSON or similar) carries what Fig 3.2 cannot, sketch per object among it, with a conversion back to Fig 3.2; Decided 2026-11-26 as well: no `# RustFigSketch` comment in Fig 3.2; H1 waits for the new format and stores the sketch option there, per figure and per object. Where the row below says Fig 3.2 comment lines, read the new format.
