@@ -122,7 +122,8 @@ fn native_roundtrip() {
     let s = write_native(&doc).unwrap();
     let back = read_native(s.as_bytes()).unwrap();
     assert_eq!(doc.objects, back.objects);
-    assert_eq!(read_any(s.as_bytes()).unwrap().objects, doc.objects);
+    // The recovery copy's JSON is no file a user opens.
+    assert!(read_any(s.as_bytes()).is_err());
 }
 
 #[test]
@@ -228,7 +229,8 @@ fn old_versions_are_recognized() {
     for src in [&b"#FIG 2.1\n80 2\n"[..], b"#FIG 1.4\n", b"1200 2 9 9\n", b"#FIG 3.2\n"] {
         assert_eq!(FileFormat::sniff(src), Some(FileFormat::Fig));
     }
-    assert_eq!(FileFormat::sniff(b"{\"objects\": []}"), Some(FileFormat::Native));
+    // JSON (the removed `.rustfig`) is no file format.
+    assert_eq!(FileFormat::sniff(b"{\"objects\": []}"), None);
     assert_eq!(FileFormat::sniff(b""), None);
     assert_eq!(FileFormat::sniff(b"hello"), None);
 }

@@ -73,9 +73,10 @@ fn changing_and_saving_updates_the_export() {
 }
 
 #[test]
-fn setting_survives_reopening_in_both_formats() {
+fn setting_survives_reopening() {
     let dir = temp_dir("reopen");
-    for ext in ["fig", "rustfig"] {
+    {
+        let ext = "fig";
         let fig = dir.join(format!("drawing.{ext}"));
         let png = dir.join("drawing.png");
         let mut e = engine_with_box();

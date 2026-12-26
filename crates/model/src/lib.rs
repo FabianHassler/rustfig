@@ -133,7 +133,7 @@ impl Default for DocSettings {
 
 /// An export that follows every save (plan E15): the file to write and the
 /// export parameters (`file.export` without its `path` and `part`; `part`
-/// follows the save's scope). Stored per figure, in `.rustfig` as JSON and
+/// follows the save's scope). Stored per figure, in the recovery copy as JSON and
 /// in `.fig` as one whole-figure comment ignored by xfig and fig2dev.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportOnSave {

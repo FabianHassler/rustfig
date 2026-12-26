@@ -3,8 +3,8 @@
 //! most a few seconds of work. xfig does the same in its emergency save
 //! (`SAVE.fig`, `u_error.c`), but only when it notices the crash itself.
 //!
-//! Each running instance has an id; it writes `ID.rustfig` (the drawing,
-//! RustFig's lossless format) and `ID.path` (the file it came from, if any),
+//! Each running instance has an id; it writes `ID.recovery` (the drawing,
+//! lossless, as JSON; the betas named it `ID.rustfig`, still found) and `ID.path` (the file it came from, if any),
 //! and holds an exclusive lock on `ID.lock` while it runs. The operating
 //! system releases the lock when the process ends, however it ends (even
 //! `kill -9`), so a drawing whose lock can be taken belongs to an instance
@@ -13,12 +13,24 @@
 //! the browser (plan C3).
 
 use crate::EngineError;
-use rustfig_format::FileFormat;
 use rustfig_model::Document;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
+
+/// The extension of a drawing's copy.
+pub const COPY_EXT: &str = "recovery";
+/// The extension the betas gave the copies: still offered and removed.
+const OLD_COPY_EXT: &str = "rustfig";
+
+/// The copy of instance `id` in `dir`, if there is one (old name too).
+pub fn copy_file(dir: &Path, id: &str) -> Option<PathBuf> {
+    [COPY_EXT, OLD_COPY_EXT]
+        .into_iter()
+        .map(|x| dir.join(format!("{id}.{x}")))
+        .find(|p| p.exists())
+}
 
 /// The platform's folder for RustFig's recovery files.
 pub fn default_dir() -> Option<PathBuf> {
@@ -91,7 +103,7 @@ impl Recovery {
     /// Keep a copy of `doc` (opened from `original`).
     pub fn save(&self, doc: &Document, original: Option<&str>) -> Result<(), EngineError> {
         std::fs::create_dir_all(&self.dir).map_err(|e| io(e, &self.dir))?;
-        let text = rustfig_format::write(doc, FileFormat::Native).map_err(|e| EngineError::format(e.to_string()))?;
+        let text = rustfig_format::write_native(doc).map_err(|e| EngineError::format(e.to_string()))?;
         // The file name first, each file replaced whole: a crash between the
         // two leaves the old copy with the new name, never a new copy that a
         // stale name would save over another file.
@@ -103,13 +115,13 @@ impl Recovery {
                 let _ = std::fs::remove_file(&p); // absent is fine
             }
         }
-        let f = self.file("rustfig");
+        let f = self.file(COPY_EXT);
         crate::cmd::file::write_atomic(&f.to_string_lossy(), text.as_bytes())
     }
 
     /// The drawing is saved (or discarded): no copy is needed.
     pub fn clear(&self) {
-        for ext in ["rustfig", "path"] {
+        for ext in [COPY_EXT, OLD_COPY_EXT, "path"] {
             let _ = std::fs::remove_file(self.file(ext)); // absent is fine
         }
     }
@@ -150,7 +162,7 @@ pub fn orphans(dir: &Path, except: Option<&str>) -> Vec<Orphan> {
         .flatten()
         .filter_map(|e| {
             let file = e.path();
-            if file.extension().and_then(|x| x.to_str()) != Some("rustfig") {
+            if !matches!(file.extension().and_then(|x| x.to_str()), Some(COPY_EXT | OLD_COPY_EXT)) {
                 return None;
             }
             let id = file.file_stem()?.to_str()?.to_string();
@@ -183,7 +195,7 @@ pub fn discard(dir: &Path, id: &str) -> bool {
     if running(dir, id) {
         return false;
     }
-    for ext in ["rustfig", "path", "lock"] {
+    for ext in [COPY_EXT, OLD_COPY_EXT, "path", "lock"] {
         let _ = std::fs::remove_file(dir.join(format!("{id}.{ext}"))); // absent is fine
     }
     true
@@ -204,7 +216,7 @@ fn sweep(dir: &Path, own: &str) {
         let Some(id) = file.file_stem().and_then(|x| x.to_str()) else {
             continue;
         };
-        if id == own || dir.join(format!("{id}.rustfig")).exists() || running(dir, id) {
+        if id == own || copy_file(dir, id).is_some() || running(dir, id) {
             continue;
         }
         let _ = std::fs::remove_file(&file); // best effort
@@ -449,7 +461,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].original.as_deref(), Some("/x/fig.fig"));
         let text = std::fs::read_to_string(&found[0].file).unwrap();
-        let back = rustfig_format::read_any(text.as_bytes()).unwrap();
+        let back = rustfig_format::read_native(text.as_bytes()).unwrap();
         assert_eq!(back.objects.len(), 1);
         assert!(discard(&dir, &found[0].id));
         assert!(b.orphans().is_empty());
@@ -484,7 +496,7 @@ mod tests {
         let a = Recovery::new(dir.clone());
         a.save(&doc(), None).unwrap();
         assert!(!discard(&dir, a.id()));
-        assert!(dir.join(format!("{}.rustfig", a.id())).exists());
+        assert!(dir.join(format!("{}.recovery", a.id())).exists());
         assert!(dir.join(format!("{}.lock", a.id())).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

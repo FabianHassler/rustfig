@@ -4,7 +4,7 @@ For tasks that need the running app, fig2dev, the CLI, performance or the refere
 
 ## The app and its control channel
 
-- `RUSTFIG_SETTINGS_DIR=<scratch>/settings RUSTFIG_RECOVERY_DIR=<scratch>/rec cargo run --release -p rustfig -- --control 7979 --background [file.fig|file.rustfig]`. The two directories keep a test run out of your own preferences and recovery folder; `--background` opens the window behind the others without taking the focus (macOS: no Dock icon); `ui.screenshot` still works. If the status bar or log says the port is unavailable, pick another one.
+- `RUSTFIG_SETTINGS_DIR=<scratch>/settings RUSTFIG_RECOVERY_DIR=<scratch>/rec cargo run --release -p rustfig -- --control 7979 --background [file.fig]`. The two directories keep a test run out of your own preferences and recovery folder; `--background` opens the window behind the others without taking the focus (macOS: no Dock icon); `ui.screenshot` still works. If the status bar or log says the port is unavailable, pick another one.
 - Drive it with JSON lines on `127.0.0.1:7979`, one reply line per request:
   - `{"id":1,"method":"engine.execute","params":{"command":"shape.rectangle","params":{"x":600,"y":600,"width":1200,"height":600}}}`
   - Tools: `{"command":"tool.box"}`, then `{"command":"tool.event","params":{"type":"press","x":0,"y":0}}` (types `press`, `move`, `release`, `double_click`, `key`, `text`; `"button": "left"|"middle"|"right"`; Fig coordinates). Mouse buttons are xfig's three, per mode (Option/Alt+click is the middle button, macOS Ctrl+click the right, left+right together the middle on Linux and Windows).

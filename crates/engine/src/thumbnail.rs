@@ -2,8 +2,7 @@
 //!
 //! Used by `rustfig-cli thumbnail` and `rustfig thumbnail`, which the
 //! freedesktop thumbnailer entry (`rustfig.thumbnailer`) runs. Reads what
-//! `file.open` reads (`.fig`, compressed `.fig.gz`/`.Z`/`.bz2`/`.xz`,
-//! `.rustfig`).
+//! `file.open` reads (`.fig`, compressed `.fig.gz`/`.Z`/`.bz2`/`.xz`).
 
 use rustfig_geom::{Affine, Rect};
 use rustfig_render::raster::{self, RasterOptions};

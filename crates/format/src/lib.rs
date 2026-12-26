@@ -1,5 +1,6 @@
 //! RustFig file formats (layer L2): the Fig format (read 3.0–3.2, write
-//! 3.2) and the native `.rustfig` JSON format.
+//! 3.2), and the lossless JSON copy the recovery folder keeps (never a
+//! user's file: `.rustfig` was removed in 0.9.0).
 
 pub mod bridge;
 pub mod compress;
@@ -96,7 +97,6 @@ impl std::error::Error for FormatError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileFormat {
     Fig,
-    Native,
 }
 
 impl FileFormat {
@@ -105,8 +105,6 @@ impl FileFormat {
         let lower = path.to_ascii_lowercase();
         if lower.ends_with(".fig") || lower.ends_with(".xfig") {
             Some(FileFormat::Fig)
-        } else if lower.ends_with(".rustfig") {
-            Some(FileFormat::Native)
         } else {
             None
         }
@@ -119,8 +117,6 @@ impl FileFormat {
         // Fig 1.3 has no "#FIG" line: it starts with "ppi coord_sys w h".
         if trimmed.starts_with(b"#FIG") || head.first().is_some_and(u8::is_ascii_digit) {
             Some(FileFormat::Fig)
-        } else if trimmed.starts_with(b"{") {
-            Some(FileFormat::Native)
         } else {
             None
         }
@@ -141,18 +137,15 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
     // A compressed Fig file (.fig.gz, .Z, .bz2, .xz) reads as the Fig inside.
     let unpacked = unpack(src, false)?;
     // A UTF-8 byte-order mark (Windows editors write one) before "#FIG"
-    // or the JSON made the file "unrecognized".
+    // made the file "unrecognized".
     let src: &[u8] = unpacked.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&unpacked);
     match FileFormat::sniff(src) {
         Some(FileFormat::Fig) => read_fig_messages(src, TextEncoding::Auto),
-        Some(FileFormat::Native) => read_native(src).map(|d| (d, Vec::new())),
         None => match embed::extract_figure(src)? {
             // A PDF, SVG or PNG export with the figure inside (plan E16).
             Some(fig) => read_fig_messages(fig.as_bytes(), TextEncoding::Auto),
             None if embed::is_embedding_container(src) => Err(FormatError::new("no embedded figure in this file")),
-            None => Err(FormatError::new(
-                "unrecognized file format (expected a Fig or RustFig document)",
-            )),
+            None => Err(FormatError::new("unrecognized file format (expected a Fig file)")),
         },
     }
 }
@@ -161,6 +154,5 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
 pub fn write(doc: &Document, format: FileFormat) -> Result<String, FormatError> {
     match format {
         FileFormat::Fig => Ok(write_fig(doc)),
-        FileFormat::Native => write_native(doc),
     }
 }

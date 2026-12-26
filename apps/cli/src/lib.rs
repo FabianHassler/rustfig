@@ -12,7 +12,7 @@ use std::time::Instant;
 
 const USAGE: &str = "usage:
   rustfig-cli convert IN OUT [--format LANG] [--magnification PCT] [--tex PROGRAM] [Export panel flags] [--option KEY=VALUE]...
-        OUT: .fig/.rustfig save; otherwise an export language (fig2dev's -L names),
+        OUT: .fig save; otherwise an export language (fig2dev's -L names),
         from --format or the file's extension. The output depends only on the
         file and the flags, never on your settings: the Export panel's defaults
         (as File > Export with Reset to xfig defaults), the figure's own LaTeX
@@ -294,7 +294,7 @@ pub fn convert(args: &[String]) -> Result<(), String> {
         }
     }
     let lower = output.to_ascii_lowercase();
-    if lower.ends_with(".fig") || lower.ends_with(".rustfig") || lower.ends_with(".xfig") {
+    if lower.ends_with(".fig") || lower.ends_with(".xfig") {
         e.execute("file.save", &json!({ "path": output }))
             .map_err(|e| e.message)?;
         return Ok(());

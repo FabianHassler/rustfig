@@ -57,7 +57,7 @@ runs on the user's computer over stdio.
 | `rustfig_commands` | list commands and their parameters (`filter`: a substring of the id or label; the full list is about 50 KB) |
 | `rustfig_execute` | run a command: `{"command": "shape.circle", "params": {"cx": 600, "cy": 600, "r": 300}}`, or several: `{"commands": [{"command": …, "params": …}, …]}` (in order, stops at the first error) |
 | `rustfig_render` | the drawing as a PNG image (`dpi`, default 100; `latex`, default true: LaTeX texts typeset by TeX when one is installed, else shown as their source, with the page fitted to the source; TeX's errors, such as an undefined macro, come back as warnings next to the image; `crop`, default false: the drawing's content bounds plus a margin instead of the page, as View > Bounding box > Fit to drawing, without changing the figure's box) |
-| `rustfig_document` | the drawing as Fig 3.2 text (or `format: "rustfig"`) |
+| `rustfig_document` | the drawing as Fig 3.2 text |
 
 Parameters match the UI (plan Q10): `pen_color` and `fill_color` take a color
 number, `#rrggbb`, `#rgb` or an X11 name (the standard or user color with

@@ -199,7 +199,7 @@ pub fn desktop_file() -> String {
     "[Desktop Entry]\nType=Application\nName=RustFig\nGenericName=Vector drawing\n\
      Comment=Native reimplementation of xfig\nExec=rustfig %f\nIcon=rustfig\n\
      Terminal=false\nCategories=Graphics;2DGraphics;VectorGraphics;\n\
-     MimeType=image/x-xfig;application/x-rustfig;\nStartupWMClass=rustfig\n"
+     MimeType=image/x-xfig;\nStartupWMClass=rustfig\n"
         .into()
 }
 
@@ -220,11 +220,6 @@ pub fn mime_xml() -> String {
     <glob pattern="*.fig.bz2"/>
     <glob pattern="*.fig.xz"/>
   </mime-type>
-  <mime-type type="application/x-rustfig">
-    <comment>RustFig drawing</comment>
-    <sub-class-of type="application/json"/>
-    <glob pattern="*.rustfig"/>
-  </mime-type>
 </mime-info>
 "##
     .into()
@@ -234,7 +229,7 @@ pub fn mime_xml() -> String {
 /// Thunar, ...) run `Exec` to make a PNG thumbnail of a figure.
 pub fn thumbnailer_file() -> String {
     "[Thumbnailer Entry]\nTryExec=rustfig\nExec=rustfig thumbnail %i %o --size %s\n\
-     MimeType=image/x-xfig;application/x-xfig;text/x-xfig;application/x-rustfig;\n"
+     MimeType=image/x-xfig;application/x-xfig;text/x-xfig;\n"
         .into()
 }
 
@@ -793,7 +788,7 @@ mod tests {
     fn linux_files() {
         assert!(desktop_file().contains("MimeType=image/x-xfig;"));
         assert!(mime_xml().contains("*.fig"));
-        for g in ["*.fig.gz", "*.fig.Z", "*.fig.bz2", "*.fig.xz", "*.rustfig"] {
+        for g in ["*.fig.gz", "*.fig.Z", "*.fig.bz2", "*.fig.xz"] {
             assert!(mime_xml().contains(g), "{g}");
         }
         let t = thumbnailer_file();

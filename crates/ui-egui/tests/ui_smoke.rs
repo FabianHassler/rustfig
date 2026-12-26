@@ -1324,7 +1324,7 @@ fn recovery_after_a_crash() {
     assert!(e.is_modified(), "restored drawings are unsaved");
     assert_eq!(e.path(), Some("/somewhere/plan.fig"));
     assert!(h.state().recoverable.is_empty());
-    assert!(!dir.join(format!("{id}.rustfig")).exists(), "old copy gone");
+    assert!(!dir.join(format!("{id}.recovery")).exists(), "old copy gone");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

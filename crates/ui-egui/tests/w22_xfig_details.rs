@@ -112,7 +112,7 @@ fn trim_button_sits_beside_chop() {
 fn open_message_names_the_file_only() {
     let dir = std::env::temp_dir().join("rustfig_w22_open");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("fig one.rustfig");
+    let path = dir.join("fig one.fig");
     let mut e = Engine::new();
     e.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 100, "height": 100}))
         .unwrap();
@@ -122,7 +122,7 @@ fn open_message_names_the_file_only() {
     h.state_mut().run("file.open", json!({"path": path.to_string_lossy()}));
     h.run_steps(2);
     let text = h.state().message.as_ref().unwrap().text.clone();
-    assert!(text.contains("fig one.rustfig"), "{text}");
+    assert!(text.contains("fig one.fig"), "{text}");
     assert!(!text.contains(&*dir.to_string_lossy()), "{text}");
     std::fs::remove_dir_all(&dir).ok();
 }

@@ -64,8 +64,8 @@ fn tools() -> Value {
         },
         {
             "name": "rustfig_document",
-            "description": "Return the current drawing as Fig 3.2 text (or RustFig JSON with format=rustfig).",
-            "inputSchema": {"type": "object", "properties": {"format": {"type": "string", "enum": ["fig", "rustfig"]}}}
+            "description": "Return the current drawing as Fig 3.2 text.",
+            "inputSchema": {"type": "object", "properties": {"format": {"type": "string", "enum": ["fig"]}}}
         }
     ])
 }

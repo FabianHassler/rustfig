@@ -82,7 +82,7 @@ Sources: `w_file.c` (Open, Save As, Merge share one panel), `w_dir.c` (the file 
 | "Figure comments:" of the selected file | shown | none | gap W10-6 |
 | File Status ("Modified" / "Not modified") and "# of Objects" | shown | the title shows the modified mark; no object count | minor (W10-6) |
 | Current File | shown | window title | same function |
-| Filename: no suffix gets ".fig" | yes (Open, Merge, Save) | the system dialog adds the suffix on save; .rustfig also offered | same or more |
+| Filename: no suffix gets ".fig" | yes (Open, Merge, Save) | the system dialog adds the suffix on save | same or more |
 | Save As: file exists and name changed | query ""x" already exists. Do you want to overwrite it?" (Yes / No) | the system save dialog asks | modernized |
 | Save: empty figure | message "Empty figure, Save command ignored" | saves an empty figure | extra (more permissive; kept) |
 | Save: unsaved name | opens Save As ("No filename, please enter name") | opens Save As | same |

@@ -14,15 +14,8 @@ fn a_byte_order_mark_is_skipped() {
     let data = format!("\u{feff}{FIG}");
     e.execute("file.open_data", &json!({"data": data})).unwrap();
     assert_eq!(e.doc().objects.len(), 1);
-    let native = e.execute("file.save_data", &json!({"format": "rustfig"}));
-    if let Ok(v) = native {
-        if let Some(text) = v["data"].as_str() {
-            let mut e2 = Engine::new();
-            e2.execute("file.open_data", &json!({"data": format!("\u{feff}{text}")}))
-                .unwrap();
-            assert_eq!(e2.doc().objects.len(), 1);
-        }
-    }
+    // The removed JSON format is not a save format (removed in 0.9.0).
+    assert!(e.execute("file.save_data", &json!({"format": "rustfig"})).is_err());
 }
 
 /// Floats written as nan or inf in a figure never reach the geometry.

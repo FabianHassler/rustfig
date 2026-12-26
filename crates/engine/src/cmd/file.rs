@@ -37,7 +37,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Open…",
             menu: "",
             shortcut: "",
-            params: "{\"path\": string, \"offset_x\"?: number, \"offset_y\"?: number, \"page\"?: number, \"vectors\"?: bool}  — open a .fig or .rustfig file (also .fig.gz, .fig.Z, .fig.z, .fig.bz2, .fig.xz; a missing NAME opens NAME.gz etc. as xfig does), or a PDF or SVG/SVGZ as editable Fig objects (page = the 1-based page, default 1; a PDF with an embedded figure opens that figure unless vectors is true; result warnings say what was dropped); the optional offset (Fig units) moves the figure, as xfig's Figure Offset. A name that does not exist yet opens an empty figure of that name (xfig's \"(new file)\"; result new_file: true); the first Save creates the file",
+            params: "{\"path\": string, \"offset_x\"?: number, \"offset_y\"?: number, \"page\"?: number, \"vectors\"?: bool}  — open a .fig file (also .fig.gz, .fig.Z, .fig.z, .fig.bz2, .fig.xz; a missing NAME opens NAME.gz etc. as xfig does), or a PDF or SVG/SVGZ as editable Fig objects (page = the 1-based page, default 1; a PDF with an embedded figure opens that figure unless vectors is true; result warnings say what was dropped); the optional offset (Fig units) moves the figure, as xfig's Figure Offset. A name that does not exist yet opens an empty figure of that name (xfig's \"(new file)\"; result new_file: true); the first Save creates the file",
             mutates: false,
             enabled: always,
             run: open,
@@ -137,7 +137,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "List folder",
             menu: "",
             shortcut: "",
-            params: "{\"dir\"?: string (default: the file's folder, else the working folder), \"mask\"?: string (blank-separated globs, default \"*.fig *.rustfig *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz\"), \"hidden\"?: bool}  — the file list of xfig's Open/Merge panel: {dir, dirs (first \"..\"), files}",
+            params: "{\"dir\"?: string (default: the file's folder, else the working folder), \"mask\"?: string (blank-separated globs, default \"*.fig *.xfig *.fig.gz *.fig.Z *.fig.z *.fig.bz2 *.fig.xz\"), \"hidden\"?: bool}  — the file list of xfig's Open/Merge panel: {dir, dirs (first \"..\"), files}",
             mutates: false,
             enabled: always,
             run: list_dir,
@@ -177,7 +177,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Save to data",
             menu: "",
             shortcut: "",
-            params: "{\"format\"?: \"fig\"|\"rustfig\", \"part\"?: bool (only the visible part while a compound is open), \"name\"?: string (a compressed Fig name such as x.fig.gz returns the compressed bytes)}  — returns {\"data\": string} or {\"base64\": string}",
+            params: "{\"format\"?: \"fig\", \"part\"?: bool (only the visible part while a compound is open), \"name\"?: string (a compressed Fig name such as x.fig.gz returns the compressed bytes)}  — returns {\"data\": string} or {\"base64\": string}",
             mutates: false,
             enabled: always,
             run: save_data,
@@ -379,8 +379,10 @@ fn recovery_id(e: &Engine, p: &Value) -> Result<(std::path::PathBuf, String), En
 #[cfg(not(target_arch = "wasm32"))]
 fn recover(e: &mut Engine, p: &Value) -> CmdResult {
     let (dir, id) = recovery_id(e, p)?;
-    let file = dir.join(format!("{id}.rustfig"));
-    let (mut doc, _) = parse(&read_file(&file.to_string_lossy())?)?;
+    let file =
+        crate::recovery::copy_file(&dir, &id).ok_or_else(|| EngineError::io(format!("no copy {id} to recover")))?;
+    let mut doc = rustfig_format::read_native(&read_file(&file.to_string_lossy())?)
+        .map_err(|err| EngineError::format(err.to_string()))?;
     let original = std::fs::read_to_string(dir.join(format!("{id}.path")))
         .ok()
         .filter(|s| !s.is_empty());
@@ -1384,7 +1386,7 @@ fn vet_export_on_save(doc: &mut Document, dir: Option<&Path>) -> Option<String> 
 
 /// Run the stored export after a save. Returns the export's error message,
 /// or `None` when there was no setting or the export succeeded. On any path
-/// the `.fig`/`.rustfig` save already happened.
+/// the `.fig` save already happened.
 fn export_after_save(e: &mut Engine, save_path: &str, part: bool) -> Option<String> {
     let mut setting = e.doc().export_on_save.clone()?;
     // A relative path is the figure's folder's, wherever the program runs.
@@ -1577,7 +1579,6 @@ fn through_links(path: &Path) -> std::path::PathBuf {
 fn save_data(e: &mut Engine, p: &Value) -> CmdResult {
     let format = match opt_str(p, "format")?.unwrap_or("fig") {
         "fig" | "xfig" => FileFormat::Fig,
-        "rustfig" | "native" => FileFormat::Native,
         other => return Err(EngineError::bad_params(format!("unknown format {other:?}"))),
     };
     let text = rustfig_format::write(&*scope_doc(e, p)?, format).map_err(|err| EngineError::format(err.to_string()))?;

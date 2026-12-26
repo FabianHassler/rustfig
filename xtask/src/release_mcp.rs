@@ -444,7 +444,8 @@ pub fn step(root: &Path, out: &Path, cur: &Path, prev: &Path, tag: &str) -> Resu
     let mut c = Client::start(cur, &dir)?;
     c.call("initialize", json!({}))?;
     open_fixture(&mut c, &fig)?;
-    for (format, ext) in [("fig", "fig"), ("rustfig", "rustfig")] {
+    {
+        let (format, ext) = ("fig", "fig");
         let (_, _, raw) = c.tool("rustfig_document", json!({"format": format}))?;
         let text = raw
             .pointer("/content/0/text")
