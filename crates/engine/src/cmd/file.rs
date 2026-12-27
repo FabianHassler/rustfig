@@ -197,7 +197,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Export…",
             menu: "",
             shortcut: "",
-            params: "{\"path\": string, \"part\"?: bool (only the visible part while a compound is open), \"format\"?: language id (see file.export_formats; default from the file name), \"magnification\"?: percent, \"margin\"?: fig units, \"dpi\"?: number, \"background\"?: \"#rrggbb\", \"active_layers_only\"?: bool, \"whole_figure_bounds\"?: bool, \"crop\"?: bool (file.export_data: cover the drawing's content bounds, as View > Bounding box > Fit to drawing, for this export only), \"embed\"?: bool (PDF, SVG, PNG: store the figure's Fig text in the file, so File > Open reads it back; default false), \"typeset_latex\"?: bool (PDF, SVG and the bitmaps: special texts typeset by the installed TeX, as on the canvas; default false), \"options\"?: {key: value} fig2dev's options for the language, by key or letter (see file.export_formats), \"panel\"?: true | {…} the Export panel's settings kept for the language (export.settings) turned into options}  — active_layers_only leaves out depths that are off; whole_figure_bounds then still sizes the page by the whole figure; pdftex writes PATH and PATH_t",
+            params: "{\"path\": string, \"part\"?: bool (only the visible part while a compound is open), \"format\"?: language id (see file.export_formats; default from the file name), \"magnification\"?: percent, \"margin\"?: fig units, \"dpi\"?: number, \"background\"?: \"#rrggbb\", \"active_layers_only\"?: bool, \"whole_figure_bounds\"?: bool, \"crop\"?: bool (file.export_data: cover the drawing's content bounds, as View > Bounding box > Fit to drawing, for this export only), \"embed\"?: bool (PDF, SVG, PNG: store the figure's Fig text in the file, so File > Open reads it back; default false), \"typeset_latex\"?: bool (PDF, SVG and the bitmaps: special texts typeset by the installed TeX, as on the canvas; default false), \"options\"?: {key: value} fig2dev's options for the language, by key or letter (see file.export_formats), \"panel\"?: true | {…} the Export panel's settings kept for the language (export.settings) turned into options, \"settings\"?: {name: value} the named export settings of the language (see file.export_formats: page, margin, scale, background, resolution, …; what the request gives itself wins)}  — active_layers_only leaves out depths that are off; whole_figure_bounds then still sizes the page by the whole figure; pdftex writes PATH and PATH_t",
             mutates: false,
             enabled: has_objects,
             run: export_file,
@@ -227,7 +227,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Export formats",
             menu: "",
             shortcut: "",
-            params: "{}  — returns {\"formats\": [{\"id\", \"description\", \"extension\", \"aliases\", \"kind\", \"available\", \"status\", \"task\", \"options\": [{\"key\", \"letter\", \"arg\", \"help\", \"available\", \"task\"}]}]}: xfig's export languages in its order (`available` is false for one this build cannot write)",
+            params: "{}  — returns {\"formats\": [{\"id\", \"description\", \"extension\", \"aliases\", \"kind\", \"available\", \"status\", \"task\", \"options\": [{\"key\", \"letter\", \"arg\", \"help\", \"available\", \"task\"}], \"settings\": [{\"key\", \"label\", \"kind\", \"default\", \"group\", \"help\"}]}]}: xfig's export languages in its order (`available` is false for one this build cannot write)",
             mutates: false,
             enabled: always,
             run: export_formats,
@@ -2334,11 +2334,50 @@ fn has_special_text(doc: &rustfig_model::Document) -> bool {
 /// `p` with the Export panel's settings for its language when it has
 /// `"panel"` ([`crate::export_panel::apply`]).
 fn with_panel(e: &Engine, p: &Value, path: Option<&str>) -> Result<Value, EngineError> {
+    let p = &with_settings(e, p, path)?;
     if super::param(p, "panel").is_none_or(|v| v.is_null() || *v == Value::Bool(false)) {
         return Ok(p.clone());
     }
     let lang = export_language(p, path)?;
     crate::export_panel::apply(e, p, lang.id)
+}
+
+/// `p` with its named export settings (V26, `"settings": {key: value}`,
+/// [`crate::export::settings`]) turned into `file.export`'s parameters:
+/// what `p` gives itself wins.
+fn with_settings(e: &Engine, p: &Value, path: Option<&str>) -> Result<Value, EngineError> {
+    let named = match super::param(p, "settings") {
+        None | Some(Value::Null) => return Ok(p.clone()),
+        Some(Value::Object(m)) => m,
+        Some(_) => {
+            return Err(EngineError::bad_params(
+                "settings must be an object of named export settings",
+            ))
+        }
+    };
+    let lang = export_language(p, path)?;
+    let params = crate::export::settings::export_params(e, lang.id, named).map_err(EngineError::bad_params)?;
+    let mut out = p.clone();
+    let Some(obj) = out.as_object_mut() else {
+        return Ok(p.clone());
+    };
+    obj.remove("settings");
+    for (k, v) in params {
+        match (k.as_str(), obj.get_mut(&k)) {
+            ("options", Some(Value::Object(mine))) => {
+                if let Value::Object(theirs) = v {
+                    for (ok, ov) in theirs {
+                        mine.entry(ok).or_insert(ov);
+                    }
+                }
+            }
+            (_, Some(_)) => {}
+            _ => {
+                obj.insert(k, v);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// `path` with its extension replaced (or added).
@@ -2481,6 +2520,18 @@ fn export_formats(_: &mut Engine, _: &Value) -> CmdResult {
                     }));
                 }
             }
+            let settings: Vec<Value> = crate::export::settings::settings_for(l.id)
+                .map(|s| {
+                    json!({
+                        "key": s.key,
+                        "label": s.label,
+                        "kind": crate::export::settings::kind_json(s.kind),
+                        "default": s.default.to_json(),
+                        "group": s.group.name(),
+                        "help": s.help,
+                    })
+                })
+                .collect();
             json!({
                 "id": l.id,
                 "description": l.description,
@@ -2491,6 +2542,7 @@ fn export_formats(_: &mut Engine, _: &Value) -> CmdResult {
                 "status": status,
                 "task": task,
                 "options": options,
+                "settings": settings,
             })
         })
         .collect();

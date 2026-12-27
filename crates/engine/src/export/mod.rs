@@ -18,6 +18,8 @@ pub use rustfig_export::util::pdfpic::PdfPicture;
 pub use rustfig_export::util::readpics::LoadedPicture;
 pub use rustfig_export::{languages, options};
 
+pub mod settings;
+
 use languages::Language;
 use rustfig_export::object::Compound;
 use rustfig_export::{read, Ctx, Driver};

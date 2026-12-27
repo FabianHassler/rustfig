@@ -92,6 +92,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-27 | V26 step 1: one table of named export settings (page, margin, scale, background, resolution, text style, …); `file.export` takes `settings`, `file.export_formats` lists them. |
 | 2026-12-27 | V5 done: the browser's Save As asks for the name and offers Packed (.figz), a download with the drawing and its pictures. |
 | 2026-12-27 | V6: Fig 4 is the native format. Save writes `#FIG 4.0`; File > Export has "Fig 3.2 (xfig)" and lists what Fig 3.2 changes; recovery copies are Fig 4 (packed with their pictures and fonts); `rustfig-cli convert --format fig32`; release-check step 11 checks xfig against Save as Fig 3.2 (passed). |
 | 2026-12-27 | V7: Renumber depths (Depths panel: Renumber… with start and step; `depth.renumber`): the depths in use get new numbers in the same order, shared depths stay shared; Save as Fig 3.2 uses the same mapping. |

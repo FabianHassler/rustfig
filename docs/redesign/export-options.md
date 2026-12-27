@@ -1,6 +1,6 @@
 # Export settings for 1.0 (V26; proposal 2026-12-27, accepted by the owner the same day)
 
-For the owner's decision. Nothing here is built yet.
+Accepted. Step 1 is built (2026-12-27): `crates/engine/src/export/settings.rs`; PSTricks, retired with V9, left out of the table.
 
 ## The problem
 
