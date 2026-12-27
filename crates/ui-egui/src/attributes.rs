@@ -2136,6 +2136,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         Attr::Font => {
             // E11: the font chooser (names in their fonts, search, size, preview).
             ui.set_min_width(260.0);
+            let system_fonts = rustfig_engine::system_fonts_level(&app.engine);
             let out = crate::font_chooser::show(
                 ui,
                 "indicator_font",
@@ -2143,6 +2144,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 ind.postscript,
                 ind.local_font.as_deref(),
                 Some(ind.font_size),
+                system_fonts,
             );
             if let Some((f, ps)) = out.font {
                 set(

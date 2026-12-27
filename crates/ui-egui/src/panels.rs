@@ -564,6 +564,7 @@ pub fn font_combo(
     font: i32,
     postscript: bool,
     local: Option<&str>,
+    system_fonts: i64,
 ) -> Option<crate::font_chooser::Outcome> {
     // E11: the font chooser in a pop-up under a button labeled with the font.
     let name = match local {
@@ -577,7 +578,7 @@ pub fn font_combo(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_min_width(260.0);
-            let out = crate::font_chooser::show(ui, id, font, postscript, local, None);
+            let out = crate::font_chooser::show(ui, id, font, postscript, local, None, system_fonts);
             if out.font.is_some() {
                 chosen = Some(out);
                 ui.close();

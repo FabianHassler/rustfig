@@ -2992,6 +2992,7 @@ fn global_settings_every_resource_is_reachable() {
         ("Window", "Track mouse in rulers"),
         ("Window", "Show vertex numbers"),
         ("Drawing", "Freehand drawing resolution"),
+        ("Drawing", "System fonts offered"),
         ("Files", "Recently used files"),
         ("Programs", "Spell checker"),
     ] {

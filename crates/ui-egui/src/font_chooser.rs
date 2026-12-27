@@ -256,7 +256,8 @@ fn paint_text(ui: &mut egui::Ui, font: i32, ps: bool, local: Option<&str>, text:
 }
 
 /// The chooser. `size`: the current font size when the size field is offered;
-/// `local`: the current installed font (F7), if the text has one.
+/// `local`: the current installed font (F7), if the text has one;
+/// `system_fonts`: the setting of that name ([`rustfig_engine::system_fonts_level`]).
 /// State (list, search) lives in egui's memory under `id`.
 pub fn show(
     ui: &mut egui::Ui,
@@ -265,6 +266,7 @@ pub fn show(
     postscript: bool,
     local: Option<&str>,
     size: Option<f64>,
+    system_fonts: i64,
 ) -> Outcome {
     let mut out = Outcome::default();
     ui.set_width(280.0);
@@ -474,11 +476,21 @@ pub fn show(
                     for f in faces.get(range).unwrap_or_default() {
                         let fig = engine_font(&f.name);
                         let is_current = local.is_some_and(|l| l.eq_ignore_ascii_case(&f.name));
-                        let (hov, clicked) = row(ui, &f.name, fig, true, Some(&f.name), is_current, false);
+                        // Fonts the setting doesn't offer are grayed out
+                        // (the text's own font stays choosable).
+                        let offered = rustfig_engine::system_font_status(system_fonts, &f.name);
+                        let enabled = offered.is_ok() || is_current;
+                        let r = ui.add_enabled_ui(enabled, |ui| {
+                            row(ui, &f.name, fig, true, Some(&f.name), is_current, false)
+                        });
+                        if let Err(why) = offered {
+                            r.response.on_disabled_hover_text(why);
+                        }
+                        let (hov, clicked) = r.inner;
                         if hov {
                             hover = Some(Shown::Local(f.name.clone()));
                         }
-                        if clicked {
+                        if clicked && enabled {
                             out.font = Some((fig, true));
                             out.local = Some(Some(f.name.clone()));
                         }

@@ -362,7 +362,7 @@ fn ps_embedded(t: &TextPrim) -> Option<rustfig_base::text::PsFace> {
     if !t.postscript || !matches!(t.font, 4..=11 | 20..=31 | 33) {
         return None;
     }
-    rustfig_base::text::ps_face(t.font).filter(|p| p.font.embeddable)
+    rustfig_base::text::ps_face(t.font).filter(|p| p.font.embedding.allowed())
 }
 
 /// The Type 3 width of a run of codes, in text space units of size 1000.
@@ -480,11 +480,13 @@ fn local_font_objects(pdf: &mut Pdf, set: &GlyphSet, ids: [Ref; 5], data: &[u8])
         .chars()
         .filter(|ch| ch.is_ascii_graphic() && !"()<>[]{}/%".contains(*ch))
         .collect();
-    let base = format!(
-        "{}+{}",
-        subset_tag(&font.name, &set.used),
-        if ps_name.is_empty() { "LocalFont" } else { &ps_name }
-    );
+    let ps_name = if ps_name.is_empty() { "LocalFont" } else { &ps_name };
+    // A subset's name carries its tag; a font embedded whole is not a subset.
+    let base = if font.embedding == rustfig_base::text::Embedding::Whole {
+        ps_name.to_string()
+    } else {
+        format!("{}+{ps_name}", subset_tag(&font.name, &set.used))
+    };
     let (upm, asc, dsc, bbox, ital, cap) = match font.face() {
         Some(face) => {
             let u = f32::from(face.units_per_em().max(1)) / 1000.0;
@@ -579,7 +581,7 @@ fn local_font_objects(pdf: &mut Pdf, set: &GlyphSet, ids: [Ref; 5], data: &[u8])
 
 fn text(c: &mut Ctx, t: &TextPrim) {
     if let Some(font) = t.local() {
-        if font.embeddable {
+        if font.embedding.allowed() {
             let e = Embedded {
                 font: &font,
                 synth_bold: false,

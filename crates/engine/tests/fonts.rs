@@ -94,3 +94,22 @@ fn the_builtin_font_sets_are_listed() {
     assert!(r.get("postscript").is_none());
     assert!(e.execute("text.fonts", &json!({"set": "x11"})).is_err());
 }
+
+/// The setting `system_fonts` decides which installed fonts the chooser
+/// offers, by what each font's license lets a PDF embed.
+#[test]
+fn system_fonts_offered_by_embedding() {
+    use rustfig_base::text::Embedding::{Never, Subset, Whole};
+    use rustfig_engine::system_font_offered as offered;
+    assert!(offered(0, Subset).is_ok());
+    assert!(offered(0, Whole).is_err());
+    assert!(offered(0, Never).is_err());
+    assert!(offered(1, Whole).is_ok());
+    assert!(offered(1, Never).is_err());
+    assert!(offered(2, Never).is_ok());
+    let mut e = rustfig_engine::Engine::new();
+    assert_eq!(rustfig_engine::system_fonts_level(&e), 0);
+    e.execute("prefs.set", &json!({"resource": "system_fonts", "value": 7}))
+        .unwrap();
+    assert_eq!(rustfig_engine::system_fonts_level(&e), 2);
+}

@@ -588,9 +588,9 @@ impl Builder {
                 .find_map(|c| rustfig_base::text::parse_local_font_comment(&c.text))
                 .and_then(|name| {
                     if let Some(lf) = rustfig_base::text::find_local_font(name) {
-                        if !lf.embeddable {
+                        if !lf.embedding.allowed() {
                             ctx.warn(format!(
-                                "Font '{name}' does not allow embedding; PDF and PostScript output draws its text as outlines"
+                                "Font '{name}' does not allow embedding; PDF output draws its text as outlines"
                             ));
                         }
                         Some(name.to_string())

@@ -26,6 +26,39 @@ pub fn parse_comment(line: &str) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
+/// What a font lets a document (PDF, a packed figure) carry of it, from
+/// its OS/2 `fsType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Embedding {
+    /// A subset of the glyphs used (and so the whole font too).
+    Subset,
+    /// Only the whole font (0x0100 "no subsetting").
+    Whole,
+    /// Nothing: restricted license (0x0002), bitmaps only (0x0200), or
+    /// outlines the PDF writer can't embed (CFF2, neither CFF nor `glyf`).
+    Never,
+}
+
+impl Embedding {
+    /// From `fsType` (`None`: no OS/2 table, embedding allowed) and
+    /// whether the outlines can be embedded.
+    pub fn from_fs_type(fs_type: Option<u16>, outlines_ok: bool) -> Embedding {
+        let t = fs_type.unwrap_or(0);
+        if !outlines_ok || t & 0x0202 != 0 {
+            Embedding::Never
+        } else if t & 0x0100 != 0 {
+            Embedding::Whole
+        } else {
+            Embedding::Subset
+        }
+    }
+
+    /// Anything may be embedded.
+    pub fn allowed(self) -> bool {
+        self != Embedding::Never
+    }
+}
+
 /// An installed font face, with its file's bytes.
 #[derive(Debug)]
 pub struct LocalFont {
@@ -38,9 +71,9 @@ pub struct LocalFont {
     pub index: u32,
     /// OpenType with CFF outlines (else TrueType `glyf`).
     pub cff: bool,
-    /// The font's `fsType` lets a subset be embedded in a document, and the
-    /// subsetter can read it.
-    pub embeddable: bool,
+    /// What the font's `fsType` lets a document embed, where the subsetter
+    /// can read the font ([`Embedding::Never`] where it can't).
+    pub embedding: Embedding,
     pub bold: bool,
     pub italic: bool,
 }
@@ -214,7 +247,7 @@ fn fs_type(face: &Face<'_>) -> Option<u16> {
     Some(u16::from_be_bytes([*b.first()?, *b.get(1)?]))
 }
 
-/// A [`LocalFont`] over font data; `embeddable` from the font's tables.
+/// A [`LocalFont`] over font data; `embedding` from the font's tables.
 fn local_font(name: String, family: String, post_script_name: String, data: Vec<u8>, index: u32) -> Option<LocalFont> {
     if data.len() > MAX_FONT_BYTES {
         return None;
@@ -223,17 +256,15 @@ fn local_font(name: String, family: String, post_script_name: String, data: Vec<
     let tables = face.raw_face();
     let cff = tables.table(Tag::from_bytes(b"CFF ")).is_some();
     let cff2 = tables.table(Tag::from_bytes(b"CFF2")).is_some();
-    // fsType: 0x0002 restricted license, 0x0100 no subsetting, 0x0200 bitmaps only.
-    let permitted = fs_type(&face).is_none_or(|t| t & 0x0302 == 0);
     let glyf = tables.table(Tag::from_bytes(b"glyf")).is_some();
-    let embeddable = permitted && !cff2 && (cff || glyf);
+    let embedding = Embedding::from_fs_type(fs_type(&face), !cff2 && (cff || glyf));
     let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
     Some(LocalFont {
         name,
         family,
         post_script_name,
         cff,
-        embeddable,
+        embedding,
         bold,
         italic,
         index,
@@ -479,6 +510,23 @@ fn describe(db: &Database) -> Vec<LocalFace> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn embedding_from_fs_type() {
+        use Embedding::*;
+        assert_eq!(Embedding::from_fs_type(None, true), Subset);
+        assert_eq!(Embedding::from_fs_type(Some(0), true), Subset);
+        assert_eq!(Embedding::from_fs_type(Some(0x0004), true), Subset);
+        assert_eq!(Embedding::from_fs_type(Some(0x0008), true), Subset);
+        assert_eq!(Embedding::from_fs_type(Some(0x0100), true), Whole);
+        assert_eq!(Embedding::from_fs_type(Some(0x0108), true), Whole);
+        assert_eq!(Embedding::from_fs_type(Some(0x0002), true), Never);
+        assert_eq!(Embedding::from_fs_type(Some(0x0200), true), Never);
+        assert_eq!(Embedding::from_fs_type(Some(0x0302), true), Never);
+        assert_eq!(Embedding::from_fs_type(Some(0), false), Never);
+        assert!(Whole.allowed() && Subset.allowed() && !Never.allowed());
+    }
+
     use super::*;
 
     #[test]

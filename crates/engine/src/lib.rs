@@ -1305,6 +1305,40 @@ fn fix_texts(o: &mut Object) {
     }
 }
 
+/// Which system fonts the font chooser offers (the setting
+/// `system_fonts`): 0 those that may be embedded in part (default), 1 also
+/// those that may only be embedded whole, 2 every font (fonts that forbid
+/// embedding are drawn as outlines in PDF).
+pub fn system_fonts_level(e: &Engine) -> i64 {
+    e.prefs.int("system_fonts").unwrap_or(0).clamp(0, 2)
+}
+
+/// Whether the chooser offers a font that allows `embedding` at `level`;
+/// `Err` with the reason it is grayed out.
+pub fn system_font_offered(level: i64, embedding: rustfig_base::text::Embedding) -> Result<(), &'static str> {
+    use rustfig_base::text::Embedding;
+    match embedding {
+        Embedding::Subset => Ok(()),
+        Embedding::Whole if level >= 1 => Ok(()),
+        Embedding::Whole => {
+            Err("This font may only be embedded whole (bigger PDFs); Global settings > Drawing > System fonts offered")
+        }
+        Embedding::Never if level >= 2 => Ok(()),
+        Embedding::Never => Err(
+            "This font does not allow embedding (PDF would draw its text as outlines); Global settings > Drawing > System fonts offered",
+        ),
+    }
+}
+
+/// [`system_font_offered`] for the installed font `name` (a font that
+/// can't be loaded is offered: it is drawn as its Fig font).
+pub fn system_font_status(level: i64, name: &str) -> Result<(), &'static str> {
+    match rustfig_base::text::find_local_font(name) {
+        Some(f) => system_font_offered(level, f.embedding),
+        None => Ok(()),
+    }
+}
+
 /// What choosing the installed font `name` means (F7): its canonical name
 /// from the font list and the nearest Fig font number (a PostScript font).
 pub fn local_font_choice(name: &str) -> Result<(String, i32), EngineError> {

@@ -35,9 +35,10 @@ fn installed_truetype() -> Option<String> {
         .filter_map(|i| i.families.first().map(|(f, _)| f.clone()))
         .collect();
     names.sort();
-    names
-        .into_iter()
-        .find(|n| rustfig_base::text::find_local_font(n).is_some_and(|f| f.embeddable && !f.cff && f.face().is_some()))
+    names.into_iter().find(|n| {
+        rustfig_base::text::find_local_font(n)
+            .is_some_and(|f| f.embedding == rustfig_base::text::Embedding::Subset && !f.cff && f.face().is_some())
+    })
 }
 
 fn contains(hay: &[u8], needle: &str) -> bool {

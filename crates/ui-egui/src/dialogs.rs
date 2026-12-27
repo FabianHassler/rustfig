@@ -1550,6 +1550,8 @@ struct GlobalDraft {
     recent: i64,
     save_versions: i64,
     suggest_pack_kb: i64,
+    /// `system_fonts`: 0, 1 or 2 ([`rustfig_engine::system_fonts_level`]).
+    system_fonts: i64,
     image_editor: String,
     spell: String,
     /// Defaults was pressed: Ok also puts RustFig's look rows (keyboard
@@ -1585,6 +1587,7 @@ impl GlobalDraft {
         self.recent = num("max_recent_files");
         self.save_versions = num("save_versions");
         self.suggest_pack_kb = num("suggest_pack_kb");
+        self.system_fonts = num("system_fonts");
         self.image_editor = text("image_editor");
         self.spell = text("spellcheckcommand");
         for r in rustfig_engine::prefs::RESOURCES.iter().filter(|r| r.in_ui()) {
@@ -1619,6 +1622,7 @@ impl GlobalDraft {
             recent: i64::try_from(e.prefs.recent_max()).unwrap_or(9),
             save_versions: int("save_versions", 5),
             suggest_pack_kb: int("suggest_pack_kb", 1000),
+            system_fonts: int("system_fonts", 0),
             image_editor: text("image_editor", rustfig_engine::prefs::SYSTEM_OPEN),
             spell: text("spellcheckcommand", "aspell list < %f"),
             reset_look: false,
@@ -1712,6 +1716,11 @@ const GLOBAL_ROWS: &[(GlobalTab, &str, &str)] = &[
         GlobalTab::Drawing,
         "Use current attributes as defaults",
         "start startfontsize startlinewidth startfillstyle",
+    ),
+    (
+        GlobalTab::Drawing,
+        "System fonts offered",
+        "system_fonts installed local embed embedding fsType outlines",
     ),
     (GlobalTab::Drawing, "LaTeX text", "tex latex preamble typeset program"),
     (GlobalTab::Drawing, "Your colors", "colors user palette"),
@@ -1925,6 +1934,28 @@ fn global_tab_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, tab: G
                     .clicked()
             {
                 app.run("prefs.use_current_attributes", json!({}));
+            }
+            if show("System fonts offered") {
+                ui.horizontal(|ui| {
+                    ui.label("System fonts offered");
+                    const CHOICES: [&str; 3] = [
+                        "Fonts that can be embedded in part",
+                        "\u{2026} and fonts embedded only whole",
+                        "All fonts (some drawn as outlines in PDF)",
+                    ];
+                    let cur = usize::try_from(d.system_fonts).ok().and_then(|i| CHOICES.get(i)).copied().unwrap_or(CHOICES[0]);
+                    egui::ComboBox::from_id_salt("system_fonts")
+                        .selected_text(cur)
+                        .show_ui(ui, |ui| {
+                            for (i, c) in (0i64..).zip(CHOICES) {
+                                ui.selectable_value(&mut d.system_fonts, i, c);
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "Which installed fonts the font chooser offers. A font's license may forbid a PDF to embed part of it (then the whole font is embedded) or any of it (then PDF draws its text as outlines, which can't be selected); the others are grayed out.",
+                        );
+                });
             }
             if show("LaTeX text") {
                 if filter.is_empty() {
@@ -2269,6 +2300,7 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
         ("max_recent_files", was.recent, now.recent),
         ("save_versions", was.save_versions, now.save_versions),
         ("suggest_pack_kb", was.suggest_pack_kb, now.suggest_pack_kb),
+        ("system_fonts", was.system_fonts, now.system_fonts),
     ];
     for (name, a, b) in ints {
         if a != b {
@@ -3077,6 +3109,7 @@ pub(crate) fn arrow_choice_label(n: i32) -> String {
 }
 
 fn edit_dialog(app: &mut App, ctx: &egui::Context) {
+    let system_fonts = rustfig_engine::system_fonts_level(&app.engine);
     let Some(mut st) = app.dialogs.edit.take() else { return };
     let mut open = true;
     let mut close = false;
@@ -3189,9 +3222,14 @@ fn edit_dialog(app: &mut App, ctx: &egui::Context) {
                             });
                             ui.end_row();
                             rl(ui, "Font");
-                            if let Some(out) =
-                                font_combo(ui, "edit_font", st.font, st.postscript, st.local_font.as_deref())
-                            {
+                            if let Some(out) = font_combo(
+                                ui,
+                                "edit_font",
+                                st.font,
+                                st.postscript,
+                                st.local_font.as_deref(),
+                                system_fonts,
+                            ) {
                                 if let Some((f, ps)) = out.font {
                                     st.font = f;
                                     st.postscript = ps;
