@@ -12,50 +12,12 @@ use crate::object::{Text, BOLD_FONT, ITALIC_FONT, MODERN_FONT, PSFONT_TEXT, ROMA
 /// Number of entries in the PostScript font tables (default + 35 fonts).
 pub const NUM_PSFONTS: usize = 36;
 
-/// PostScript font names, index `font + 1` (`PSfontnames`).
-pub const PS_FONT_NAMES: [&str; NUM_PSFONTS] = [
-    "Times-Roman", // default
-    "Times-Roman",
-    "Times-Italic",
-    "Times-Bold",
-    "Times-BoldItalic",
-    "AvantGarde-Book",
-    "AvantGarde-BookOblique",
-    "AvantGarde-Demi",
-    "AvantGarde-DemiOblique",
-    "Bookman-Light",
-    "Bookman-LightItalic",
-    "Bookman-Demi",
-    "Bookman-DemiItalic",
-    "Courier",
-    "Courier-Oblique",
-    "Courier-Bold",
-    "Courier-BoldOblique",
-    "Helvetica",
-    "Helvetica-Oblique",
-    "Helvetica-Bold",
-    "Helvetica-BoldOblique",
-    "Helvetica-Narrow",
-    "Helvetica-Narrow-Oblique",
-    "Helvetica-Narrow-Bold",
-    "Helvetica-Narrow-BoldOblique",
-    "NewCenturySchlbk-Roman",
-    "NewCenturySchlbk-Italic",
-    "NewCenturySchlbk-Bold",
-    "NewCenturySchlbk-BoldItalic",
-    "Palatino-Roman",
-    "Palatino-Italic",
-    "Palatino-Bold",
-    "Palatino-BoldItalic",
-    "Symbol",
-    "ZapfChancery-MediumItalic",
-    "ZapfDingbats",
-];
-
 /// The index (font number + 1) of a PostScript font by name, 1 to 35: Times-Roman
 /// to ZapfDingbats. (C's `-f` loops stop at 34 and skip ZapfDingbats.)
 pub fn ps_font_index(name: &str) -> Option<usize> {
-    PS_FONT_NAMES.iter().skip(1).position(|n| *n == name).map(|i| i + 1)
+    rustfig_base::text::ps_font_number(name)
+        .and_then(|n| usize::try_from(n).ok())
+        .map(|i| i + 1)
 }
 
 /// The LaTeX font that stands in for each PostScript font, index
@@ -133,9 +95,10 @@ pub fn ps_index(font: i32) -> usize {
     }
 }
 
-/// The PostScript name of `font` (`PSfontnames[font + 1]`).
+/// The PostScript name of `font` (`PSfontnames[font + 1]`): rustfig-base's
+/// table, Times-Roman for the default and numbers out of range.
 pub fn ps_font_name(font: i32) -> &'static str {
-    PS_FONT_NAMES.get(ps_index(font)).copied().unwrap_or("Times-Roman")
+    rustfig_base::text::ps_font_name(font)
 }
 
 /// `unpsfont`: turns a PostScript-font text into one in the nearest LaTeX
@@ -177,9 +140,11 @@ mod tests {
 
     #[test]
     fn tables() {
-        assert_eq!(PS_FONT_NAMES[0], "Times-Roman");
-        assert_eq!(PS_FONT_NAMES[33], "Symbol");
-        assert_eq!(PS_FONT_NAMES[35], "ZapfDingbats");
+        assert_eq!(ps_font_name(32), "Symbol");
+        assert_eq!(ps_font_name(34), "ZapfDingbats");
+        assert_eq!(ps_font_index("Times-Roman"), Some(1));
+        assert_eq!(ps_font_index("ZapfDingbats"), Some(35));
+        assert_eq!(ps_font_index("Helvetica-Nope"), None);
         assert_eq!(PS_FONT_MAP[14], TYPEWRITER_FONT);
         assert_eq!(PS_NEEDS_UTF8.iter().filter(|&&v| v == 2).count(), 2);
         assert_eq!(ps_font_name(-1), "Times-Roman");

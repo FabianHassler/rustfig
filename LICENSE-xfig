@@ -101,7 +101,6 @@ drivers as fig2dev/dev/...); app-defaults/Fig is xfig's resource file.
 - crates/engine/src/view.rs: xfig src/w_indpanel.c (inc_zoom, dec_zoom, show_zoom)
 
 Documentation: the bundled manual (docs/manual/*.md, shown in Help > RustFig Manual) is written for RustFig and adapts parts of xfig's HTML manual (doc/html/); it carries the notice above.
-- crates/text/src/symbol_tables.rs: fig2dev dev/gensvg.c (Symbol and ZapfDingbats code tables)
 - crates/export/src/bound.rs: fig2dev/bound.c, fig2dev/bound.h, fig2dev/localmath.c
 - crates/export/src/drivers/dxf.rs: fig2dev/dev/gendxf.c
 - crates/export/src/drivers/emf.rs: fig2dev/dev/genemf.c, fig2dev/dev/genemf.h

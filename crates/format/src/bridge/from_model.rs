@@ -26,7 +26,7 @@
 //! does what the reader does, for the exports (plan D7).
 
 use crate::fig_colors::{transparent_number, FigColorTable};
-use rustfig_export::gendev::{FIG_COLOR_NAMES, MAX_USR_COLS, NUM_STD_COLS};
+use rustfig_export::gendev::{std_color_hex, MAX_USR_COLS, NUM_STD_COLS};
 use rustfig_export::object::{self as f, Compound};
 use rustfig_export::{Ctx, Figure};
 use rustfig_geom::Point;
@@ -131,8 +131,8 @@ pub fn context_with(doc: &Document, colors: &FigColorTable) -> Ctx {
 /// color's name, a user color as `#rrggbb` (blank padded, as `read.c`
 /// formats it), nothing for none, default and background.
 fn transparent_name(ctx: &Ctx, number: i32) -> String {
-    if let Some(name) = usize::try_from(number).ok().and_then(|n| FIG_COLOR_NAMES.get(n)) {
-        return (*name).to_string();
+    if let Some(name) = usize::try_from(number).ok().and_then(std_color_hex) {
+        return name;
     }
     ctx.user_colors
         .iter()

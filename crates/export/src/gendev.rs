@@ -40,13 +40,19 @@ pub struct UserColor {
 /// Paper sizes in points (`paperdef[]`): figbase's, shared with RustFig.
 pub use rustfig_base::paper::PAPERDEF;
 
-/// Hex names of the 32 standard Fig colors (`Fig_color_names`).
-pub const FIG_COLOR_NAMES: [&str; NUM_STD_COLS] = [
-    "#000000", "#0000ff", "#00ff00", "#00ffff", "#ff0000", "#ff00ff", "#ffff00", "#ffffff", "#000090", "#0000b0",
-    "#0000d0", "#87ceff", "#009000", "#00b000", "#00d000", "#009090", "#00b0b0", "#00d0d0", "#900000", "#b00000",
-    "#d00000", "#900090", "#b000b0", "#d000d0", "#803000", "#a04000", "#c06000", "#ff8080", "#ffa0a0", "#ffc0c0",
-    "#ffe0e0", "#ffd700",
-];
+/// The hex name (`#rrggbb`) of standard Fig color `i` (C's
+/// `Fig_color_names`, from rustfig-base's table).
+pub fn std_color_hex(i: usize) -> Option<String> {
+    rustfig_base::color::STANDARD_COLORS.get(i).map(|c| c.to_hex())
+}
+
+/// The standard Fig color whose hex name is `name` (compared as C does,
+/// lower case).
+pub fn std_color_index(name: &str) -> Option<usize> {
+    rustfig_base::color::STANDARD_COLORS
+        .iter()
+        .position(|c| c.to_hex() == name)
+}
 
 /// `-D`: keep (`+`) or drop (`-`) the listed depths and ranges.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -455,9 +461,8 @@ impl Ctx {
     /// 8-bit channels; `None` for DEFAULT and unknown numbers.
     pub fn color_rgb(&self, c: i32) -> Option<(u8, u8, u8)> {
         if (0..NUM_STD_COLS as i32).contains(&c) {
-            let hex = FIG_COLOR_NAMES.get(c as usize)?;
-            let v = u32::from_str_radix(hex.get(1..)?, 16).ok()?;
-            return Some(((v >> 16) as u8, (v >> 8) as u8, v as u8));
+            let c = rustfig_base::color::STANDARD_COLORS.get(c as usize)?;
+            return Some((c.r, c.g, c.b));
         }
         let u = self.user_colors.iter().find(|u| u.c == c)?;
         Some((

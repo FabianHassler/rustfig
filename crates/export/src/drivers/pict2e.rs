@@ -23,7 +23,7 @@ use std::f64::consts::PI;
 use crate::bound::{arrow_shape, calc_arrow, compute_arcarrow_angle};
 use crate::drivers::dxf::fmt_g;
 use crate::drivers::latex::{set_default_size, Cf};
-use crate::gendev::{print_comments, strtol, Ctx, FIG_COLOR_NAMES, NUM_STD_COLS};
+use crate::gendev::{print_comments, strtol, Ctx, NUM_STD_COLS};
 use crate::object::{
     Arc, Arrow, Compound, Control, Ellipse, Line, Point, Spline, Text, BLACK_COLOR, DASH_2_DOTS_LINE, DASH_3_DOTS_LINE,
     DASH_DOT_LINE, DASH_LINE, DEFAULT, DOTTED_LINE, MAX_FONT, NUMSHADES, NUMTINTS, SOLID_LINE, S_SPLINE_APPROX,
@@ -490,10 +490,8 @@ impl Pict2e {
         if c < NUM_STD_COLS as i32 {
             let v = usize::try_from(c)
                 .ok()
-                .and_then(|i| FIG_COLOR_NAMES.get(i))
-                .and_then(|h| h.get(1..))
-                .and_then(|h| u32::from_str_radix(h, 16).ok())
-                .unwrap_or(0);
+                .and_then(|i| rustfig_base::color::STANDARD_COLORS.get(i))
+                .map_or(0, |c| u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b));
             return ((v >> 16) as i32 & 0xff, (v >> 8) as i32 & 0xff, v as i32 & 0xff);
         }
         let u = usize::try_from(c - NUM_STD_COLS as i32)

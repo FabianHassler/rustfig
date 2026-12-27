@@ -17,7 +17,7 @@ use super::{
     fill, picture_corners, picture_prims_dct, shape_prims, stroke, EmbeddedJpeg, Fill, Prim, Rgba, Scene, Shape,
     TextPrim,
 };
-use crate::gendev::{drawing_order, Obj, FIG_COLOR_NAMES, NUM_STD_COLS};
+use crate::gendev::{drawing_order, Obj, NUM_STD_COLS};
 use crate::object::{self as f, Compound};
 use crate::util::pdfpic::PdfPicture;
 use crate::util::readpics::{load_picture, load_picture_genps_alpha, LoadedPicture};
@@ -801,7 +801,7 @@ pub fn transparent_color(ctx: &Ctx) -> Option<Rgb> {
     if name.is_empty() {
         return None;
     }
-    if let Some(i) = FIG_COLOR_NAMES.iter().position(|n| *n == name) {
+    if let Some(i) = crate::gendev::std_color_index(name) {
         return STANDARD_COLORS.get(i).copied();
     }
     ctx.user_colors

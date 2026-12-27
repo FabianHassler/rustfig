@@ -870,16 +870,11 @@ impl Importer {
     }
 }
 
-/// Raster bytes (PNG, JPEG, GIF) as RGBA, within the picture size cap.
+/// Raster bytes (PNG, JPEG, GIF) as RGBA, within the picture size cap
+/// (the picture importer's decoder).
 fn decode(data: &[u8]) -> Option<image::RgbaImage> {
-    let reader = image::ImageReader::new(std::io::Cursor::new(data))
-        .with_guessed_format()
-        .ok()?;
-    let (w, h) = reader.into_dimensions().ok()?;
-    if w == 0 || h == 0 || w > crate::import::MAX_PICTURE_EDGE || h > crate::import::MAX_PICTURE_EDGE {
-        return None;
-    }
-    Some(image::load_from_memory(data).ok()?.to_rgba8())
+    let r = crate::import::decode_picture(data).ok()?;
+    image::RgbaImage::from_raw(r.width, r.height, r.rgba)
 }
 
 /// The Fig font of an SVG font: the first family that names a known font

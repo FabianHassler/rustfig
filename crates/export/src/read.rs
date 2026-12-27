@@ -25,7 +25,7 @@
 mod read1_3;
 mod scan;
 
-use crate::gendev::{UserColor, DEFAULT_FONT_SIZE, FIG_COLOR_NAMES, MAX_USR_COLS, NUMARROWS, NUM_STD_COLS};
+use crate::gendev::{std_color_hex, UserColor, DEFAULT_FONT_SIZE, MAX_USR_COLS, NUMARROWS, NUM_STD_COLS};
 use crate::object::*;
 use crate::Ctx;
 pub use scan::Encoding;
@@ -709,8 +709,8 @@ impl<'a> Reader<'a, '_> {
                         return Err(-1);
                     }
                     self.ctx.header_transparent = gif_colnum;
-                    if let Some(name) = usize::try_from(gif_colnum).ok().and_then(|i| FIG_COLOR_NAMES.get(i)) {
-                        self.ctx.gif_transparent = (*name).to_string();
+                    if let Some(name) = usize::try_from(gif_colnum).ok().and_then(std_color_hex) {
+                        self.ctx.gif_transparent = name;
                     }
                 }
             }

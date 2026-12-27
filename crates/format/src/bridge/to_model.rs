@@ -31,7 +31,7 @@
 //!   default font are special (LaTeX) texts, the others PostScript texts.
 
 use crate::fig_colors::{color_of_number, transparent_of_number, FIRST_USER_COLOR, LAST_USER_COLOR};
-use rustfig_export::gendev::{FIG_COLOR_NAMES, NUM_STD_COLS};
+use rustfig_export::gendev::{std_color_index, NUM_STD_COLS};
 use rustfig_export::object::{self as f, Compound};
 use rustfig_export::Ctx;
 use rustfig_geom::Point;
@@ -127,7 +127,7 @@ fn transparent_number(ctx: &Ctx) -> i32 {
     if name.is_empty() {
         return if ctx.header_transparent == -1 { -1 } else { -2 };
     }
-    if let Some(i) = FIG_COLOR_NAMES.iter().position(|n| *n == name) {
+    if let Some(i) = std_color_index(name) {
         return i as i32;
     }
     ctx.user_colors
