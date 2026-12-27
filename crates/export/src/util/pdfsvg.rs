@@ -1,5 +1,5 @@
 //! A PDF page as SVG markup: an SVG device on `hayro-interpret`, the
-//! sibling of [`super::pdfps`] for the SVG writer.
+//! sibling of the C code's `pdftops` step for the SVG writer.
 //!
 //! Paths, clips, text (as glyph outlines), strokes (width, caps, joins,
 //! dashes), images and stencil masks stay vectors or embedded PNG data, and
@@ -16,20 +16,20 @@
 //! corners. Every call into the PDF crates is guarded: a hostile file gives
 //! `None`, never a panic.
 //
-// Original code for fig2dev-rs (modeled on util/pdfps.rs).
+// Original code for fig2dev-rs.
 
 use super::pdfpic::{dash_ok, num, GlyphDefs, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
-use super::pdfps::sample_function;
 use crate::scene::raster::write_png;
 use crate::scene::svg::base64;
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::pattern::{Pattern, ShadingPattern};
-use hayro::hayro_interpret::shading::ShadingType;
+use hayro::hayro_interpret::shading::{Shading, ShadingFunction, ShadingType};
 use hayro::hayro_interpret::{
     interpret_page, BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, FillRule, Image, ImageData,
     ImageDrawProps, InterpreterCache, InterpreterSettings, Paint, SoftMask, StrokeProps, TransformExt,
 };
 use hayro::kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect};
+use smallvec::smallvec;
 use std::fmt::Write as _;
 
 /// Largest SVG markup written for one page, in bytes.
@@ -575,6 +575,30 @@ fn raster_svg(p: &PdfPicture, wrap: &dyn Fn(&str) -> String) -> Option<PdfSvg> {
         height: h,
         raster: true,
     })
+}
+
+/// Samples a shading's color function takes over its domain.
+const SHADING_SAMPLES: usize = 256;
+
+/// A shading color as 8 bit RGB; `None` when it isn't finite or opaque.
+fn rgb8(sh: &Shading, comps: &[f32]) -> Option<[u8; 3]> {
+    let [r, g, b, a] = sh.color_space.to_rgba(comps, 1.0).components();
+    if !(a.is_finite() && r.is_finite() && g.is_finite() && b.is_finite()) || a < 0.999 {
+        return None;
+    }
+    Some([r, g, b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))
+}
+
+/// The color function of a shading as 8 bit RGB samples over `domain`;
+/// `None` when it can't be evaluated or has transparency.
+fn sample_function(function: &ShadingFunction, sh: &Shading, domain: [f32; 2]) -> Option<Vec<u8>> {
+    let mut data = Vec::with_capacity(SHADING_SAMPLES * 3);
+    for i in 0..SHADING_SAMPLES {
+        let t = domain[0] + (domain[1] - domain[0]) * (i as f32 / (SHADING_SAMPLES - 1) as f32);
+        let out = function.eval(&smallvec![t])?;
+        data.extend(rgb8(sh, &out)?);
+    }
+    Some(data)
 }
 
 #[cfg(test)]

@@ -879,7 +879,7 @@ pub fn to_pdf_pages(
     meta: &Meta<'_>,
     layout: Option<&PageLayout>,
     minor: u8,
-    embeds: &BTreeMap<String, super::EmbeddedEps>,
+    embeds: &BTreeMap<String, super::EmbeddedJpeg>,
 ) -> Vec<u8> {
     let b = if bounds.is_empty() {
         Rect::new(Point::ZERO, Point::new(1.0, 1.0))
@@ -993,7 +993,7 @@ pub fn to_pdf_pages(
                 flipped,
                 dct,
             } => {
-                let jpeg = dct.as_ref().and_then(|f| embeds.get(f)).and_then(|e| e.jpeg.as_ref());
+                let jpeg = dct.as_ref().and_then(|f| embeds.get(f));
                 image(&mut c, corners, img, *flipped, jpeg, &mut images)
             }
         }

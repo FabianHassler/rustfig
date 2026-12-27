@@ -14,13 +14,13 @@
 // (xfig license, see LICENSE-xfig).
 
 use super::{
-    fill, picture_corners, picture_prims_dct, shape_prims, stroke, EmbeddedEps, EmbeddedJpeg, Fill, Prim, Rgba, Scene,
-    Shape, TextPrim,
+    fill, picture_corners, picture_prims_dct, shape_prims, stroke, EmbeddedJpeg, Fill, Prim, Rgba, Scene, Shape,
+    TextPrim,
 };
 use crate::gendev::{drawing_order, Obj, FIG_COLOR_NAMES, NUM_STD_COLS};
 use crate::object::{self as f, Compound};
 use crate::util::pdfpic::PdfPicture;
-use crate::util::readpics::{load_picture, load_picture_genps, load_picture_genps_alpha, LoadedPicture};
+use crate::util::readpics::{load_picture, load_picture_genps_alpha, LoadedPicture};
 use crate::Ctx;
 use rustfig_base::color::{Rgb, STANDARD_COLORS};
 use rustfig_base::geom::{
@@ -45,9 +45,9 @@ pub struct TextOptions {
     /// Leave special (LaTeX) texts out, as the graphics half of `pstex`
     /// and `pdftex` does.
     pub skip_special: bool,
-    /// Draw an EPS picture's preview image (the bitmap languages) instead
-    /// of leaving the PostScript to the EPS writer.
-    pub eps_preview: bool,
+    /// PDF output: a JPEG file is carried as it is (DCTDecode), as
+    /// ghostscript does for genps's output, instead of its pixels.
+    pub pass_jpeg: bool,
     /// Draw as genps does (PostScript, EPS, PDF, bitmaps through
     /// ghostscript): hidden texts skipped, no arrowheads on lines and arcs
     /// of thickness 0 nor on pie wedges, single-point polylines as short
@@ -59,15 +59,6 @@ pub struct TextOptions {
     /// without reading them: no pixels, no messages, no placeholder.
     /// SVG export only; the canvas keeps its placeholder.
     pub link_pictures: bool,
-    /// PostScript output (PostScript, EPS, pstex): a PDF picture is
-    /// converted to EPS and embedded (fig2dev's `pdftops`). Otherwise a PDF
-    /// picture is a [`Prim::PdfPicture`].
-    pub ps_pictures: bool,
-    /// PDF and bitmap output: an EPS picture is turned into a PDF page by
-    /// ghostscript, when it is installed (the C fig2dev has ghostscript draw
-    /// the whole PostScript). Without it the preview is used, if the file
-    /// has one. Not on wasm.
-    pub eps_via_gs: bool,
 }
 
 impl Default for TextOptions {
@@ -76,11 +67,9 @@ impl Default for TextOptions {
             scale: 1.0,
             font: None,
             skip_special: false,
-            eps_preview: false,
+            pass_jpeg: false,
             genps: false,
             link_pictures: false,
-            ps_pictures: false,
-            eps_via_gs: false,
         }
     }
 }
@@ -96,16 +85,13 @@ pub struct Builder {
     thick_scale: f64,
     text: TextOptions,
     pub prims: Vec<Prim>,
-    /// The EPS pictures read, by file name, for the EPS writer to embed.
-    pub embedded_eps: BTreeMap<String, EmbeddedEps>,
+    /// The JPEG pictures the PDF writer carries as they are, by file name.
+    pub embedded_jpegs: BTreeMap<String, EmbeddedJpeg>,
     /// The special texts drawn as typeset pages.
     typeset: Vec<super::TypesetMark>,
     /// With a typesetter: the boxes of the special texts (TeX's, or the
     /// text's own where TeX gave none), which fig2dev's bounds leave out.
     special_bounds: Rect,
-    /// The message about missing ghostscript has been given.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    told_gs: bool,
 }
 
 impl Builder {
@@ -116,10 +102,9 @@ impl Builder {
             thick_scale: f64::from(ctx.thick_scale),
             text,
             prims: Vec::new(),
-            embedded_eps: BTreeMap::new(),
+            embedded_jpegs: BTreeMap::new(),
             typeset: Vec::new(),
             special_bounds: Rect::EMPTY,
-            told_gs: false,
         }
     }
 
@@ -439,8 +424,8 @@ impl Builder {
         );
     }
 
-    /// A picture: its pixels, or (EPS, PDF, unreadable files) a reference
-    /// and a crossed box; EPS files are kept for the EPS writer to embed.
+    /// A picture: its pixels, a PDF page, or (unreadable files, EPS
+    /// among them) a reference and a crossed box.
     fn picture(&mut self, ctx: &mut Ctx, l: &f::Line, points: &[Point]) {
         let r = Rect::from_points(points.iter().copied());
         if r.is_empty() {
@@ -453,99 +438,30 @@ impl Builder {
         // a PDF page to draw as a vector picture
         let mut pdf_vector: Option<Shared<PdfPicture>> = None;
         if !file.is_empty() {
-            let loaded = if self.text.genps && self.text.ps_pictures {
-                // PostScript has no alpha channel: genps composites over white
-                load_picture_genps(ctx, file)
-            } else if self.text.genps {
+            let loaded = if self.text.genps {
                 load_picture_genps_alpha(ctx, file)
             } else {
                 load_picture(ctx, file)
             };
             // A JPEG whose pixels can't be had (over the pixel cap, or a
-            // variant the decoder lacks) is a bad picture for every output
-            // that draws pixels, as a PNG that can't be read is; the
-            // PostScript writers pass the compressed data on undecoded, as
-            // genps does, and need no pixels.
+            // variant the decoder lacks) is a bad picture, as a PNG that
+            // can't be read is.
             let loaded = match loaded {
-                Ok(LoadedPicture::Jpeg { raster: None, .. }) if !self.text.ps_pictures => {
-                    Err(format!("{file}: Bad JPEG format"))
-                }
+                Ok(LoadedPicture::Jpeg { raster: None, .. }) => Err(format!("{file}: Bad JPEG format")),
                 other => other,
             };
             match loaded {
                 Ok(LoadedPicture::Raster(img)) => image = Some(Shared::new(img)),
-                Ok(LoadedPicture::Eps {
-                    llx,
-                    lly,
-                    urx,
-                    ury,
-                    ps,
-                    preview,
-                }) => {
-                    // The bitmap languages draw the file's preview, where
-                    // fig2dev has ghostscript run the PostScript.
-                    if self.text.eps_preview {
-                        image = preview.map(Shared::new);
-                    }
-                    if self.text.eps_via_gs {
-                        pdf_vector = self.eps_by_gs(ctx, &ps, image.is_some());
-                    }
-                    self.embedded_eps.insert(
-                        file.to_string(),
-                        EmbeddedEps {
-                            title: file.to_string(),
-                            llx,
-                            lly,
-                            urx,
-                            ury,
-                            ps,
-                            jpeg: None,
-                        },
-                    );
-                }
-                // genps passes the compressed data of a JPEG on; the other
-                // outputs get the pixels (none when they can't be decoded)
+                // The PDF writer passes the compressed data of a JPEG on;
+                // the other outputs get the pixels.
                 Ok(LoadedPicture::Jpeg { raster, info, data }) => {
                     image = raster.map(Shared::new);
-                    if self.text.genps && !self.text.eps_preview {
+                    if self.text.pass_jpeg {
                         dct = true;
-                        self.embedded_eps.insert(
-                            file.to_string(),
-                            EmbeddedEps {
-                                title: file.to_string(),
-                                llx: 0,
-                                lly: 0,
-                                urx: info.width,
-                                ury: info.height,
-                                ps: Vec::new(),
-                                jpeg: Some(EmbeddedJpeg { info, data }),
-                            },
-                        );
+                        self.embedded_jpegs
+                            .insert(file.to_string(), EmbeddedJpeg { info, data });
                     }
                 }
-                Ok(LoadedPicture::Pdf(Some(_))) if self.text.ps_pictures && self.embedded_eps.contains_key(file) => {}
-                Ok(LoadedPicture::Pdf(Some(pdf))) if self.text.ps_pictures => match pdf.to_eps() {
-                    Some(e) => {
-                        if e.raster {
-                            ctx.warn(format!(
-                                "{file}: the PDF page uses transparency PostScript can't draw; it is written as an image"
-                            ));
-                        }
-                        self.embedded_eps.insert(
-                            file.to_string(),
-                            EmbeddedEps {
-                                title: file.to_string(),
-                                llx: 0,
-                                lly: 0,
-                                urx: e.width,
-                                ury: e.height,
-                                ps: e.ps.into_bytes(),
-                                jpeg: None,
-                            },
-                        );
-                    }
-                    None => ctx.warn(format!("Cannot convert a pdf to eps: {file}")),
-                },
                 Ok(LoadedPicture::Pdf(Some(pdf))) => pdf_vector = Some(Shared::new(pdf)),
                 Ok(LoadedPicture::Pdf(None)) => {}
                 // fig2dev's message. genps then draws nothing (not even a
@@ -578,36 +494,6 @@ impl Builder {
             None,
             &mut self.prims,
         );
-    }
-
-    /// An EPS picture drawn by ghostscript: its PDF page. `None`, with the
-    /// reason as a message, when ghostscript is missing or fails (a file
-    /// with a preview says nothing about a missing ghostscript).
-    #[cfg(not(target_arch = "wasm32"))]
-    fn eps_by_gs(&mut self, ctx: &mut Ctx, ps: &[u8], has_preview: bool) -> Option<Shared<PdfPicture>> {
-        match crate::util::gs::eps_to_pdf(ps).map(|pdf| PdfPicture::open(pdf.to_vec())) {
-            Ok(Some(p)) => Some(Shared::new(p)),
-            Ok(None) => {
-                ctx.warn("ghostscript gave a PDF that can't be read");
-                None
-            }
-            Err(m) => {
-                if m == crate::util::gs::MISSING_MESSAGE {
-                    if !has_preview && !self.told_gs {
-                        ctx.warn(m);
-                    }
-                    self.told_gs = true;
-                } else {
-                    ctx.warn(m);
-                }
-                None
-            }
-        }
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    fn eps_by_gs(&mut self, _ctx: &mut Ctx, _ps: &[u8], _has_preview: bool) -> Option<Shared<PdfPicture>> {
-        None
     }
 
     pub fn spline(&mut self, ctx: &Ctx, s: &f::Spline) {
@@ -926,12 +812,12 @@ pub fn transparent_color(ctx: &Ctx) -> Option<Rgb> {
 
 /// The scene of a whole figure as fig2dev reads it: the objects `-D`
 /// keeps, deepest first ([`drawing_order`]), and the EPS pictures to embed.
-pub fn build(ctx: &mut Ctx, objects: &Compound, text: TextOptions) -> (Scene, BTreeMap<String, EmbeddedEps>) {
+pub fn build(ctx: &mut Ctx, objects: &Compound, text: TextOptions) -> (Scene, BTreeMap<String, EmbeddedJpeg>) {
     let mut b = Builder::new(ctx, text);
     for (depth, o) in drawing_order(objects) {
         if ctx.depth_filter(depth) {
             b.object(ctx, o);
         }
     }
-    (b.scene(), std::mem::take(&mut b.embedded_eps))
+    (b.scene(), std::mem::take(&mut b.embedded_jpegs))
 }

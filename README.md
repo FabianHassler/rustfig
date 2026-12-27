@@ -175,8 +175,8 @@ fig2dev's older languages are retired: scripts and Makefiles that call
 `fig2dev` keep using RustFig 0.9's or the C fig2dev.
 
 **Pictures inside figures:** PDF pictures stay vectors in PDF output. EPS
-pictures need ghostscript (`gs`) installed for PDF and bitmap output,
-otherwise their preview image is used.
+and PostScript pictures are no longer read (no PostScript interpreter, no
+ghostscript): convert them to PDF.
 
 ## Aim: xfig, kept as it is
 

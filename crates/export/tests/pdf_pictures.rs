@@ -1,8 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! PDF and EPS files as picture objects: a PDF page stays a vector picture
-//! in PDF output (a Form XObject) and is rendered in the bitmap languages;
-//! EPS files go through
-//! ghostscript where it is installed. `rich.pdf` (text, a dashed curve, a
+//! PDF files as picture objects: a PDF page stays a vector picture in PDF
+//! output (a Form XObject) and is rendered in the bitmap languages; EPS
+//! files are left out with a message (no PostScript interpreter). `rich.pdf` (text, a dashed curve, a
 //! sampled image, clips) and `shade.pdf` (an axial shading) were written for
 //! these tests with ghostscript's `pdfwrite` from `rich.eps` and a `shfill`
 //! program; `radial.pdf` (a radial shading by `sh` with a stitched function,
@@ -156,18 +155,21 @@ fn svg_still_links_the_file() {
 }
 
 #[test]
-fn eps_in_pdf_and_bitmaps_goes_through_ghostscript_when_installed() {
-    let (pdf, msgs) = run("pdf", "rich.eps", 0);
-    if rustfig_export::util::gs::find().is_none() {
-        assert!(!text(&pdf).contains("/Subtype /Form"));
-        return;
+fn eps_pictures_are_left_out_with_a_message() {
+    let want = "rich.eps: EPS pictures are no longer supported; convert it to PDF";
+    for lang in ["pdf", "png", "svg"] {
+        let (out, msgs) = run(lang, "rich.eps", 0);
+        assert!(!out.is_empty(), "{lang}");
+        if lang == "svg" {
+            // SVG links the file without reading it, as gensvg does
+            assert!(text(&out).contains("rich.eps"), "{lang}");
+            continue;
+        }
+        assert!(msgs.iter().any(|m| m == want), "{lang}: {msgs:?}");
+        if lang == "pdf" {
+            assert!(!text(&out).contains("/Subtype /Form"));
+        }
     }
-    assert!(msgs.is_empty(), "{msgs:?}");
-    assert!(text(&pdf).contains("/Subtype /Form"));
-    let (png, _) = run("png", "rich.eps", 0);
-    let img = image::load_from_memory(&png).unwrap().to_rgba8();
-    let p = img.get_pixel(img.width() / 2, img.height() / 2).0;
-    assert!(p[2] > 200 && p[0] < 250, "{p:?}");
 }
 
 #[test]
@@ -232,7 +234,6 @@ fn mutate_and_convert(original: &[u8], rounds: usize) {
             }
         }
         if let Some(p) = PdfPicture::open(f) {
-            let _ = p.to_eps();
             let _ = p.render(20, 20);
             let _ = p.xobject(10);
         }

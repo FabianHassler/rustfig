@@ -525,6 +525,12 @@ pub fn pic_type(data: &[u8]) -> Option<PicType> {
     HEADERS.iter().find(|(h, _)| data.starts_with(h)).map(|&(_, t)| t)
 }
 
+/// The message for a PostScript or EPS picture: RustFig has no PostScript
+/// interpreter (it runs no ghostscript), so such files are left out.
+pub fn eps_unsupported(file: &str) -> String {
+    format!("{file}: EPS pictures are no longer supported; convert it to PDF")
+}
+
 /// Reads picture `stream` into `pic` (the `read_*` functions): sets
 /// `subtype`, `bit_size`, `hw_ratio` and, for bitmaps, `bitmap`, `cmap`,
 /// `numcols`, `num_transp`, `transp_col`. Returns the lower left corner of
@@ -538,7 +544,7 @@ pub fn read_pic(ctx: &mut Ctx, stream: &PicStream, pic: &mut Pic) -> Result<(i32
     let t = pic_type(&stream.data).ok_or_else(|| format!("{file}: Unknown image format"))?;
     let mut msgs = Vec::new();
     let r = match t {
-        PicType::Eps | PicType::Epsi => read_eps(&stream.data, pic),
+        PicType::Eps | PicType::Epsi => return Err(eps_unsupported(&file)),
         PicType::Pdf => read_pdf(&stream.data, pic),
         PicType::Xbm => read_xbm(&stream.data, pic).map(|()| (0, 0)),
         PicType::Xpm => read_xpm(ctx, &stream.data, pic).map(|()| (0, 0)),
@@ -1768,139 +1774,6 @@ pub fn read_png(ctx: &Ctx, data: &[u8], pic: &mut Pic, msgs: &mut Vec<String>) -
     Ok(())
 }
 
-/// The PostScript part of an EPS file, without a DOS binary header.
-pub fn eps_section(data: &[u8]) -> &[u8] {
-    if data.starts_with(b"\xc5\xd0\xd3\xc6") {
-        let word = |i: usize| -> Option<usize> {
-            let b = data.get(i..i + 4)?;
-            usize::try_from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok()
-        };
-        if let (Some(start), Some(len)) = (word(4), word(8)) {
-            let end = start.saturating_add(len).min(data.len());
-            return data.get(start..end).unwrap_or(&[]);
-        }
-        return &[];
-    }
-    data
-}
-
-/// The preview of an EPS file, if it has one, as RGBA pixels: the TIFF of
-/// a DOS EPS header, else EPSI's `%%BeginPreview` data (hex, `depth` bits,
-/// larger values darker as fig2dev's `-A` and ghostscript's `ps2epsi`
-/// write it). `w` x `h` is the bounding box; a larger preview is cut to
-/// it at its lower left corner (fig2dev's previews are one pixel larger
-/// each way).
-pub fn eps_preview(data: &[u8], w: i32, h: i32) -> Option<RasterImage> {
-    let (w, h) = (u32::try_from(w).ok()?, u32::try_from(h).ok()?);
-    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-        return None;
-    }
-    let img = if data.starts_with(b"\xc5\xd0\xd3\xc6") {
-        let word = |i: usize| -> Option<usize> {
-            let b: [u8; 4] = data.get(i..i + 4)?.try_into().ok()?;
-            usize::try_from(u32::from_le_bytes(b)).ok()
-        };
-        let (start, len) = (word(20)?, word(24)?);
-        let tif = data.get(start..start.checked_add(len)?.min(data.len()))?;
-        let mut reader = image::ImageReader::with_format(Cursor::new(tif), image::ImageFormat::Tiff);
-        let mut limits = image::Limits::default();
-        limits.max_image_width = Some(MAX_SIDE);
-        limits.max_image_height = Some(MAX_SIDE);
-        limits.max_alloc = Some(MAX_PIXELS * 8);
-        reader.limits(limits);
-        let rgba = reader.decode().ok()?.to_rgba8();
-        let (iw, ih) = rgba.dimensions();
-        if u64::from(iw) * u64::from(ih) > MAX_PIXELS {
-            return None;
-        }
-        RasterImage {
-            width: iw,
-            height: ih,
-            rgba: rgba.into_raw(),
-        }
-    } else {
-        epsi_preview(eps_section(data))?
-    };
-    // Cut to the bounding box from the lower left.
-    if img.width < w || img.height < h || (img.width == w && img.height == h) {
-        return Some(img);
-    }
-    let (x0, y0) = (0usize, (img.height - h) as usize);
-    let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
-    for row in y0..y0 + h as usize {
-        let from = (row * img.width as usize + x0) * 4;
-        rgba.extend_from_slice(img.rgba.get(from..from + w as usize * 4)?);
-    }
-    Some(RasterImage {
-        width: w,
-        height: h,
-        rgba,
-    })
-}
-
-/// EPSI's `%%BeginPreview: width height depth lines` and its hex lines.
-fn epsi_preview(ps: &[u8]) -> Option<RasterImage> {
-    let mut lines = ps.split(|&b| b == b'\n');
-    let head = lines.find_map(|l| l.strip_prefix(b"%%BeginPreview:"))?;
-    let head = String::from_utf8_lossy(head);
-    let v: Vec<u32> = head.split_whitespace().take(4).map_while(|t| t.parse().ok()).collect();
-    let &[w, h, depth, _] = v.as_slice() else {
-        return None;
-    };
-    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || !matches!(depth, 1 | 2 | 4 | 8) {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    let mut half: Option<u8> = None;
-    for line in lines {
-        if line.starts_with(b"%%EndPreview") {
-            break;
-        }
-        let Some(rest) = line.strip_prefix(b"%") else {
-            break;
-        };
-        for &c in rest {
-            let Some(d) = (c as char).to_digit(16) else {
-                continue;
-            };
-            match half.take() {
-                Some(hi) => bytes.push(hi << 4 | d as u8),
-                None => half = Some(d as u8),
-            }
-        }
-        if bytes.len() > (MAX_PIXELS as usize) {
-            return None;
-        }
-    }
-    // Check the size against the cap and against the data present before
-    // allocating (65535 x 65535 would ask for 17 GB; wasm panics on it).
-    if u64::from(w) * u64::from(h) > MAX_PIXELS {
-        return None;
-    }
-    let row_bytes = (w as usize * depth as usize).div_ceil(8);
-    if row_bytes.checked_mul(h as usize)? > bytes.len() {
-        return None;
-    }
-    let max = (1u32 << depth) - 1;
-    let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
-    for y in 0..h as usize {
-        let row = bytes.get(y * row_bytes..(y + 1) * row_bytes)?;
-        for x in 0..w as usize {
-            let bit = x * depth as usize;
-            let byte = u32::from(*row.get(bit / 8)?);
-            let v = (byte >> (8 - depth as usize - bit % 8)) & max;
-            // 1 = black at depth 1; larger values are darker.
-            let g = (255 - 255 * v / max) as u8;
-            rgba.extend_from_slice(&[g, g, g, 255]);
-        }
-    }
-    Some(RasterImage {
-        width: w,
-        height: h,
-        rgba,
-    })
-}
-
 /// The first `n` numbers in `s` (as `sscanf("%lf %lf …")`).
 fn numbers(s: &str, n: usize) -> Option<Vec<f64>> {
     let v: Vec<f64> = s
@@ -1909,46 +1782,6 @@ fn numbers(s: &str, n: usize) -> Option<Vec<f64>> {
         .map_while(|t| t.parse::<f64>().ok())
         .collect();
     (v.len() == n && v.iter().all(|x| x.is_finite())).then_some(v)
-}
-
-/// `read_eps`: the bounding box of an EPS file (or EPSI). Without a
-/// `%%BoundingBox`, the picture is 10 × 10 points at the origin.
-pub fn read_eps(data: &[u8], pic: &mut Pic) -> Result<(i32, i32), String> {
-    let ps = eps_section(data);
-    pic.subtype = P_EPS;
-    pic.bit_size = Point::new(10, 10);
-    let mut ll = (0, 0);
-    let mut nested = 0i32;
-    for line in ps.split(|&b| b == b'\n') {
-        if nested == 0 && line.starts_with(b"%%BoundingBox:") {
-            let s = String::from_utf8_lossy(line);
-            if s.contains("(atend)") {
-                continue;
-            }
-            let v = s
-                .split_once(':')
-                .and_then(|(_, r)| numbers(r, 4))
-                .ok_or("Bad EPS file")?;
-            // The whole points the box touches, as for PDF (readeps.c
-            // truncated the size, a point short for a fractional box).
-            let (llx, lly) = (v[0].floor() as i32, v[1].floor() as i32);
-            let (ur_x, ur_y) = (v[2].ceil() as i32, v[3].ceil() as i32);
-            let size = Point::new(ur_x.saturating_sub(llx), ur_y.saturating_sub(lly));
-            // An empty or inverted box (`0 0 0 0` is common) would give an
-            // infinite scale later: it counts as a missing box, 10 x 10
-            // points at the origin, as above.
-            if size.x > 0 && size.y > 0 {
-                ll = (llx, lly);
-                pic.bit_size = size;
-            }
-            break;
-        } else if line.starts_with(b"%%Begin") {
-            nested += 1;
-        } else if nested > 0 && line.starts_with(b"%%End") {
-            nested -= 1;
-        }
-    }
-    Ok(ll)
 }
 
 /// readeps.c `scan_mediabox`: `fgets` reads lines of at most 511 bytes
@@ -2499,20 +2332,6 @@ pub fn read_pcx(ctx: &Ctx, data: &[u8], pic: &mut Pic) -> Result<(), String> {
 pub enum LoadedPicture {
     /// A bitmap, as RGBA pixels.
     Raster(RasterImage),
-    /// An EPS file: its bounding box (points) and PostScript, which the
-    /// EPS export embeds as genps.c does.
-    Eps {
-        llx: i32,
-        lly: i32,
-        urx: i32,
-        ury: i32,
-        ps: Vec<u8>,
-        /// The preview the file carries (a TIFF in a DOS EPS header, or
-        /// EPSI's `%%BeginPreview`), cut to the bounding box. The bitmap
-        /// languages draw it where fig2dev has ghostscript run the
-        /// PostScript.
-        preview: Option<RasterImage>,
-    },
     /// A JPEG file: its header as genps reads it and the compressed data,
     /// which the PostScript output passes on as it is; `raster` is the
     /// decoded picture for the other outputs (`None` when it can't be
@@ -2538,14 +2357,8 @@ pub fn load_picture(ctx: &mut Ctx, name: &str) -> Result<LoadedPicture, String> 
 }
 
 /// [`load_picture`] with the pixels as genps draws them (`genps`: see
-/// [`pic_to_raster_as`]).
-pub fn load_picture_genps(ctx: &mut Ctx, name: &str) -> Result<LoadedPicture, String> {
-    load_picture_as(ctx, name, true, false)
-}
-
-/// [`load_picture_genps`] for the languages that draw an alpha channel
-/// (PDF, the bitmaps): a PNG keeps its alpha instead of having it composited
-/// over white.
+/// [`pic_to_raster_as`]), for PDF and the bitmaps: a PNG keeps its alpha
+/// instead of having it composited over white as in PostScript.
 pub fn load_picture_genps_alpha(ctx: &mut Ctx, name: &str) -> Result<LoadedPicture, String> {
     load_picture_as(ctx, name, true, true)
 }
@@ -2600,17 +2413,9 @@ fn load_stream(
             return Err(format!("{name}: the PDF needs a password to be read; it is left out"));
         }
     }
-    let (llx, lly) = read_pic(ctx, &stream, &mut pic)?;
+    read_pic(ctx, &stream, &mut pic)?;
     match kind {
         PicType::Pdf => Ok(LoadedPicture::Pdf(None)),
-        PicType::Eps | PicType::Epsi => Ok(LoadedPicture::Eps {
-            llx,
-            lly,
-            urx: llx.saturating_add(pic.bit_size.x),
-            ury: lly.saturating_add(pic.bit_size.y),
-            ps: eps_section(&stream.data).to_vec(),
-            preview: eps_preview(&stream.data, pic.bit_size.x, pic.bit_size.y),
-        }),
         PicType::Jpeg => {
             let info = readjpg::analyze_jpeg(&stream.data)?;
             let mut decoded = Pic::default();
@@ -2741,15 +2546,21 @@ mod tests {
     }
 
     #[test]
-    fn eps_bounding_box() {
-        let mut pic = Pic::default();
-        let eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: (atend)\n%%BeginDocument: x\n%%BoundingBox: 1 1 2 2\n%%EndDocument\n%%BoundingBox: 10.5 20 110 220\n";
-        assert_eq!(read_eps(eps, &mut pic), Ok((10, 20)));
-        // From floor(10.5) to 110 (readeps.c truncated to 99).
-        assert_eq!(pic.bit_size, Point::new(100, 200));
-        assert!(read_eps(b"%!\n%%BoundingBox: 1 2 x\n", &mut pic).is_err());
-        assert_eq!(read_eps(b"%!\n", &mut pic), Ok((0, 0)));
-        assert_eq!(pic.bit_size, Point::new(10, 10));
+    fn eps_pictures_are_refused() {
+        let mut ctx = Ctx::default();
+        for data in [
+            &b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n"[..],
+            b"\xc5\xd0\xd3\xc6rest",
+        ] {
+            let stream = PicStream {
+                name: "a.eps".into(),
+                path: PathBuf::new(),
+                compression: Compression::None,
+                data: data.to_vec(),
+            };
+            let mut pic = Pic::default();
+            assert_eq!(read_pic(&mut ctx, &stream, &mut pic), Err(eps_unsupported("a.eps")));
+        }
     }
 
     #[test]

@@ -10,8 +10,6 @@
 //!   (`hayro-write`; stays vector, fonts and images are copied);
 //! - [`PdfPicture::render`]: the page as pixels for the bitmap languages
 //!   and the canvas;
-//! - [`PdfPicture::to_eps`]: the page as EPS for the PostScript writers
-//!   (the `pdftops` step of C; see [`super::pdfps`]);
 //! - [`PdfPicture::to_svg`]: the page as SVG markup (see [`super::pdfsvg`]).
 //!
 //! Every call into the PDF crates is guarded: a hostile file gives `None`,
@@ -332,21 +330,6 @@ impl PdfPicture {
         })
     }
 
-    /// The page as EPS (the `pdftops` of fig2dev's C code), its bounding
-    /// box `0 0 W H` with W and H the page's size rounded up; `None` when
-    /// the page can't be converted.
-    pub fn to_eps(&self) -> Option<super::pdfps::PdfEps> {
-        super::pdfps::to_eps(self, None)
-    }
-
-    /// [`Self::to_eps`], its glyphs drawn by the procedures of `glyphs`
-    /// (`RFg<n>`), which the output file defines in its prolog
-    /// ([`GlyphDefs::ps_prolog`]): a glyph used by many typeset texts is
-    /// written once.
-    pub fn to_eps_shared(&self, glyphs: &mut GlyphDefs) -> Option<super::pdfps::PdfEps> {
-        super::pdfps::to_eps(self, Some(glyphs))
-    }
-
     /// The page as SVG markup in points (y down), vectors where it can
     /// (see [`super::pdfsvg`]); `id_prefix` starts the ids it defines.
     pub fn to_svg(&self, id_prefix: &str) -> Option<super::pdfsvg::PdfSvg> {
@@ -365,8 +348,7 @@ impl PdfPicture {
 const MAX_GLYPHS: usize = 100_000;
 /// Most bytes of glyph outlines one output file defines.
 const MAX_GLYPH_BYTES: usize = 64 << 20;
-/// Longest outline defined as one glyph, in bytes (a PostScript procedure
-/// holds at most 65535 objects).
+/// Longest outline defined as one glyph, in bytes.
 const MAX_GLYPH_LEN: usize = 64 << 10;
 
 /// The glyph outlines of the PDF pages (typeset texts) of one output file,
@@ -427,16 +409,6 @@ impl GlyphDefs {
         let mut v: Vec<(usize, &str)> = self.ids.iter().map(|(k, &i)| (i, k.as_str())).collect();
         v.sort_unstable_by_key(|(i, _)| *i);
         v.into_iter().map(|(_, k)| k).collect()
-    }
-
-    /// The PostScript procedures (`/RFg<n> {newpath ...} def`), for the
-    /// prolog of the file whose pages used them.
-    pub fn ps_prolog(&self) -> String {
-        let mut out = String::new();
-        for (i, path) in self.in_order().into_iter().enumerate() {
-            out.push_str(&format!("/RFg{i} {{\n{path}}} bind def\n"));
-        }
-        out
     }
 
     /// The SVG paths (`<path id="rfglyph<n>" d="..."/>`), for a `<defs>`

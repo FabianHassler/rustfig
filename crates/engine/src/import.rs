@@ -101,8 +101,7 @@ pub fn stored_picture(file: &str) -> Option<Arc<Vec<u8>>> {
 /// for `name`), so the canvas shows the pixels the exports show; what
 /// `readpics` refuses (BMP, palette TIFF) goes to the `image` crate.
 /// A PDF picture is its first page rendered (B15); an EPS picture is
-/// ghostscript's rendering when `gs` is installed, else its preview image,
-/// else a box. Exports use the files themselves.
+/// refused with a message (no PostScript interpreter) and shown as a box.
 pub fn load_picture(path: &Path) -> Result<RasterImage, String> {
     // A file that is not on disk but was stored in memory (the browser).
     let stored = if path.is_file() {
@@ -138,9 +137,6 @@ pub fn load_picture_from(path: &Path, stored: Option<Arc<Vec<u8>>>) -> Result<Ra
             }
             Ok(img)
         }
-        // An EPS file: ghostscript's rendering where it is installed (B15),
-        // else the preview the file carries; exports embed the file itself.
-        Ok(crate::export::LoadedPicture::Eps { ps, preview, .. }) => canvas_eps(path, &ps, preview),
         // A PDF file: its first page, rendered (exports keep it a vector).
         Ok(crate::export::LoadedPicture::Pdf(Some(pdf))) => canvas_pdf(path, &pdf),
         Ok(crate::export::LoadedPicture::Pdf(None)) => Err(format!("{}: PDF picture can't be read", path.display())),
@@ -167,24 +163,6 @@ fn canvas_pdf(path: &Path, pdf: &crate::export::PdfPicture) -> Result<RasterImag
     let s = 3.0f64.min(CANVAS_PDF_EDGE / w.max(h));
     pdf.render((w * s).ceil() as u32, (h * s).ceil() as u32)
         .ok_or_else(|| format!("{}: PDF picture can't be drawn", path.display()))
-}
-
-/// The canvas's pixels for an EPS file (native: ghostscript's, when it is
-/// installed; else the file's preview image).
-fn canvas_eps(path: &Path, ps: &[u8], preview: Option<RasterImage>) -> Result<RasterImage, String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Ok(pdf) = crate::export::gs_eps_to_pdf(ps) {
-        if let Some(p) = crate::export::PdfPicture::open(pdf.to_vec()) {
-            return canvas_pdf(path, &p);
-        }
-    }
-    let _ = ps;
-    preview.ok_or_else(|| {
-        format!(
-            "{}: EPS picture without preview shown as a box (embedded in exports)",
-            path.display()
-        )
-    })
 }
 
 fn load_picture_direct(path: &Path) -> Result<RasterImage, String> {
@@ -330,21 +308,15 @@ mod tests {
     }
 
     #[test]
-    fn eps_picture_is_drawn_through_ghostscript_or_its_preview() {
+    fn eps_picture_is_refused_with_a_message() {
         let path = scratch("box.eps");
         std::fs::write(
             &path,
             "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 40 20\n0 0 1 setrgbcolor 0 0 40 20 rectfill\nshowpage\n",
         )
         .unwrap();
-        match load_picture(&path) {
-            Ok(img) => {
-                let i = (((img.height / 2) * img.width + img.width / 2) * 4) as usize;
-                assert_eq!(&img.rgba[i..i + 3], &[0, 0, 255]);
-            }
-            // without ghostscript (and a preview) it is a box, with a reason
-            Err(e) => assert!(e.contains("EPS picture"), "{e}"),
-        }
+        let e = load_picture(&path).unwrap_err();
+        assert!(e.contains("EPS pictures are no longer supported"), "{e}");
     }
 
     #[test]

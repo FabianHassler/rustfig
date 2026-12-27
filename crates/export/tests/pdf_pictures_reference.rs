@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! PDF and EPS pictures against the C fig2dev (`/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev`,
+//! PDF pictures against the C fig2dev (`/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev`,
 //! or `FIG2DEV_REFERENCE`), with ghostscript and its `pdftops`: both
 //! programs' PDF and PNG are rasterised by ghostscript (the
 //! PNGs are read directly) and compared pixel by pixel. Skipped when the
@@ -97,11 +97,11 @@ fn pictures_look_like_the_c_programs() {
     let tmp = std::env::temp_dir().join(format!("pdfpic-ref-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     // the C program looks for pictures next to the figure
-    for f in ["rich.pdf", "shade.pdf", "rich.eps"] {
+    for f in ["rich.pdf", "shade.pdf"] {
         std::fs::copy(fixtures().join(f), tmp.join(f)).unwrap();
     }
     let mut report = String::new();
-    for file in ["rich.pdf", "shade.pdf", "rich.eps"] {
+    for file in ["rich.pdf", "shade.pdf"] {
         for flipped in [0u8, 1] {
             let src = fig(file, flipped);
             for lang in ["pdf", "png"] {

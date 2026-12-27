@@ -27,7 +27,7 @@ mod textcache;
 pub mod typeset;
 
 pub use build::build;
-pub use output::{export_bounds, write, EmbeddedEps, EmbeddedJpeg, ExportFormat, Page, CREATOR};
+pub use output::{export_bounds, write, EmbeddedJpeg, ExportFormat, Page, CREATOR};
 pub use page::{PageInput, PageLayout};
 
 use rustfig_base::color::{area_fill_color, Rgb};
@@ -113,14 +113,12 @@ pub enum Prim {
         image: Arc<RasterImage>,
         /// Transposed (Fig "flipped" pictures).
         flipped: bool,
-        /// A JPEG file the PostScript writers pass through instead of the
+        /// A JPEG file the PDF writer passes through instead of the
         /// pixels: its name in the export's embedded pictures.
         dct: Option<String>,
     },
-    /// A PDF page as a vector picture (a PDF file, or an EPS file ghostscript
-    /// turned into one): the PDF writer embeds it, the bitmap writers and
-    /// the canvas render it. The PostScript writers get it as an
-    /// [`EmbeddedEps`] converted by `util::pdfps` instead.
+    /// A PDF page as a vector picture: the PDF writer embeds it, the
+    /// bitmap writers and the canvas render it.
     PdfPicture {
         /// Top-left, top-right, bottom-right, bottom-left of the picture box.
         corners: [Point; 4],
@@ -128,10 +126,9 @@ pub enum Prim {
         flipped: bool,
         pdf: Arc<crate::util::pdfpic::PdfPicture>,
     },
-    /// A picture without pixels (an EPS or PDF file, or one that could
-    /// not be read). The placeholder drawn for it follows as the next
-    /// primitive; the EPS backend embeds the file instead when the export
-    /// supplies it ([`EmbeddedEps`]).
+    /// A picture without pixels (one that could not be read, EPS files
+    /// among them). The placeholder drawn for it follows as the next
+    /// primitive.
     PictureRef {
         /// Top-left, top-right, bottom-right, bottom-left of the picture box.
         corners: [Point; 4],
@@ -213,7 +210,7 @@ impl Rgba {
 }
 
 impl Scene {
-    /// Render the PDF pictures (EPS pictures drawn by ghostscript) in gray
+    /// Render the PDF pictures in gray
     /// levels, for `-N`.
     pub fn gray_pictures(&mut self) {
         for p in &mut self.prims {
@@ -657,7 +654,7 @@ pub fn picture_prims(
     picture_prims_dct(corners, image, flipped, false, file, frame, out);
 }
 
-/// [`picture_prims`] for a picture the PostScript writers may pass through
+/// [`picture_prims`] for a picture the PDF writer may pass through
 /// as it is (`dct`: a JPEG in the export's embedded pictures under `file`).
 pub fn picture_prims_dct(
     corners: [Point; 4],

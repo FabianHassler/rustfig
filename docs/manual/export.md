@@ -30,7 +30,7 @@ Export from the panel runs on a background thread, so the window stays responsiv
 ## Notes
 
 - Text uses fig2dev's font metrics; LaTeX text (the TeX flag) is typeset by TeX in the TeX languages and shown as written on the canvas.
-- Pictures in the figure are embedded, linked or converted as the format allows; EPS pictures on the canvas and in bitmaps need ghostscript (optional).
+- Pictures in the figure are embedded, linked or converted as the format allows. EPS and PostScript pictures are left out with a message (convert them to PDF).
 - The same exports are available from the command line: `rustfig-cli convert in.fig out.pdf` writes the same file as this panel with its defaults, whatever you saved here (flags such as `--dpi 300` or `--no-latex` set a row; TeX's errors print as warnings), `rustfig-cli formats`, or as `fig2dev` ([Automation](automation.md)).
 
 Objects that share a depth are drawn in xfig's order in every export, as on the canvas: arcs, compounds, ellipses, lines, splines, then texts, each in the order of the file. (The C fig2dev leaves that order to its system's sort routine, so where objects of one depth overlap, its output can differ.)

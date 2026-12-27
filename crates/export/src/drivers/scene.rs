@@ -321,11 +321,9 @@ impl Driver for SceneDriver {
             },
             font: o.font,
             skip_special: self.lang == "pdftex",
-            eps_preview: self.format.is_bitmap(),
+            pass_jpeg: matches!(self.format, ExportFormat::Pdf),
             genps: !matches!(self.format, ExportFormat::Svg),
             link_pictures: matches!(self.format, ExportFormat::Svg),
-            ps_pictures: false,
-            eps_via_gs: matches!(self.format, ExportFormat::Pdf) || self.format.is_bitmap(),
         };
         let builder = Builder::new(ctx, text);
         // All special texts to the typesetter at once (one TeX run).
@@ -536,7 +534,7 @@ impl Driver for SceneDriver {
                     comments: &self.comments,
                     clip: ctx.user_bounds.is_some(),
                 },
-                embedded_eps: &b.embedded_eps,
+                embedded_jpegs: &b.embedded_jpegs,
                 // genbitmaps: ghostscript at 80 dpi times the magnification.
                 dpi: 80.0,
                 smoothing: o.smoothing,

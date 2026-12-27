@@ -254,7 +254,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Import picture as objects",
             menu: "",
             shortcut: "",
-            params: "{\"id\"?} — replaces a PDF picture (default: the selected one) with the first page of its file as Fig objects in one compound that fills the picture's box, at the picture's depth; the importer's warnings go to the message panel. PDF pictures only (an EPS picture cannot be imported)",
+            params: "{\"id\"?} — replaces a PDF picture (default: the selected one) with the first page of its file as Fig objects in one compound that fills the picture's box, at the picture's depth; the importer's warnings go to the message panel. PDF pictures only",
             mutates: true,
             enabled: can_import_objects,
             run: import_objects,
@@ -503,9 +503,7 @@ fn import_objects(e: &mut Engine, p: &Value) -> CmdResult {
         },
     };
     if !import::pdf::is_pdf(&bytes) {
-        return Err(EngineError::bad_params(
-            "only a PDF picture can be imported as objects (an EPS picture cannot)",
-        ));
+        return Err(EngineError::bad_params("only a PDF picture can be imported as objects"));
     }
     let r = rustfig_geom::Rect::from_points([a, b]);
     let (bw, bh) = (r.max.x - r.min.x, r.max.y - r.min.y);

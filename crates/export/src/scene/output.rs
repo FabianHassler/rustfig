@@ -57,24 +57,7 @@ impl ExportFormat {
     }
 }
 
-/// An EPS picture's content, for embedding (fig2dev's `read_eps`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EmbeddedEps {
-    /// The name fig2dev writes in its comments.
-    pub title: String,
-    /// The bounding box, in points.
-    pub llx: i32,
-    pub lly: i32,
-    pub urx: i32,
-    pub ury: i32,
-    /// The PostScript (without a DOS EPS header).
-    pub ps: Vec<u8>,
-    /// A JPEG file: `ps` is empty, the EPS writer passes the compressed
-    /// data on as genps does (`JPEGtoPS`).
-    pub jpeg: Option<EmbeddedJpeg>,
-}
-
-/// A JPEG picture for the PostScript writers to pass through.
+/// A JPEG picture the PDF writer carries as it is (DCTDecode).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmbeddedJpeg {
     pub info: crate::util::readjpg::JpegInfo,
@@ -128,8 +111,8 @@ pub struct Page<'a> {
     pub background: Option<Rgba>,
     /// The header data of EPS, PostScript, PDF and SVG output.
     pub meta: Meta<'a>,
-    /// EPS pictures (drawn by ghostscript as PDF), by the picture's file name.
-    pub embedded_eps: &'a BTreeMap<String, EmbeddedEps>,
+    /// JPEG pictures the PDF writer carries as they are, by file name.
+    pub embedded_jpegs: &'a BTreeMap<String, EmbeddedJpeg>,
     /// Bitmap resolution at 100 % (pixels per inch).
     pub dpi: f64,
     /// Bitmap smoothing: `None` antialiased, else genbitmaps' `-S`
@@ -172,7 +155,7 @@ pub fn write_with_notes(
             &page.meta,
             page.layout.as_ref(),
             page.pdf_minor,
-            page.embedded_eps,
+            page.embedded_jpegs,
         ),
         ExportFormat::Png | ExportFormat::Jpeg | ExportFormat::Tiff => {
             let dpi = if page.dpi.is_finite() {

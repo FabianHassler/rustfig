@@ -753,11 +753,12 @@ pub const FIGURE_EXTS: &[&str] = &[
     "fig", "figz", "xfig", "gz", "Z", "z", "bz2", "xz", "pdf", "svg", "svgz", "png",
 ];
 /// Extensions offered when picking a picture: xfig's picture types
-/// (`f_picobj.c`: EPS/PS, PDF, GIF, PCX, PPM, TIFF, XBM, JPEG, PNG, XPM),
-/// BMP, and compressed files (`.gz`, `.Z`), which fig2dev's reader unpacks.
+/// (`f_picobj.c`: PDF, GIF, PCX, PPM, TIFF, XBM, JPEG, PNG, XPM; EPS/PS
+/// dropped in 1.0), BMP, and compressed files (`.gz`, `.Z`), which the
+/// reader unpacks.
 pub const PICTURE_EXTS: &[&str] = &[
-    "eps", "epsi", "epsf", "ps", "pdf", "png", "jpg", "jpeg", "gif", "pcx", "ppm", "pgm", "pbm", "pnm", "tif", "tiff",
-    "xbm", "xpm", "bmp", "gz", "Z",
+    "pdf", "png", "jpg", "jpeg", "gif", "pcx", "ppm", "pgm", "pbm", "pnm", "tif", "tiff", "xbm", "xpm", "bmp", "gz",
+    "Z",
 ];
 
 /// What a file dialog is for, which decides the folder it opens in (xfig
@@ -4962,10 +4963,11 @@ mod tests {
 
     #[test]
     fn picture_picker_offers_xfigs_picture_types() {
-        for ext in [
-            "eps", "ps", "pdf", "gif", "pcx", "ppm", "tif", "xbm", "jpg", "png", "xpm", "gz",
-        ] {
+        for ext in ["pdf", "gif", "pcx", "ppm", "tif", "xbm", "jpg", "png", "xpm", "gz"] {
             assert!(super::PICTURE_EXTS.contains(&ext), "{ext}");
+        }
+        for ext in ["eps", "ps", "epsi"] {
+            assert!(!super::PICTURE_EXTS.contains(&ext), "{ext}");
         }
     }
 }

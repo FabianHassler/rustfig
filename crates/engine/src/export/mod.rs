@@ -127,7 +127,7 @@ fn finish(
 }
 
 /// Read picture `path` as fig2dev does (`.gz`/`.Z` variants, XBM, XPM,
-/// PCX, EPS, PDF and the common bitmaps).
+/// PCX, PDF and the common bitmaps; EPS gives a message).
 pub fn load_picture(path: &Path) -> Result<LoadedPicture, String> {
     rustfig_export::util::readpics::load_picture(&mut Ctx::default(), &path.to_string_lossy())
 }
@@ -135,11 +135,4 @@ pub fn load_picture(path: &Path) -> Result<LoadedPicture, String> {
 /// [`load_picture`] for a picture stored in memory (the browser's files).
 pub fn load_picture_bytes(name: &str, data: Vec<u8>) -> Result<LoadedPicture, String> {
     rustfig_export::util::readpics::load_picture_bytes(&mut Ctx::default(), name, data)
-}
-
-/// An EPS file as a PDF page by ghostscript, when it is installed (B15;
-/// fig2dev's `util::gs`: `gs` on `PATH`, no shell, time and size limits).
-#[cfg(not(target_arch = "wasm32"))]
-pub fn gs_eps_to_pdf(eps: &[u8]) -> Result<std::sync::Arc<Vec<u8>>, String> {
-    rustfig_export::util::gs::eps_to_pdf(eps)
 }

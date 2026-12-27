@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The picture readers on fig2dev's own test pictures (old/, skipped when
 //! absent): the same 35 × 15 line drawing as GIF, JPEG, PCX, PNG, PPM,
-//! TIFF, XBM and XPM, each gzipped, plus EPS and PDF.
+//! TIFF, XBM and XPM, each gzipped, plus EPS (refused) and PDF.
 
 use std::path::PathBuf;
 
@@ -95,10 +95,11 @@ fn compressed_pictures_are_found_and_read() {
     let s = open_stream(&ctx, "line.xbm").unwrap();
     assert_eq!(read_bitmap_file(&s.data).unwrap().data, xbm.bitmap);
 
-    // EPS and PDF: the bounding box.
-    let eps = read(&ctx, "line.eps");
-    assert_eq!(eps.subtype, P_EPS);
-    assert_eq!(eps.bit_size, Point::new(31, 13));
+    // EPS is refused (no PostScript interpreter); PDF: the bounding box.
+    let s = open_stream(&ctx, "line.eps").unwrap();
+    let mut pic = Pic::default();
+    let e = read_pic(&mut ctx.clone(), &s, &mut pic).unwrap_err();
+    assert!(e.contains("EPS pictures are no longer supported"), "{e}");
     let pdf = read(&ctx, "line.pdf");
     assert_eq!(pdf.subtype, P_EPS);
     assert_eq!(pdf.bit_size, Point::new(31, 13));

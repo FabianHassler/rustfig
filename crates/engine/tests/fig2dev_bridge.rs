@@ -1,6 +1,6 @@
 //! fig2dev's reader and drivers in the engine: old Fig files open (G1,
 //! S3), the ported drivers export (B9), pstex/pdftex write their two
-//! parts (B2), EPS pictures are embedded in EPS exports.
+//! parts (B2).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

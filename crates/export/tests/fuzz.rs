@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Hostile input never panics: every picture decoder (GIF, PCX, XPM, XBM,
-//! PPM, TIFF, PNG, JPEG, EPS, PDF, and the gzip and `.Z` layers), every
+//! PPM, TIFF, PNG, JPEG, PDF, EPS (refused), and the gzip and `.Z` layers), every
 //! driver on mutated figures, the `-E` encodings and the option parser.
 //! Deterministic (a fixed xorshift seed); `FIG2DEV_FUZZ_SCALE=n` runs n
 //! times as many rounds with other seeds (the long run), and
@@ -214,27 +214,6 @@ fn gzip(data: &[u8]) -> Vec<u8> {
 
 const EPS: &[u8] = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 50 40\n%%HiResBoundingBox: 0 0 50.5 40.25\n0 0 50 40 rectfill\n%%EOF\n";
 
-fn epsi() -> Vec<u8> {
-    b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 8 2\n%%BeginPreview: 8 2 1 2\n% ff\n% 0f\n%%EndPreview\n0 0 8 2 rectfill\n"
-        .to_vec()
-}
-
-/// A DOS EPS: the 30-byte binary header, the PostScript, a TIFF preview.
-fn dos_eps() -> Vec<u8> {
-    let tiff = encode(rgb(3, 2), image::ImageFormat::Tiff);
-    let ps = EPS;
-    let mut v = vec![0xc5, 0xd0, 0xd3, 0xc6];
-    let ps_off = 30u32;
-    let tiff_off = ps_off + ps.len() as u32;
-    for x in [ps_off, ps.len() as u32, 0, 0, tiff_off, tiff.len() as u32] {
-        v.extend_from_slice(&x.to_le_bytes());
-    }
-    v.extend_from_slice(&0xffffu16.to_le_bytes());
-    v.extend_from_slice(ps);
-    v.extend_from_slice(&tiff);
-    v
-}
-
 /// One seed per decoder path (name, bytes).
 fn picture_seeds() -> Vec<(&'static str, Vec<u8>)> {
     use image::ImageFormat as F;
@@ -278,8 +257,6 @@ fn picture_seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("xpm", b"/* XPM */\nstatic char *a[] = {\n\"3 2 3 1\",\n\". c None\",\n\"# c #ff0000\",\n\"+ c gray50\",\n\".#+\",\n\"+#.\"};\n".to_vec()),
         ("xpm-2", b"/* XPM */\nstatic char *b[] = {\"2 1 2 2\", \"aa c red\", \"bb s x c #0000FFFF0000\", \"aabb\"};".to_vec()),
         ("eps", EPS.to_vec()),
-        ("epsi", epsi()),
-        ("dos-eps", dos_eps()),
         ("gzip-png", gzip(&encode(rgb(2, 2), F::Png))),
     ];
     for f in ["alpha.pdf", "cmyk.pdf", "func.pdf", "mesh.pdf", "radial.pdf", "enc.pdf"] {
@@ -357,7 +334,11 @@ fn picture_decoders_never_panic() {
     for (name, seed) in picture_seeds() {
         // The seed itself must load (else the mutations test nothing).
         let mut ctx = Ctx::default();
-        if !name.starts_with("eps") && name != "dos-eps" && name != "pdf" {
+        if name == "eps" {
+            // EPS pictures are refused (no PostScript interpreter)
+            let e = load_picture_bytes(&mut ctx, name, seed.clone()).unwrap_err();
+            assert!(e.contains("EPS pictures are no longer supported"), "{e}");
+        } else if name != "pdf" {
             assert!(
                 load_picture_bytes(&mut ctx, name, seed.clone()).is_ok(),
                 "{name}: the seed does not load"
