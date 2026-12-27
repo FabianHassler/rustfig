@@ -665,6 +665,31 @@ pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                 app.run(cmd, json!({}));
             }
         }
+        // V7: Renumber depths, with start and step in a pop-up.
+        let resp = crate::bevel::text_button(ui, tk, "Renumber\u{2026}")
+            .on_hover_text("Renumber the depths in use (start, step), keeping their order");
+        let id = egui::Id::new("depth_renumber_values");
+        egui::Popup::from_toggle_button_response(&resp)
+            .align(egui::RectAlign::BOTTOM_START)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                let (mut start, mut step) = ui.data_mut(|d| *d.get_temp_mut_or(id, (0_i64, 10_i64)));
+                egui::Grid::new("depth_renumber").num_columns(2).show(ui, |ui| {
+                    ui.label("Start");
+                    ui.add(egui::DragValue::new(&mut start).range(0..=i64::from(rustfig_model::MAX_DEPTH)))
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, "Start"));
+                    ui.end_row();
+                    ui.label("Step");
+                    ui.add(egui::DragValue::new(&mut step).range(1..=1000))
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, "Step"));
+                    ui.end_row();
+                });
+                ui.data_mut(|d| d.insert_temp(id, (start, step)));
+                if ui.button("Renumber").clicked() {
+                    app.run("depth.renumber", json!({"start": start, "step": step}));
+                    ui.close();
+                }
+            });
     });
     ui.horizontal(|ui| {
         let gray = app.engine.gray_hidden_depths;

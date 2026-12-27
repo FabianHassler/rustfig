@@ -693,6 +693,26 @@ impl Object {
         }
     }
 
+    /// Calls `f` with the depth of every leaf (the object itself, or a
+    /// compound's members at any level).
+    pub fn for_each_leaf_depth(&self, f: &mut dyn FnMut(i32)) {
+        match &self.kind {
+            ObjectKind::Compound(c) => c.objects.iter().for_each(|o| o.for_each_leaf_depth(f)),
+            _ => f(self.depth()),
+        }
+    }
+
+    /// Gives every leaf the depth `f` makes of its own.
+    pub fn map_leaf_depths(&mut self, f: &dyn Fn(i32) -> i32) {
+        match &mut self.kind {
+            ObjectKind::Compound(c) => c.objects.iter_mut().for_each(|o| o.map_leaf_depths(f)),
+            _ => {
+                let d = f(self.depth());
+                self.set_depth(d);
+            }
+        }
+    }
+
     /// Set the depth (shifting all children of a compound by the same amount).
     pub fn set_depth(&mut self, depth: i32) {
         let depth = depth.clamp(0, MAX_DEPTH);

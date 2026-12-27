@@ -213,3 +213,38 @@ fn depths_past_999_work_everywhere() {
         .unwrap();
     assert_eq!(e.doc().objects[0].depth(), 999_999_999);
 }
+
+/// V7: Renumber depths keeps the order and shared depths, compounds'
+/// members included, follows hidden depths, undoes in one step; with ids
+/// only those objects' depths move.
+#[test]
+fn renumber_depths_keeps_the_order() {
+    let mut e = two_depths();
+    e.execute("shape.circle", &json!({"cx": 3000, "cy": 0, "r": 300, "depth": 60}))
+        .unwrap();
+    // A compound with members at 35 and 1000.
+    e.execute("shape.circle", &json!({"cx": 9000, "cy": 0, "r": 300, "depth": 35}))
+        .unwrap();
+    e.execute("shape.circle", &json!({"cx": 9900, "cy": 0, "r": 300, "depth": 1000}))
+        .unwrap();
+    let n = e.doc().objects.len();
+    let ids: Vec<u64> = e.doc().objects[n - 2..].iter().map(|o| o.id.0).collect();
+    e.execute("object.group", &json!({"ids": ids})).unwrap();
+    hide(&mut e, 35);
+    let r = e.execute("depth.renumber", &json!({"start": 0, "step": 10})).unwrap();
+    assert_eq!(r["map"], json!([[10, 0], [35, 10], [60, 20], [1000, 30]]));
+    assert_eq!(e.depth_counts(), vec![(0, 1), (10, 1), (20, 2), (30, 1)]);
+    assert!(e.hidden_depths.contains(&10) && !e.hidden_depths.contains(&35));
+    e.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(e.depth_counts(), vec![(10, 1), (35, 1), (60, 2), (1000, 1)]);
+    // Only the box (depth 10): it alone moves to the start.
+    let id = e.doc().objects[0].id.0;
+    e.execute("depth.renumber", &json!({"ids": [id], "start": 500, "step": 5}))
+        .unwrap();
+    assert_eq!(e.doc().objects[0].depth(), 500);
+    assert_eq!(e.depth_counts().len(), 4);
+    for bad in [json!({"step": "x"}), json!({"start": null, "step": f64::NAN})] {
+        let _ = e.execute("depth.renumber", &bad);
+    }
+    assert!(e.execute("depth.renumber", &json!({"step": "x"})).is_err());
+}

@@ -51,6 +51,8 @@ Buttons for the attributes that new objects get and that the current mode needs:
 
 Lists the depths in use with check boxes to show or hide them (View > Show depth manager).
 
+**Renumber…** gives the depths in use new numbers in the same order: the first gets **Start**, each next one **Step** more (0, 10, 20, … by default). Objects that shared a depth keep sharing one, so the drawing looks the same; depths that were off stay off. Edit > Undo takes it back. Saving as Fig 3.2 renumbers a figure with depths past 999 the same way (start 0, the widest step that fits).
+
 Choosing a mode puts xfig's sentence for it, with its key, in the message panel (for example “Rectangular BOX drawing   (b)”). After opening a file the message reads `Current figure "name" (N objects)`. RustFig's own Trim button is the last of the editing buttons, so every xfig button keeps its place in the grid.
 
 ## Dialogs

@@ -276,6 +276,16 @@ pub(super) fn commands() -> Vec<Command> {
             },
         },
         Command {
+            id: "depth.renumber",
+            label: "Renumber depths",
+            menu: "",
+            shortcut: "",
+            params: "{\"start\"?: depth (default 0), \"step\"?: 1 or more (default 10), \"ids\"?: [id], \"names\"?: [name]}  — the depths in use become start, start + step, … in the same order (equal depths stay equal, the drawing order is kept); with ids or names only those objects' depths are renumbered among themselves. Depths that are off stay off. Returns {\"map\": [[old, new]]}",
+            mutates: true,
+            enabled: super::has_objects,
+            run: renumber_depths,
+        },
+        Command {
             id: "depth.show_all",
             label: "All Depths On",
             menu: "View",
@@ -363,4 +373,33 @@ fn info(e: &mut Engine, _: &Value) -> CmdResult {
         "selection": super::ids_value(e.selection()),
         "tool": e.tool().id(),
     }))
+}
+
+/// `depth.renumber` (V7).
+fn renumber_depths(e: &mut Engine, p: &Value) -> CmdResult {
+    let int = |name: &str, default: f64, min: f64| -> Result<i32, EngineError> {
+        let v = opt_num(p, name)?.unwrap_or(default);
+        if !v.is_finite() {
+            return Err(EngineError::bad_params(format!("{name} must be a number")));
+        }
+        Ok(v.round().clamp(min, f64::from(rustfig_model::MAX_DEPTH)) as i32)
+    };
+    let (start, step) = (int("start", 0.0, 0.0)?, int("step", 10.0, 1.0)?);
+    let only = if super::param(p, "ids").is_some() || super::param(p, "names").is_some() {
+        Some(e.target_set(p)?)
+    } else {
+        None
+    };
+    let map = e.doc_mut().renumber_depths(start, step, only.as_ref());
+    // Depths that were off stay off under their new numbers.
+    if only.is_none() && !e.hidden_depths.is_empty() {
+        e.hidden_depths = e
+            .hidden_depths
+            .iter()
+            .map(|d| map.get(d).copied().unwrap_or(*d))
+            .collect();
+    }
+    e.depths_changed();
+    let pairs: Vec<[i32; 2]> = map.iter().map(|(&a, &b)| [a, b]).collect();
+    Ok(json!({ "map": pairs }))
 }

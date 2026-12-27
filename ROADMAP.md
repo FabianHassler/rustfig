@@ -18,7 +18,7 @@ saves and exports. The web build runs in the browser with file I/O (`cargo xtask
 | Measure | Value |
 |---------|-------|
 | Overall parity (weighted) | ≈95 % (94.7) |
-| Commands (all reachable from the control channel and MCP) | 281 engine (incl. the tool modes and "no mode") + 49 UI |
+| Commands (all reachable from the control channel and MCP) | 282 engine (incl. the tool modes and "no mode") + 49 UI |
 | Interactive tools (modes) | 48: xfig's modes plus Trim/Split/Extend, Plot, Find and Bounding box |
 | Tests | 1,436 in `cargo xtask ci` (unit, integration, property-based fuzzing, headless UI, fig2dev reference comparison) |
 | Fig format | read 1.3–3.2, write 3.2 |
@@ -92,6 +92,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-27 | V7: Renumber depths (Depths panel: Renumber… with start and step; `depth.renumber`): the depths in use get new numbers in the same order, shared depths stay shared; Save as Fig 3.2 uses the same mapping. |
 | 2026-12-27 | V25 done: the picture hook. Exports take pictures the figure holds (a packed figure's, the browser's) before looking on disk; SVG embeds them as data URLs. Exports of packed figures and browser exports now contain their pictures. |
 | 2026-12-27 | V5: packed figures carry system fonts: Save As `.figz` asks (Pack / Don't pack, Remember; Settings > Files: Ask, Always, Never) and packs the fonts whose license allows embedding under `fonts/`; a packed font draws only where the font is missing, from a font list private to RustFig; Fig 4 texts keep their fallback standard font (`fallback=`); `file.fonts_to_pack`. Gap #40 closed: DXF flattens splines within the curve budget. |
 | 2026-12-26 | `.rustfig` removed before the 0.9.0 release (tag moved): nothing saves or opens the JSON format any more (Save, `file.save_data`, the web build, the CLI, MCP's `rustfig_document`, the Open panel's mask, the Linux MIME type); the recovery folder keeps its lossless copies as `ID.recovery` (earlier `ID.rustfig` copies are still offered). |

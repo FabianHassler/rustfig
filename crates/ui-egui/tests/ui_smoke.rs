@@ -4947,3 +4947,20 @@ fn packed_save_asks_about_system_fonts() {
     assert!(h.state().dialogs.pack_fonts.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// V7: the Depths panel's Renumber… pop-up renumbers with start and step.
+#[test]
+fn depth_panel_renumbers_depths() {
+    let mut a = app();
+    for (x, d) in [(0, 40), (2000, 75)] {
+        a.engine
+            .execute("shape.circle", &json!({"cx": x, "cy": 0, "r": 300, "depth": d}))
+            .unwrap();
+    }
+    let mut h = harness(a);
+    h.get_by_label("Renumber\u{2026}").click();
+    h.run_steps(2);
+    h.get_by_label("Renumber").click();
+    h.run_steps(2);
+    assert_eq!(h.state().engine.depth_counts(), vec![(0, 1), (10, 1)]);
+}

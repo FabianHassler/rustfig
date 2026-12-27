@@ -94,6 +94,12 @@ impl DepthMap {
         }
         let used: Vec<i32> = used.into_iter().map(|d| d.max(0)).collect();
         let n = used.len();
+        // Up to 1000 depths: Renumber depths with start 0 and the widest step
+        // that fits (V7), so the file matches what the command makes.
+        if let Some(gaps) = n.checked_sub(1).filter(|&g| g > 0 && g < 1000) {
+            let step = i32::try_from(999 / gaps).unwrap_or(1).max(1);
+            return DepthMap(Some(rustfig_model::depth_renumbering(&used, 0, step)));
+        }
         let mut map = BTreeMap::new();
         for (k, &d) in used.iter().enumerate() {
             // k < n, so k * 1000 / n < 1000: 0–999, never decreasing in k,

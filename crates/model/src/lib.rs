@@ -478,6 +478,38 @@ impl Document {
         walk(&self.objects, f);
     }
 
+    /// Renumber depths (V7): the distinct depths in use become `start`,
+    /// `start + step`, … in the same order, so equal depths stay equal and
+    /// the drawing order is kept. With `only`, just the depths of those
+    /// top-level objects (their members) are renumbered among themselves.
+    /// Returns the map (old depth to new) applied.
+    pub fn renumber_depths(
+        &mut self,
+        start: i32,
+        step: i32,
+        only: Option<&std::collections::HashSet<ObjectId>>,
+    ) -> std::collections::BTreeMap<i32, i32> {
+        let chosen = |o: &Object| only.is_none_or(|ids| ids.contains(&o.id));
+        let mut used = Vec::new();
+        for o in self.objects.iter().filter(|o| chosen(o)) {
+            o.for_each_leaf_depth(&mut |d| used.push(d));
+        }
+        used.sort_unstable();
+        used.dedup();
+        let map = depth_renumbering(&used, start, step);
+        for o in self.objects.iter_mut() {
+            if !chosen(o) {
+                continue;
+            }
+            let mut changed = false;
+            o.for_each_leaf_depth(&mut |d| changed |= map.get(&d).is_some_and(|&n| n != d));
+            if changed {
+                Shared::make_mut(o).map_leaf_depths(&|d| map.get(&d).copied().unwrap_or(d));
+            }
+        }
+        map
+    }
+
     /// Distinct depths used by leaf objects, ascending.
     pub fn depths(&self) -> Vec<i32> {
         let mut v = Vec::new();
@@ -560,6 +592,22 @@ pub fn xfig_order<O: AsRef<Object>>(objs: &[O]) -> Vec<&Object> {
     let mut v: Vec<&Object> = objs.iter().map(AsRef::as_ref).collect();
     v.sort_by_key(|o| o.xfig_type_rank());
     v
+}
+
+/// The depths `used` (ascending, distinct) renumbered as `start`,
+/// `start + step`, … (V7; Save as Fig 3.2 uses it with start 0 and the
+/// widest step that fits 0–999). `start` is at least 0, `step` at least 1;
+/// depths past [`MAX_DEPTH`] stay at it.
+pub fn depth_renumbering(used: &[i32], start: i32, step: i32) -> std::collections::BTreeMap<i32, i32> {
+    let (start, step) = (i64::from(start.max(0)), i64::from(step.max(1)));
+    used.iter()
+        .enumerate()
+        .map(|(k, &d)| {
+            let k = i64::try_from(k).unwrap_or(i64::MAX);
+            let to = start.saturating_add(k.saturating_mul(step)).min(i64::from(MAX_DEPTH));
+            (d, i32::try_from(to).unwrap_or(MAX_DEPTH))
+        })
+        .collect()
 }
 
 #[cfg(test)]
