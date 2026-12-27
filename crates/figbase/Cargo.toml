@@ -3,7 +3,9 @@ name = "figbase"
 description = "What the fig2dev port shares with RustFig: Fig geometry, font tables and metrics, colors"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# Ported from fig2dev 3.2.9a: the xfig license applies with MIT OR Apache-2.0.
+license = "(MIT OR Apache-2.0) AND Xfig"
+publish = false
 repository.workspace = true
 rust-version.workspace = true
 readme = "README.md"

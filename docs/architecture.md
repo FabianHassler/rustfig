@@ -23,11 +23,10 @@ lower layers; nothing below L6 may depend on egui, eframe, winit or rfd.
 | L7 | `rustfig-cli` | the command line (library and program) |
 | L8 | `rustfig` (app; `rustfig-cli` and `fig2dev` as links to it) | binaries |
 
-fig2dev is a program of its own that RustFig depends on (plan B12):
-`figbase`, `fig2dev` and the `fig2dev` app live in their own repository,
-<https://github.com/FabianHassler/fig2dev>, and RustFig bundles its command line: `rustfig fig2dev ARGS`, `rustfig-cli fig2dev ARGS`, or the `rustfig` binary started as `fig2dev` call `fig2dev::cli::run` before the GUI parses anything (`engine::fig2dev::run_cli`, plan DD10). RustFig takes the two
-crates as git dependencies (a `[patch]` points at a local clone `../fig2dev`
-while it is not published). They use no RustFig crate. Who uses whom (workspace crates only):
+fig2dev's crates `figbase` and `fig2dev` (package `fig2dev-rs-lib`) are part of the
+workspace since V25 (`crates/figbase`, `crates/fig2dev`, brought in from
+<https://github.com/FabianHassler/fig2dev> with their history by `git subtree`; that
+repository stays for the 0.9 line). RustFig bundles fig2dev's command line: `rustfig fig2dev ARGS`, `rustfig-cli fig2dev ARGS`, or the `rustfig` binary started as `fig2dev` call `fig2dev::cli::run` before the GUI parses anything (`engine::fig2dev::run_cli`, plan DD10). They use no RustFig crate. Who uses whom (workspace crates only):
 
 - `figbase` ← `rustfig-geom`, `rustfig-text`, `rustfig-model`, `fig2dev`
 - `fig2dev` ← `rustfig-render` (the `Scene` and its rasterizer), `rustfig-engine` (every export, old Fig files, pictures)

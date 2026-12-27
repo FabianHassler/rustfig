@@ -21,7 +21,7 @@ Read when the task needs it:
 
 | Layer | Crate | Path | Role |
 |---|---|---|---|
-| ext | `figbase`, `fig2dev` | [FabianHassler/fig2dev](https://github.com/FabianHassler/fig2dev) (git dependency; `[patch]` to `../fig2dev` for joint work) | fig2dev as its own program: geometry, fonts, colors, reader, drivers, scene, rasteriser |
+| base | `figbase`, `fig2dev-rs-lib` (`fig2dev` in code) | `crates/figbase`, `crates/fig2dev` | fig2dev's crates, brought in with their history (V25; the [fig2dev repository](https://github.com/FabianHassler/fig2dev) stays for the 0.9 line): geometry, fonts, colors, reader, drivers, scene, rasteriser |
 | L0 | `rustfig-geom` | `crates/geom` | geometry + hit testing |
 | L1 | `rustfig-model` | `crates/model` | document model, styles, colors, transforms, flattening |
 | L1 | `rustfig-text` | `crates/text` | Fig fonts, metrics, glyph outlines |

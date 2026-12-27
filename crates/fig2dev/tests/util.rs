@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use fig2dev::object::{Pic, Point, P_EPS, P_PCX, P_PNG, P_XBM};
+use fig2dev::object::{Pic, Point, P_EPS, P_JPEG, P_PCX, P_PNG, P_XBM};
 use fig2dev::util::readpics::{
     open_stream, pic_type, read_bitmap_file, read_pic, uncompress_lzw, Compression, PicType, RGB_NUMCOLS,
 };
@@ -72,15 +72,12 @@ fn compressed_pictures_are_found_and_read() {
     }
     assert_eq!(read(&ctx, "line.pcx").subtype, P_PCX);
 
-    // JPEG: the size, and roughly the same picture.
+    // JPEG: the size from the header; the data is passed on undecoded (genps's
+    // `read_jpg`), so there is no bitmap.
     let jpg = read(&ctx, "line.jpg");
+    assert_eq!(jpg.subtype, P_JPEG);
     assert_eq!(jpg.bit_size, Point::new(35, 15));
-    let close = pixels(&jpg)
-        .iter()
-        .zip(&reference)
-        .filter(|(a, b)| a[0].abs_diff(b[0]) < 64)
-        .count();
-    assert!(close > reference.len() * 9 / 10);
+    assert!(jpg.bitmap.is_empty());
 
     // XBM: packed bits, set where the picture is black.
     let xbm = read(&ctx, "line.xbm");

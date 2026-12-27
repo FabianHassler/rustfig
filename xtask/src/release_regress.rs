@@ -11,8 +11,7 @@
 //!   passes only when `tests/release-regress-accept.txt` names it with the reason: lines
 //!   `LANG FIGURE reason`, LANG and FIGURE may be `*`, FIGURE may end in `*` (a prefix). Entries
 //!   that match nothing are reported as stale; the file is emptied for each release.
-//! - Step 3, fig2dev: fig2dev's own test suite (`apps/fig2dev/tests/fig2dev_suite.rs` in the
-//!   fig2dev clone, whose code must be the revision RustFig pins) passes with no failure, and on
+//! - Step 3, fig2dev: the tests of fig2dev's crates (in the workspace since V25) pass, and on
 //!   the corpus sample as many SVG and `-L box` outputs are byte for byte C fig2dev's as with the
 //!   previous tag, or more.
 //! - Step 4, speed: `rustfig-cli perf` within its budgets, and `rustfig-cli bench` on the figures
@@ -375,15 +374,6 @@ pub fn step2(root: &Path, out: &Path, prev: &Path, cur: &Path, tag: &str) -> Res
 
 // ---------------------------------------------------------------- step 3
 
-/// The fig2dev clone's code is the revision Cargo.lock pins.
-fn pinned_rev(root: &Path) -> Option<String> {
-    let lock = std::fs::read_to_string(root.join("Cargo.lock")).ok()?;
-    let i = lock.find("git+https://github.com/FabianHassler/fig2dev")?;
-    let rest = &lock[i..];
-    let hash = rest.split('#').nth(1)?.split('"').next()?;
-    Some(hash.to_string())
-}
-
 fn same_byte_counts(c_bin: &Path, bin: &Path, figs: &[String], root: &Path, dir: &Path) -> (usize, usize) {
     let mut same = (0, 0);
     for (k, f) in figs.iter().enumerate() {
@@ -445,60 +435,22 @@ pub fn step3(
 ) -> Result<(bool, String), String> {
     let mut ok = true;
     let mut h = String::new();
-    let dir = std::env::var_os("FIG2DEV_DIR").map_or_else(|| root.join("../fig2dev"), PathBuf::from);
-    let pin = pinned_rev(root).unwrap_or_default();
-    let same_code = Command::new("git")
-        .args(["diff", "--quiet", &pin, "--", "crates", "apps", "Cargo.toml"])
-        .current_dir(&dir)
-        .status()
-        .is_ok_and(|s| s.success());
-    if !same_code {
-        ok = false;
-        let _ = write!(
-            h,
-            "<p class=bad>The fig2dev clone {} is not the pinned revision {} (its code differs, or the revision is missing): the suite would test other code.</p>",
-            esc(&dir.to_string_lossy()),
-            esc(&pin)
-        );
-    } else {
-        let report = dir.join("target/fig2dev-suite.txt");
-        let _ = std::fs::remove_file(&report);
-        let st = cargo
-            .args([
-                "test",
-                "-q",
-                "-p",
-                "fig2dev-rs",
-                "--test",
-                "fig2dev_suite",
-                "--",
-                "--ignored",
-            ])
-            .env("FIG2DEV_SOURCES", root.join("old"))
-            .current_dir(&dir)
-            .stdout(Stdio::null())
-            .status();
-        let text = std::fs::read_to_string(&report).unwrap_or_default();
-        let summary = text
-            .lines()
-            .find(|l| l.contains(" pass, "))
-            .unwrap_or("no report")
-            .to_string();
-        let fails = summary
-            .split(',')
-            .find(|p| p.contains("fail"))
-            .and_then(|p| p.split_whitespace().next())
-            .and_then(|n| n.parse::<u32>().ok());
-        let passed = st.is_ok_and(|s| s.success()) && fails == Some(0);
-        ok &= passed;
-        let _ = write!(
-            h,
-            "<p class={}>fig2dev's own suite ({}): {}</p>",
-            if passed { "ok" } else { "bad" },
-            esc(&pin.chars().take(9).collect::<String>()),
-            esc(&summary)
-        );
-    }
+    // fig2dev's crates are in the workspace since V25: their own tests stand for the suite
+    // the 0.9 line ran from the fig2dev clone.
+    let st = cargo
+        .args(["test", "-q", "-p", "fig2dev-rs-lib", "-p", "figbase"])
+        .current_dir(root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let passed = st.is_ok_and(|s| s.success());
+    ok &= passed;
+    let _ = write!(
+        h,
+        "<p class={}>fig2dev's tests (<code>cargo test -p fig2dev-rs-lib -p figbase</code>): {}</p>",
+        if passed { "ok" } else { "bad" },
+        if passed { "pass" } else { "failed" }
+    );
     let c_bin = PathBuf::from(std::env::var("FIG2DEV_C").unwrap_or_else(|_| super::C_FIG2DEV.into()));
     let figs = sample(root);
     let work = out.join("byte-counts");

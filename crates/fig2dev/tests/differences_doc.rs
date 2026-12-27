@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! `docs/differences.md` lists every option this program takes that C
+//! `crates/fig2dev/differences.md` lists every option this program takes that C
 //! fig2dev 3.2.9a does not. The options are derived from the drivers: for
 //! each language, every letter the driver takes (it does not answer
 //! "unknown to ... driver") that C's option function for that language
@@ -68,8 +68,8 @@ fn table_beyond_c() -> Vec<(String, char)> {
 
 #[test]
 fn differences_page_lists_every_option_beyond_c() {
-    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/differences.md"))
-        .expect("docs/differences.md");
+    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/differences.md"))
+        .expect("crates/fig2dev/differences.md");
     let mut all = beyond_c();
     for p in table_beyond_c() {
         if !all.contains(&p) {
@@ -85,7 +85,7 @@ fn differences_page_lists_every_option_beyond_c() {
         .collect();
     assert!(
         missing.is_empty(),
-        "docs/differences.md lacks these rows (options beyond C); add them:\n{}",
+        "crates/fig2dev/differences.md lacks these rows (options beyond C); add them:\n{}",
         missing.join("\n")
     );
     // Every row of the page names an option the program takes beyond C.
@@ -96,7 +96,7 @@ fn differences_page_lists_every_option_beyond_c() {
         .collect();
     assert!(
         stale.is_empty(),
-        "rows of docs/differences.md for options that are not beyond C:\n{}",
+        "rows of crates/fig2dev/differences.md for options that are not beyond C:\n{}",
         stale.join("\n")
     );
 }
