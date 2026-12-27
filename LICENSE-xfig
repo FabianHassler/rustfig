@@ -127,7 +127,6 @@ Documentation: the bundled manual (docs/manual/*.md, shown in Help > RustFig Man
 - crates/export/src/scene/page.rs: fig2dev/dev/genps.c, fig2dev/fig2dev.c
 - crates/export/src/scene/pattern.rs: fig2dev/dev/psprolog.h
 - crates/base/src/text/symbols.rs: fig2dev/dev/gensvg.c
-- crates/export/src/scene/svg.rs: fig2dev/dev/gensvg.c
 - crates/export/src/trans_spline.rs: fig2dev/trans_spline.c, fig2dev/trans_spline.h
 - crates/export/src/util/creationdate.rs: fig2dev/creationdate.c
 - crates/export/src/util/iso2tex.rs: fig2dev/iso2tex.c
