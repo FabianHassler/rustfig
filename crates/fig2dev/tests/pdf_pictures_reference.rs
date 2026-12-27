@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! PDF and EPS pictures against the C fig2dev (`/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev`,
 //! or `FIG2DEV_REFERENCE`), with ghostscript and its `pdftops`: both
-//! programs' PostScript, PDF and PNG are rasterised by ghostscript (the
+//! programs' PDF and PNG are rasterised by ghostscript (the
 //! PNGs are read directly) and compared pixel by pixel. Skipped when the
 //! reference program or ghostscript is missing.
 
@@ -104,7 +104,7 @@ fn pictures_look_like_the_c_programs() {
     for file in ["rich.pdf", "shade.pdf", "rich.eps"] {
         for flipped in [0u8, 1] {
             let src = fig(file, flipped);
-            for lang in ["ps", "pdf", "png"] {
+            for lang in ["pdf", "png"] {
                 let (a, b) = (ours(lang, &src), theirs(&exe, lang, &src, &tmp));
                 let (ra, rb) = if lang == "png" {
                     (

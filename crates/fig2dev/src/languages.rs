@@ -1,5 +1,7 @@
-//! xfig's export languages: every output format of fig2dev that xfig's
-//! Export panel offers, in its order, with the status of its port.
+//! The export languages: the output formats of fig2dev that RustFig 1.0
+//! keeps, in the order of xfig's Export panel, with the status of the port.
+//! The other languages of xfig and fig2dev are retired (the 0.9 line keeps
+//! them).
 //
 // Ported from xfig src/mode.c (`lang_items`, `lang_texts`) and the default
 // file suffixes in src/w_export.c (xfig license, see LICENSE-xfig).
@@ -19,7 +21,7 @@ pub enum Status {
 /// Kinds of output, as xfig's Export panel groups them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// PostScript and PDF.
+    /// PDF.
     PostScript,
     /// LaTeX and TeX picture languages.
     Latex,
@@ -80,17 +82,8 @@ const fn lang(
 use Kind::{Bitmap, Latex, PostScript, Vector};
 use Status::Available;
 
-/// xfig's export languages in the order of its Export panel.
+/// The export languages in the order of xfig's Export panel.
 pub const LANGUAGES: &[Language] = &[
-    lang("ps", "PostScript", "ps", &[], PostScript, Available),
-    lang(
-        "eps",
-        "EPS (Encapsulated PostScript)",
-        "eps",
-        &[],
-        PostScript,
-        Available,
-    ),
     lang(
         "pdf",
         "PDF (Portable Document Format)",
@@ -99,9 +92,6 @@ pub const LANGUAGES: &[Language] = &[
         PostScript,
         Available,
     ),
-    lang("pspdf", "EPS and PDF (two files)", "eps", &[], PostScript, Available),
-    lang("box", "LaTeX box (figure boundary)", "box", &[], Latex, Available),
-    lang("latex", "LaTeX picture", "latex", &[], Latex, Available),
     lang(
         "pict2e",
         "LaTeX picture + pict2e macros",
@@ -112,24 +102,6 @@ pub const LANGUAGES: &[Language] = &[
     ),
     lang("tikz", "TeX/LaTeX + tikz macros", "tikz", &[], Latex, Available),
     lang("pstricks", "LaTeX + pstricks macros", "pstricks", &[], Latex, Available),
-    lang("epic", "LaTeX picture + epic macros", "epic", &[], Latex, Available),
-    lang("eepic", "LaTeX picture + eepic macros", "eepic", &[], Latex, Available),
-    lang(
-        "eepicemu",
-        "LaTeX picture + eepicemu macros",
-        "eepicemu",
-        &[],
-        Latex,
-        Available,
-    ),
-    lang(
-        "pstex",
-        "Combined PS/LaTeX (both parts)",
-        "pstex",
-        &[],
-        Latex,
-        Available,
-    ),
     lang(
         "pdftex",
         "Combined PDF/LaTeX (both parts)",
@@ -138,46 +110,11 @@ pub const LANGUAGES: &[Language] = &[
         Latex,
         Available,
     ),
-    lang(
-        "pspdftex",
-        "Combined PS/PDF/LaTeX (3 parts)",
-        "pspdftex",
-        &[],
-        Latex,
-        Available,
-    ),
-    lang("pictex", "PiCTeX macros", "pictex", &[], Latex, Available),
-    lang("cgm", "CGM (Computer Graphics Metafile)", "cgm", &[], Vector, Available),
     lang("emf", "EMF (Enhanced Metafile)", "emf", &[], Vector, Available),
     lang("dxf", "DXF (Drawing Interchange Format)", "dxf", &[], Vector, Available),
-    lang("gbx", "GBX (Gerber, RS-247-X)", "gbx", &[], Vector, Available),
-    lang(
-        "ibmgl",
-        "HPGL/2 or IBM-GL",
-        "ibmgl",
-        &["hpgl", "hpl"],
-        Vector,
-        Available,
-    ),
-    lang("map", "HTML Image Map", "map", &[], Vector, Available),
-    lang("textyl", "Textyl \\special commands", "textyl", &[], Latex, Available),
-    lang("tpic", "TPIC", "tpic", &[], Latex, Available),
-    lang("pic", "PIC", "pic", &[], Vector, Available),
-    lang("mf", "MF (MetaFont)", "mf", &[], Vector, Available),
     lang("mp", "MP (MetaPost)", "mp", &[], Vector, Available),
-    lang("tk", "Tk (Tcl/Tk toolkit)", "tk", &["tcl"], Vector, Available),
-    lang("ptk", "PTk (Perl/Tk toolkit)", "ptk", &[], Vector, Available),
-    lang("shape", "SHAPE (ShapePar definition)", "shape", &[], Vector, Available),
     lang("svg", "SVG (Scalable Vector Graphics)", "svg", &[], Vector, Available),
     lang("asy", "Asymptote vector graphics", "asy", &[], Vector, Available),
-    lang(
-        "gif",
-        "GIF (Graphics Interchange Format)",
-        "gif",
-        &[],
-        Bitmap,
-        Available,
-    ),
     lang(
         "jpeg",
         "JPEG (Joint Photo. Expert Group)",
@@ -186,13 +123,8 @@ pub const LANGUAGES: &[Language] = &[
         Bitmap,
         Available,
     ),
-    lang("pcx", "PCX (PC Paintbrush)", "pcx", &[], Bitmap, Available),
     lang("png", "PNG (Portable Network Graphics)", "png", &[], Bitmap, Available),
-    lang("ppm", "PPM (Portable Pixmap)", "ppm", &[], Bitmap, Available),
-    lang("sld", "SLD (AutoCad Slide)", "sld", &[], Bitmap, Available),
     lang("tiff", "TIFF (no compression)", "tif", &["tiff"], Bitmap, Available),
-    lang("xbm", "XBM (X11 Bitmap)", "xbm", &[], Bitmap, Available),
-    lang("xpm", "XPM (X11 Pixmap)", "xpm", &[], Bitmap, Available),
 ];
 
 /// The language with this id (fig2dev's `-L` name), ignoring case.
@@ -202,8 +134,8 @@ pub fn language(id: &str) -> Option<&'static Language> {
 }
 
 /// The language a file name asks for, from its suffix. Suffixes several
-/// languages share (`.tex`, `.pdf` of pdftex, `.eps` of pspdf) give the
-/// plain language or, for `.tex`, none: the caller must name the format.
+/// languages share (`.tex`, `.pdf` of pdftex) give the plain language or,
+/// for `.tex`, none: the caller must name the format.
 pub fn language_for_path(path: &str) -> Option<&'static Language> {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let (_, ext) = name.rsplit_once('.')?;
@@ -215,7 +147,7 @@ pub fn language_for_path(path: &str) -> Option<&'static Language> {
         .find(|l| l.id.eq_ignore_ascii_case(ext) && l.extension.eq_ignore_ascii_case(ext));
     by_id.or_else(|| {
         LANGUAGES.iter().find(|l| {
-            l.extension.eq_ignore_ascii_case(ext) && !matches!(l.id, "pspdf" | "pdftex")
+            l.extension.eq_ignore_ascii_case(ext) && l.id != "pdftex"
                 || l.aliases.iter().any(|a| a.eq_ignore_ascii_case(ext))
         })
     })
@@ -239,11 +171,11 @@ mod tests {
     fn suffixes_pick_the_plain_language() {
         let id = |p: &str| language_for_path(p).map(|l| l.id);
         assert_eq!(id("a/b.pdf"), Some("pdf"));
-        assert_eq!(id("x.EPS"), Some("eps"));
+        assert_eq!(id("x.EPS"), None);
         assert_eq!(id("x.tif"), Some("tiff"));
         assert_eq!(id("x.tiff"), Some("tiff"));
         assert_eq!(id("x.jpg"), Some("jpeg"));
-        assert_eq!(id("x.hpgl"), Some("ibmgl"));
+        assert_eq!(id("x.hpgl"), None);
         assert_eq!(id("x.tikz"), Some("tikz"));
         assert_eq!(id("x.asy"), Some("asy"));
         assert_eq!(id("x.tex"), None);

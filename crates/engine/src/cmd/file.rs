@@ -187,7 +187,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Export…",
             menu: "",
             shortcut: "",
-            params: "{\"path\": string, \"part\"?: bool (only the visible part while a compound is open), \"format\"?: language id (see file.export_formats; default from the file name), \"magnification\"?: percent, \"margin\"?: fig units, \"dpi\"?: number, \"background\"?: \"#rrggbb\", \"active_layers_only\"?: bool, \"whole_figure_bounds\"?: bool, \"crop\"?: bool (file.export_data: cover the drawing's content bounds, as View > Bounding box > Fit to drawing, for this export only), \"embed\"?: bool (PDF, SVG, PNG: store the figure's Fig text in the file, so File > Open reads it back; default false), \"typeset_latex\"?: bool (PDF, EPS/PS, SVG and the bitmaps: special texts typeset by the installed TeX, as on the canvas; default false), \"options\"?: {key: value} fig2dev's options for the language, by key or letter (see file.export_formats), \"panel\"?: true | {…} the Export panel's settings kept for the language (export.settings) turned into options}  — active_layers_only leaves out depths that are off; whole_figure_bounds then still sizes the page by the whole figure; pspdf writes NAME.eps and NAME.pdf",
+            params: "{\"path\": string, \"part\"?: bool (only the visible part while a compound is open), \"format\"?: language id (see file.export_formats; default from the file name), \"magnification\"?: percent, \"margin\"?: fig units, \"dpi\"?: number, \"background\"?: \"#rrggbb\", \"active_layers_only\"?: bool, \"whole_figure_bounds\"?: bool, \"crop\"?: bool (file.export_data: cover the drawing's content bounds, as View > Bounding box > Fit to drawing, for this export only), \"embed\"?: bool (PDF, SVG, PNG: store the figure's Fig text in the file, so File > Open reads it back; default false), \"typeset_latex\"?: bool (PDF, SVG and the bitmaps: special texts typeset by the installed TeX, as on the canvas; default false), \"options\"?: {key: value} fig2dev's options for the language, by key or letter (see file.export_formats), \"panel\"?: true | {…} the Export panel's settings kept for the language (export.settings) turned into options}  — active_layers_only leaves out depths that are off; whole_figure_bounds then still sizes the page by the whole figure; pdftex writes PATH and PATH_t",
             mutates: false,
             enabled: has_objects,
             run: export_file,
@@ -197,7 +197,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Export to data",
             menu: "",
             shortcut: "",
-            params: "{\"format\": language id, \"part\"?: bool, \"crop\"?: bool (the page is the drawing's content bounds, as View > Bounding box > Fit to drawing; the figure keeps its own box), \"latex_source\"?: bool (special texts drawn as plain text, the page fitted to their source: a preview without TeX), and the options of file.export except path}  — returns {\"data\": text} or {\"base64\": ...}; pspdf returns {\"files\": [{\"extension\", \"data\"|\"base64\"}]}",
+            params: "{\"format\": language id, \"part\"?: bool, \"crop\"?: bool (the page is the drawing's content bounds, as View > Bounding box > Fit to drawing; the figure keeps its own box), \"latex_source\"?: bool (special texts drawn as plain text, the page fitted to their source: a preview without TeX), and the options of file.export except path}  — returns {\"data\": text} or {\"base64\": ...}; pdftex returns {\"files\": [{\"extension\", \"data\"|\"base64\"}]}",
             mutates: false,
             enabled: has_objects,
             run: export_data,
@@ -1671,16 +1671,16 @@ fn doc_dir(e: &Engine) -> Option<std::path::PathBuf> {
 enum Half {
     /// The whole figure.
     Whole,
-    /// The graphics of a combined LaTeX export (fig2dev's `pstex` or
-    /// `pdftex`: no texts with the TeX flag); only the options it knows reach it.
+    /// The graphics of the combined LaTeX export (fig2dev's `pdftex`: no
+    /// texts with the TeX flag); only the options it knows reach it.
     Graphics,
-    /// The LaTeX part (`pstex_t`, `pdftex_t`) next to graphics in the
+    /// The LaTeX part (`pdftex_t`) next to graphics in the
     /// given language, whose own options stay with the graphics.
     Latex(&'static str),
 }
 
 /// One file an export writes: fig2dev's driver for `lang`; `graphics` is
-/// `pstex_t`'s `-p`.
+/// `pdftex_t`'s `-p`.
 #[derive(Debug, Clone, PartialEq)]
 struct Part {
     lang: &'static str,
@@ -1694,41 +1694,18 @@ fn file_name(path: &str) -> &str {
 }
 
 /// The files exporting `lang` to `path` writes, as xfig's export
-/// (`u_print.c`) names them: pspdf writes NAME.eps and NAME.pdf; pstex
-/// writes the graphics to PATH and the LaTeX part to PATH_t (pdftex
-/// likewise); pspdftex writes NAME_SUFFIX.eps and NAME_SUFFIX.pdf (the
-/// first dot of the file name made a `_`) and the LaTeX part to PATH.
+/// (`u_print.c`) names them: pdftex writes the graphics to PATH and the
+/// LaTeX part to PATH_t.
 fn parts(lang: &Language, path: &str) -> Vec<(String, Part)> {
     let part = |lang, half, graphics| Part { lang, half, graphics };
     match lang.id {
-        "pspdf" => vec![
-            (with_extension(path, "eps"), part("eps", Half::Whole, None)),
-            (with_extension(path, "pdf"), part("pdf", Half::Whole, None)),
+        "pdftex" => vec![
+            (path.to_string(), part("pdftex", Half::Graphics, None)),
+            (
+                format!("{path}_t"),
+                part("pdftex_t", Half::Latex("pdf"), Some(file_name(path).to_string())),
+            ),
         ],
-        "pstex" | "pdftex" => {
-            let (graphics, graphics_lang, latex) = if lang.id == "pstex" {
-                ("pstex", "eps", "pstex_t")
-            } else {
-                ("pdftex", "pdf", "pdftex_t")
-            };
-            vec![
-                (path.to_string(), part(graphics, Half::Graphics, None)),
-                (
-                    format!("{path}_t"),
-                    part(latex, Half::Latex(graphics_lang), Some(file_name(path).to_string())),
-                ),
-            ]
-        }
-        "pspdftex" => {
-            let name = file_name(path);
-            let stem = name.replacen('.', "_", 1);
-            let dir = path.get(..path.len() - name.len()).unwrap_or("");
-            vec![
-                (format!("{dir}{stem}.eps"), part("pstex", Half::Graphics, None)),
-                (format!("{dir}{stem}.pdf"), part("pdftex", Half::Graphics, None)),
-                (path.to_string(), part("pstex_t", Half::Latex("eps"), Some(stem))),
-            ]
-        }
         id => vec![(path.to_string(), part(id, Half::Whole, None))],
     }
 }
@@ -2423,7 +2400,6 @@ fn export_formats(_: &mut Engine, _: &Value) -> CmdResult {
             let listed = options_for(l.id).any(|o| !o.langs.is_empty());
             if available && !listed {
                 let drv = match l.id {
-                    "pstex" | "pspdftex" => "pstex_t",
                     "pdftex" => "pdftex_t",
                     id => id,
                 };

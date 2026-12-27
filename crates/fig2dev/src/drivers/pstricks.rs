@@ -18,7 +18,6 @@ use crate::object::{
     T_PIC_BOX, T_PIE_WEDGE_ARC, T_POLYGON, T_POLYLINE, T_RIGHT_JUSTIFIED,
 };
 use crate::util::psfonts::{ps_font_name, ps_index, PS_FONT_MAP, PS_MAP_WARN};
-use crate::util::readpics;
 use crate::util::texfonts::TexFonts;
 use crate::util::textconvert::{byte_view, from_byte_view};
 use crate::{fprintf, Driver, Out};
@@ -38,7 +37,6 @@ const W_UNK_PIC_TYPE: u32 = 10;
 const W_SYSTEM_EXEC: u32 = 11;
 const W_BMEPS_ERR: u32 = 12;
 const W_EPS_NEEDED: u32 = 13;
-const W_PIC_CONVERT: u32 = 14;
 const W_PS_FONT: u32 = 15;
 const W_PAGESCALE: u32 = 16;
 const W_UNIT: u32 = 17;
@@ -139,8 +137,6 @@ const CT_WHITE: i32 = 7;
 const TEXT_BUF: usize = 64 * 1024;
 /// `sizeof "$\\backslash$"`.
 const LONGEST_TRANSLATION: usize = 13;
-/// `Pic_convert_dir[245]`, less the room `-p` leaves.
-const MAX_CONVERT_DIR: usize = 243;
 
 /// The standard colors: PSTricks name, declared already, rgb.
 const STD_COLORS: [(&str, bool, f64, f64, f64); NUM_STD_COLS] = [
@@ -216,8 +212,6 @@ pub struct Pstricks {
     page_mode: i32,
     arrows: i32,
     font_handling: i32,
-    pic_convert_p: bool,
-    pic_convert_dir: String,
     x_margin: f64,
     y_margin: f64,
     line_weight: f64,
@@ -252,8 +246,6 @@ impl Default for Pstricks {
             page_mode: PM_PICTURE,
             arrows: A_XFIG,
             font_handling: FH_FULL,
-            pic_convert_p: false,
-            pic_convert_dir: String::new(),
             x_margin: 0.0,
             y_margin: 0.0,
             line_weight: 0.5,
@@ -1313,9 +1305,9 @@ impl Pstricks {
         }
     }
 
-    /// `do_eps_conversion`: the path of the eps file for a picture; may run
-    /// `bmeps` if the user asked for it with `-p`.
-    fn do_eps_conversion(&mut self, ctx: &mut Ctx, src: &str) -> String {
+    /// `do_eps_conversion`: the path of the eps file for a picture (C could
+    /// run `bmeps` with `-p`; RustFig 1.0 leaves the conversion to the user).
+    fn do_eps_conversion(&mut self, src: &str) -> String {
         if let Some((_, eps)) = self.converted.iter().find(|(s, _)| s == src) {
             return eps.clone();
         }
@@ -1342,16 +1334,13 @@ impl Pstricks {
         // get the base file name from the slash location, cut off the extension
         let start = (islash + 1) as usize;
         let mut base_end = buf.len();
-        let mut ext_start = buf.len();
         for i in (start..buf.len()).rev() {
             if buf.get(i) == Some(&b'.') {
                 base_end = i;
-                ext_start = i + 1;
                 break;
             }
         }
         let base = String::from_utf8_lossy(buf.get(start..base_end).unwrap_or(&[])).into_owned();
-        let ext = String::from_utf8_lossy(buf.get(ext_start..).unwrap_or(&[])).to_ascii_lowercase();
 
         // if the base is already in the table, the name is used for some
         // other converted path with the same base, so make it unique
@@ -1361,7 +1350,7 @@ impl Pstricks {
         } else {
             base
         };
-        let eps_path = format!("{}{}", self.pic_convert_dir, uniq);
+        let eps_path = uniq.clone();
 
         // we act as if conversion succeeded even if it doesn't, because the
         // LaTeX file is useless unless the user gets the conversion done
@@ -1370,32 +1359,7 @@ impl Pstricks {
             self.base_names.push((uniq, 0));
         }
 
-        if self.pic_convert_p {
-            let kind = match ext.as_str() {
-                "png" => Some("png"),
-                "jpg" | "jpeg" => Some("jpg"),
-                "pnm" => Some("pnm"),
-                "tif" | "tiff" => Some("tif"),
-                _ => None,
-            };
-            match kind {
-                None => self.warn(W_UNK_PIC_TYPE),
-                Some(kind) => {
-                    let dest = format!("{eps_path}.eps");
-                    let res = convert_to_eps(ctx, src, &dest);
-                    if self.verbose {
-                        ctx.warn(format!("converting {kind} picture \"{src}\" to \"{dest}\": {res:?}"));
-                    }
-                    if res.is_err() {
-                        self.warn(W_BMEPS_ERR);
-                    } else {
-                        self.warn(W_PIC_CONVERT);
-                    }
-                }
-            }
-        } else {
-            self.warn(W_EPS_NEEDED);
-        }
+        self.warn(W_EPS_NEEDED);
         eps_path
     }
 
@@ -1488,29 +1452,6 @@ impl Pstricks {
     }
 }
 
-/// `-p`: converts picture `src` to the EPS file `dest` (C: `bmeps -c -t
-/// TYPE src dest`). Pixels are written at 1 pixel = 1 point, alpha over
-/// white. `Err` when the picture cannot be read or the file written.
-fn convert_to_eps(ctx: &mut Ctx, src: &str, dest: &str) -> Result<(), String> {
-    let eps = match readpics::load_picture(ctx, src)? {
-        readpics::LoadedPicture::Raster(img) | readpics::LoadedPicture::Jpeg { raster: Some(img), .. } => {
-            crate::scene::eps::raster_eps(&img).ok_or("empty picture")?
-        }
-        readpics::LoadedPicture::Jpeg { raster: None, .. } => return Err(format!("{src}: Bad JPEG format")),
-        _ => return Err(format!("{src}: not a bitmap")),
-    };
-    std::fs::write(dest, eps).map_err(|e| format!("{dest}: {e}"))
-}
-
-/// `-p`: writes the readme into the conversion directory.
-fn write_readme(dir: &str) -> bool {
-    std::fs::write(
-        format!("{dir}readme.txt"),
-        "This directory has been used by the fig2dev pstricks driver.\nAny '.eps' file here may be overwritten.\n",
-    )
-    .is_ok()
-}
-
 impl Driver for Pstricks {
     fn option(&mut self, ctx: &mut Ctx, opt: char, arg: Option<&str>) -> Result<(), String> {
         // C sets the version to the default at every option call, so any option
@@ -1530,28 +1471,6 @@ impl Driver for Pstricks {
                 _ => ctx.warn("warning: bad page mode (0, 1, 2, or 3 expected)"),
             },
             'P' => self.page_mode = PM_SCALED_PAGE,
-            'p' => {
-                self.pic_convert_p = true;
-                if a != "-" {
-                    // copy while converting slashes
-                    let mut dir: String = a
-                        .chars()
-                        .take(MAX_CONVERT_DIR)
-                        .map(|c| if c == '\\' { '/' } else { c })
-                        .collect();
-                    // append slash if not there already
-                    if !dir.is_empty() && !dir.ends_with('/') {
-                        dir.push('/');
-                    }
-                    self.pic_convert_dir = dir;
-                }
-                if !write_readme(&self.pic_convert_dir) {
-                    return Err(format!(
-                        "can't write the eps conversion directory {}.",
-                        self.pic_convert_dir
-                    ));
-                }
-            }
             'R' => match scan_int(a) {
                 Some(v) if (0..=2).contains(&v) => self.arrows = v,
                 _ => ctx.warn("warning: bad arrow spec (0, 1, or 2 expected)"),
@@ -1947,7 +1866,7 @@ impl Driver for Pstricks {
                 let file = l.pic.as_ref().map_or_else(String::new, |p| {
                     byte_view(p.name_bytes().split(|&b| b == 0).next().unwrap_or_default())
                 });
-                let file_name = self.do_eps_conversion(ctx, &file);
+                let file_name = self.do_eps_conversion(&file);
                 let mut tmp = Out::new();
                 fprintf!(
                     tmp,

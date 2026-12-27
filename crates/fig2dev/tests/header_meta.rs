@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! The header metadata of the eps, ps, pdf and svg outputs (genps_start,
-//! gensvg_start, creationdate.c): `%%Title`, `%%Creator`, `%%CreationDate`,
-//! `%%Magnification`, the whole-figure comments and the PDF Info. The
+//! The header metadata of the pdf and svg outputs (genps_start,
+//! gensvg_start, creationdate.c): the PDF Info, SVG's creator, date,
+//! magnification and the whole-figure comments. The
 //! expected lines are fig2dev 3.2.9a's with `SOURCE_DATE_EPOCH=86400`.
 
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
@@ -36,59 +36,10 @@ fn fig(unit: &str, comments: &str, extra: &str) -> String {
     format!("#FIG 3.2\n{comments}Portrait\nCenter\n{unit}\nA4\n100.00\nSingle\n-2\n1200 2\n{extra}{BODY}")
 }
 
-fn head(s: &str) -> String {
-    let end = s.find("%%EndComments\n").unwrap() + "%%EndComments\n".len();
-    s[..end].to_string()
-}
-
-#[test]
-fn eps_header_as_genps() {
-    let s = text("eps", &fig("Inches", "", ""), &[('n', Some("Name"))]);
-    assert_eq!(
-        head(&s),
-        "%!PS-Adobe-3.0 EPSF-3.0\n%%Title: Name\n%%Creator: fig2dev Version 3.2.9a\n\
-         %%CreationDate: 1970-01-02 00:00:00\n%%BoundingBox: 0 0 137 69\n\
-         %%Magnification: 1.0000\n%%EndComments\n"
-    );
-}
-
 #[test]
 fn title_is_stdin_without_a_name() {
-    let s = text("eps", &fig("Inches", "", ""), &[]);
-    assert!(s.contains("%%Title: stdin\n"), "{}", head(&s));
-}
-
-#[test]
-fn ps_header_has_pages_paper_and_metric_magnification() {
-    let s = text("ps", &fig("Metric", "", ""), &[('m', Some("1.5"))]);
-    assert_eq!(
-        head(&s),
-        "%!PS-Adobe-3.0\n%%Title: stdin\n%%Creator: fig2dev Version 3.2.9a\n\
-         %%CreationDate: 1970-01-02 00:00:00\n%%Pages: 1\n%%BoundingBox: 0 0 595 842\n\
-         %%DocumentPaperSizes: a4\n%%Magnification: 1.5000\n%%EndComments\n"
-    );
-}
-
-#[test]
-fn whole_figure_comments_follow_the_header() {
-    let s = text("ps", &fig("Inches", "# skipped\n# first <&>\n# second\n", ""), &[]);
-    let after = s.split("%%EndSetup\n").nth(1).unwrap();
-    assert!(
-        after.starts_with("%\n%  first <&> \n%  second \n%\n%%BeginProlog\n"),
-        "{after:.80}"
-    );
-    let s = text("eps", &fig("Inches", "# skipped\n# one\n", ""), &[]);
-    assert!(s.contains("%%EndComments\n%\n%  one \n%\n%%BeginProlog\n"));
-}
-
-#[test]
-fn non_ascii_text_names_the_cmap() {
-    let t = "4 0 0 50 -1 0 12 0.0000 4 135 300 100 500 h\\351\\001\n";
-    let s = text("eps", &fig("Inches", "", t), &[]);
-    assert!(head(&s).contains(
-        "%%DocumentNeededResources: ProcSet (CIDInit)\n%%+ CMap (Xfig-UTF8-H)\n\
-         %%DocumentSuppliedResources: CMap (Xfig-UTF8-H)\n%%EndComments\n"
-    ));
+    let s = text("pdf", &fig("Inches", "", ""), &[]);
+    assert!(s.contains("/Title (stdin)"));
 }
 
 #[test]

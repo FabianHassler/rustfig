@@ -48,8 +48,8 @@ proptest! {
         match e.execute("file.open_data", &json!({"data": data})) {
             Ok(_) => {
                 let _ = e.execute("file.save_data", &json!({"format": "fig"}));
-                let _ = e.execute("file.export_data", &json!({"format": "eps"}));
-                let _ = e.execute("file.export_data", &json!({"format": "latex"}));
+                let _ = e.execute("file.export_data", &json!({"format": "pdf"}));
+                let _ = e.execute("file.export_data", &json!({"format": "pict2e"}));
             }
             Err(_) => prop_assert_eq!(e.doc(), &before),
         }
@@ -301,7 +301,7 @@ fn exports_of_every_format() {
     .unwrap();
     e.execute("shape.text", &json!({"x": 100, "y": 300, "text": "Grüße (x)"}))
         .unwrap();
-    for f in ["svg", "eps", "pdf", "png"] {
+    for f in ["svg", "pdf", "png", "tikz"] {
         let r = e.execute("file.export_data", &json!({"format": f})).unwrap();
         assert!(r.get("data").or(r.get("base64")).is_some(), "{f}");
     }

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! fig2dev's `-G` grid (genps.c `genps_grid`, fig2dev.c `get_args`): drawn
-//! by the PostScript, PDF and bitmap languages, not by SVG or the box.
+//! by PDF and the bitmap languages, not by SVG.
 
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
 
@@ -30,51 +30,49 @@ fn run(lang: &str, grid: Option<&str>) -> (Vec<u8>, Vec<String>) {
     (out, std::mem::take(&mut ctx.messages))
 }
 
-/// The number of grid lines (gray strokes) in an EPS.
-fn gray_paths(eps: &[u8]) -> usize {
-    String::from_utf8_lossy(eps)
-        .matches("0.502 0.502 0.502 setrgbcolor")
-        .count()
-}
-
-fn lines_of(eps: &[u8]) -> usize {
-    // moveto commands: the box has 1, every grid line 1.
-    String::from_utf8_lossy(eps)
-        .lines()
-        .filter(|l| l.ends_with(" m"))
-        .count()
+/// The gray pixels of a PNG (the grid's color, 50 % gray) and the image's
+/// width and height.
+fn gray_pixels(png: &[u8]) -> (Vec<(u32, u32)>, u32, u32) {
+    let img = image::load_from_memory(png).unwrap().to_rgb8();
+    let gray = img
+        .enumerate_pixels()
+        .filter(|(_, _, p)| p.0.iter().all(|&c| (100..=160).contains(&c)))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    (gray, img.width(), img.height())
 }
 
 #[test]
 fn drawn_where_genps_draws_it() {
-    for lang in ["eps", "ps", "pdf", "pstex", "pdftex", "png", "gif", "ppm", "xpm"] {
+    for lang in ["pdf", "pdftex", "png", "jpeg", "tiff"] {
         let (plain, _) = run(lang, None);
         let (grid, msgs) = run(lang, Some("0.25:1"));
         assert_ne!(plain, grid, "{lang}");
         assert!(msgs.is_empty(), "{lang}: {msgs:?}");
     }
-    for lang in ["svg", "box"] {
-        assert_eq!(run(lang, None).0, run(lang, Some("0.25:1")).0, "{lang}");
-    }
+    assert_eq!(run("svg", None).0, run("svg", Some("0.25:1")).0, "svg");
 }
 
 #[test]
-fn eps_grid_covers_the_figure_box() {
-    let (plain, _) = run("eps", None);
-    assert_eq!(gray_paths(&plain), 0);
-    let (g, _) = run("eps", Some("0.5:1"));
-    // 2 inches by 1 inch plus the box's own move: vertical lines every
-    // 0.5 inch from 0 to 2, horizontal ones from 0 to 1 (each tick drawn
-    // once, the majors thick).
-    assert!(gray_paths(&g) >= 2);
-    let n = lines_of(&g) - lines_of(&plain);
-    assert!((10..=16).contains(&n), "{n}");
+fn grid_covers_the_figure_box() {
+    let (plain, _) = run("png", None);
+    assert!(gray_pixels(&plain).0.is_empty());
+    let (g, _) = run("png", Some("0.5:1"));
+    // Lines every 0.5 inch over the figure's 2 by 1 inch: gray reaches all
+    // four quarters of the image.
+    let (gray, w, h) = gray_pixels(&g);
+    for (qx, qy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        assert!(
+            gray.iter().any(|&(x, y)| x * 2 / w == qx && y * 2 / h == qy),
+            "quarter ({qx}, {qy})"
+        );
+    }
 }
 
 #[test]
 fn units() {
     // "i" and "in" are inches; "inch" never sets C's multiplier: no grid.
-    let base = run("eps", None).0;
+    let base = run("pdf", None).0;
     for (spec, drawn) in [
         ("1", true),
         ("1i", true),
@@ -91,16 +89,16 @@ fn units() {
         ("0:0", false),
         ("-1", false),
     ] {
-        let (o, _) = run("eps", Some(spec));
+        let (o, _) = run("pdf", Some(spec));
         assert_eq!(o != base, drawn, "-G {spec}");
     }
 }
 
 #[test]
 fn bad_specs_warn_and_draw_nothing() {
-    let base = run("eps", None).0;
+    let base = run("pdf", None).0;
     for spec in ["1xyz", "abc", "1:2furlong", "", ":"] {
-        let (o, msgs) = run("eps", Some(spec));
+        let (o, msgs) = run("pdf", Some(spec));
         assert_eq!(o, base, "-G {spec:?}");
         assert!(
             msgs.iter().any(|m| m.contains("Can't parse grid spec")),
@@ -121,12 +119,12 @@ fn hostile_spacings_do_not_hang() {
         "1/1e-30",
         "1e-30:1e-30m",
     ] {
-        for lang in ["eps", "ps", "png"] {
+        for lang in ["pdf", "png"] {
             let _ = run(lang, Some(spec));
         }
     }
     // Too fine for the figure: no grid, one message.
-    let (o, msgs) = run("eps", Some("0.00001"));
-    assert_eq!(gray_paths(&o), 0);
+    let (o, msgs) = run("pdf", Some("0.00001"));
+    assert_eq!(o, run("pdf", None).0);
     assert!(msgs.iter().any(|m| m.contains("grid spacing is too small")), "{msgs:?}");
 }

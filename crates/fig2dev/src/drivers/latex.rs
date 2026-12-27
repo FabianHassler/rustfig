@@ -1,4 +1,5 @@
-//! fig2dev's `latex` driver: the figure as a LaTeX `picture` environment.
+//! fig2dev's retired `latex` driver, kept for what pict2e, tikz, pstricks and
+//! pdftex_t share with it: the figure as a LaTeX `picture` environment.
 //!
 //! LaTeX draws lines only at slopes dx/dy with |dx|, |dy| ≤ 6 (≤ 4 for
 //! vectors), circles up to a fixed size, and ovals; so lines snap to the
@@ -218,11 +219,6 @@ impl Default for Latex {
             border_margin: 0,
         }
     }
-}
-
-/// The driver for `lang`.
-pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
-    (lang == "latex").then(|| Box::new(Latex::default()) as Box<dyn Driver>)
 }
 
 /// `-f`: make font `name` (rm, bf, it, sf, tt) the default.

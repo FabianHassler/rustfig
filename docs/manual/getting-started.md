@@ -29,7 +29,7 @@ Without a middle button, Alt+click is the middle button.
 <!-- os: linux windows -->
 5. Press Ctrl+Z to undo (Alt+U is xfig's key; turn on "xfig keyboard shortcuts in menus" in Edit > Global settings to use it). RustFig keeps many undo levels.
 <!-- os: end -->
-6. File > Save As writes a `.fig` file. File > Export writes PDF, SVG, EPS, PNG and other formats.
+6. File > Save As writes a `.fig` file. File > Export writes PDF, SVG, PNG and other formats.
 
 ## Things worth knowing early
 

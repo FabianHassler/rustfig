@@ -15,8 +15,8 @@
 //! for byte (not PDF and the bitmaps, which C makes through ghostscript, nor PostScript, which
 //! the port writes from its scene: C-bug list entries 69 and 70),
 //! and compares the outputs with timestamps, creator lines and the output folder masked. A
-//! difference passes only when the local list `c-bugs-diffs.txt` in the fig2dev clone (next to
-//! `c-bugs.md`, P12) names it: lines `LANG FIGURE #N [#M…] [order-only] note`, where LANG and
+//! difference passes only when the local list `plan/c-bugs-diffs.txt` (next to `plan/c-bugs.md`,
+//! P12; never committed) names it: lines `LANG FIGURE #N [#M…] [order-only] note`, where LANG and
 //! FIGURE may be `*` and FIGURE may end in `*` (a prefix). Entries that match nothing are reported
 //! as stale. An entry for a whole language or a figure prefix must be backed by rules or
 //! `order-only`, so that it accepts a difference only when it disappears once the known effect is
@@ -56,9 +56,9 @@
 //! The error behavior (`release_errors.rs`) is compared as well: exit codes, messages and outputs for a
 //! missing file, bad options and figures, a missing picture, stdin and stdout.
 //!
-//! Environment: `FIG2DEV_C` (default the Homebrew C fig2dev 3.2.9a), `FIG2DEV_DIR` (default
-//! `../fig2dev`), `RELEASE_CHECK_FILTER=substring` limits step 12 to figures whose path has it,
-//! `RELEASE_CHECK_LANGS=mp,tk` to these languages.
+//! Environment: `FIG2DEV_C` (default the Homebrew C fig2dev 3.2.9a), `RELEASE_CHECK_ACCEPTS`
+//! (default `plan/c-bugs-diffs.txt`), `RELEASE_CHECK_FILTER=substring` limits step 12 to figures whose path has it,
+//! `RELEASE_CHECK_LANGS=mp,tikz` to these languages.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -108,38 +108,16 @@ const C_FIG2DEV: &str = "/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev";
 
 /// Languages both programs write and that are compared byte for byte. Not compared: C's PDF and
 /// bitmaps come from ghostscript, RustFig writes PDF itself and rasterizes with tiny-skia (entry
-/// 69); PostScript (ps, eps, pstex) is written by the scene writer, the same drawing in other
-/// PostScript code (entry 70). Step 2 compares those by rendering.
+/// 69). Step 2 compares those by rendering. The languages RustFig 1.0 retired are not compared.
 const LANGUAGES: &[(&str, &str)] = &[
-    ("box", "box"),
-    ("cgm", "cgm"),
     ("dxf", "dxf"),
-    ("eepic", "eepic"),
-    ("eepicemu", "eepicemu"),
     ("emf", "emf"),
-    ("epic", "epic"),
-    ("gbx", "gbx"),
-    ("ge", "ge"),
-    ("ibmgl", "hpl"),
-    ("latex", "latex"),
-    ("map", "map"),
-    ("mf", "mf"),
     ("mp", "mp"),
-    ("pic", "pic"),
     ("pict2e", "pict2e"),
-    ("pictex", "pictex"),
-    ("pstex_t", "pstex_t"),
     ("pdftex_t", "pdftex_t"),
     ("pstricks", "pstricks"),
-    ("ptk", "ptk"),
-    ("shape", "shape"),
-    // sld is not byte for byte: C draws through ghostscript. It is compared drawn (R2b); the
-    // encoder alone is byte-identical to netpbm's ppmtoacad on the same pixels.
     ("svg", "svg"),
-    ("textyl", "textyl"),
     ("tikz", "tikz"),
-    ("tk", "tk"),
-    ("tpic", "tpic"),
 ];
 
 /// How far (pixels) two drawn images may be apart and still be aligned.
@@ -1294,7 +1272,6 @@ const MATRIX_FIGURES: &[&str] = &[
     "crates/engine/tests/fixtures/lines.fig",
     "crates/engine/tests/fixtures/arcs.fig",
     "crates/engine/tests/fixtures/text.fig",
-    "xtask/fixtures/shape.fig",
 ];
 
 /// The general options (C's help, "General Options (all drivers)"), run on every language, with
@@ -1319,7 +1296,6 @@ const MAN_EXAMPLES: &[(&str, &[&str])] = &[
     ("pict2e", &["-C", "0"]),
     ("pict2e", &["-i", "$HOME/Figures/"]),
     ("pict2e", &["-R", "3"]),
-    ("gbx", &["-f", "5.3"]),
     ("pstricks", &["-n", "3"]),
 ];
 
@@ -1357,16 +1333,12 @@ fn sample_arg(lang: &str, letter: char, name: &str, files: &Path) -> Option<Stri
         "dir" => return Some(files.to_string_lossy().into_owned()),
         _ => {}
     }
-    let tex = matches!(
-        lang,
-        "latex" | "epic" | "eepic" | "eepicemu" | "pictex" | "pict2e" | "tikz" | "pstricks" | "pstex_t" | "pdftex_t"
-    );
+    let tex = matches!(lang, "pict2e" | "tikz" | "pstricks" | "pdftex_t");
     Some(
         match name {
             "width" | "lwidth" | "num" | "number" | "weight" | "overlap" | "dimen" | "dmag" | "pen_mag" => "2",
             "mag" => "2",
             "size" | "maxdim" => "3",
-            "scale" if matches!(lang, "epic" | "eepic" | "eepicemu") && letter == 'S' => "10",
             "scale" => "2",
             "stretch" => "20",
             "dummyarg" => "1",
@@ -1428,10 +1400,10 @@ fn option_matrix(c_bin: &Path, langs: &[&str], files: &Path) -> (Vec<(String, Ve
                 .strip_prefix(' ')
                 .filter(|a| !a.starts_with(' '))
                 .and_then(|a| a.split_whitespace().next());
-            // `cgm -a` pipes C's output through the external `ralcgm -b`; without it C writes
-            // ASCII CGM, as the port always does (it runs no external program).
-            if *lang == "cgm" && letter == 'a' {
-                skipped.push("cgm -a (C needs ralcgm, not installed; the port writes ASCII CGM as C then does)".into());
+            // Options for formats RustFig 1.0 retired: PSTricks' pictures converted to EPS,
+            // pict2e's compatibility with epic.
+            if matches!((*lang, letter), ("pstricks", 'p') | ("pict2e", 'e')) {
+                skipped.push(format!("{lang} -{letter} (retired with its format in RustFig 1.0)"));
                 continue;
             }
             let mut opts = vec![format!("-{letter}")];
@@ -1805,8 +1777,8 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
         ));
     }
     let r_bin = rustfig_cli(root, cargo)?;
-    let fig2dev_dir = std::env::var_os("FIG2DEV_DIR").map_or_else(|| root.join("../fig2dev"), PathBuf::from);
-    let accepts_path = fig2dev_dir.join("c-bugs-diffs.txt");
+    let accepts_path =
+        std::env::var_os("RELEASE_CHECK_ACCEPTS").map_or_else(|| root.join("plan/c-bugs-diffs.txt"), PathBuf::from);
     let accepts = read_accepts(&accepts_path)?;
     let figs = figures(root)?;
     let work = out.join("fig2dev");
@@ -1817,7 +1789,7 @@ fn step_fig2dev(root: &Path, out: &Path, cargo: Command) -> Result<(bool, String
     let cache = Cache::new(out.join("c-cache"), &c_bin);
     // C's own bitmaps are not the reference (its EPS is), so C's xbm, which some netpbm builds
     // turn white in `pgmtopbm` (seen on macOS, 2026-11-14), does not matter.
-    // `RELEASE_CHECK_LANGS=mp,tk`: only these languages (to recheck accept entries quickly).
+    // `RELEASE_CHECK_LANGS=mp,tikz`: only these languages (to recheck accept entries quickly).
     let only = std::env::var("RELEASE_CHECK_LANGS").ok();
     let langs: Vec<&str> = LANGUAGES
         .iter()

@@ -33,13 +33,10 @@ pub fn driver_available(id: &str) -> bool {
 }
 
 /// Whether RustFig can export `lang`: fig2dev's driver for it is ported
-/// (for the combined languages, the drivers of both halves).
+/// (for the combined language, the drivers of both halves).
 pub fn language_available(lang: &Language) -> bool {
     match lang.id {
-        "pstex" => driver_available("pstex") && driver_available("pstex_t"),
         "pdftex" => driver_available("pdftex") && driver_available("pdftex_t"),
-        "pspdftex" => driver_available("pstex") && driver_available("pdftex") && driver_available("pstex_t"),
-        "pspdf" => driver_available("eps") && driver_available("pdf"),
         id => driver_available(id),
     }
 }

@@ -15,23 +15,7 @@ use c_common::{C_OPTIONS, EVERY};
 
 /// The languages whose options the table in `options.rs` describes.
 fn in_table(lang: &str) -> bool {
-    matches!(
-        lang,
-        "ps" | "eps"
-            | "pdf"
-            | "pdftex"
-            | "pstex"
-            | "svg"
-            | "gif"
-            | "jpeg"
-            | "pcx"
-            | "png"
-            | "ppm"
-            | "sld"
-            | "tiff"
-            | "xbm"
-            | "xpm"
-    )
+    matches!(lang, "pdf" | "pdftex" | "svg" | "jpeg" | "png" | "tiff")
 }
 
 #[test]
@@ -75,10 +59,6 @@ fn table_has_no_option_c_lacks() {
             o.langs.to_vec()
         };
         for lang in langs {
-            // pspdf is RustFig's own (EPS and PDF together).
-            if lang == "pspdf" {
-                continue;
-            }
             let Some((_, letters)) = C_OPTIONS.iter().find(|(l, _)| *l == lang) else {
                 extra.push(format!("{lang}: not a C language"));
                 continue;

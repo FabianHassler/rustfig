@@ -37,32 +37,6 @@ fn no_garbage(out: &str) {
     }
 }
 
-// ---- gbx ----------------------------------------------------------------
-
-#[test]
-fn gbx_three_point_round_join_butt_cap_draws() {
-    let (out, _) = conv(
-        "gbx",
-        "2 1 0 20 0 7 50 -1 -1 0.000 1 0 -1 0 0 3\n\t 0 0 600 100 1200 0\n",
-        &[],
-    );
-    assert!(out.contains("D01*") || out.contains("D02*"), "{out}");
-    assert!(out.contains("D03*"), "round join is flashed: {out}");
-}
-
-#[test]
-fn gbx_zero_size_filled_line_is_skipped() {
-    // thickness 0, one place, filled: C aborts ("circular aperture of zero size")
-    let r = run_with(
-        "gbx",
-        format!("{HDR}2 1 0 0 0 7 50 -1 20 0.000 0 0 -1 0 0 2\n\t 600 600 600 600\n").as_bytes(),
-        None,
-        &[],
-        false,
-    );
-    assert!(r.is_ok(), "{r:?}");
-}
-
 // ---- arrows with width 0 -------------------------------------------------
 // The reader drops a zero-width arrow ("Zero-width arrow ... ignored"), so the
 // objects are built here, as a library user (RustFig's bridge) does.
@@ -104,9 +78,7 @@ fn convert_objects(lang: &str, objects: &fig2dev::object::Compound) -> Vec<u8> {
 #[test]
 fn arrow_width_zero_has_no_nan() {
     let fig = arrow_figure(0.0, 120.0, (1800, 1200));
-    for lang in [
-        "emf", "cgm", "ibmgl", "pstricks", "epic", "pictex", "latex", "tikz", "pic", "asy", "mp", "pict2e",
-    ] {
+    for lang in ["emf", "pstricks", "tikz", "asy", "mp", "pict2e"] {
         let out = convert_objects(lang, &fig);
         assert!(!out.is_empty(), "{lang}");
         if lang != "emf" {
@@ -116,41 +88,30 @@ fn arrow_width_zero_has_no_nan() {
 }
 
 #[test]
-fn emf_and_cgm_arrow_width_zero_keep_the_line() {
+fn emf_arrow_width_zero_keeps_the_line() {
     // wid 0 made the line's length NaN and the line vanished (C); a head of
     // width 0 shortens the line as one of ratio 0 does
-    for lang in ["emf", "cgm"] {
-        let with = convert_objects(lang, &arrow_figure(0.0, 120.0, (1800, 1200)));
-        let without = {
-            let mut f = arrow_figure(0.0, 120.0, (1800, 1200));
-            f.lines[0].for_arrow = None;
-            convert_objects(lang, &f)
-        };
-        assert!(
-            with.len() >= without.len(),
-            "{lang}: {} vs {}",
-            with.len(),
-            without.len()
-        );
-    }
-    // no coordinate is the saturated NaN (-2147483645), in the EMF records or in CGM's text
+    let with = convert_objects("emf", &arrow_figure(0.0, 120.0, (1800, 1200)));
+    let without = {
+        let mut f = arrow_figure(0.0, 120.0, (1800, 1200));
+        f.lines[0].for_arrow = None;
+        convert_objects("emf", &f)
+    };
+    assert!(with.len() >= without.len(), "{} vs {}", with.len(), without.len());
+    // no coordinate is the saturated NaN (-2147483645) in the EMF records
     let emf = convert_objects("emf", &arrow_figure(0.0, 120.0, (1800, 1200)));
     assert!(!emf
         .as_chunks::<4>()
         .0
         .iter()
         .any(|w| i32::from_le_bytes(*w) == i32::MIN + 3));
-    let cgm = String::from_utf8(convert_objects("cgm", &arrow_figure(0.0, 120.0, (1800, 1200)))).unwrap();
-    assert!(!cgm.contains("-214748"), "{cgm}");
 }
 
 #[test]
-fn ibmgl_and_pstricks_zero_length_arrow_have_no_nan() {
+fn pstricks_zero_length_arrow_has_no_nan() {
     // a line whose two points coincide (the reader merges them, a library user may not)
     let fig = arrow_figure(60.0, 120.0, (600, 600));
-    for lang in ["ibmgl", "pstricks"] {
-        no_garbage(&String::from_utf8_lossy(&convert_objects(lang, &fig)));
-    }
+    no_garbage(&String::from_utf8_lossy(&convert_objects("pstricks", &fig)));
 }
 
 // ---- EMF text ------------------------------------------------------------
@@ -186,23 +147,6 @@ fn emf_old_spline_writes_no_comment_into_the_stream() {
     };
     let out = convert_objects("emf", &objects);
     assert!(!out.windows(4).any(|w| w == b"note"), "comment text in the EMF");
-}
-
-// ---- tk ------------------------------------------------------------------
-
-#[test]
-fn tk_thickness_zero_polyline_draws_nothing() {
-    for lang in ["tk", "ptk"] {
-        let (out, _) = conv(
-            lang,
-            "2 1 0 0 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 600 600 1800 1200\n",
-            &[],
-        );
-        assert!(
-            !out.contains("create line") && !out.contains("createLine"),
-            "{lang}: {out}"
-        );
-    }
 }
 
 // ---- options -------------------------------------------------------------
@@ -242,12 +186,14 @@ fn arc_direction_flag_decides_the_way_around() {
     // from (1200,0) via (0,1200) to (0,-1200): clockwise on the screen is 270
     // degrees; the file says counterclockwise for the same points: 90 degrees
     let arc = |dir: u8| format!("{HDR}5 1 0 1 0 7 50 0 -1 0.000 0 {dir} 0 0 0.000 0.000 1200 0 0 1200 0 -1200\n");
-    let curves = |dir: u8| {
-        let out = String::from_utf8(bytes("eps", arc(dir).as_bytes()).unwrap()).unwrap();
-        out.matches("curveto").count()
+    // the arc's ink: three quarters of the circle against one quarter
+    let ink = |dir: u8| {
+        let png = bytes("png", arc(dir).as_bytes()).unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_luma8();
+        img.pixels().filter(|p| p.0[0] < 128).count()
     };
-    let (cw, ccw) = (curves(0), curves(1));
-    assert!(cw > ccw, "clockwise {cw} curves, counterclockwise {ccw}");
+    let (cw, ccw) = (ink(0), ink(1));
+    assert!(cw > 2 * ccw, "clockwise {cw} dark pixels, counterclockwise {ccw}");
 }
 
 #[test]
@@ -262,59 +208,6 @@ fn box_is_drawn_from_its_first_point() {
     let a = from("600 600 3000 600 3000 1800 600 1800 600 600");
     let b = from("3000 1800 600 1800 600 600 3000 600 3000 1800");
     assert_ne!(a, b);
-}
-
-#[test]
-fn wide_image_picstr_fits_a_postscript_string() {
-    let img = figbase::image::RasterImage {
-        width: 30000,
-        height: 1,
-        rgba: vec![255; 30000 * 4],
-    };
-    let eps = fig2dev::scene::eps::raster_eps(&img).unwrap();
-    assert!(eps.contains("/picstr 65535 string def"), "{}", &eps[..300]);
-}
-
-#[test]
-fn eps_bounding_box_has_no_float_noise() {
-    let mut bad = Vec::new();
-    for i in 1..400 {
-        let w = 50 * i;
-        let fig = format!("{HDR}2 2 0 0 0 7 50 -1 20 0.000 0 0 -1 0 0 5\n\t 0 0 {w} 0 {w} {w} 0 {w} 0 0\n");
-        let out = String::from_utf8(bytes("eps", fig.as_bytes()).unwrap()).unwrap();
-        let line = out
-            .lines()
-            .find(|l| l.starts_with("%%BoundingBox:"))
-            .unwrap()
-            .to_string();
-        let v: Vec<i64> = line.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
-        if v[2] != 3 * i + 1 || v[3] != 3 * i + 1 {
-            bad.push((i, line));
-        }
-    }
-    assert!(bad.is_empty(), "{:?}", &bad[..bad.len().min(5)]);
-}
-
-#[test]
-fn set_bbox_keeps_embedded_hires_comments() {
-    let ps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%HiResBoundingBox: 0 0 10.5 10.5\n%%EndComments\n%%BeginDocument: x.eps\n%%BoundingBox: 0 0 5 5\n%%HiResBoundingBox: 0 0 4.5 4.5\n%%EndDocument\n";
-    let out = fig2dev::scene::preview::set_bbox(ps, [1, 2, 3, 4]);
-    let s = String::from_utf8(out).unwrap();
-    assert!(s.contains("%%BoundingBox: 1 2 3 4\n"));
-    assert!(!s.contains("10.5"));
-    assert!(s.contains("%%HiResBoundingBox: 0 0 4.5 4.5"), "{s}");
-    assert!(s.contains("%%BoundingBox: 0 0 5 5"), "{s}");
-}
-
-#[test]
-fn latex_box_with_bad_scale_is_finite() {
-    let r = fig2dev::scene::latex_box::to_box(
-        &[],
-        &figbase::geom::Rect::new(figbase::geom::Point::ZERO, figbase::geom::Point::new(1200.0, 1200.0)),
-        f64::NAN,
-    );
-    let s = String::from_utf8(r).unwrap();
-    no_garbage(&s);
 }
 
 fn conv_in(lang: &str, dir: &std::path::Path, fig: &[u8], opts: &[(char, Option<&str>)]) -> Result<Vec<u8>, String> {
@@ -355,25 +248,6 @@ fn tikz_w_cuts_only_the_file_suffix() {
     assert!(out.contains("{my.dir/pic}") && out.contains("{my.dir/pic2}"), "{out}");
     assert!(!out.contains("{my}"), "{out}");
     std::fs::remove_dir_all(&d).ok();
-}
-
-#[test]
-fn latex_and_tpic_turn_ellipses() {
-    // an ellipse (type 1) with angle pi/2: rx 1200, ry 600 is drawn 600 wide, 1200 high
-    let turned = "1 1 0 1 0 7 50 -1 -1 0.000 1 1.5708 3000 3000 1200 600 3000 3000 4200 3600\n";
-    let plain = "1 1 0 1 0 7 50 -1 -1 0.000 1 0.0000 3000 3000 600 1200 3000 3000 4200 3600\n";
-    for lang in ["latex", "tpic"] {
-        let (a, _) = conv(lang, turned, &[]);
-        let (b, _) = conv(lang, plain, &[]);
-        assert_eq!(a, b, "{lang}: a quarter turn swaps the radii");
-        // 45 degrees: a polygon, not an oval
-        let (c, _) = conv(
-            lang,
-            "1 1 0 1 0 7 50 -1 -1 0.000 1 0.7854 3000 3000 1200 600 3000 3000 4200 3600\n",
-            &[],
-        );
-        assert!(!c.contains("\\oval") && !c.contains("ellipse"), "{lang}: {c}");
-    }
 }
 
 #[test]
@@ -534,16 +408,6 @@ fn objects_are_budgeted_per_file() {
 #[test]
 fn k_with_everything_dropped_has_sane_bounds() {
     let fig = format!("{HDR}2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 0 0 600 600\n");
-    let out = String::from_utf8(
-        run_with("eps", fig.as_bytes(), None, &[('K', None), ('D', Some("+100"))], false)
-            .unwrap()
-            .0
-            .into_bytes(),
-    )
-    .unwrap();
-    let line = out.lines().find(|l| l.starts_with("%%BoundingBox:")).unwrap();
-    let v: Vec<i64> = line.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
-    assert!(v[2] >= v[0] && v[3] >= v[1] && v[2] < 1000, "{line}");
     let svg = run_with("svg", fig.as_bytes(), None, &[('K', None), ('D', Some("+100"))], false)
         .unwrap()
         .0;
@@ -551,11 +415,11 @@ fn k_with_everything_dropped_has_sane_bounds() {
 }
 
 /// FX8: a negative `-b` larger than half the figure is an error in every
-/// language (EPS and PDF wrote a page of 1 x 1 point); a smaller one cuts.
+/// language (PDF wrote a page of 1 x 1 point); a smaller one cuts.
 #[test]
 fn a_border_that_leaves_nothing_is_refused() {
     let fig = format!("{HDR}2 2 0 1 0 7 50 -1 20 0.000 0 0 -1 0 0 5\n\t0 0 1200 0 1200 1200 0 1200 0 0\n");
-    for lang in ["eps", "pdf", "png"] {
+    for lang in ["pdf", "png"] {
         let e = run_with(lang, fig.as_bytes(), None, &[('b', Some("-1000"))], false);
         let msg = e.err().unwrap_or_default();
         assert!(msg.contains("leaves nothing"), "{lang}: {msg}");

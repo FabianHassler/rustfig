@@ -1889,7 +1889,6 @@ impl Driver for Pict2e {
             'b' => self.border_margin = atoi(a),
             // default color
             'C' => self.default_color = atoi(a),
-            'e' => self.epiccompatible = false,
             'F' => self.select_fontname = false,
             // prepend this string to included graphics files
             'i' => self.prepend = Some(a.to_string()),

@@ -36,10 +36,8 @@ fn special_text_is_raw_source_on_screen() {
 #[test]
 fn special_text_reaches_latex_outputs_raw() {
     let mut e = drawing();
-    for format in ["latex", "pstex", "pdftex", "pict2e", "tikz", "epic", "eepic"] {
-        let Ok(r) = e.execute("file.export_data", &json!({"format": format})) else {
-            continue;
-        };
+    for format in ["pdftex", "pict2e", "tikz", "pstricks"] {
+        let r = e.execute("file.export_data", &json!({"format": format})).unwrap();
         let mut all = String::new();
         if let Some(d) = r["data"].as_str() {
             all.push_str(d);
@@ -54,7 +52,7 @@ fn special_text_reaches_latex_outputs_raw() {
     }
 }
 
-/// `typeset_latex`: PDF, EPS, SVG and PNG get the special text as TeX
+/// `typeset_latex`: PDF, SVG and PNG get the special text as TeX
 /// typeset it (a vector picture), the plain text stays text. Skipped
 /// without TeX.
 #[test]
@@ -67,11 +65,7 @@ fn exports_typeset_special_text_with_tex() {
     let dir = std::env::temp_dir().join(format!("rf-typeset-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut e = e;
-    for (ext, typeset_marker, text_marker) in [
-        ("pdf", "/Form", ""),
-        ("eps", "% Begin typeset text", "alpha"),
-        ("svg", "class=\"rustfig-latex\"", ""),
-    ] {
+    for (ext, typeset_marker) in [("pdf", "/Form"), ("svg", "class=\"rustfig-latex\"")] {
         let path = dir.join(format!("t.{ext}"));
         let p = path.to_str().unwrap();
         e.execute("file.export", &json!({"path": p, "typeset_latex": true}))
@@ -83,12 +77,6 @@ fn exports_typeset_special_text_with_tex() {
             with.matches(typeset_marker).count() > without.matches(typeset_marker).count(),
             "{ext}: the special text is typeset"
         );
-        if !text_marker.is_empty() {
-            assert!(
-                without.contains(text_marker) && !with.contains(text_marker),
-                "{ext}: no raw source"
-            );
-        }
     }
     // The bitmap differs where the text is.
     let png = dir.join("t.png");

@@ -55,40 +55,40 @@ const fn case(name: &'static str, args: &'static [&'static str]) -> Case {
 }
 
 pub const CASES: &[Case] = &[
-    case("a missing file", &["-L", "eps", "missing.fig", OUT]),
+    case("a missing file", &["-L", "pdf", "missing.fig", OUT]),
     case("an unknown language", &["-L", "nolang", "ok.fig", OUT]),
     case("no language", &["ok.fig", OUT]),
     Case {
         message_differs: Some(
             "the platform's getopt words it: macOS \"illegal option -- Q\", the port as glibc \"invalid option -- 'Q'\"",
         ),
-        ..case("an unknown option", &["-L", "eps", "-Q", "ok.fig", OUT])
+        ..case("an unknown option", &["-L", "pdf", "-Q", "ok.fig", OUT])
     },
-    case("an option the language lacks", &["-L", "box", "-b", "x", "ok.fig", OUT]),
-    case("a bad depth list", &["-L", "box", "-D", "zz", "ok.fig", OUT]),
+    case("an option the language lacks", &["-L", "mp", "-b", "x", "ok.fig", OUT]),
+    case("a bad depth list", &["-L", "tikz", "-D", "zz", "ok.fig", OUT]),
     Case {
         message_differs: Some("C reads it as 0 without a word (C-bug #98); the port warns"),
-        output_differs: Some("C's box is 0 in, the port keeps magnification 1 (C-bug #98)"),
+        output_differs: Some("C draws at magnification 0, the port keeps magnification 1 (C-bug #98)"),
         stdout: true,
-        ..case("a bad magnification", &["-L", "box", "-m", "abc", "ok.fig"])
+        ..case("a bad magnification", &["-L", "tikz", "-m", "abc", "ok.fig"])
     },
-    case("a broken figure", &["-L", "eps", "broken.fig", OUT]),
-    case("not a figure", &["-L", "eps", "notfig.fig", OUT]),
-    case("an empty file", &["-L", "eps", "empty.fig", OUT]),
-    case("a missing picture", &["-L", "eps", "picture.fig", OUT]),
-    case("an output that cannot be written", &["-L", "box", "ok.fig", "/nonexistent-folder/out.box"]),
+    case("a broken figure", &["-L", "pdf", "broken.fig", OUT]),
+    case("not a figure", &["-L", "pdf", "notfig.fig", OUT]),
+    case("an empty file", &["-L", "pdf", "empty.fig", OUT]),
+    case("a missing picture", &["-L", "pdf", "picture.fig", OUT]),
+    case("an output that cannot be written", &["-L", "tikz", "ok.fig", "/nonexistent-folder/out.tikz"]),
     Case {
         stdin: Some("ok.fig"),
         stdout: true,
-        ..case("stdin to stdout", &["-L", "box"])
+        ..case("stdin to stdout", &["-L", "tikz"])
     },
     Case {
         stdin: Some("broken.fig"),
-        ..case("a broken figure on stdin", &["-L", "box"])
+        ..case("a broken figure on stdin", &["-L", "tikz"])
     },
     Case {
         stdout: true,
-        ..case("a file to stdout", &["-L", "box", "ok.fig"])
+        ..case("a file to stdout", &["-L", "tikz", "ok.fig"])
     },
     Case {
         stdout: true,

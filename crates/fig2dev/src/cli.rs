@@ -50,49 +50,21 @@ const USAGE: &str =
 /// fig2dev's drivers (drivers.h): name, suffix alias.
 const DRIVERS: &[(&str, Option<&str>)] = &[
     ("asy", None),
-    ("box", None),
-    ("cgm", None),
     ("dxf", None),
-    ("eepic", None),
-    ("eepicemu", None),
     ("emf", None),
-    ("epic", None),
-    ("eps", None),
-    ("gbx", None),
-    ("ge", None),
-    ("gif", None),
-    ("ibmgl", None),
     ("jpeg", Some("jpg")),
-    ("latex", None),
-    ("map", None),
-    ("mf", None),
     ("mp", None),
-    ("pcx", None),
     ("pdf", None),
-    // The graphics halves of the combined LaTeX languages (genpstex.c):
-    // EPS and PDF without special texts.
+    // The graphics half of the combined LaTeX language (genpstex.c): PDF
+    // without special texts.
     ("pdftex", None),
     ("pdftex_t", None),
-    ("pic", None),
     ("pict2e", None),
-    ("pictex", None),
     ("png", None),
-    ("ppm", None),
-    ("ps", None),
-    ("pstex", None),
-    ("pstex_t", None),
     ("pstricks", None),
-    ("ptk", None),
-    ("shape", None),
-    ("sld", None),
     ("svg", None),
-    ("textyl", None),
     ("tiff", Some("tif")),
     ("tikz", None),
-    ("tk", None),
-    ("tpic", None),
-    ("xbm", None),
-    ("xpm", None),
 ];
 
 fn find_driver(name: &str) -> Option<&'static (&'static str, Option<&'static str>)> {
@@ -586,19 +558,19 @@ mod tests {
 
     #[test]
     fn getopt_groups_attached_and_permuted() {
-        let (o, ops, e) = getopt(&s(&["-L", "eps", "-Fb10", "in.fig", "-N", "out.eps"]));
+        let (o, ops, e) = getopt(&s(&["-L", "pdf", "-Fb10", "in.fig", "-N", "out.pdf"]));
         assert_eq!(e, None);
         assert_eq!(
             o,
             vec![
-                ('L', Some("eps".into())),
+                ('L', Some("pdf".into())),
                 ('F', None),
                 ('b', Some("10".into())),
                 ('N', None)
             ]
         );
-        assert_eq!(ops, s(&["in.fig", "out.eps"]));
-        let (_, ops, _) = getopt(&s(&["-Leps", "--", "-weird.fig"]));
+        assert_eq!(ops, s(&["in.fig", "out.pdf"]));
+        let (_, ops, _) = getopt(&s(&["-Lpdf", "--", "-weird.fig"]));
         assert_eq!(ops, s(&["-weird.fig"]));
         assert!(getopt(&s(&["-u"])).2.is_some(), "not in fig2dev's option string");
         assert!(getopt(&s(&["-b"])).2.is_some(), "-b needs an argument");
@@ -614,10 +586,11 @@ mod tests {
 
     #[test]
     fn suffixes_choose_the_language() {
-        assert_eq!(guess_from_suffix("a/b.eps"), Some("eps"));
+        assert_eq!(guess_from_suffix("a/b.pdf"), Some("pdf"));
+        assert_eq!(guess_from_suffix("a/b.eps"), None, "retired");
         assert_eq!(guess_from_suffix("x.jpg"), Some("jpeg"));
         assert_eq!(guess_from_suffix("x.tif"), Some("tiff"));
-        assert_eq!(guess_from_suffix("x.EPS"), None, "fig2dev compares exactly");
+        assert_eq!(guess_from_suffix("x.PDF"), None, "fig2dev compares exactly");
         assert_eq!(guess_from_suffix("x"), None);
     }
 }

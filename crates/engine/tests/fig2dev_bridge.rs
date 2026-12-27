@@ -122,7 +122,7 @@ fn ported_drivers_export_and_are_listed() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|f| f["id"] == "latex")
+        .find(|f| f["id"] == "tikz")
         .unwrap()
         .clone();
     assert_eq!(latex["available"], true, "{latex}");
@@ -134,34 +134,34 @@ fn ported_drivers_export_and_are_listed() {
         .filter(|o| o["available"] == true)
         .map(|o| o["letter"].as_str().unwrap())
         .collect();
-    assert!(letters.contains(&"v") && letters.contains(&"m"), "{letters:?}");
+    assert!(letters.contains(&"m") && letters.contains(&"D"), "{letters:?}");
 
-    let r = e.execute("file.export_data", &json!({"format": "latex"})).unwrap();
+    let r = e.execute("file.export_data", &json!({"format": "tikz"})).unwrap();
     let text = r["data"].as_str().unwrap();
     assert!(
-        text.contains("\\begin{picture}") && text.contains("\\end{picture}"),
+        text.contains("\\tikzpicture[") && text.contains("\\endtikzpicture"),
         "{text}"
     );
     // Options by letter reach the driver; general ones by key too.
-    let verbose = e
-        .execute("file.export_data", &json!({"format": "latex", "options": {"v": true}}))
+    let by_letter = e
+        .execute("file.export_data", &json!({"format": "tikz", "options": {"m": 2}}))
         .unwrap();
-    assert_ne!(verbose["data"], r["data"]);
+    assert_ne!(by_letter["data"], r["data"]);
     let big = e
         .execute(
             "file.export_data",
-            &json!({"format": "latex", "options": {"magnification": 2}}),
+            &json!({"format": "tikz", "options": {"magnification": 2}}),
         )
         .unwrap();
-    assert_ne!(big["data"], r["data"]);
+    assert_eq!(big["data"], by_letter["data"]);
     let pct = e
-        .execute("file.export_data", &json!({"format": "latex", "magnification": 200}))
+        .execute("file.export_data", &json!({"format": "tikz", "magnification": 200}))
         .unwrap();
     assert_eq!(pct["data"], big["data"]);
     // Unknown letters and keys are refused.
-    for bad in [json!({"q": true}), json!({"nonsense": 1}), json!({"v": [1]})] {
+    for bad in [json!({"q": true}), json!({"nonsense": 1}), json!({"m": [1]})] {
         let err = e
-            .execute("file.export_data", &json!({"format": "latex", "options": bad}))
+            .execute("file.export_data", &json!({"format": "tikz", "options": bad}))
             .unwrap_err();
         assert!(err.message.contains("option"), "{}", err.message);
     }
@@ -170,24 +170,21 @@ fn ported_drivers_export_and_are_listed() {
     for f in v["formats"].as_array().unwrap() {
         let id = f["id"].as_str().unwrap();
         if f["available"] == true {
-            // A driver may refuse a figure (shape wants comments), as fig2dev does.
             let r = e.execute("file.export_data", &json!({"format": id}));
-            assert!(
-                r.as_ref().map_or_else(|err| err.code == "format", |_| true),
-                "{id}: {r:?}"
-            );
+            assert!(r.is_ok(), "{id}: {r:?}");
         }
     }
 }
 
 #[test]
-fn pstex_writes_graphics_without_special_text_and_the_latex_part() {
+fn pdftex_writes_graphics_without_special_text_and_the_latex_part() {
     let mut e = drawing();
     assert_eq!(special_count(&e), 1);
-    let dir = temp_dir("pstex");
-    let path = dir.join("fig.pstex").to_string_lossy().into_owned();
+    let dir = temp_dir("pdftex");
+    // pdftex: NAME.pdf and NAME.pdf_t.
+    let pdf = dir.join("fig.pdf").to_string_lossy().into_owned();
     let r = e
-        .execute("file.export", &json!({"path": path, "format": "pstex"}))
+        .execute("file.export", &json!({"path": pdf, "format": "pdftex"}))
         .unwrap();
     let paths: Vec<&str> = r["paths"]
         .as_array()
@@ -195,79 +192,26 @@ fn pstex_writes_graphics_without_special_text_and_the_latex_part() {
         .iter()
         .map(|p| p.as_str().unwrap())
         .collect();
-    assert_eq!(paths, [path.clone(), format!("{path}_t")]);
-    let eps = std::fs::read_to_string(&path).unwrap();
-    assert!(eps.starts_with("%!PS-Adobe-3.0 EPSF-3.0"), "{eps}");
-    assert!(eps.contains("(plain)") && !eps.contains("alpha"), "{eps}");
-    let tex = std::fs::read_to_string(format!("{path}_t")).unwrap();
-    assert!(tex.contains("\\includegraphics{fig.pstex}"), "{tex}");
+    assert_eq!(paths, [pdf.clone(), format!("{pdf}_t")]);
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+    let tex = std::fs::read_to_string(format!("{pdf}_t")).unwrap();
+    assert!(tex.contains("\\includegraphics{fig.pdf}"), "{tex}");
     assert!(tex.contains("$\\alpha^2$") && !tex.contains("plain"), "{tex}");
-
-    // The EPS and the overlay have the same size.
-    let bb: Vec<f64> = eps
-        .lines()
-        .find(|l| l.starts_with("%%BoundingBox:"))
-        .unwrap()
-        .split_whitespace()
-        .skip(1)
-        .map(|n| n.parse().unwrap())
-        .collect();
-    assert!(bb.len() == 4 && bb[2] > 0.0, "{eps}");
     assert!(
         tex.lines().filter(|l| l.starts_with("\\begin{picture}(")).count() == 2,
         "{tex}"
     );
-
-    // pdftex: NAME.pdf and NAME.pdf_t.
-    let pdf = dir.join("fig.pdf").to_string_lossy().into_owned();
-    e.execute("file.export", &json!({"path": pdf, "format": "pdftex"}))
-        .unwrap();
-    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
-    let tex = std::fs::read_to_string(format!("{pdf}_t")).unwrap();
-    assert!(tex.contains("\\includegraphics{fig.pdf}"), "{tex}");
-
-    // pspdftex: NAME_pspdftex.eps, .pdf and the LaTeX part at PATH.
-    let both = dir.join("fig.pspdftex").to_string_lossy().into_owned();
-    let r = e
-        .execute(
-            "file.export",
-            &json!({"path": both, "format": "pspdftex", "options": {"border": 5}}),
-        )
-        .unwrap();
-    assert_eq!(r["paths"].as_array().unwrap().len(), 3, "{r}");
-    assert!(dir.join("fig_pspdftex.eps").is_file() && dir.join("fig_pspdftex.pdf").is_file());
-    let tex = std::fs::read_to_string(&both).unwrap();
-    assert!(tex.contains("\\includegraphics{fig_pspdftex}"), "{tex}");
-
-    // export_data returns every part.
-    let r = e.execute("file.export_data", &json!({"format": "pstex"})).unwrap();
+    // export_data returns both parts; the PostScript pairs are retired.
+    let r = e.execute("file.export_data", &json!({"format": "pdftex"})).unwrap();
     let files = r["files"].as_array().unwrap();
     let ext: Vec<&str> = files.iter().map(|f| f["extension"].as_str().unwrap()).collect();
-    assert_eq!(ext, ["pstex", "pstex_t"]);
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn eps_pictures_are_embedded_in_eps() {
-    let dir = temp_dir("embed");
-    std::fs::write(
-        dir.join("inner.eps"),
-        "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 10 20 110 70\nnewpath 10 20 moveto 110 70 lineto stroke\n%%EOF\n",
-    )
-    .unwrap();
-    let fig = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
-        2 5 0 1 0 -1 50 -1 -1 0.000 0 0 -1 0 0 5\n\t0 inner.eps\n\t 0 0 2400 0 2400 1200 0 1200 0 0\n";
-    let path = dir.join("withpic.fig");
-    std::fs::write(&path, fig).unwrap();
-    let mut e = Engine::new();
-    e.execute("file.open", &json!({"path": path})).unwrap();
-    // (the canvas draws it through ghostscript or its preview when it can,
-    // else warns; the export embeds the file either way)
-    let eps = e.execute("file.export_data", &json!({"format": "eps"})).unwrap();
-    let eps = eps["data"].as_str().unwrap();
-    assert!(eps.contains("% Begin Imported EPS File: inner.eps"), "{eps}");
-    assert!(eps.contains("110 70 lineto stroke"), "{eps}");
-    assert!(eps.contains("/showpage {} def"), "{eps}");
+    assert_eq!(ext, ["pdf", "pdf_t"]);
+    for retired in ["pstex", "pspdftex", "pspdf"] {
+        assert!(
+            e.execute("file.export_data", &json!({"format": retired})).is_err(),
+            "{retired}"
+        );
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -289,10 +233,10 @@ fn compressed_and_xbm_pictures_load() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// D2: the frame the engine fits and reports is the frame fig2dev's EPS
+/// D2: the frame the engine fits and reports is the page fig2dev's PDF
 /// driver exports (points: 72/1200 of a Fig unit, rounded outward).
 #[test]
-fn doc_bounds_are_the_eps_frame() {
+fn doc_bounds_are_the_pdf_frame() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut n = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -306,11 +250,13 @@ fn doc_bounds_are_the_eps_frame() {
         // bounding box keeps fig2dev's bounds (F11).
         e.doc_mut().settings.multiple_pages = true;
         let r = e
-            .execute("file.export_data", &json!({"format": "eps", "options": {}}))
+            .execute("file.export_data", &json!({"format": "pdf", "options": {}}))
             .unwrap();
-        let eps = r["data"].as_str().unwrap();
-        let line = eps.lines().find(|l| l.starts_with("%%BoundingBox:")).unwrap();
-        let v: Vec<f64> = line.split_whitespace().skip(1).map(|n| n.parse().unwrap()).collect();
+        let pdf = rustfig_engine::base64_decode(r["base64"].as_str().unwrap());
+        let pdf = String::from_utf8_lossy(&pdf);
+        let at = pdf.find("/MediaBox [").unwrap() + "/MediaBox [".len();
+        let end = at + pdf[at..].find(']').unwrap();
+        let v: Vec<f64> = pdf[at..end].split_whitespace().map(|n| n.parse().unwrap()).collect();
         let b = e.doc_bounds();
         // Metric drawings have 450 units per cm, 1143 per inch.
         let k = if e.doc().settings.units == rustfig_model::Units::Metric {
@@ -372,10 +318,9 @@ mod identity {
             .map(|l| l.id)
             .filter(|id| driver_available(id))
             .collect();
-        for extra in ["pstex_t", "pdftex_t"] {
-            if driver_available(extra) && !v.contains(&extra) {
-                v.push(extra);
-            }
+        // pdftex_t is no language of the list, only the LaTeX part of pdftex.
+        if driver_available("pdftex_t") && !v.contains(&"pdftex_t") {
+            v.push("pdftex_t");
         }
         v
     }
@@ -513,7 +458,7 @@ mod identity {
                 n += 1;
             }
             // And the main ones with all option sets.
-            for lang in ["eps", "svg", "pdf"] {
+            for lang in ["svg", "pdf", "tikz"] {
                 for o in &sets {
                     check(&doc, lang, o, line);
                     n += 1;
@@ -630,7 +575,7 @@ mod identity {
             .collect();
         assert_eq!(texts, ["  lead", "\ttab"]);
         assert!(objects_used(&doc));
-        for lang in ["eps", "svg", "pdf", "tikz", "latex", "box"] {
+        for lang in ["svg", "pdf", "tikz", "pict2e", "pstricks"] {
             check(&doc, lang, &vec![], "leading blanks");
         }
     }
@@ -653,7 +598,7 @@ mod identity {
             .and_then(|n| n.parse().ok())
             .unwrap_or(300);
         let langs = [
-            "eps", "svg", "pdf", "tikz", "latex", "pstricks", "box", "ps", "pic", "mf", "emf", "png",
+            "svg", "pdf", "tikz", "pict2e", "pstricks", "mp", "dxf", "emf", "asy", "png",
         ];
         let sets = option_sets();
         let mut rng = Rng(std::env::var("D7_SEED")

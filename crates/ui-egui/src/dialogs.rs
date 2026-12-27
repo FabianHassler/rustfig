@@ -8,7 +8,7 @@ use crate::attributes::{arrow_menu, cap_menu, hovered, join_menu, line_menu, num
 use crate::panels::{color_combo, font_combo, limit_fill};
 use crate::web_io::{WebInbox, WebPick};
 use crate::{menus, App};
-use rustfig_engine::export_panel::{figure_size, PanelSettings, TRANSP_BACKGROUND, TRANSP_NONE};
+use rustfig_engine::export_panel::{figure_size, PanelSettings};
 use rustfig_engine::fig2dev::languages::{language, LANGUAGES};
 use rustfig_engine::Engine;
 use rustfig_model::{CapStyle, JoinStyle, Justify, LineKind, ObjectId, ObjectKind, PaperSize, PolyKind, SplineKind};
@@ -3539,29 +3539,16 @@ struct ExportActions {
 }
 
 /// The export dialog's languages: the common modern ones first, the LaTeX
-/// family, other current formats, then the legacy ones (fig2dev's own list
-/// keeps xfig's order). Each with the section title it starts, if any; a
+/// family, then the other formats (fig2dev's own list keeps xfig's order). Each with the section title it starts, if any; a
 /// language missing here goes to the end, so a new fig2dev language still shows.
 fn export_language_order() -> Vec<(
     Option<&'static str>,
     &'static rustfig_engine::fig2dev::languages::Language,
 )> {
     const GROUPS: &[(&str, &[&str])] = &[
-        ("Common", &["pdf", "png", "svg", "eps", "jpeg", "tiff"]),
-        (
-            "LaTeX",
-            &[
-                "pdftex", "tikz", "pict2e", "pstricks", "pstex", "pspdftex", "latex", "box", "asy",
-            ],
-        ),
-        ("Other", &["ps", "pspdf", "emf", "mp", "dxf", "gif", "map"]),
-        (
-            "Legacy",
-            &[
-                "epic", "eepic", "eepicemu", "pictex", "cgm", "gbx", "ibmgl", "mf", "tk", "ptk", "shape", "pic",
-                "tpic", "textyl", "sld", "pcx", "ppm", "xbm", "xpm",
-            ],
-        ),
+        ("Common", &["pdf", "png", "svg", "jpeg", "tiff"]),
+        ("LaTeX", &["pdftex", "tikz", "pict2e", "pstricks", "asy"]),
+        ("Other", &["emf", "mp", "dxf"]),
     ];
     let mut out = Vec::new();
     for (head, ids) in GROUPS {
@@ -3695,19 +3682,6 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                         ui.label(format!("{bw:.1}{unit} x {bh:.1}{unit}"));
                         ui.end_row();
                         // The rows xfig shows for the language (manage_optional).
-                        if rows.transparent {
-                            ui.label("GIF transparent color");
-                            if let Some(c) = crate::panels::color_menu(
-                                ui,
-                                "export_transparent",
-                                doc,
-                                &st.settings.transparent,
-                                &[(TRANSP_NONE, "None"), (TRANSP_BACKGROUND, "Background")],
-                            ) {
-                                st.settings.transparent = c;
-                            }
-                            ui.end_row();
-                        }
                         if rows.quality {
                             ui.label("Image quality");
                             ui.add(
@@ -3761,15 +3735,6 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                                     "in"
                                 });
                             });
-                            ui.end_row();
-                        }
-                        if rows.preview {
-                            ui.label("EPS/PS preview");
-                            let names = ["None", "ASCII (EPSI)", "Color TIFF", "Monochrome TIFF"];
-                            let cur = names.get(usize::from(st.settings.preview)).copied().unwrap_or("None");
-                            if let Some(c) = text_combo(ui, "export_preview_kind", cur, &names) {
-                                st.settings.preview = names.iter().position(|n| *n == c).map_or(0, |i| i as u8);
-                            }
                             ui.end_row();
                         }
                         if rows.embed {
@@ -3886,17 +3851,6 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                                             OFFSET_UNITS.iter().position(|n| *n == c).map_or(0, |i| i as u8);
                                     }
                                 });
-                            });
-                            ui.end_row();
-                        }
-                        if rows.hpgl {
-                            // `toggle_hpgl_pcl_switch` and `toggle_hpgl_font`.
-                            ui.label("HPGL");
-                            ui.vertical(|ui| {
-                                ui.checkbox(&mut st.settings.hpgl_pcl, "Issue PCL Command to use HPGL")
-                                    .on_hover_text("fig2dev -k: precede the output with the PCL switch to HP-GL/2");
-                                ui.checkbox(&mut st.settings.hpgl_font, "Use Specified Font")
-                                    .on_hover_text("fig2dev -F: select the figure's font with the SD command");
                             });
                             ui.end_row();
                         }
@@ -4171,12 +4125,12 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
         50.0
     };
     let mut p = json!({
-        "format": "ppm",
+        "format": "png",
         "magnification": st.magnification,
         "active_layers_only": st.active_layers_only && !app.engine.hidden_depths.is_empty(),
         "whole_figure_bounds": st.whole_figure_bounds,
     });
-    for (k, v) in rustfig_engine::export_panel::params(&app.engine, "ppm", &st.settings) {
+    for (k, v) in rustfig_engine::export_panel::params(&app.engine, "png", &st.settings) {
         p[k] = v;
     }
     p["dpi"] = json!(dpi);
@@ -4186,7 +4140,7 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
         .map_err(|e| e.message)
         .and_then(|v| {
             let b64 = v["base64"].as_str().ok_or("no picture")?.to_string();
-            decode_ppm(&rustfig_engine::base64_decode(&b64)).ok_or_else(|| "no picture".to_string())
+            preview_image(&rustfig_engine::base64_decode(&b64)).ok_or_else(|| "no picture".to_string())
         });
     let preview = &mut app.dialogs.export.preview;
     match result {
@@ -4204,39 +4158,14 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// A binary PPM (P6) as an image; `None` for anything else.
-fn decode_ppm(data: &[u8]) -> Option<egui::ColorImage> {
-    let mut pos = 0;
-    let mut token = |data: &[u8]| -> Option<String> {
-        loop {
-            while data.get(pos)?.is_ascii_whitespace() {
-                pos += 1;
-            }
-            if *data.get(pos)? == b'#' {
-                while *data.get(pos)? != b'\n' {
-                    pos += 1;
-                }
-            } else {
-                break;
-            }
-        }
-        let start = pos;
-        while !data.get(pos)?.is_ascii_whitespace() {
-            pos += 1;
-        }
-        Some(String::from_utf8_lossy(data.get(start..pos)?).into_owned())
-    };
-    if token(data)? != "P6" {
+/// The preview's PNG as an image, at most 4096 pixels a side.
+fn preview_image(data: &[u8]) -> Option<egui::ColorImage> {
+    let img = rustfig_engine::import::decode_picture(data).ok()?;
+    let (w, h) = (usize::try_from(img.width).ok()?, usize::try_from(img.height).ok()?);
+    if w > 4096 || h > 4096 {
         return None;
     }
-    let w: usize = token(data)?.parse().ok()?;
-    let h: usize = token(data)?.parse().ok()?;
-    let max: usize = token(data)?.parse().ok()?;
-    if w == 0 || h == 0 || w > 4096 || h > 4096 || max != 255 {
-        return None;
-    }
-    let pixels = data.get(pos + 1..pos + 1 + w * h * 3)?;
-    Some(egui::ColorImage::from_rgb([w, h], pixels))
+    Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &img.rgba))
 }
 
 /// xfig's ExportFile (Shift-Meta-X): export with the panel's current
@@ -5025,7 +4954,10 @@ mod tests {
         assert_eq!(&ids[..3], ["pdf", "png", "svg"]);
         assert_eq!(order.first().and_then(|(h, _)| *h), Some("Common"));
         let pos = |id: &str| ids.iter().position(|x| *x == id).unwrap();
-        assert!(pos("tikz") < pos("ps") && pos("ps") < pos("epic") && pos("png") < pos("xbm"));
+        assert!(pos("png") < pos("tikz") && pos("tikz") < pos("emf"));
+        for retired in ["ps", "eps", "epic", "xbm", "gif", "pstex"] {
+            assert!(!ids.contains(&retired), "{retired}");
+        }
     }
 
     #[test]

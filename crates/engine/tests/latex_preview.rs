@@ -222,7 +222,7 @@ fn files_and_exports_do_not_depend_on_the_preview() {
     let tex = fake_tex(&dir, &pdf, true);
     let mut e = engine_with(&tex);
     let export = |e: &mut Engine| {
-        ["svg", "eps"]
+        ["svg", "tikz"]
             .iter()
             .map(|f| {
                 let v = e.execute("file.export_data", &json!({"format": f})).unwrap();

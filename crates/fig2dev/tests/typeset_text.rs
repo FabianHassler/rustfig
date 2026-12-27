@@ -71,21 +71,10 @@ fn special_texts_become_typeset_pages() {
 }
 
 #[test]
-fn eps_embeds_the_typeset_page() {
-    let ts = Arc::new(Fixed::default());
-    let eps = String::from_utf8_lossy(&run("eps", Some(ts))).into_owned();
-    assert!(eps.contains("% Begin typeset text"));
-    assert!(eps.contains("PLAINTEXT"), "the plain text stays text");
-    assert!(!eps.contains("(\\$x^2\\$)") && !eps.contains("($x^2$)"));
-    let plain = String::from_utf8_lossy(&run("eps", None)).into_owned();
-    assert!(!plain.contains("% Begin typeset text"));
-}
-
-#[test]
 fn bitmaps_draw_the_typeset_page() {
     let ts = Arc::new(Fixed::default());
-    let with = run("ppm", Some(ts));
-    let without = run("ppm", None);
+    let with = run("png", Some(ts));
+    let without = run("png", None);
     assert_ne!(with, without);
 }
 
@@ -249,21 +238,6 @@ fn typeset_glyphs_are_defined_once() {
         String::from_utf8_lossy(&convert(&mut ctx, dev.as_mut(), &objects).unwrap().output).into_owned()
     };
     let count = |s: &str, pat: &str| s.matches(pat).count();
-    let (eps1, eps3) = (convert_with("eps", FIG), convert_with("eps", THREE));
-    let defs = count(&eps1, "} bind def\n/RFg") + 1;
-    assert!(defs > 3, "the page's glyphs are procedures ({defs})");
-    assert_eq!(count(&eps3, "} bind def\n/RFg") + 1, defs, "each glyph defined once");
-    let uses = |s: &str| {
-        s.lines()
-            .filter(|l| l.starts_with("RFg") && l.ends_with(" fill"))
-            .count()
-    };
-    assert_eq!(uses(&eps3), 3 * uses(&eps1));
-    let glyphs = |s: &str| {
-        let from = s.find("/RFg0 {").unwrap();
-        s[from..].split("%%EndProlog").next().unwrap().to_string()
-    };
-    assert_eq!(glyphs(&eps3), glyphs(&eps1), "the same outlines, once");
     let (svg1, svg3) = (convert_with("svg", FIG), convert_with("svg", THREE));
     let defs = count(&svg1, "<path id=\"rfglyph");
     assert!(defs > 3, "the page's glyphs are shared paths ({defs})");
@@ -272,5 +246,4 @@ fn typeset_glyphs_are_defined_once() {
         count(&svg3, "<use xlink:href=\"#rfglyph"),
         3 * count(&svg1, "<use xlink:href=\"#rfglyph")
     );
-    assert!(svg3.len() < eps3.len());
 }

@@ -246,13 +246,13 @@ fn an_export_never_overwrites_the_figure_or_its_pictures() {
         assert_eq!(std::fs::read(&fig).unwrap(), before, "{path}");
     }
 
-    // A side file: the figure is saved under d2.eps, pspdf writes d2.eps and d2.pdf.
-    let odd = dir.join("d2.eps");
+    // A side file: the figure is saved under d2.pdf_t, pdftex writes d2.pdf and d2.pdf_t.
+    let odd = dir.join("d2.pdf_t");
     e.execute("file.save", &json!({"path": odd.to_str().unwrap()})).unwrap();
     let before = std::fs::read(&odd).unwrap();
     let r = e.execute(
         "file.export",
-        &json!({"path": dir.join("d2.pdf").to_str().unwrap(), "format": "pspdf"}),
+        &json!({"path": dir.join("d2.pdf").to_str().unwrap(), "format": "pdftex"}),
     );
     assert!(r.is_err(), "a side file onto the figure was allowed");
     assert_eq!(std::fs::read(&odd).unwrap(), before);

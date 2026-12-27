@@ -64,21 +64,15 @@ fn installed_font_is_embedded_in_pdf_and_named_in_svg() {
         svg.contains(&format!("font-family=\"'{}', Helvetica\"", lf.family)),
         "{svg}"
     );
-    let (eps, _) = run("eps", &f);
-    let eps = String::from_utf8_lossy(&eps);
-    assert!(
-        eps.contains("/FontType 42 def") && eps.contains("/RFLocal0 findfont"),
-        "{eps}"
-    );
     // The LaTeX family keeps the Fig number.
-    let (tex, _) = run("pstex_t", &f);
+    let (tex, _) = run("pdftex_t", &f);
     assert!(!tex.is_empty());
 }
 
 #[test]
 fn missing_family_falls_back_with_a_warning() {
     let f = fig("# rustfig-font: No Such Family Anywhere\n");
-    for lang in ["pdf", "svg", "eps", "ps", "pstex_t"] {
+    for lang in ["pdf", "svg", "pdftex_t"] {
         let (out, msgs) = run(lang, &f);
         assert!(!out.is_empty(), "{lang}");
         if lang == "pdf" {

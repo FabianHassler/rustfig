@@ -80,13 +80,13 @@ fn cases() -> Vec<(Vec<String>, Vec<u8>)> {
     let mut v: Vec<(Vec<String>, Vec<u8>)> = Vec::new();
     for fig in ["boxes.fig", "text.fig", "splines.fig", "arrows.fig", "metric.fig"] {
         let p = fx.join(fig).to_string_lossy().into_owned();
-        for lang in ["eps", "svg", "pdf", "pic", "tk"] {
+        for lang in ["svg", "pdf", "tikz", "mp"] {
             v.push((vec!["-L".into(), lang.into(), p.clone()], vec![]));
         }
         v.push((
             vec![
                 "-L".into(),
-                "eps".into(),
+                "pdf".into(),
                 "-m".into(),
                 "0.5".into(),
                 "-c".into(),
@@ -102,7 +102,7 @@ fn cases() -> Vec<(Vec<String>, Vec<u8>)> {
     }
     // stdin input
     let data = std::fs::read(fx.join("lines.fig")).unwrap();
-    v.push((vec!["-L".into(), "eps".into()], data.clone()));
+    v.push((vec!["-L".into(), "pdf".into()], data.clone()));
     v.push((vec!["-L".into(), "svg".into(), "-".into()], data));
     // help, version, errors
     v.push((vec!["-h".into()], vec![]));
@@ -111,7 +111,7 @@ fn cases() -> Vec<(Vec<String>, Vec<u8>)> {
     v.push((vec!["--bogus".into()], vec![]));
     v.push((vec!["-L".into(), "nosuchlang".into(), "x.fig".into()], vec![]));
     v.push((
-        vec!["-L".into(), "eps".into(), "/nonexistent/missing.fig".into()],
+        vec!["-L".into(), "pdf".into(), "/nonexistent/missing.fig".into()],
         vec![],
     ));
     v
@@ -150,7 +150,7 @@ fn bundled_entry_points_match_fig2dev() {
     // -h prints something, a missing file names it.
     let help = in_process(&["-h"], b"");
     assert!(!help.stdout.is_empty() || !help.stderr.is_empty());
-    let missing = in_process(&["-L", "eps", "/nonexistent/missing.fig"], b"");
+    let missing = in_process(&["-L", "pdf", "/nonexistent/missing.fig"], b"");
     assert_ne!(missing.code, 0);
     assert!(String::from_utf8_lossy(&missing.stderr).contains("missing.fig"));
     let _ = std::fs::remove_dir_all(&dir);

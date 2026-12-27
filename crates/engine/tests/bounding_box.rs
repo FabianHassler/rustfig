@@ -25,15 +25,19 @@ fn engine() -> Engine {
     e
 }
 
-fn eps(e: &mut Engine, dir: &std::path::Path, name: &str) -> String {
+fn pdf(e: &mut Engine, dir: &std::path::Path, name: &str) -> String {
     let path = dir.join(name);
-    e.execute("file.export", &json!({"path": path.to_str().unwrap(), "format": "eps"}))
+    e.execute("file.export", &json!({"path": path.to_str().unwrap(), "format": "pdf"}))
         .unwrap();
-    std::fs::read_to_string(path).unwrap()
+    String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned()
 }
 
-fn bbox_line(eps: &str) -> &str {
-    eps.lines().find(|l| l.starts_with("%%BoundingBox:")).unwrap()
+/// The PDF page's width and height in points, rounded.
+fn page(pdf: &str) -> (i64, i64) {
+    let at = pdf.find("/MediaBox [").unwrap() + "/MediaBox [".len();
+    let end = at + pdf[at..].find(']').unwrap();
+    let v: Vec<f64> = pdf[at..end].split_whitespace().map(|n| n.parse().unwrap()).collect();
+    ((v[2] - v[0]).round() as i64, (v[3] - v[1]).round() as i64)
 }
 
 #[test]
@@ -42,14 +46,11 @@ fn standard_box_is_the_page() {
     let mut e = engine();
     assert!(e.doc().bounding_box.is_none());
     // Letter, landscape: 11 by 8.5 inches.
-    let out = eps(&mut e, &dir, "page.eps");
-    assert_eq!(bbox_line(&out), "%%BoundingBox: 0 0 792 612");
+    let out = pdf(&mut e, &dir, "page.pdf");
+    assert_eq!(page(&out), (792, 612));
     // Portrait turns the page.
     e.execute("doc.toggle_orientation", &json!({})).unwrap();
-    assert_eq!(
-        bbox_line(&eps(&mut e, &dir, "portrait.eps")),
-        "%%BoundingBox: 0 0 612 792"
-    );
+    assert_eq!(page(&pdf(&mut e, &dir, "portrait.pdf")), (612, 792));
     let info = e.execute("doc.info", &json!({})).unwrap();
     assert_eq!(
         info["bounding_box"],
@@ -70,9 +71,17 @@ fn own_box_sizes_and_clips_every_export() {
         )
         .unwrap();
     assert_eq!(r, json!({"standard": false, "x1": 0, "y1": 0, "x2": 2400, "y2": 1200}));
-    let out = eps(&mut e, &dir, "own.eps");
-    assert_eq!(bbox_line(&out), "%%BoundingBox: 0 0 144 72");
-    assert!(out.contains("rectclip"), "objects past the box are cut off");
+    let out = pdf(&mut e, &dir, "own.pdf");
+    assert_eq!(page(&out), (144, 72));
+    // Objects past the box are cut off: the PNG of the box has the box's size.
+    let png = dir.join("own.png");
+    e.execute(
+        "file.export",
+        &json!({"path": png.to_str().unwrap(), "format": "png", "dpi": 80}),
+    )
+    .unwrap();
+    let img = image::open(&png).unwrap();
+    assert_eq!((img.width(), img.height()), (160, 80));
     // SVG: the page is the box.
     let svg = dir.join("own.svg");
     e.execute("file.export", &json!({"path": svg.to_str().unwrap(), "format": "svg"}))
@@ -206,18 +215,15 @@ fn margin_widens_the_svg_page() {
     .unwrap();
     let svg = std::fs::read_to_string(svg).unwrap();
     assert!(svg.contains("viewBox=\"1080 1080 1440 840\""), "{svg}");
-    // EPS keeps fig2dev's -b: 120 units are 7.2 points on every side.
-    let path = dir.join("m.eps");
+    // PDF keeps fig2dev's -b: 120 units are 7.2 points on every side.
+    let path = dir.join("m.pdf");
     e.execute(
         "file.export",
-        &json!({"path": path.to_str().unwrap(), "format": "eps", "margin": 120}),
+        &json!({"path": path.to_str().unwrap(), "format": "pdf", "margin": 120}),
     )
     .unwrap();
-    let out = std::fs::read_to_string(path).unwrap();
-    assert!(
-        bbox_line(&out).starts_with("%%BoundingBox: 0 0 8"),
-        "{}",
-        bbox_line(&out)
-    );
+    let out = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
+    let (w, h) = page(&out);
+    assert!((w - 86).abs() <= 1 && (h - 50).abs() <= 1, "{w} {h}");
     let _ = std::fs::remove_dir_all(&dir);
 }

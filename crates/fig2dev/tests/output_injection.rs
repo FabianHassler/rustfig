@@ -57,7 +57,7 @@ fn comment_fig() -> Vec<u8> {
 #[test]
 fn carriage_return_in_a_comment_is_a_blank() {
     let d = dir("cr");
-    for lang in ["eps", "ps", "box", "latex", "pstricks", "tikz", "pic", "mp", "pict2e"] {
+    for lang in ["pstricks", "tikz", "mp", "pict2e"] {
         let out = conv(lang, &d, &comment_fig(), &[]);
         // no carriage return left except one at the end of a line
         let s = String::from_utf8_lossy(&out).into_owned();
@@ -76,45 +76,8 @@ fn carriage_return_in_a_comment_is_a_blank() {
 fn dos_line_ends_in_comments_are_unchanged() {
     let d = dir("crlf");
     let fig = format!("{HEAD}# note\r\n2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 0 0 600 600\n");
-    let out = conv("latex", &d, fig.as_bytes(), &[]);
+    let out = conv("pict2e", &d, fig.as_bytes(), &[]);
     assert!(find(&out, b"%  note \n"), "{:?}", String::from_utf8_lossy(&out));
-    std::fs::remove_dir_all(&d).ok();
-}
-
-/// An embedded EPS keeps its bytes (a Latin-1 comment, binary data).
-#[test]
-fn embedded_eps_is_inserted_unchanged() {
-    let d = dir("eps");
-    let mut eps =
-        b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n% caf\xe9 \xff\x80\xfe\n0 0 10 10 rectfill\n".to_vec();
-    eps.extend_from_slice(b"%%EOF");
-    std::fs::write(d.join("p.eps"), &eps).unwrap();
-    let fig = format!("{HEAD}2 5 0 1 0 -1 50 -1 -1 0.000 0 0 -1 0 0 5\n\t 0 p.eps\n\t 0 0 1200 0 1200 900 0 900 0 0\n");
-    for lang in ["eps", "ps"] {
-        let out = conv(lang, &d, fig.as_bytes(), &[]);
-        assert!(
-            find(&out, b"% caf\xe9 \xff\x80\xfe\n0 0 10 10 rectfill\n%%EOF\n"),
-            "{lang}: the EPS bytes changed"
-        );
-    }
-    std::fs::remove_dir_all(&d).ok();
-}
-
-/// A picture's name goes into comments: a line end in it ends the comment.
-// Windows refuses such file names.
-#[cfg(unix)]
-#[test]
-fn picture_name_with_a_carriage_return_stays_in_its_comment() {
-    let d = dir("name");
-    let name = "q\rINJECTED.eps";
-    std::fs::write(d.join(name), b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n").unwrap();
-    let fig =
-        format!("{HEAD}2 5 0 1 0 -1 50 -1 -1 0.000 0 0 -1 0 0 5\n\t 0 {name}\n\t 0 0 1200 0 1200 900 0 900 0 0\n");
-    let out = conv("eps", &d, fig.as_bytes(), &[]);
-    let s = String::from_utf8_lossy(&out).into_owned();
-    for line in s.split(['\n', '\r']) {
-        assert!(!line.starts_with("INJECTED"), "a line of its own: {line:?}");
-    }
     std::fs::remove_dir_all(&d).ok();
 }
 
@@ -165,42 +128,6 @@ fn svg_comments_and_text_are_well_formed() {
         !out.iter().any(|&b| b < 0x20 && !matches!(b, b'\n' | b'\t' | b'\r')),
         "control character"
     );
-    std::fs::remove_dir_all(&d).ok();
-}
-
-/// Tcl: `[exec ...]`, `$x` and backslashes in a text are not run when the
-/// script is sourced.
-#[test]
-fn tk_text_is_a_literal_tcl_string() {
-    let d = dir("tk");
-    let out = conv("tk", &d, &text_fig(4, "[exec touch x] $HOME \"q\" a\\\\nb"), &[]);
-    let s = String::from_utf8_lossy(&out).into_owned();
-    assert!(
-        s.contains("-text \"\\[exec touch x] \\$HOME \\\"q\\\" a\\\\nb\""),
-        "{s}"
-    );
-    std::fs::remove_dir_all(&d).ok();
-}
-
-/// Perl/Tk: a backslash before the closing quote or another backslash does
-/// not swallow the quote; a quote is escaped.
-#[test]
-fn ptk_text_is_a_literal_perl_string() {
-    let d = dir("ptk");
-    let out = conv("ptk", &d, &text_fig(4, "it's \\\\' x\\\\\\\\y z\\\\"), &[]);
-    let s = String::from_utf8_lossy(&out).into_owned();
-    // it's \' x\\y z\  ->  'it\'s \\\' x\\\\y z\\'   (backslashes before ' or \ or the end double)
-    assert!(s.contains("-text/, 'it\\'s \\\\\\' x\\\\\\y z\\\\'"), "{s}");
-    std::fs::remove_dir_all(&d).ok();
-}
-
-/// pic: a quote in a text does not end the string.
-#[test]
-fn pic_text_quote_is_escaped() {
-    let d = dir("pic");
-    let out = conv("pic", &d, &text_fig(4, "say \"hi\" \\\\fB ok \\\\"), &[]);
-    let s = String::from_utf8_lossy(&out).into_owned();
-    assert!(s.contains("say \\\"hi\\\" \\fB ok \\e\\fP\""), "{s}");
     std::fs::remove_dir_all(&d).ok();
 }
 

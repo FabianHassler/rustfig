@@ -843,10 +843,7 @@ fn the_figure_bounds_do_not_depend_on_how_splines_are_drawn() {
     // drivers' bounds).
     let body = spline_obj(3, &FIVE, &[-1.0; 5], false, -1);
     let asy_out = asy(&body, &[]);
-    let (eps, _, _) = run("eps", &body, &[]).unwrap();
-    let bb = eps.lines().find(|l| l.starts_with("%%BoundingBox")).unwrap();
     assert!(asy_out.contains("invisible)"));
-    let _ = bb;
     let bounds = asy_out.lines().find(|l| l.contains("invisible")).unwrap();
     let (llx, ury_neg) = {
         let (a, _) = read_pair(bounds.strip_prefix("draw(box(").unwrap());

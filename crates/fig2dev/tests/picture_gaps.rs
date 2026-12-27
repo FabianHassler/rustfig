@@ -42,22 +42,6 @@ fn gray_jpeg(w: u32, h: u32) -> Vec<u8> {
     out
 }
 
-/// BUG 1: the "ps" and "eps" drivers write `W H sc` for a JPEG (genps's
-/// shorthand) but their prologue never defines `sc`: ghostscript stops with
-/// "/undefined in sc". Either define `/sc {scale} bind def` or write `scale`.
-#[test]
-fn jpeg_in_ps_and_eps_only_uses_defined_operators() {
-    let d = dir("sc");
-    std::fs::write(d.join("a.jpg"), gray_jpeg(16, 16)).unwrap();
-    for lang in ["ps", "eps"] {
-        let (out, _) = run(lang, &d, "a.jpg");
-        let ps = String::from_utf8_lossy(&out);
-        let uses_sc = ps.lines().any(|l| l.ends_with(" sc") || l == "sc");
-        let defines_sc = ps.contains("/sc {scale}") || ps.contains("/sc{scale}");
-        assert!(!uses_sc || defines_sc, "{lang}: `sc` used but never defined");
-    }
-}
-
 /// Minimal little-endian uncompressed gray TIFF, `bits` per sample
 /// (1, 2, 4 or 8), `w` x `h`, every row `row` (already packed), min-is-black.
 fn gray_tiff(w: u32, h: u32, bits: u16, photometric: u16, row: &[u8]) -> Vec<u8> {
@@ -105,7 +89,7 @@ fn two_and_four_bit_gray_tiffs_are_read() {
     // 4 pixels wide, 4 bits: values 0,5,10,15
     std::fs::write(d.join("g4.tif"), gray_tiff(4, 4, 4, 1, &[0x05, 0xaf])).unwrap();
     for f in ["g2.tif", "g4.tif"] {
-        let (_, msgs) = run("eps", &d, f);
+        let (_, msgs) = run("png", &d, f);
         assert!(msgs.is_empty(), "{f}: {msgs:?}");
     }
 }
@@ -161,13 +145,9 @@ const CMYK_NO_ADOBE: &[u8] = &[
 /// the picture is (200,100,50)-ish) but the PNG path treats them as inverted
 /// and draws near black. Both outputs should agree.
 #[test]
-fn cmyk_jpeg_without_adobe_marker_same_in_png_and_ps() {
+fn cmyk_jpeg_without_adobe_marker_is_plain_cmyk_in_png() {
     let d = dir("cmyk");
     std::fs::write(d.join("c.jpg"), CMYK_NO_ADOBE).unwrap();
-    let (ps, _) = run("eps", &d, "c.jpg");
-    let ps = String::from_utf8_lossy(&ps);
-    // readjpg.c: no `/Decode [1 0 ...]` without the Adobe marker
-    assert!(!ps.contains("/Decode [1 0 1 0 1 0 1 0]"));
     let (png, _) = run("png", &d, "c.jpg");
     let mut r = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
     let mut buf = vec![0; r.output_buffer_size().unwrap()];
@@ -175,7 +155,8 @@ fn cmyk_jpeg_without_adobe_marker_same_in_png_and_ps() {
     let (cx, cy) = (f.width as usize / 2, f.height as usize / 2);
     let n = f.buffer_size() / (f.width as usize * f.height as usize);
     let p = &buf[(cy * f.width as usize + cx) * n..][..3];
-    // plain CMYK (0,127,190,55) is (200,100,50) as the PS path shows it
+    // plain CMYK (0,127,190,55) is (200,100,50) (readjpg.c: no inverted
+    // `/Decode` without the Adobe marker)
     assert!(p[0] > 150 && p[2] < 100, "PNG draws {p:?}, expected about (200,100,50)");
 }
 

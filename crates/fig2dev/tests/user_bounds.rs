@@ -27,13 +27,9 @@ fn line<'a>(out: &'a str, prefix: &str) -> &'a str {
 #[test]
 fn the_box_sizes_the_page() {
     // fig2dev's own bounds: the square, 1 inch.
-    assert_eq!(
-        line(&convert("eps", None), "%%BoundingBox:"),
-        "%%BoundingBox: 0 0 74 74"
-    );
+    assert!(convert("pdf", None).contains("/MediaBox [0 0 74 74]"));
     // A 3 by 2 inch box around it.
-    let eps = convert("eps", Some((0, 0, 3600, 2400)));
-    assert_eq!(line(&eps, "%%BoundingBox:"), "%%BoundingBox: 0 0 216 144");
+    assert!(convert("pdf", Some((0, 0, 3600, 2400))).contains("/MediaBox [0 0 216 144]"));
     let svg = convert("svg", Some((0, 0, 3600, 2400)));
     assert!(
         line(&svg, "<svg").contains("viewBox=\"0 0 3600 2400\"") || svg.contains("viewBox=\"0 0 3600 2400\""),
@@ -42,12 +38,4 @@ fn the_box_sizes_the_page() {
     // tikz clips to the box.
     let tikz = convert("tikz", Some((0, 0, 3600, 2400)));
     assert!(tikz.contains("\\clip("), "{tikz}");
-}
-
-#[test]
-fn eps_clips_to_a_fixed_box() {
-    // The square reaches past a box over its left half.
-    let eps = convert("eps", Some((0, 0, 1800, 3600)));
-    assert!(eps.contains("rectclip"), "{eps}");
-    assert!(!convert("eps", None).contains("rectclip"));
 }

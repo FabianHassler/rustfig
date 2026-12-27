@@ -29,9 +29,9 @@ fn sum_in_symbol_exports_as_the_symbol_code() {
     e.execute("tool.escape", &json!({})).unwrap();
     let svg = data(&mut e, "svg");
     assert!(svg.contains("&#8721;") && svg.contains("&#8804;"), "{svg}");
-    let eps = data(&mut e, "ps");
-    assert!(eps.contains("/Symbol"), "{eps}");
-    assert!(eps.contains("\\345"), "{eps}");
+    // MetaPost writes the Symbol font's own codes (∑ is 0xE5, ≤ 0xA3) in the font psyr.
+    let mp = data(&mut e, "mp");
+    assert!(mp.contains("\"\u{e5}\u{a3}\" infont \"psyr\""), "{mp}");
 }
 
 #[test]

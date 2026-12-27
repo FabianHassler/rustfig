@@ -159,7 +159,7 @@ fn panel_setting_is_kept_per_language_and_applies_on_save() {
     assert!(!rustfig_engine::export_panel::settings_for(&e, "svg").embed);
     let st = rustfig_engine::export_panel::settings_for(&e, "pdf");
     assert_eq!(rustfig_engine::export_panel::params(&e, "pdf", &st)["embed"], true);
-    assert!(rustfig_engine::export_panel::params(&e, "eps", &st)
+    assert!(rustfig_engine::export_panel::params(&e, "tikz", &st)
         .get("embed")
         .is_none());
 }

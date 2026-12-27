@@ -18,12 +18,12 @@ const USAGE: &str = "usage:
         (as File > Export with Reset to xfig defaults), the figure's own LaTeX
         preamble, TeX from the PATH (--tex names a program). Flags set a panel row:
           --border N (points; pixels for bitmaps)   --background NAME|N|none|#rrggbb
-          --grid MINOR[:MAJOR] (1/4, 10, None)      --preview none|ascii|color|mono
+          --grid MINOR[:MAJOR] (1/4, 10, None)
           --page-mode | --no-page-mode              --offset X,Y (each in, cm or fig)
           --overlap | --no-overlap                  --dpi N   --smoothing none|some|more
-          --quality N   --transparent NAME|N|none|background|#rrggbb
+          --quality N
           --embed | --no-embed   --latex | --no-latex (typeset LaTeX texts with TeX)
-          --hpgl-font, --hpgl-pcl (and --no-...)    --asy-splines guide|hobby|exact
+          --asy-splines guide|hobby|exact
         formats LANG lists the flags a language takes. --option passes one of
         fig2dev's options by name or letter (g=lightblue, N=true, Z=4w);
         --margin FIGUNITS adds a margin in Fig units
@@ -94,7 +94,6 @@ const PANEL_FLAGS: &[(&str, bool)] = &[
     ("--border", true),
     ("--background", true),
     ("--grid", true),
-    ("--preview", true),
     ("--page-mode", false),
     ("--no-page-mode", false),
     ("--offset", true),
@@ -103,15 +102,10 @@ const PANEL_FLAGS: &[(&str, bool)] = &[
     ("--dpi", true),
     ("--smoothing", true),
     ("--quality", true),
-    ("--transparent", true),
     ("--embed", false),
     ("--no-embed", false),
     ("--latex", false),
     ("--no-latex", false),
-    ("--hpgl-font", false),
-    ("--no-hpgl-font", false),
-    ("--hpgl-pcl", false),
-    ("--no-hpgl-pcl", false),
     ("--asy-splines", true),
 ];
 
@@ -205,13 +199,6 @@ fn panel_overrides(args: &[String]) -> Result<(JsonMap, JsonMap), String> {
                 set("grid_minor", json!(none(minor)));
                 set("grid_major", json!(none(major)));
             }
-            "--preview" => {
-                let n = ["none", "ascii", "color", "mono"]
-                    .iter()
-                    .position(|p| p.eq_ignore_ascii_case(v))
-                    .ok_or_else(|| format!("--preview needs none, ascii, color or mono, not {v:?}"))?;
-                set("preview", json!(n));
-            }
             "--page-mode" | "--no-page-mode" => set("pdf_page_mode", json!(flag == "--page-mode")),
             "--offset" => {
                 let (x, y) = v
@@ -235,20 +222,8 @@ fn panel_overrides(args: &[String]) -> Result<(JsonMap, JsonMap), String> {
                 set("smoothing", json!(n));
             }
             "--quality" => set("quality", json!(number(flag, v)?.round().clamp(1.0, 100.0) as u32)),
-            "--transparent" if v.eq_ignore_ascii_case("none") => {
-                set("transparent", json!(rustfig_engine::export_panel::TRANSP_NONE))
-            }
-            "--transparent" if v.eq_ignore_ascii_case("background") => {
-                set("transparent", json!(rustfig_engine::export_panel::TRANSP_BACKGROUND))
-            }
-            "--transparent" if v.starts_with('#') => {
-                direct.insert("options".into(), json!({ "t": v }));
-            }
-            "--transparent" => set("transparent", json!(color_number(flag, v)?)),
             "--embed" | "--no-embed" => set("embed", json!(flag == "--embed")),
             "--latex" | "--no-latex" => set("typeset_latex", json!(flag == "--latex")),
-            "--hpgl-font" | "--no-hpgl-font" => set("hpgl_font", json!(flag == "--hpgl-font")),
-            "--hpgl-pcl" | "--no-hpgl-pcl" => set("hpgl_pcl", json!(flag == "--hpgl-pcl")),
             "--asy-splines" => {
                 if !rustfig_engine::export_panel::ASY_SPLINES.contains(&v) {
                     return Err(format!("--asy-splines needs guide, hobby or exact, not {v:?}"));
@@ -273,16 +248,13 @@ fn panel_flags_for(id: &str) -> Vec<&'static str> {
     add(r.border, &["--border"]);
     add(r.background, &["--background"]);
     add(r.grid, &["--grid"]);
-    add(r.preview, &["--preview"]);
     add(r.pdf_page_mode, &["--page-mode"]);
-    add(id == "ps" || r.pdf_page_mode, &["--offset"]);
+    add(r.pdf_page_mode, &["--offset"]);
     add(r.multiple, &["--overlap"]);
     add(r.bitmap, &["--dpi", "--smoothing"]);
     add(r.quality, &["--quality"]);
-    add(r.transparent, &["--transparent"]);
     add(r.embed, &["--embed"]);
     add(r.typeset_latex, &["--latex"]);
-    add(r.hpgl, &["--hpgl-font", "--hpgl-pcl"]);
     add(r.asy, &["--asy-splines"]);
     v
 }
@@ -769,15 +741,13 @@ mod tests {
 
     #[test]
     fn formats_lists_only_effective_options() {
-        let eps = shown("eps");
-        assert!(eps.contains(&"border".to_string()), "{eps:?}");
+        let pdf = shown("pdf");
+        assert!(pdf.contains(&"border".to_string()), "{pdf:?}");
         assert!(
-            eps.contains(&"grid".to_string()) && !shown("svg").contains(&"grid".to_string()),
-            "{eps:?}"
+            pdf.contains(&"grid".to_string()) && !shown("svg").contains(&"grid".to_string()),
+            "{pdf:?}"
         );
-        for k in ["center", "page_mode", "paper_size", "quality"] {
-            assert!(!eps.contains(&k.to_string()), "eps lists {k}: {eps:?}");
-        }
+        assert!(!pdf.contains(&"quality".to_string()), "pdf lists quality: {pdf:?}");
         let png = shown("png");
         assert!(png.contains(&"smoothing".to_string()), "{png:?}");
         assert!(!png.contains(&"quality".to_string()), "-q is JPEG only: {png:?}");

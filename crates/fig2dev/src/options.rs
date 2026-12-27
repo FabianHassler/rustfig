@@ -117,19 +117,13 @@ use Arg::{Color, Depths, Flag, Font, Number, Size, Text};
 use Support::Ported;
 
 const ALL: &[&str] = &[];
-/// The PostScript driver's languages.
-const PS: &[&str] = &["ps", "eps", "pdf", "pspdf"];
+/// genps's languages (PDF, and the graphics half of pdftex).
+const PS: &[&str] = &["pdf"];
 /// Options of genps that also reach the bitmaps (genbitmaps runs genps).
-const PS_AND_BITMAPS: &[&str] = &[
-    "ps", "eps", "pdf", "pspdf", "gif", "jpeg", "pcx", "png", "ppm", "sld", "tiff", "xbm", "xpm",
-];
-/// Options only for whole pages (PostScript, or PDF in page mode).
-const PAGE: &[&str] = &["ps", "pdf"];
-/// EPS options (a PDF is converted from EPS unless in page mode).
-const EPS: &[&str] = &["eps", "pdf", "pspdf"];
-/// Previews: PostScript and EPS, not PDF.
-const PREVIEW: &[&str] = &["ps", "eps", "pspdf"];
-const BITMAPS: &[&str] = &["gif", "jpeg", "pcx", "png", "ppm", "sld", "tiff", "xbm", "xpm"];
+const PS_AND_BITMAPS: &[&str] = &["pdf", "jpeg", "png", "tiff"];
+/// Options only for whole pages (PDF in page mode).
+const PAGE: &[&str] = &["pdf"];
+const BITMAPS: &[&str] = &["jpeg", "png", "tiff"];
 
 /// fig2dev's options, as its sources accept them (`get_args` in
 /// fig2dev.c, `gen_ps_eps_option` in genps.c, `genpdf_option`,
@@ -155,12 +149,6 @@ pub const OPTIONS: &[OptionSpec] = &[
     opt("correct_font_size", 'F', Flag, PS_AND_BITMAPS, "use correct font sizes (points instead of 1/80 inch); xfig sets it, so it is on unless false", Ported),
     opt("title", 'n', Text, PS, "set title part of PostScript output to name", Ported),
     opt("font", 'f', Font, PS, "set default font", Ported),
-    opt_for("ascii_preview", 'A', Flag, PS, PREVIEW, "add ASCII preview (produce EPSI file; not for PDF output)", Ported),
-    opt_for("color_tiff_preview", 'C', Text, PS, PREVIEW, "add color TIFF preview (for Microsoft apps; not for PDF output)", Ported),
-    opt_for("tiff_preview", 'T', Flag, PS, PREVIEW, "add monochrome TIFF preview (for Microsoft apps; not for PDF)", Ported),
-    opt("composite_fonts", 'j', Flag, PS, "enable composite fonts for japanese or korean text", Ported),
-    opt_for("bbox", 'B', Text, PS, EPS, "force width, height and origin in absolute coordinates (\"Wx [Wy X0 Y0]\")", Ported),
-    opt_for("relative_bbox", 'R', Text, PS, EPS, "force width, height and origin in relative coordinates (\"Wx [Wy X0 Y0]\")", Ported),
     opt_for("center", 'c', Flag, PS, PAGE, "center figure on page", Ported),
     opt_for("edge", 'e', Flag, PS, PAGE, "put figure at left page edge", Ported),
     opt_for("landscape", 'l', Text, PS, PAGE, "force landscape mode (takes an argument it ignores)", Ported),
@@ -172,14 +160,13 @@ pub const OPTIONS: &[OptionSpec] = &[
     opt_for("y_offset", 'y', Number, PS, PAGE, "shift figure vertically by offset points", Ported),
     opt_for("paper_size", 'z', Text, PS, PAGE, "set the paper size (Letter, A4, ...)", Ported),
     opt_for("page_mode", 'P', Flag, PS, &["pdf"], "generate a full page instead of a figure-sized one", Ported),
-    opt_for("pdf_version", 'Y', Number, PS, &["pdf", "pspdf"], "set the PDF minor version (1-7)", Ported),
+    opt_for("pdf_version", 'Y', Number, PS, &["pdf"], "set the PDF minor version (1-7)", Ported),
     // SVG (gensvg_option).
     opt("paper_size", 'z', Text, &["svg"], "set the paper size (Letter, A4, ...)", Ported),
-    // Bitmaps (genbitmaps_option): -q and -t are accepted by every bitmap
-    // language, with a warning outside JPEG and GIF.
+    // Bitmaps (genbitmaps_option): -q is accepted by every bitmap
+    // language, with a warning outside JPEG.
     opt("smoothing", 'S', Number, BITMAPS, "specify smoothing factor (1 = none, 2 = some, 4 = more)", Ported),
     opt_for("quality", 'q', Number, BITMAPS, &["jpeg"], "specify image quality factor (1-100)", Ported),
-    opt_for("transparent", 't', Color, BITMAPS, &["gif"], "specify GIF transparent color in hexadecimal (e.g. #ff0000=red)", Ported),
 ];
 
 /// The options `lang` takes, in fig2dev's order.
@@ -327,20 +314,6 @@ pub struct DriverOptions {
     pub smoothing: Option<u32>,
     /// JPEG quality, 1 to 100 (`-q`; fig2dev's default is 75).
     pub quality: Option<u8>,
-    /// The GIF transparent color (`-t`); without it, the figure's own.
-    pub transparent: Option<Rgb>,
-    /// `-A`: an ASCII (EPSI) preview.
-    pub ascii_preview: bool,
-    /// `-T` (false) or `-C` (true, the last of them): a TIFF preview in a
-    /// DOS EPS header, monochrome or color.
-    pub tiff_preview: Option<bool>,
-    /// `-B` or `-R` (the last of them): the bounding box text, and whether
-    /// `-B` was given at any time (it makes the coordinates absolute, and
-    /// `-R` after it does not undo that, as in `genps.c`).
-    pub bbox: Option<String>,
-    pub bbox_absolute: bool,
-    /// `-j`: composite fonts for Japanese and Korean text (PostScript, EPS).
-    pub composite_fonts: bool,
 }
 
 impl Default for DriverOptions {
@@ -359,12 +332,6 @@ impl Default for DriverOptions {
             font: None,
             smoothing: None,
             quality: None,
-            transparent: None,
-            ascii_preview: false,
-            tiff_preview: None,
-            bbox: None,
-            bbox_absolute: false,
-            composite_fonts: false,
         }
     }
 }
@@ -461,25 +428,8 @@ pub fn parse_options(lang: &Language, items: &[(&str, OptionValue<'_>)]) -> Resu
                 let v = number(-1.0e9, 1.0e9)?;
                 o.quality = Some(v.round().clamp(1.0, 100.0) as u8);
             }
-            "transparent" => {
-                let t = text()?;
-                o.transparent = Some(x_color(t).ok_or_else(|| format!("can't parse color {t:?}"))?);
-            }
             // The spacings are fig2dev's globals (`Ctx`), drawn by the driver.
             "grid" => {}
-            "ascii_preview" => o.ascii_preview = flag()?,
-            "composite_fonts" => o.composite_fonts = flag()?,
-            "tiff_preview" => {
-                if flag()? {
-                    o.tiff_preview = Some(false);
-                }
-            }
-            // `-C` takes an argument it ignores.
-            "color_tiff_preview" => o.tiff_preview = Some(true),
-            "bbox" | "relative_bbox" => {
-                o.bbox = Some(text()?.to_string());
-                o.bbox_absolute |= key == "bbox";
-            }
             // The page options are the driver's (`SceneDriver::page_option`).
             "center" | "edge" | "landscape" | "portrait" | "multi_page" | "single_page" | "overlap" | "x_offset"
             | "y_offset" | "paper_size" | "page_mode" | "pdf_version" => {}
@@ -558,7 +508,7 @@ mod tests {
     #[test]
     fn options_parse_by_key_or_letter() {
         let o = parse(
-            "eps",
+            "pdf",
             &[
                 ("border", OptionValue::Number(10.0)),
                 ("-g", OptionValue::Text("light blue")),
@@ -580,15 +530,15 @@ mod tests {
     #[test]
     fn bad_options_are_errors() {
         let err = |lang: &str, k: &str, v: OptionValue<'_>| parse(lang, &[(k, v)]).unwrap_err();
-        assert!(err("eps", "bogus", OptionValue::Bool(true)).contains("no option"));
+        assert!(err("pdf", "bogus", OptionValue::Bool(true)).contains("no option"));
         assert!(err("svg", "border", OptionValue::Number(1.0)).contains("no option"));
-        assert!(err("eps", "bbox", OptionValue::Bool(true)).contains("text"));
-        assert!(err("eps", "border", OptionValue::Number(-1.0e9)).contains("number"));
-        assert!(err("eps", "border", OptionValue::Number(f64::NAN)).contains("number"));
-        assert!(err("eps", "grayscale", OptionValue::Number(1.0)).contains("true or false"));
-        assert!(err("eps", "background", OptionValue::Text("nosuch")).contains("color"));
-        assert!(err("eps", "font", OptionValue::Text("Comic Sans")).contains("PostScript"));
-        assert!(err("eps", "title", OptionValue::Text("a\nb")).contains("one line"));
+        assert!(err("pdf", "title", OptionValue::Bool(true)).contains("text"));
+        assert!(err("pdf", "border", OptionValue::Number(-1.0e9)).contains("number"));
+        assert!(err("pdf", "border", OptionValue::Number(f64::NAN)).contains("number"));
+        assert!(err("pdf", "grayscale", OptionValue::Number(1.0)).contains("true or false"));
+        assert!(err("pdf", "background", OptionValue::Text("nosuch")).contains("color"));
+        assert!(err("pdf", "font", OptionValue::Text("Comic Sans")).contains("PostScript"));
+        assert!(err("pdf", "title", OptionValue::Text("a\nb")).contains("one line"));
         let both = parse(
             "pdf",
             &[

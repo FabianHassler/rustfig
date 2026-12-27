@@ -721,7 +721,7 @@ fn export_dialog_embed_checkbox_makes_an_editable_pdf() {
 fn export_dialog_lists_xfigs_languages() {
     let dir = std::env::temp_dir().join(format!("rustfig-ui-export-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let out = dir.join("figure.box").to_string_lossy().into_owned();
+    let out = dir.join("figure.tikz").to_string_lossy().into_owned();
     let mut a = app();
     a.file_dialogs = Box::new(ScriptedDialogs::new([Some(out.clone())]));
     a.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 1200, "height": 600}));
@@ -730,15 +730,15 @@ fn export_dialog_lists_xfigs_languages() {
     h.run_steps(2);
     h.get_by_label("PDF (Portable Document Format)").click();
     h.run_steps(2);
-    // Languages not ported yet are listed but grayed out.
-    h.get_by_label("TeX/LaTeX + tikz macros");
-    h.get_by_label("LaTeX box (figure boundary)").click();
+    // Retired languages are not listed.
+    assert_eq!(h.query_all_by_label("LaTeX box (figure boundary)").count(), 0);
+    h.get_by_label("TeX/LaTeX + tikz macros").click();
     h.run_steps(2);
     h.get_by_label("Export…").click();
     h.run_steps(2);
     wait_export(&mut h);
     let text = std::fs::read_to_string(&out).unwrap();
-    assert!(text.starts_with("\\makebox["), "{text}");
+    assert!(text.contains("\\tikzpicture["), "{text}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

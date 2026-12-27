@@ -72,11 +72,7 @@ fn c_outputs_only_show_the_comments() {
         ("tikz", &[][..]),
         ("pict2e", &[][..]),
         ("pstricks", &[][..]),
-        ("latex", &[][..]),
-        ("pstex_t", &[][..]),
         ("pdftex_t", &[][..]),
-        ("epic", &[][..]),
-        ("eepic", &[][..]),
         ("mp", &[][..]),
     ] {
         let with = out(lang, true, opts);

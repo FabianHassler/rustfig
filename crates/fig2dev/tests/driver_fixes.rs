@@ -16,129 +16,6 @@ fn conv(lang: &str, hdr: &str, body: &str, opts: &[(char, Option<&str>)]) -> (St
     (out, msgs)
 }
 
-// ---- 1. tk / ptk -------------------------------------------------------
-
-/// Splines of a Fig 3.1 file: an open, a closed and an interpolated one, with color 4 (red).
-const SPLINES31: &str = "0 32 #336699
-3 0 0 1 4 7 50 0 -1 0.000 0 0 0 4
-\t 600 600 1200 1200 1800 600 2400 1200
-3 1 0 1 4 32 50 0 20 0.000 0 0 0 4
-\t 600 2600 1200 3200 1800 2600 2400 3200
-3 0 0 2 1 7 50 0 -1 0.000 0 1 1 4
-\t1 1 1.00 60.00 120.00
-\t1 1 1.00 60.00 120.00
-\t 3600 4600 4200 5200 4800 4600 5400 5200
-";
-
-#[test]
-fn tk_control_splines_are_valid_tcl() {
-    let (out, _) = conv("tk", HDR31, SPLINES31, &[]);
-    let out = out.replace(" \\\n  ", " ");
-    assert!(!out.contains(";\n"), "a `;` ends the canvas command:\n{out}");
-    let cmds: Vec<&str> = out
-        .split("$xfigCanvas ")
-        .filter(|c| c.trim_start().starts_with("create"))
-        .collect();
-    assert_eq!(cmds.len(), 3, "{out}");
-    for c in &cmds {
-        // every coordinate has a unit
-        let words: Vec<&str> = c
-            .split_whitespace()
-            .skip(2)
-            .take_while(|w| !w.starts_with('-'))
-            .collect();
-        assert!(words.iter().all(|w| w.ends_with('i')), "{c}");
-        assert!(!c.contains("-width 15"), "{c}");
-        assert!(!c.contains("#000004"), "color numbers are not colors: {c}");
-    }
-    // red pen
-    assert!(cmds[0].contains("-fill #ff0000"), "{}", cmds[0]);
-    // the open spline starts at its first point, ends at its last
-    let flat = cmds[0];
-    assert!(flat.contains("create line 0.450000i 0.450000i"), "{flat}");
-    assert!(flat.contains("1.800000i 0.900000i -fill"), "{flat}");
-    // closed with fill: user color #336699, outline red, a full fill has no stipple
-    assert!(
-        cmds[1].contains("-fill #336699") && cmds[1].contains("-outline #ff0000"),
-        "{}",
-        cmds[1]
-    );
-    assert!(!cmds[1].contains("-stipple"), "{}", cmds[1]);
-    assert!(cmds[2].contains("-arrow both"), "{}", cmds[2]);
-}
-
-#[test]
-fn ptk_control_splines_are_valid_perl() {
-    let (out, _) = conv("ptk", HDR31, SPLINES31, &[]);
-    let body = out[out.find("$c->create").unwrap()..].replace("\n    ", " ");
-    let body = &body;
-    let stmts: Vec<&str> = body.split(";\n").collect();
-    // three statements, each closed with `);`
-    assert_eq!(body.matches("$c->create").count(), 3, "{body}");
-    for s in stmts.iter().filter(|s| s.contains("$c->create")) {
-        assert!(s.trim_end().ends_with(')'), "statement not closed: {s}");
-        assert!(!s.contains(",)") && !s.contains(", )"), "trailing comma: {s}");
-        assert!(!s.contains("qw/0."), "start point without unit: {s}");
-        assert!(
-            !s.contains("=> last") && !s.contains("=> first") && !s.contains("=> both"),
-            "bareword: {s}"
-        );
-        assert!(!s.contains("#000004"), "{s}");
-    }
-    assert!(body.contains("-fill => '#ff0000'"), "{body}");
-}
-
-#[test]
-fn tk_picture_names_are_quoted() {
-    use fig2dev::util::textconvert::byte_view;
-    let _ = byte_view;
-    let dir = std::env::temp_dir().join(format!("fig2dev_tkpic_{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let gif = dir.join("a b{c}$x.gif");
-    std::fs::write(&gif, b"GIF89a\x01\0\x01\0\0\0\0;").unwrap();
-    let plain = dir.join("pic.gif");
-    std::fs::write(&plain, b"GIF89a\x01\0\x01\0\0\0\0;").unwrap();
-    let body = |p: &std::path::Path| {
-        format!(
-            "2 5 0 1 0 -1 50 -1 -1 0.000 0 0 -1 0 0 5\n\t0 {}\n\t 0 0 600 0 600 600 0 600 0 0\n",
-            p.display()
-        )
-    };
-    let (t, _) = conv("tk", HDR32, &body(&gif), &[]);
-    let (pt, _) = conv("ptk", HDR32, &body(&gif), &[]);
-    let (t2, _) = conv("tk", HDR32, &body(&plain), &[]);
-    let _ = std::fs::remove_dir_all(&dir);
-    let name = gif.display().to_string();
-    // Tcl in double quotes escapes \ $ { }; Perl in single quotes doubles \
-    // (Windows paths have backslashes).
-    let tcl = |s: &str| {
-        s.replace('\\', "\\\\")
-            .replace('$', "\\$")
-            .replace('{', "\\{")
-            .replace('}', "\\}")
-    };
-    assert!(!t.contains(&format!("-file {name}")), "unquoted:\n{t}");
-    assert!(t.contains(&format!("-file \"{}\"", tcl(&name))), "{t}");
-    assert!(
-        pt.contains(&format!("-file => '{}'", name.replace('\\', "\\\\"))),
-        "{pt}"
-    );
-    // the image name is a plain word
-    let l = t.lines().find(|l| l.starts_with("image create photo ")).unwrap();
-    let n = l.split_whitespace().nth(3).unwrap();
-    assert!(
-        n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '/'),
-        "{l}"
-    );
-    // an ordinary name is written as before
-    let name2 = plain.display().to_string();
-    if name2.contains('\\') {
-        assert!(t2.contains(&format!("-file \"{}\"\n", tcl(&name2))), "{t2}");
-    } else {
-        assert!(t2.contains(&format!("-file {name2}\n")), "{t2}");
-    }
-}
-
 // ---- 2. pstricks -------------------------------------------------------
 
 fn bezier_points(out: &str) -> Vec<Vec<f64>> {
@@ -206,39 +83,6 @@ fn font_option_with_a_postscript_name_selects_its_usefont() {
     }
 }
 
-// ---- 4. epic -R ---------------------------------------------------------
-
-#[test]
-fn epic_rotated_text_has_balanced_braces() {
-    // texts at 0 and 45 degrees
-    let body = "4 0 0 50 -1 0 12 0.7854 4 135 600 600 600 turned\\001\n4 0 0 50 -1 0 12 0.0000 4 135 600 600 1200 plain\\001\n";
-    for lang in ["epic", "eepic"] {
-        let (out, _) = conv(lang, HDR32, body, &[('R', None)]);
-        assert!(out.contains("\\rotatebox"), "{lang}: {out}");
-        for l in out.lines().filter(|l| l.starts_with("\\put(") && l.contains("turned")) {
-            let open = l.matches('{').count();
-            let close = l.matches('}').count();
-            assert_eq!(open, close, "{lang}: unbalanced: {l}");
-        }
-    }
-}
-
-// ---- 5. latex: dotted and dashed lines with a style value of 0 ----------
-
-#[test]
-fn latex_dotted_and_dashed_with_style_value_zero() {
-    for st in [1, 2] {
-        let body = format!(
-            "2 1 {st} 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 2\n\t 600 600 3000 600\n2 2 {st} 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 5\n\t 600 1200 3000 1200 3000 2000 600 2000 600 1200\n"
-        );
-        let (out, _) = conv("latex", HDR32, &body, &[]);
-        assert!(!out.contains("-2147483648"), "style {st}:\n{out}");
-        assert!(!out.contains("{0}{\\line"), "style {st}:\n{out}");
-        assert!(!out.contains("\\dashbox{0}"), "style {st}:\n{out}");
-        assert!(out.contains("put("), "{out}");
-    }
-}
-
 // ---- 6. splines with huge coordinates -----------------------------------
 
 #[test]
@@ -247,18 +91,12 @@ fn flattened_splines_have_a_size_budget() {
     let body = "3 0 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 0 0 50000000 90000000 100000000 0 150000000 100000000\n\
                 3 2 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 0 0 50000000 90000000 100000000 0 150000000 100000000\n\
                 \t0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
-    for lang in ["epic", "tpic", "pictex", "pic"] {
+    // (dxf flattens splines without such a budget: 300 MB here, not yet capped.)
+    for lang in ["pict2e", "tikz", "pstricks", "mp", "asy"] {
         let (out, _) = conv(lang, HDR31, body, &[]);
         assert!(out.len() < 8 << 20, "{lang}: {} bytes", out.len());
-        assert!(out.len() > 1000, "{lang}: {} bytes", out.len());
+        assert!(out.len() > 100, "{lang}: {} bytes", out.len());
     }
-}
-
-#[test]
-fn epic_negative_magnification_stops() {
-    let body = "3 0 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 600 600 1800 1800 3000 600 4200 2400\n";
-    let (out, _) = conv("epic", HDR31, body, &[('m', Some("-1"))]);
-    assert!(out.len() < 1 << 20);
 }
 
 // ---- 7. MetaPost --------------------------------------------------------

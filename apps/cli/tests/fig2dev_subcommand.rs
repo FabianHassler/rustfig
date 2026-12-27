@@ -22,11 +22,11 @@ fn subcommand_matches_in_process_fig2dev() {
     let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/engine/tests/fixtures");
     let boxes = fx.join("boxes.fig").to_string_lossy().into_owned();
     let cases: Vec<Vec<&str>> = vec![
-        vec!["-L", "eps", &boxes],
+        vec!["-L", "pdf", &boxes],
         vec!["-L", "svg", &boxes],
         vec!["-h"],
         vec!["-V"],
-        vec!["-L", "eps", "/nonexistent/missing.fig"],
+        vec!["-L", "pdf", "/nonexistent/missing.fig"],
         vec!["--bogus"],
     ];
     std::env::set_var("SOURCE_DATE_EPOCH", EPOCH);

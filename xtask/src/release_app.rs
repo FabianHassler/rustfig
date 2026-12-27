@@ -323,23 +323,11 @@ pub fn step(root: &Path, out: &Path, app: &Path) -> Result<(bool, String), Strin
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default()
             ));
-            // The shape language takes only figures whose comments are shape specifications
-            // (fig2dev's rule, C's too): it gets the fixture made for it.
-            if id == "shape" {
-                r.result(run(
-                    &mut rf,
-                    "file.open",
-                    json!({"path": root.join("xtask/fixtures/shape.fig")}),
-                ));
-            }
             let res = run(
                 &mut rf,
                 "file.export",
                 json!({"path": p, "format": id, "typeset_latex": typeset}),
             );
-            if id == "shape" {
-                r.result(run(&mut rf, "file.open", json!({"path": work.join("saved.fig")})));
-            }
             match res {
                 Err(e) => r.bad.push(format!("export {id} (typeset {typeset}): {e}")),
                 Ok(_) => {

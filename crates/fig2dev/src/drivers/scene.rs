@@ -1,7 +1,6 @@
-//! The languages RustFig's own writers produce from the scene: EPS, PostScript
-//! pages (`ps`, and PDF in page mode), PDF, SVG, the LaTeX box,
-//! the graphics halves of `pstex` and `pdftex`, PNG and fig2dev's bitmap
-//! languages (`genbitmaps.c`, without ghostscript).
+//! The languages RustFig's own writers produce from the scene: PDF (also in
+//! page mode), SVG, the graphics half of `pdftex`, and the bitmaps PNG, JPEG
+//! and TIFF (`genbitmaps.c`, without ghostscript).
 //!
 //! Options are taken as fig2dev's drivers take them (`genps_option`,
 //! `genbitmaps_option`, `gensvg_option`, `genbox_option`), with the table
@@ -18,12 +17,10 @@ use crate::gendev::strtol;
 use crate::languages::{language, Language};
 use crate::object::{Arc, Compound, Ellipse, Line, Spline, Text};
 use crate::options::{option_spec, parse_options, Arg, DriverOptions, OptionValue, Support};
-use crate::scene::build::{file_scale, transparent_color, Builder, TextOptions};
-use crate::scene::composite;
+use crate::scene::build::{file_scale, Builder, TextOptions};
 use crate::scene::grid::{grid_prims, GridSpec};
 use crate::scene::output::{write_with_notes, Meta};
 use crate::scene::page::paper;
-use crate::scene::preview::{PreviewKind, UserBox};
 use crate::scene::{ExportFormat, Page, PageInput, PageLayout, Rgba};
 use crate::util::creationdate::creation_time;
 use crate::{Ctx, Driver, Out};
@@ -32,29 +29,18 @@ use figbase::geom::{Point, Rect};
 
 /// The languages this driver writes, with their format.
 const LANGUAGES: &[(&str, ExportFormat)] = &[
-    ("box", ExportFormat::LatexBox),
-    ("eps", ExportFormat::Eps),
-    ("gif", ExportFormat::Gif),
     ("jpeg", ExportFormat::Jpeg),
-    ("pcx", ExportFormat::Pcx),
     ("pdf", ExportFormat::Pdf),
-    // The graphics halves of the combined LaTeX languages (genpstex.c):
-    // EPS and PDF without special texts.
+    // The graphics half of the combined LaTeX language (genpstex.c): PDF
+    // without special texts.
     ("pdftex", ExportFormat::Pdf),
     ("png", ExportFormat::Png),
-    ("ppm", ExportFormat::Ppm),
-    // PostScript pages (genps with the page layout).
-    ("ps", ExportFormat::Eps),
-    ("pstex", ExportFormat::Eps),
-    ("sld", ExportFormat::Sld),
     ("svg", ExportFormat::Svg),
     ("tiff", ExportFormat::Tiff),
-    ("xbm", ExportFormat::Xbm),
-    ("xpm", ExportFormat::Xpm),
 ];
 
 /// genbitmaps' languages: unknown options are warnings there.
-const BITMAP_LANGUAGES: &[&str] = &["gif", "jpeg", "pcx", "png", "ppm", "sld", "tiff", "xbm", "xpm"];
+const BITMAP_LANGUAGES: &[&str] = &["jpeg", "png", "tiff"];
 
 /// The driver for `lang`, if RustFig's writers produce it.
 pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
@@ -66,10 +52,8 @@ pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
         options: None,
         builder: None,
         comments: Vec::new(),
-        comments_raw: Vec::new(),
-        // genps: `ps` makes pages; `eps` and `pdf` start as EPS (`-P` or
-        // `-z` make a PDF's pages).
-        epsflag: lang != "ps",
+        // genps: `pdf` starts as one figure (`-P` or `-z` make pages).
+        epsflag: true,
         xoff: 0,
         yoff: 0,
         pdf_minor: 5,
@@ -83,19 +67,18 @@ pub fn writes(lang: &str) -> bool {
 }
 
 /// The name the driver uses in its messages (`Err_badarg`): genps speaks
-/// for ps, eps and pdf.
+/// for pdf.
 pub fn driver_name(lang: &str) -> &str {
     match lang {
-        "eps" | "pdf" | "pstex" | "pdftex" => "ps",
+        "pdf" | "pdftex" => "ps",
         other => other,
     }
 }
 
-/// The language whose options a language takes: pstex takes geneps's
-/// options, pdftex genpdf's (genpstex.c).
+/// The language whose options a language takes: pdftex takes genpdf's
+/// (genpstex.c).
 pub fn options_lang(lang: &str) -> &str {
     match lang {
-        "pstex" => "eps",
         "pdftex" => "pdf",
         other => other,
     }
@@ -118,10 +101,8 @@ pub struct SceneDriver {
     /// The options read when the figure starts.
     options: Option<DriverOptions>,
     builder: Option<Builder>,
-    /// The whole-figure comments (the LaTeX box writes them).
+    /// The whole-figure comments (SVG and PDF copy them).
     comments: Vec<String>,
-    /// The same, as read (the box copies the bytes).
-    comments_raw: Vec<Vec<u8>>,
     /// genps' `epsflag`: the page options are ignored while it is set.
     epsflag: bool,
     xoff: i32,
@@ -133,9 +114,9 @@ pub struct SceneDriver {
 }
 
 impl SceneDriver {
-    /// Whether the PostScript languages (not the bitmaps) are written.
+    /// Whether genps's languages (PDF; not SVG or the bitmaps) are written.
     fn is_ps_family(&self) -> bool {
-        matches!(self.lang, "ps" | "eps" | "pdf" | "pstex" | "pdftex")
+        matches!(self.lang, "pdf" | "pdftex")
     }
 
     /// `gen_ps_eps_option` and `genpdf_option`'s page options; true if
@@ -193,11 +174,7 @@ impl SceneDriver {
     }
 
     fn language(&self) -> Result<&'static Language, String> {
-        language(match options_lang(self.lang) {
-            "ps" => "eps",
-            l => l,
-        })
-        .ok_or_else(|| format!("fig2dev: no writer for {}", self.lang))
+        language(options_lang(self.lang)).ok_or_else(|| format!("fig2dev: no writer for {}", self.lang))
     }
 
     /// The options given so far, with fig2dev's defaults first: font sizes
@@ -259,34 +236,14 @@ impl Driver for SceneDriver {
             ctx.paperspec = true;
             return Ok(());
         }
-        // genbitmaps_option's `-t`: a specification too long for
-        // `gif_transparent[8]` is an error (the argument still has its
-        // leading space here, as in fig2dev's, so `#rrggbb` is too long);
-        // the message shows the (empty) buffer.
-        let too_long_transparent = || {
-            if c == 't' && arg.is_some_and(|a| a.len() >= 8) {
-                Err(
-                    "fig2dev: invalid color specification \n         specify gif transparent color in the form #rrggbb"
-                        .to_string(),
-                )
-            } else {
-                Ok(())
-            }
-        };
         if !spec.effective_for(lang) {
             // fig2dev accepts it here and does nothing; genbitmaps says so
-            // for -q and -t.
-            match c {
-                'q' => ctx.warn("-q option only allowed for jpeg quality; ignored"),
-                't' => {
-                    ctx.warn("-t option only allowed for GIF transparent color; ignored");
-                    too_long_transparent()?;
-                }
-                _ => {}
+            // for -q.
+            if c == 'q' {
+                ctx.warn("-q option only allowed for jpeg quality; ignored");
             }
             return Ok(());
         }
-        too_long_transparent()?;
         // `sscanf(optarg, "%d", ...)` for -b, -q and -S: the leading
         // integer; without one the setting stays as it was. -S must be
         // 0, 1, 2 or 4.
@@ -353,10 +310,6 @@ impl Driver for SceneDriver {
             paper(&ctx.papersize)?;
         }
         let o = self.parse()?;
-        // genps_start: one kind of preview.
-        if o.ascii_preview && o.tiff_preview.is_some() {
-            return Err("Only one type of preview allowed: -A or -T/-C".into());
-        }
         // Without -F, fig2dev reads font sizes as 1/80 inch (`PSFONTMAG`);
         // with it, metric figures keep their text's point size.
         let unit_fix = if ctx.metric { 80.0 / 76.2 } else { 1.0 };
@@ -367,11 +320,11 @@ impl Driver for SceneDriver {
                 72.0 / 80.0
             },
             font: o.font,
-            skip_special: matches!(self.lang, "pstex" | "pdftex"),
+            skip_special: self.lang == "pdftex",
             eps_preview: self.format.is_bitmap(),
             genps: !matches!(self.format, ExportFormat::Svg),
             link_pictures: matches!(self.format, ExportFormat::Svg),
-            ps_pictures: matches!(self.format, ExportFormat::Eps),
+            ps_pictures: false,
             eps_via_gs: matches!(self.format, ExportFormat::Pdf) || self.format.is_bitmap(),
         };
         let builder = Builder::new(ctx, text);
@@ -385,14 +338,13 @@ impl Driver for SceneDriver {
         self.builder = Some(builder);
         self.options = Some(o);
         self.comments = objects.comments.iter().map(|c| c.text.clone()).collect();
-        self.comments_raw = objects.comments.iter().map(|c| c.raw.clone()).collect();
         Ok(())
     }
 
-    /// `genps_grid` (the bitmaps, PostScript, PDF and pstex; not SVG or
-    /// the box): remembered, drawn first when the scene is written.
+    /// `genps_grid` (the bitmaps and PDF; not SVG): remembered, drawn first
+    /// when the scene is written.
     fn grid(&mut self, _ctx: &mut Ctx, _out: &mut Out, major: f32, minor: f32) -> Result<(), String> {
-        if !matches!(self.format, ExportFormat::Svg | ExportFormat::LatexBox) {
+        if !matches!(self.format, ExportFormat::Svg) {
             self.grid = Some((major, minor));
         }
         Ok(())
@@ -475,38 +427,35 @@ impl Driver for SceneDriver {
             scene.gray_pictures();
             bg = bg.map(Rgba::luminance_gray);
         }
-        let transparent = o.transparent.or_else(|| transparent_color(ctx));
         let bounds = raw.expand(border);
         // A negative border larger than half the figure leaves nothing: an
-        // error in every language (EPS and PDF made a page of 1 x 1 point
-        // without a word, the bitmaps said "image would be empty"; C writes
-        // a negative EPS box and ghostscript fails on PDF and the bitmaps).
+        // error in every language (PDF made a page of 1 x 1 point without a
+        // word, the bitmaps said "image would be empty"; C writes a negative
+        // EPS box and ghostscript fails on PDF and the bitmaps).
         if border < 0.0 && !raw.is_empty() && (bounds.max.x <= bounds.min.x || bounds.max.y <= bounds.min.y) {
             return Err(format!("the border -b {} leaves nothing of the figure", o.border));
         }
-        // PostScript pages, and PDF in page mode.
-        let layout =
-            if self.is_ps_family() && !self.epsflag && matches!(self.format, ExportFormat::Eps | ExportFormat::Pdf) {
-                let pt = 72.0 / 1200.0 * scale;
-                Some(PageLayout::compute(&PageInput {
-                    papersize: &ctx.papersize,
-                    landscape: ctx.landscape,
-                    center: ctx.center,
-                    multi_page: ctx.multi_page,
-                    overlap: ctx.overlap,
-                    xoff: self.xoff,
-                    yoff: self.yoff,
-                    fllx: bounds.min.x * pt,
-                    flly: bounds.min.y * pt,
-                    furx: bounds.max.x * pt,
-                    fury: bounds.max.y * pt,
-                })?)
-            } else {
-                None
-            };
-        let eps_page = layout.is_none();
+        // PDF in page mode.
+        let layout = if self.is_ps_family() && !self.epsflag {
+            let pt = 72.0 / 1200.0 * scale;
+            Some(PageLayout::compute(&PageInput {
+                papersize: &ctx.papersize,
+                landscape: ctx.landscape,
+                center: ctx.center,
+                multi_page: ctx.multi_page,
+                overlap: ctx.overlap,
+                xoff: self.xoff,
+                yoff: self.yoff,
+                fllx: bounds.min.x * pt,
+                flly: bounds.min.y * pt,
+                furx: bounds.max.x * pt,
+                fury: bounds.max.y * pt,
+            })?)
+        } else {
+            None
+        };
         if let Some((major, minor)) = self.grid {
-            // genps_grid: EPS (and the bitmaps) grid the figure's box, pages
+            // genps_grid: a figure (and the bitmaps) grid the figure's box, pages
             // the page's size, from the figure's origin.
             let k = file_scale(ctx);
             let ppi = if ctx.ppi.is_finite() && ctx.ppi > 0.0 {
@@ -562,24 +511,8 @@ impl Driver for SceneDriver {
             None
         };
         // genps_start and gensvg_start ask for the date (the bitmaps don't).
-        let date = if matches!(self.format, ExportFormat::Eps | ExportFormat::Pdf | ExportFormat::Svg) {
+        let date = if matches!(self.format, ExportFormat::Pdf | ExportFormat::Svg) {
             creation_time(ctx)
-        } else {
-            None
-        };
-        // -j (genps): the prologue of the locale, if a text needs it.
-        let composite = if o.composite_fonts
-            && matches!(self.format, ExportFormat::Eps)
-            && self.is_ps_family()
-            && !matches!(self.lang, "pdf" | "pspdf")
-            && crate::scene::eps::needs_cmap(&scene)
-        {
-            let locale = composite::locale_from_env(|k| std::env::var(k).ok());
-            let found = composite::for_locale(&locale, ctx.input_encoding.is_none());
-            if found.is_none() {
-                ctx.warn(format!("Unable to open postscript prologue file {locale}.ps"));
-            }
-            found
         } else {
             None
         };
@@ -601,40 +534,17 @@ impl Driver for SceneDriver {
                     magnification: if ctx.metric { ctx.mag * 76.2 / 80.0 } else { ctx.mag },
                     mag: ctx.mag,
                     comments: &self.comments,
-                    composite,
                     clip: ctx.user_bounds.is_some(),
                 },
                 embedded_eps: &b.embedded_eps,
-                comments: &self.comments_raw,
                 // genbitmaps: ghostscript at 80 dpi times the magnification.
                 dpi: 80.0,
                 smoothing: o.smoothing,
                 quality: o.quality,
-                transparent,
                 layout,
                 pdf_minor: self.pdf_minor,
                 svg_paper,
-                bbox: o
-                    .bbox
-                    .as_deref()
-                    .filter(|_| eps_page && self.is_ps_family() && !matches!(self.lang, "pdf" | "pdftex"))
-                    .map(|spec| UserBox {
-                        spec,
-                        absolute: o.bbox_absolute,
-                    }),
-                preview: if matches!(self.format, ExportFormat::Eps) && self.is_ps_family() {
-                    match (o.ascii_preview, o.tiff_preview) {
-                        (true, _) => Some(PreviewKind::Ascii),
-                        (_, Some(false)) => Some(PreviewKind::TiffMono),
-                        (_, Some(true)) => Some(PreviewKind::TiffColor),
-                        _ => None,
-                    }
-                } else {
-                    None
-                },
-                metric: ctx.metric,
                 opaque: true,
-                border_pt: o.border as i32,
             },
         )
         .map_err(|e| format!("fig2dev: {e}"))?;

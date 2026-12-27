@@ -135,9 +135,6 @@ fn tiff_alpha_blends_in_bitmaps_and_pdf() {
         assert!(close(column(&png, 0, 4), [255, 255, 255]));
         let pdf = run("pdf", &d, "a.tif");
         assert!(String::from_utf8_lossy(&pdf).contains("/SMask"));
-        // PostScript has no alpha: composited over white, no soft mask
-        let eps = run("eps", &d, "a.tif");
-        assert!(!String::from_utf8_lossy(&eps).contains("/SMask"));
     }
 }
 

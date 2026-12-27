@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! PDF and EPS files as picture objects: a PDF page stays a vector picture
-//! in PDF output (a Form XObject), becomes EPS in PostScript output (C's
-//! `pdftops`), is rendered in the bitmap languages; EPS files go through
+//! in PDF output (a Form XObject) and is rendered in the bitmap languages;
+//! EPS files go through
 //! ghostscript where it is installed. `rich.pdf` (text, a dashed curve, a
 //! sampled image, clips) and `shade.pdf` (an axial shading) were written for
 //! these tests with ghostscript's `pdfwrite` from `rich.eps` and a `shfill`
@@ -14,8 +14,7 @@
 //! `mesh.pdf` (a triangle mesh and a Coons patch mesh), `func.pdf` (a
 //! function-based shading), `alpha.pdf` (an image with a binary soft mask
 //! and a fill with opacity 0) and `cmyk.pdf` (CMYK fill and stroke) were
-//! written by hand (FD2); ghostscript draws each as it draws the EPS
-//! fig2dev makes of it.
+//! written by hand (FD2).
 
 use fig2dev::util::pdfpic::PdfPicture;
 use fig2dev::{convert, drivers, read::readfp_fig, Ctx};
@@ -76,92 +75,6 @@ fn pdf_picture_stays_a_vector_in_pdf_output() {
     assert!(px[3] > 0 && px[2] > 200, "{px:?}");
 }
 
-#[test]
-fn pdf_picture_in_postscript_is_converted_to_eps() {
-    let (ps, msgs) = run("eps", "rich.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    assert!(t.contains("%%BeginDocument: rich.pdf"));
-    assert!(t.contains("%%BoundingBox: 0 0 200 150"));
-    assert!(t.contains("curveto") && t.contains("setdash") && t.contains("colorimage"));
-}
-
-#[test]
-fn an_axial_shading_stays_a_vector_in_postscript() {
-    let (ps, msgs) = run("eps", "shade.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    assert!(t.contains("%%LanguageLevel: 3"));
-    assert!(t.contains("/ShadingType 2") && t.contains("shfill"));
-    assert!(!t.contains("colorimage"), "not drawn as an image");
-}
-
-#[test]
-fn radial_shadings_and_shading_patterns_stay_vectors_in_postscript() {
-    let (ps, msgs) = run("eps", "radial.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    // the `sh` operator (radial, with a stitched function and an
-    // extension) and a pattern fill (axial)
-    assert!(t.contains("/ShadingType 3") && t.contains("/Coords [100 75 0 100 75 70]"));
-    assert!(t.contains("/Extend [false true]"));
-    assert!(t.contains("/ShadingType 2") && t.contains("/Extend [true true]"));
-    assert_eq!(t.matches("shfill").count(), 2);
-    assert!(!t.contains("colorimage"));
-}
-
-#[test]
-fn transparency_still_makes_postscript_draw_the_page_as_an_image_with_a_message() {
-    let (ps, msgs) = run("eps", "trans.pdf", 0);
-    assert_eq!(msgs.len(), 1, "{msgs:?}");
-    assert!(msgs[0].contains("trans.pdf") && msgs[0].contains("image"));
-    assert!(text(&ps).contains("colorimage"));
-}
-
-#[test]
-fn tiling_patterns_stay_vectors_in_postscript() {
-    let (ps, msgs) = run("eps", "tiling.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    // the colored pattern as fill and as stroke, the uncolored one
-    assert_eq!(t.matches("makepattern setpattern").count(), 3);
-    assert!(t.contains("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 25 25] /XStep 25 /YStep 25"));
-    // the uncolored pattern's cell drawn in its color (0 0.6 0)
-    assert!(t.contains("0 0.6 0 setrgbcolor"));
-    // the cell's inline image is a string: a PaintProc can't read the file
-    assert!(t.contains("{<\nff8000"), "{t}");
-    assert!(!t.contains("%%LanguageLevel: 3"));
-}
-
-#[test]
-fn mesh_and_function_shadings_stay_vectors_in_postscript() {
-    let (ps, msgs) = run("eps", "mesh.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    assert!(t.contains("%%LanguageLevel: 3"));
-    assert!(t.contains("<< /ShadingType 4 /ColorSpace /DeviceRGB\n/DataSource ["));
-    assert!(t.contains("<< /ShadingType 6 /ColorSpace /DeviceRGB\n/DataSource ["));
-    assert_eq!(t.matches("shfill").count(), 2);
-    assert!(!t.contains("colorimage"));
-    let (ps, msgs) = run("eps", "func.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    assert!(t.contains("<< /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Matrix [180 0 0 130 10 10]"));
-    assert!(t.contains("/Size [64 64]") && t.contains("shfill"));
-}
-
-#[test]
-fn binary_alpha_is_a_masked_image_and_opacity_zero_draws_nothing_in_postscript() {
-    let (ps, msgs) = run("eps", "alpha.pdf", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    let t = text(&ps);
-    assert!(t.contains("<< /ImageType 3 /InterleaveType 1"));
-    assert!(t.contains("%%LanguageLevel: 3"));
-    // the red fill with opacity 0 is left out
-    assert!(!t.contains("1 0 0 setrgbcolor"));
-    assert!(!t.contains("colorimage"));
-}
-
 /// The decompressed streams of a PDF file, concatenated.
 fn inflated_streams(pdf: &[u8]) -> String {
     let mut out = String::new();
@@ -193,10 +106,6 @@ fn encrypted_pdfs_with_an_empty_user_password_are_read() {
     for file in ["enc.pdf", "enc-rc4.pdf"] {
         let data = std::fs::read(fixtures().join(file)).unwrap();
         assert!(PdfPicture::open(data).is_some(), "{file}");
-        let (ps, msgs) = run("eps", file, 0);
-        assert!(msgs.is_empty(), "{file}: {msgs:?}");
-        let t = text(&ps);
-        assert!(t.contains("curveto") && t.contains("setdash"), "{file}");
         let (pdf, msgs) = run("pdf", file, 0);
         assert!(msgs.is_empty(), "{file}: {msgs:?}");
         assert!(text(&pdf).contains("/Subtype /Form"), "{file}");
@@ -244,13 +153,6 @@ fn pdf_picture_is_drawn_in_bitmaps() {
 fn svg_still_links_the_file() {
     let (svg, _) = run("svg", "rich.pdf", 0);
     assert!(text(&svg).contains("<image xlink:href=\"file:rich.pdf\""));
-}
-
-#[test]
-fn eps_in_postscript_is_copied_as_before() {
-    let (ps, msgs) = run("eps", "rich.eps", 0);
-    assert!(msgs.is_empty(), "{msgs:?}");
-    assert!(text(&ps).contains("%%BeginDocument: rich.eps"));
 }
 
 #[test]

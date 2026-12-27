@@ -1,12 +1,13 @@
-//! fig2dev's `pstex_t` and `pdftex_t` drivers: the LaTeX half of the
-//! combined PostScript/LaTeX and PDF/LaTeX exports. They write a LaTeX
-//! `picture` that includes the graphics file (`-p file`, written by the
-//! `pstex` or `pdftex` language: the figure without its special texts) and
+//! fig2dev's `pdftex_t` driver: the LaTeX half of the combined PDF/LaTeX
+//! export. It writes a LaTeX `picture` that includes the graphics file
+//! (`-p file`, written by the `pdftex` language: the figure without its
+//! special texts) and
 //! puts the special (LaTeX) texts over it, as the `latex` driver sets
 //! texts. Every other object is left to the graphics file.
 //!
 //! fig2dev is built with `LATEX2E_GRAPHICS`, so the graphics are included
-//! with `\includegraphics`. The two languages are the same driver.
+//! with `\includegraphics`. (`pstex_t`, the same driver for PostScript, is
+//! retired with PostScript.)
 //
 // Ported from fig2dev dev/genpstex.c (xfig license, see LICENSE-xfig).
 
@@ -14,9 +15,9 @@ use crate::drivers::latex::Latex;
 use crate::object::{Arc, Compound, Ellipse, Line, Spline, Text};
 use crate::{fprintf, Ctx, Driver, Out};
 
-/// The driver for `lang` (`pstex_t` or `pdftex_t`).
+/// The driver for `lang` (`pdftex_t`).
 pub fn new(lang: &str) -> Option<Box<dyn Driver>> {
-    matches!(lang, "pstex_t" | "pdftex_t").then(|| Box::new(PsTexT::default()) as Box<dyn Driver>)
+    (lang == "pdftex_t").then(|| Box::new(PsTexT::default()) as Box<dyn Driver>)
 }
 
 /// `dev_pstex_t`, `dev_pdftex_t`.
@@ -109,30 +110,29 @@ mod tests {
 
     #[test]
     fn includes_the_graphics_and_only_special_text() {
-        for lang in ["pstex_t", "pdftex_t"] {
-            let s = run(lang, &[('p', Some("fig.pdf"))], FIG);
-            assert!(
-                s.starts_with("\\begin{picture}(0,0)%\n\\includegraphics{fig.pdf}%\n\\end{picture}%\n"),
-                "{s}"
-            );
-            assert!(s.contains("$x^2$"), "{s}");
-            assert!(!s.contains("plain"), "{s}");
-            assert!(!s.contains("\\put(0,0){\\line"), "lines are the graphics file's: {s}");
-            assert!(s.ends_with("\\end{picture}%\n"), "{s}");
-        }
-        let s = run("pstex_t", &[], FIG);
+        let s = run("pdftex_t", &[('p', Some("fig.pdf"))], FIG);
+        assert!(
+            s.starts_with("\\begin{picture}(0,0)%\n\\includegraphics{fig.pdf}%\n\\end{picture}%\n"),
+            "{s}"
+        );
+        assert!(s.contains("$x^2$"), "{s}");
+        assert!(!s.contains("plain"), "{s}");
+        assert!(!s.contains("\\put(0,0){\\line"), "lines are the graphics file's: {s}");
+        assert!(s.ends_with("\\end{picture}%\n"), "{s}");
+        let s = run("pdftex_t", &[], FIG);
         assert!(!s.contains("includegraphics"), "{s}");
     }
 
     #[test]
     fn other_options_go_to_latex() {
         let mut ctx = Ctx::default();
-        let mut d = new("pstex_t").unwrap();
+        let mut d = new("pdftex_t").unwrap();
         assert!(d.option(&mut ctx, 'v', None).is_ok());
         assert!(d
             .option(&mut ctx, 'q', None)
             .unwrap_err()
             .contains("unknown to latex driver"));
         assert!(new("pstex").is_none());
+        assert!(new("pstex_t").is_none(), "retired");
     }
 }

@@ -45,11 +45,8 @@ fn rows_follow_the_language() {
     h.get_by_label("Paper size");
     assert_eq!(count(&h, "GIF transparent color"), 0);
     assert_eq!(count(&h, "EPS/PS preview"), 0);
-    language(&mut h, "eps");
-    h.get_by_label("EPS/PS preview");
+    language(&mut h, "png");
     assert_eq!(count(&h, "Paper size"), 0);
-    language(&mut h, "gif");
-    h.get_by_label("GIF transparent color");
     h.get_by_label("Border (pixels)");
     h.get_by_label("Resolution");
     assert_eq!(count(&h, "Image quality"), 0);

@@ -9,7 +9,8 @@ use serde_json::json;
 use std::path::Path;
 
 /// Saved panel values that differ from the defaults, per language (convert
-/// must not see them), and a TeX program that does not exist.
+/// must not see them), and a TeX program that does not exist. The retired
+/// languages' sections (eps, ps, gif, ...) stay: old settings files have them.
 const SETTINGS: &str = r#"
 [rustfig]
 latex_program = "/nonexistent/tex"
@@ -99,18 +100,10 @@ fn convert_writes_what_the_export_panel_writes_with_its_defaults() {
         let input = fixtures.join(fixture);
         for (lang, ext) in [
             ("pdf", "pdf"),
-            ("eps", "eps"),
-            ("ps", "ps"),
             ("svg", "svg"),
             ("png", "png"),
             ("jpeg", "jpg"),
-            ("gif", "gif"),
             ("tiff", "tif"),
-            ("ppm", "ppm"),
-            ("pcx", "pcx"),
-            ("xbm", "xbm"),
-            ("xpm", "xpm"),
-            ("ibmgl", "hpl"),
             ("asy", "asy"),
         ] {
             let a = dir.join(format!("panel-{lang}.{ext}"));
@@ -162,6 +155,6 @@ fn convert_writes_what_the_export_panel_writes_with_its_defaults() {
     assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--tex".into(), "/nonexistent/tex".into()]).is_err());
     // Unknown flags and bad values are errors, not silently ignored.
     assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--dpl".into(), "3".into()]).is_err());
-    assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--preview".into(), "fancy".into()]).is_err());
+    assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--smoothing".into(), "fancy".into()]).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }

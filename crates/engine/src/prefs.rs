@@ -133,7 +133,7 @@ pub const RESOURCES: &[Resource] = &[
     r("correctfontsize", Bool, "false", "-correctfontsize", NoEffect),
     r("crosshair", Bool, "false", "-crosshair", Applied),
     r("encoding", Int, "1", "-encoding", Planned("D11")),
-    r("exportLanguage", Str, "eps", "-exportLanguage", Applied),
+    r("exportLanguage", Str, "pdf", "-exportLanguage", Applied),
     r("export_margin", Int, "0", "-export_margin", Applied),
     r("flipvisualhints", Bool, "false", "-flipvisualhints", Planned("E9")),
     r("flushleft", Bool, "false", "-flushleft, -center", Applied),

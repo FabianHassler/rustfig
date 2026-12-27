@@ -638,7 +638,7 @@ fn hostile_sizes_end_quickly() {
     fig.push_str("2 1 1 1 0 7 50 -1 -1 0.001 0 0 -1 1 0 2\n\t1 1 1.00 60.00 120.00\n\t 0 0 36000000 600\n");
     fig.push_str("2 3 0 1 0 7 50 -1 45 0.000 0 0 -1 0 0 4\n\t 0 0 36000000 0 36000000 36000000 0 36000000\n");
     let t = std::time::Instant::now();
-    for lang in ["eps", "pdf", "svg", "png", "pstex", "tikz"] {
+    for lang in ["pdf", "svg", "png", "pdftex", "tikz"] {
         let _ = run(&["-L", lang, "-m", "0.0001"], fig.as_bytes());
     }
     assert!(t.elapsed().as_secs() < 120, "{:?}", t.elapsed());
@@ -699,7 +699,7 @@ fn editing_reader_and_kept_splines_never_panic() {
                 let Ok(objects) = readfp_fig(&mut ctx, &s) else {
                     continue;
                 };
-                let lang = ["eps", "svg", "tikz", "pic"][round % 4];
+                let lang = ["pdf", "svg", "tikz", "pict2e"][round % 4];
                 let mut c = Ctx {
                     lang: lang.into(),
                     editing,

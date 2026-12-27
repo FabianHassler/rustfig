@@ -116,13 +116,13 @@ fn non_ascii_file_names_open_and_save() {
         hb.state_mut().run("app.open", json!({}));
         hb.run_steps(2);
         assert_eq!(hb.state().engine.doc().objects.len(), 1, "{name}");
-        // Export next to it (EPS: the name goes into the header).
-        let eps = format!("{path}.eps");
+        // Export next to it (PDF: the name goes into its title).
+        let pdf = format!("{path}.pdf");
         hb.state_mut()
             .engine
-            .execute("file.export", &json!({"path": eps, "format": "eps"}))
+            .execute("file.export", &json!({"path": pdf, "format": "pdf"}))
             .unwrap();
-        assert!(std::path::Path::new(&eps).is_file(), "{name}");
+        assert!(std::path::Path::new(&pdf).is_file(), "{name}");
     }
     let _ = std::fs::remove_dir_all(&base);
 }

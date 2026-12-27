@@ -3,10 +3,9 @@
 //! The previous tag's `rustfig-cli` is built once from `git archive` of the tag into
 //! `target/release-check/prev/<tag>` (source and target folder; kept for the next run).
 //!
-//! - Step 2, corpus sample: every figure of `plan/corpus-sample.txt` exported to EPS, PDF and PNG
+//! - Step 2, corpus sample: every figure of `plan/corpus-sample.txt` exported to PDF and PNG
 //!   by both builds (`rustfig-cli convert`, File > Export's defaults, built-in fonts). Outputs
-//!   that differ are drawn (PNG as is, PDF through `pdftoppm`, EPS through ghostscript's
-//!   `pdfwrite` and `pdftoppm`, 50 dpi) and scored: the RMSE of the colors over the box holding
+//!   that differ are drawn (PNG as is, PDF through `pdftoppm`, 50 dpi) and scored: the RMSE of the colors over the box holding
 //!   the ink of either picture (0–1; another page size scores 1). A figure above [`TOLERANCE`]
 //!   passes only when `tests/release-regress-accept.txt` names it with the reason: lines
 //!   `LANG FIGURE reason`, LANG and FIGURE may be `*`, FIGURE may end in `*` (a prefix). Entries
@@ -28,7 +27,7 @@ use std::sync::Mutex;
 /// Scores above this need an entry in the accept list.
 pub const TOLERANCE: f64 = 0.01;
 const ACCEPT: &str = "tests/release-regress-accept.txt";
-const LANGS: &[&str] = &["eps", "pdf", "png"];
+const LANGS: &[&str] = &["pdf", "png"];
 /// Raster resolution for the comparison.
 const DPI: &str = "50";
 
@@ -116,31 +115,8 @@ type Rgb = (u32, u32, Vec<u8>);
 fn raster(lang: &str, file: &Path) -> Result<Rgb, String> {
     let png = match lang {
         "png" => file.to_path_buf(),
-        "pdf" | "eps" => {
-            let pdf = if lang == "eps" {
-                let pdf = file.with_extension("eps.pdf");
-                let st = Command::new("gs")
-                    .args([
-                        "-q",
-                        "-dSAFER",
-                        "-dBATCH",
-                        "-dNOPAUSE",
-                        "-dEPSCrop",
-                        "-sDEVICE=pdfwrite",
-                    ])
-                    .arg(format!("-sOutputFile={}", pdf.display()))
-                    .arg(file)
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .map_err(|e| format!("gs: {e}"))?;
-                if !st.success() {
-                    return Err("gs could not read the EPS".into());
-                }
-                pdf
-            } else {
-                file.to_path_buf()
-            };
+        "pdf" => {
+            let pdf = file.to_path_buf();
             let stem = file.with_extension(format!("{lang}.r"));
             let st = Command::new("pdftoppm")
                 .args(["-r", DPI, "-singlefile", "-png"])

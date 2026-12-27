@@ -51,7 +51,7 @@ fn hostile_values() -> Vec<Value> {
         json!({"data": "#FIG 3.2\ngarbage"}),
         json!({"format": "svg"}),
         json!({"format": "png", "dpi": 1e9}),
-        json!({"format": "eps", "options": {"border": 1e308, "Z": "1e-300", "depths": "+999999999999", "font_size": 1e9}}),
+        json!({"format": "pdf", "options": {"border": 1e308, "Z": "1e-300", "depths": "+999999999999", "font_size": 1e9}}),
         json!({"format": "pdf", "options": {"g": "#ééé", "bogus": [], "title": "\u{0}"}}),
         json!({"format": "png", "options": {"m": 1000, "border": 72000, "font": "Symbol", "N": true}}),
         json!({"format": "svg", "options": "x"}),

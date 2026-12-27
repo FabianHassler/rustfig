@@ -26,9 +26,10 @@ the manual, a comparison with xfig and other programs, and the web app).
 - **LaTeX on the canvas.** Text with the TeX flag is typeset by your TeX installation
   and shown as it will print, formulas included; plots of functions and
   data with LaTeX labels.
-- **Every fig2dev export, built in.** PDF, SVG, EPS, PNG, pstex/pdftex,
-  TikZ, PSTricks, pict2e and all of fig2dev's other languages, through
-  fig2dev's drivers ported to Rust. The `fig2dev` command line comes along.
+- **The exports that matter today, built in.** PDF, SVG, PNG, JPEG, TIFF,
+  PDF/LaTeX, TikZ, PSTricks, pict2e, Asymptote, MetaPost, EMF and DXF,
+  through fig2dev's drivers ported to Rust. The `fig2dev` command line comes
+  along. (RustFig 0.9 also writes PostScript, EPS and fig2dev's older languages.)
 - **Modern where it helps.** Native printing, undo, command search
   (⌘⇧K / Ctrl+Shift+K), F1 help everywhere, the system's keys next to
   xfig's, and automation through a JSON control channel and MCP.
@@ -151,7 +152,7 @@ bundled). `FIG2DEV_BUILTIN_FONTS=1` forces the built-in fonts.
 - Settings: preferences, xfig's command line, styles with families, colors
   (picker, user colors, pick from screen).
 - Files: reads Fig 1.3–3.2, writes Fig 3.2 and a native JSON format.
-- Export (every format through fig2dev's drivers, ported to Rust): PDF, SVG, EPS, PNG, GIF, JPEG, TIFF, PPM, PCX, XBM, XPM, LaTeX box (all 22 xfig fill patterns, arrowheads and dashes as fig2dev draws them); from fig2dev's ported drivers LaTeX picture, epic/eepic/eepicemu, PiCTeX, TeXtyl, tpic, pic, pstex/pdftex, pict2e, CGM, HPGL, DXF, MetaPost, METAFONT, ge, image map, Gerber, shape, TikZ, PSTricks, EMF, Tk/Perl-Tk and AutoCAD slides (every fig2dev language).
+- Export (through fig2dev's drivers, ported to Rust): PDF, SVG, PNG, JPEG, TIFF (all 22 xfig fill patterns, arrowheads and dashes as fig2dev draws them), PDF/LaTeX, TikZ, PSTricks, pict2e, Asymptote, MetaPost, EMF and DXF. RustFig 1.0 retired PostScript, EPS and fig2dev's older languages; RustFig 0.9 keeps them.
 - Automation: every action is a command, reachable from a JSON control
   channel, an MCP server and the command line.
 
@@ -159,12 +160,12 @@ bundled). `FIG2DEV_BUILTIN_FONTS=1` forces the built-in fonts.
 
 RustFig includes [fig2dev](https://github.com/FabianHassler/fig2dev), xfig's
 converter, ported to Rust: the same command line, options, messages and exit
-codes as fig2dev 3.2.9a, without ghostscript or other helper programs. Use it
-three ways:
+codes as fig2dev 3.2.9a for the languages RustFig writes, without ghostscript
+or other helper programs. Use it three ways:
 
 ```sh
 rustfig fig2dev -L pdf drawing.fig drawing.pdf     # through the rustfig program
-rustfig-cli fig2dev -L eps drawing.fig drawing.eps # or rustfig-cli
+rustfig-cli fig2dev -L png drawing.fig drawing.png # or rustfig-cli
 fig2dev -L svg drawing.fig drawing.svg             # under its own name (see below)
 ```
 
@@ -177,15 +178,14 @@ rustfig fig2dev -L png -m 2 -S 4 in.fig out.png     # bitmap, double size, smoot
 rustfig fig2dev -L pdftex in.fig out.pdf            # graphics for LaTeX ...
 rustfig fig2dev -L pdftex_t -p out.pdf in.fig out.pdf_t   # ... and the text part
 rustfig fig2dev -L tikz in.fig out.tex              # TikZ picture
-rustfig fig2dev -L eps -D +10,20 in.fig out.eps     # only depths 10 and 20
+rustfig fig2dev -L pdf -D +10,20 in.fig out.pdf     # only depths 10 and 20
 cat in.fig | rustfig fig2dev -L svg > out.svg       # stdin to stdout
 ```
 
-Languages: PostScript, EPS, PDF, SVG, PNG, GIF, JPEG, TIFF, PPM, PCX, XBM,
-XPM, LaTeX picture, epic, eepic, eepicemu, PiCTeX, TeXtyl, tpic, pic,
-pstex/pdftex/pspdftex, pict2e, TikZ, PSTricks, LaTeX box, CGM, HPGL, DXF,
-MetaPost, METAFONT, ge, image map, Gerber, shape, EMF, Tk, Perl-Tk and
-AutoCAD slides (`sld`).
+Languages: PDF, SVG, PNG, JPEG, TIFF, pdftex/pdftex_t, pict2e, TikZ,
+PSTricks, Asymptote (`asy`), MetaPost (`mp`, `mmp`), EMF and DXF. PostScript,
+EPS and fig2dev's older languages are retired; scripts that need them keep
+using fig2dev 0.9 or the C fig2dev.
 
 **As `fig2dev` for old scripts and Makefiles:** the `rustfig` program behaves
 as fig2dev when it is started under that name, so a link is enough:
@@ -200,10 +200,9 @@ that comes first on `PATH` runs (`which -a fig2dev` shows both). fig2dev can
 also be installed on its own, without RustFig: see
 [its README](https://github.com/FabianHassler/fig2dev#installation).
 
-**Pictures inside figures:** PDF pictures stay vectors in PDF, PostScript and
-EPS output. EPS pictures are copied into PostScript/EPS output; for PDF and
-bitmap output they need ghostscript (`gs`) installed, otherwise their preview
-image is used.
+**Pictures inside figures:** PDF pictures stay vectors in PDF output. EPS
+pictures need ghostscript (`gs`) installed for PDF and bitmap output,
+otherwise their preview image is used.
 
 ## Aim: xfig, kept as it is
 

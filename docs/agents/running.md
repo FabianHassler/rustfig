@@ -16,7 +16,7 @@ For tasks that need the running app, fig2dev, the CLI, performance or the refere
 
 ## fig2dev, CLI, MCP
 
-- `fig2dev` (own repository, `apps/fig2dev` there): fig2dev 3.2.9a's command line on the ported drivers (`cargo run -p fig2dev-rs -- -L eps in.fig out.eps` in the fig2dev clone). The same command line runs from RustFig: `cargo run -p rustfig-cli -- fig2dev -L eps in.fig out.eps` (or the `rustfig` binary under the name `fig2dev`). Its options follow `fig2dev.c` and the drivers' sources, not the man page. fig2dev's own test suite: `FIG2DEV_SOURCES=$PWD/old cargo test -p fig2dev-rs --test fig2dev_suite -- --ignored --nocapture` in the fig2dev clone (report in its `target/fig2dev-suite.txt`).
+- `fig2dev`: fig2dev 3.2.9a's command line on the ported drivers of `crates/fig2dev` (in the workspace since V25; the kept languages only): `cargo run -p rustfig-cli -- fig2dev -L pdf in.fig out.pdf` (or the `rustfig` binary under the name `fig2dev`). Its options follow `fig2dev.c` and the drivers' sources, not the man page. Its tests: `cargo test -p fig2dev-rs-lib -p figbase` (with `old/` present, the tests that need the C sources run too). The 0.9 line's fig2dev lives on GitHub (`FabianHassler/fig2dev`, branch `0.9`); the local C-bug notes are `plan/c-bugs.md` and `plan/c-bugs-diffs.txt`.
 - CLI: `rustfig-cli convert in.fig out.{fig,rustfig,svg,eps,pdf,png,box} [--format LANG] [--option KEY=VALUE]…` (fig2dev's options by name or letter), `rustfig-cli formats [LANG]`, `rustfig-cli info FILE`.
 - MCP: `rustfig-cli mcp` (see [`docs/mcp.md`](../mcp.md)).
 

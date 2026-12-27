@@ -17,16 +17,6 @@ fn drawing() -> Engine {
     e
 }
 
-fn text(e: &mut Engine, p: Value) -> String {
-    let v = e.execute("file.export_data", &p).unwrap();
-    v["data"].as_str().unwrap_or_default().to_string()
-}
-
-fn bbox(eps: &str) -> Vec<i64> {
-    let l = eps.lines().find(|l| l.starts_with("%%BoundingBox:")).unwrap();
-    l.split_whitespace().skip(1).map(|n| n.parse().unwrap()).collect()
-}
-
 fn set(e: &mut Engine, format: &str, s: Value) {
     e.execute("export.settings", &json!({"format": format, "settings": s}))
         .unwrap();
@@ -35,13 +25,13 @@ fn set(e: &mut Engine, format: &str, s: Value) {
 #[test]
 fn settings_are_kept_per_language_and_reset() {
     let mut e = Engine::new();
-    let v = e.execute("export.settings", &json!({"format": "eps"})).unwrap();
+    let v = e.execute("export.settings", &json!({"format": "pdf"})).unwrap();
     assert_eq!(v["settings"]["border"], 0.0);
-    assert_eq!(v["rows"]["preview"], true);
-    set(&mut e, "eps", json!({"border": 10, "preview": 1}));
+    assert_eq!(v["rows"]["pdf_page_mode"], true);
+    set(&mut e, "pdf", json!({"border": 10, "pdf_page_mode": true}));
     set(&mut e, "png", json!({"border": 3, "dpi": 200}));
     assert_eq!(
-        e.execute("export.settings", &json!({"format": "eps"})).unwrap()["settings"]["border"],
+        e.execute("export.settings", &json!({"format": "pdf"})).unwrap()["settings"]["border"],
         10.0
     );
     assert_eq!(
@@ -51,7 +41,7 @@ fn settings_are_kept_per_language_and_reset() {
     // Through the settings file, not the drawing.
     assert!(e.prefs_dirty);
     let toml = e.prefs.to_toml().unwrap();
-    assert!(toml.contains("[rustfig.export.eps]"), "{toml}");
+    assert!(toml.contains("[rustfig.export.pdf]"), "{toml}");
     let (back, warnings) = rustfig_engine::prefs::Prefs::parse(&toml).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(back.rustfig.export, e.prefs.rustfig.export);
@@ -65,17 +55,17 @@ fn settings_are_kept_per_language_and_reset() {
     assert_eq!(v["settings"]["smoothing"], 1);
     // Bad values are errors and change nothing.
     assert!(e
-        .execute("export.settings", &json!({"format": "eps", "settings": {"nope": 1}}))
+        .execute("export.settings", &json!({"format": "pdf", "settings": {"nope": 1}}))
         .is_err());
     assert!(e
         .execute(
             "export.settings",
-            &json!({"format": "eps", "settings": {"border": "x"}})
+            &json!({"format": "pdf", "settings": {"border": "x"}})
         )
         .is_err());
     assert!(e.execute("export.settings", &json!({"format": "nope"})).is_err());
     assert_eq!(
-        e.execute("export.settings", &json!({"format": "eps"})).unwrap()["settings"]["border"],
+        e.execute("export.settings", &json!({"format": "pdf"})).unwrap()["settings"]["border"],
         10.0
     );
 }
@@ -84,54 +74,20 @@ fn settings_are_kept_per_language_and_reset() {
 fn rows_follow_xfigs_manage_optional() {
     let mut e = Engine::new();
     for (id, row, shown) in [
-        ("gif", "transparent", true),
-        ("png", "transparent", false),
         ("jpeg", "quality", true),
-        ("eps", "preview", true),
-        ("pdf", "preview", false),
+        ("png", "quality", false),
         ("pdf", "pdf_page_mode", true),
-        ("ps", "multiple", true),
-        ("eps", "multiple", false),
+        ("pdf", "multiple", true),
+        ("svg", "multiple", false),
         ("svg", "border", false),
-        ("tk", "background", true),
-        ("tk", "grid", false),
+        ("png", "background", true),
+        ("tikz", "grid", false),
         ("png", "bitmap", true),
     ] {
         let v = e.execute("export.settings", &json!({"format": id})).unwrap();
         assert_eq!(v["rows"][row], shown, "{id} {row}");
         assert_eq!(rows(id).border, v["rows"]["border"] == true);
     }
-}
-
-#[test]
-fn eps_options_reach_fig2dev() {
-    let mut e = drawing();
-    let plain = text(&mut e, json!({"format": "eps"}));
-    let b0 = bbox(&plain);
-    set(&mut e, "eps", json!({"border": 10}));
-    let bordered = text(&mut e, json!({"format": "eps", "panel": true}));
-    let b1 = bbox(&bordered);
-    assert_eq!(b1[2] - b1[0], b0[2] - b0[0] + 20);
-    assert_eq!(b1[3] - b1[1], b0[3] - b0[1] + 20);
-    // Explicit parameters win over the panel.
-    let own = text(&mut e, json!({"format": "eps", "panel": true, "options": {"b": 0}}));
-    assert_eq!(bbox(&own), b0);
-    // Preview and background color.
-    set(&mut e, "eps", json!({"border": 0, "preview": 1, "background": 4}));
-    let epsi = text(&mut e, json!({"format": "eps", "panel": true}));
-    assert!(epsi.contains("%%BeginPreview"), "no preview");
-    // Color 4 is red; the page is filled with it.
-    assert!(
-        epsi.contains("1 0 0 setrgbcolor\n0 0 792 612 rectfill"),
-        "no red background"
-    );
-    set(
-        &mut e,
-        "eps",
-        json!({"preview": 0, "background": -1, "grid_minor": "1/4", "grid_major": "1"}),
-    );
-    let grid = text(&mut e, json!({"format": "eps", "panel": true}));
-    assert!(grid.len() > plain.len() + 200, "the grid adds lines");
 }
 
 #[test]
@@ -187,31 +143,24 @@ fn parameters_per_language() {
     s.border = 4.0;
     s.background = Some("white".into());
     s.grid_minor = "1/4".into();
-    s.preview = 2;
     s.x_offset = 1.0;
-    s.transparent = "red".into();
     s.quality = 50;
     s.smoothing = Some(2);
     let opts = |id: &str, s: &PanelSettings| params(&e, id, s).get("options").cloned().unwrap_or(json!({}));
-    assert_eq!(opts("eps", &s)["b"], 4.0);
-    assert_eq!(opts("eps", &s)["G"], "1/4in");
-    assert_eq!(opts("eps", &s)["C"], "x");
-    assert!(opts("eps", &s).get("x").is_none(), "offsets are for pages");
-    assert_eq!(opts("ps", &s)["x"], 72);
+    assert_eq!(opts("pdf", &s)["b"], 4.0);
+    assert_eq!(opts("pdf", &s)["G"], "1/4in");
+    assert!(opts("pdf", &s).get("x").is_none(), "offsets are for pages");
     assert!(opts("pdf", &s).get("P").is_none());
     s.pdf_page_mode = true;
     assert_eq!(opts("pdf", &s)["P"], true);
     assert_eq!(opts("pdf", &s)["x"], 72);
-    assert_eq!(opts("gif", &s)["t"], "#ff0000");
-    assert!(opts("png", &s).get("t").is_none());
     assert_eq!(
         opts("jpeg", &s)["q"].as_i64().or(opts("jpeg", &s)["quality"].as_i64()),
         Some(50)
     );
     assert_eq!(opts("png", &s)["smoothing"], 2);
     assert!(opts("svg", &s).as_object().unwrap().is_empty());
-    assert_eq!(params(&e, "tk", &s)["background"], "#ffffff");
-    assert!(params(&e, "tk", &s).get("options").is_none());
+    assert_eq!(params(&e, "png", &s)["background"], "#ffffff");
     assert!(params(&e, "png", &s).contains_key("dpi"));
 }
 
@@ -226,9 +175,9 @@ fn every_language_exports_with_panel_settings() {
         e.execute(
             "export.settings",
             &json!({"format": l.id, "settings": {
-                "border": 2, "background": 7, "grid_minor": "1/4", "grid_major": "1", "preview": 1,
+                "border": 2, "background": 7, "grid_minor": "1/4", "grid_major": "1",
                 "pdf_page_mode": true, "overlap": true, "x_offset": 1, "y_offset": 1,
-                "transparent": -3, "quality": 60, "smoothing": 2, "dpi": 50
+                "quality": 60, "smoothing": 2, "dpi": 50
             }}),
         )
         .unwrap();
@@ -240,19 +189,6 @@ fn every_language_exports_with_panel_settings() {
             .is_some_and(|err| err.message.contains("No shape found"));
         assert!(r.is_ok() || shape, "{}: {:?}", l.id, r.err());
     }
-}
-
-#[test]
-fn gif_transparent_color() {
-    let mut e = drawing();
-    set(&mut e, "gif", json!({"transparent": 4, "dpi": 40}));
-    let r = e
-        .execute("file.export_data", &json!({"format": "gif", "panel": true}))
-        .unwrap();
-    let gif = decode(r["base64"].as_str().unwrap());
-    assert_eq!(&gif[..3], b"GIF");
-    // A graphic control extension marks the transparent index.
-    assert!(gif.windows(2).any(|w| w == [0x21, 0xf9]), "no transparency");
 }
 
 #[test]
@@ -368,4 +304,25 @@ fn saved_versions_are_kept_pruned_and_restorable() {
         .execute("file.restore_version", &json!({"id": "../x", "path": path}))
         .is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn panel_options_reach_the_export() {
+    let mut e = drawing();
+    let size = |e: &mut Engine, p: Value| {
+        let r = e.execute("file.export_data", &p).unwrap();
+        let img = image::load_from_memory(&decode(r["base64"].as_str().unwrap())).unwrap();
+        (img.width(), img.height())
+    };
+    let plain = size(&mut e, json!({"format": "png", "dpi": 80}));
+    set(&mut e, "png", json!({"border": 10, "dpi": 80}));
+    let bordered = size(&mut e, json!({"format": "png", "panel": true}));
+    assert_eq!(
+        (bordered.0, bordered.1),
+        (plain.0 + 20, plain.1 + 20),
+        "{plain:?} {bordered:?}"
+    );
+    // Explicit parameters win over the panel.
+    let own = size(&mut e, json!({"format": "png", "panel": true, "options": {"b": 0}}));
+    assert_eq!(own, plain);
 }

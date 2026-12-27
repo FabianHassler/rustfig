@@ -27,7 +27,7 @@ RustFig 0.9 (with fig2dev 0.9) stays the xfig-compatible line: 0.9, 0.99 and 0.9
 
 ## 4. Exports
 
-- Kept: PDF, EPS, PS, SVG, PNG, JPEG, TIFF, TikZ, PSTricks, pict2e, pstex(_t), pdftex(_t), Asymptote, MetaPost, EMF, DXF, Fig 3.2. The other languages are retired (the 0.9 line keeps them).
+- Kept: PDF, SVG, PNG, JPEG, TIFF, TikZ, PSTricks, pict2e, pdftex(_t), Asymptote, MetaPost, EMF, DXF, Fig 3.2. The other languages are retired (the 0.9 line keeps them); PostScript and EPS too, with pstex, pspdftex, the EPS previews and the options of kept languages that write a retired format, such as PSTricks `-p` (decided 2026-12-27). PDF is the reference for SVG and PNG.
 - fig2dev is retired as a separate program; its code moves into RustFig.
 - Vector formats stay vector. Fill opacity is kept where the language supports it (PDF, SVG, PNG, TikZ, PSTricks, pdftex_t); elsewhere the fill is mixed with white and a warning names the fills that overlap something behind them. pstex_t/pdftex_t warn when LaTeX text lies behind a filled object.
 - Named styles are resolved to attributes on export.

@@ -126,12 +126,21 @@ struct Outcome {
 }
 
 /// Width and height of an EPS `%%BoundingBox`.
-fn bbox_size(eps: &[u8]) -> Option<(f64, f64)> {
-    let text = String::from_utf8_lossy(eps.get(..eps.len().min(64 * 1024))?);
-    let line = text
-        .lines()
-        .find(|l| l.starts_with("%%BoundingBox:") && !l.contains("atend"))?;
-    let v: Vec<f64> = line.split_whitespace().skip(1).filter_map(|n| n.parse().ok()).collect();
+/// The size in points of an EPS (its `%%BoundingBox`) or a PDF (its first `/MediaBox`).
+fn bbox_size(file: &[u8]) -> Option<(f64, f64)> {
+    let text = String::from_utf8_lossy(file);
+    let v: Vec<f64> = if let Some(at) = text.find("/MediaBox [") {
+        let rest = text.get(at + "/MediaBox [".len()..)?;
+        rest.get(..rest.find(']')?)?
+            .split_whitespace()
+            .filter_map(|n| n.parse().ok())
+            .collect()
+    } else {
+        let line = text
+            .lines()
+            .find(|l| l.starts_with("%%BoundingBox:") && !l.contains("atend"))?;
+        line.split_whitespace().skip(1).filter_map(|n| n.parse().ok()).collect()
+    };
     match v.as_slice() {
         [a, b, c, d] => Some((c - a, d - b)),
         _ => None,
@@ -189,13 +198,14 @@ fn run_one(path: &Path) -> (Outcome, Option<Rasters>) {
         Err(e) => o.errors.push(e),
         Ok(ref_eps) => {
             let ref_png = fig2dev::rasterize(&ref_eps, false, DPI, false);
-            let our_eps = rustfig(&doc, "eps", dir);
+            // RustFig 1.0 writes no EPS: its PDF against fig2dev's EPS.
+            let our_eps = rustfig(&doc, "pdf", dir);
             match (&ref_png, &our_eps) {
                 (Ok(rp), Ok(oe)) => {
                     if let (Some((w1, h1)), Some((w2, h2))) = (bbox_size(&ref_eps), bbox_size(oe)) {
                         o.bbox = Some((w1 - w2).abs().max((h1 - h2).abs()));
                     }
-                    match fig2dev::rasterize(oe, false, DPI, false) {
+                    match fig2dev::rasterize(oe, true, DPI, false) {
                         Ok(op) => {
                             match compare::compare(rp, &op) {
                                 Ok(c) => o.eps = Some(c.score),
@@ -206,7 +216,7 @@ fn run_one(path: &Path) -> (Outcome, Option<Rasters>) {
                                 eps: op,
                             });
                         }
-                        Err(e) => o.errors.push(format!("RustFig's EPS: {e}")),
+                        Err(e) => o.errors.push(format!("RustFig's PDF: {e}")),
                     }
                     // RustFig's anti-aliased PNG against fig2dev's EPS, anti-aliased too.
                     let png = fig2dev::rasterize(&ref_eps, false, DPI, true)

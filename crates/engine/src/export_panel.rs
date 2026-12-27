@@ -15,9 +15,9 @@ use rustfig_model::{PaperSize, Units};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-/// The GIF transparent color's two choices besides a color.
-pub const TRANSP_NONE: &str = "none";
-pub const TRANSP_BACKGROUND: &str = "background";
+/// RustFig 0.9's GIF transparent color "background" (old settings files may
+/// still hold it as a background color).
+const TRANSP_BACKGROUND: &str = "background";
 
 /// A color the panel keeps as text, as typed for any figure: a name or
 /// `#rrggbb` (V3). RustFig 0.9 kept xfig's numbers: a negative one is none
@@ -51,10 +51,6 @@ pub(crate) fn de_color_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Op
     Ok(legacy_color_text(&color_value(d)?).filter(|t| t != TRANSP_BACKGROUND))
 }
 
-fn de_transparent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    Ok(legacy_color_text(&color_value(d)?).unwrap_or_else(|| TRANSP_NONE.into()))
-}
-
 /// Color text a figure can resolve (a name or a value), not too long.
 fn valid_color_text(t: &str) -> bool {
     t.len() <= 2 * rustfig_model::MAX_COLOR_NAME
@@ -76,8 +72,6 @@ pub struct PanelSettings {
     /// "10" …), in the figure's unit (inches or mm).
     pub grid_minor: String,
     pub grid_major: String,
-    /// EPS/PS preview: 0 none, 1 ASCII (EPSI), 2 color TIFF, 3 monochrome.
-    pub preview: u8,
     /// PDF: a full page of the paper size instead of a figure-sized one.
     pub pdf_page_mode: bool,
     /// Multiple pages overlap.
@@ -87,10 +81,6 @@ pub struct PanelSettings {
     pub y_offset: f64,
     pub x_unit: u8,
     pub y_unit: u8,
-    /// GIF transparent color: a color (name or `#rrggbb`), `TRANSP_NONE`
-    /// or `TRANSP_BACKGROUND`.
-    #[serde(deserialize_with = "de_transparent")]
-    pub transparent: String,
     /// Bitmaps: resolution (RustFig's addition), smoothing (fig2dev's `-S`:
     /// 1 none, 2 some, 4 more) and JPEG quality.
     pub dpi: f64,
@@ -98,14 +88,9 @@ pub struct PanelSettings {
     pub quality: u32,
     /// PDF, SVG, PNG: store the figure's Fig text in the file (plan E16).
     pub embed: bool,
-    /// PDF, EPS/PS, SVG and the bitmaps: special (LaTeX) texts typeset by
+    /// PDF, SVG and the bitmaps: special (LaTeX) texts typeset by
     /// the installed TeX ([`typesets`]).
     pub typeset_latex: bool,
-    /// HPGL: "Issue PCL Command to use HPGL" (`print_hpgl_pcl_switch`,
-    /// fig2dev's `-k`).
-    pub hpgl_pcl: bool,
-    /// HPGL: "Use Specified Font" (`hpgl_specified_font`, fig2dev's `-F`).
-    pub hpgl_font: bool,
     /// Asymptote: how splines are written (fig2dev's `-S`): "guide" (the
     /// Fig points kept), "hobby" (Asymptote's own curve through the points
     /// of interpolated splines) or "exact" (within 0.5 Fig units of xfig).
@@ -133,21 +118,17 @@ impl PanelSettings {
             background: None,
             grid_minor: "None".into(),
             grid_major: "None".into(),
-            preview: 0,
             pdf_page_mode: false,
             overlap: true,
             x_offset: 0.0,
             y_offset: 0.0,
             x_unit: 0,
             y_unit: 0,
-            transparent: TRANSP_NONE.into(),
             dpi: 150.0,
             smoothing: Some(1),
             quality: 75,
             embed: false,
             typeset_latex: false,
-            hpgl_pcl: false,
-            hpgl_font: false,
             asy_splines: "guide".into(),
         }
     }
@@ -164,15 +145,10 @@ impl PanelSettings {
             150.0
         };
         self.quality = self.quality.clamp(1, 100);
-        self.preview = self.preview.min(3);
         self.x_unit = self.x_unit.min(2);
         self.y_unit = self.y_unit.min(2);
         if self.background.as_deref().is_some_and(|t| !valid_color_text(t)) {
             self.background = None;
-        }
-        let t = self.transparent.as_str();
-        if t != TRANSP_NONE && t != TRANSP_BACKGROUND && !valid_color_text(t) {
-            self.transparent = TRANSP_NONE.into();
         }
         if !matches!(self.smoothing, None | Some(1) | Some(2) | Some(4)) {
             self.smoothing = Some(1);
@@ -191,8 +167,6 @@ impl PanelSettings {
 /// The rows of the panel for a language (xfig's `manage_optional`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Rows {
-    /// GIF: transparent color.
-    pub transparent: bool,
     /// JPEG: image quality.
     pub quality: bool,
     /// PDF, SVG, PNG: "Embed the figure" (plan E16).
@@ -204,20 +178,15 @@ pub struct Rows {
     pub border_pixels: bool,
     pub background: bool,
     pub grid: bool,
-    /// EPS/PS: preview.
-    pub preview: bool,
     /// PDF: page mode.
     pub pdf_page_mode: bool,
-    /// Paper size, orientation, justification and offsets: PostScript, PDF
-    /// (grayed unless in page mode) and HPGL.
+    /// Paper size, orientation, justification and offsets: PDF (grayed
+    /// unless in page mode).
     pub page: bool,
-    /// Single/multiple pages and overlap (PostScript and PDF).
+    /// Single/multiple pages and overlap (PDF).
     pub multiple: bool,
     /// Bitmaps: smoothing and resolution.
     pub bitmap: bool,
-    /// HPGL: the PCL command and specified font switches
-    /// (`toggle_hpgl_pcl_switch`, `toggle_hpgl_font`).
-    pub hpgl: bool,
     /// Asymptote: the spline mode.
     pub asy: bool,
 }
@@ -226,38 +195,29 @@ pub struct Rows {
 pub const ASY_SPLINES: [&str; 3] = ["guide", "hobby", "exact"];
 
 /// Languages that draw special (LaTeX) texts as TeX typesets them when the
-/// export asks for it (`typeset_latex`): PDF, PostScript, SVG and the
-/// bitmaps. The LaTeX languages leave the texts to LaTeX anyway; the CAD
-/// and legacy languages keep them as text.
+/// export asks for it (`typeset_latex`): PDF, SVG and the bitmaps. The
+/// LaTeX languages leave the texts to LaTeX anyway; the CAD languages keep
+/// them as text.
 pub fn typesets(lang: &str) -> bool {
-    matches!(
-        lang,
-        "pdf" | "eps" | "ps" | "svg" | "png" | "jpeg" | "tiff" | "gif" | "pcx" | "ppm" | "xbm" | "xpm"
-    )
+    matches!(lang, "pdf" | "svg" | "png" | "jpeg" | "tiff")
 }
 
 /// The rows of language `id`.
 pub fn rows(id: &str) -> Rows {
-    let bitmap = matches!(
-        id,
-        "gif" | "jpeg" | "pcx" | "png" | "ppm" | "sld" | "tiff" | "xbm" | "xpm"
-    );
-    let ps = matches!(id, "ps" | "eps" | "pdf" | "pstex" | "pspdf" | "pdftex" | "pspdftex");
+    let bitmap = matches!(id, "jpeg" | "png" | "tiff");
+    let pdf = matches!(id, "pdf" | "pdftex");
     Rows {
-        transparent: id == "gif",
         quality: id == "jpeg",
         embed: rustfig_format::embed::can_embed(id),
-        typeset_latex: typesets(id) || id == "pspdf",
-        border: ps || bitmap || matches!(id, "pict2e" | "tikz" | "asy" | "map"),
+        typeset_latex: typesets(id),
+        border: pdf || bitmap || matches!(id, "pict2e" | "tikz" | "asy"),
         border_pixels: bitmap,
-        background: ps || bitmap || id == "tk",
-        grid: ps || bitmap,
-        preview: matches!(id, "ps" | "eps"),
+        background: pdf || bitmap,
+        grid: pdf || bitmap,
         pdf_page_mode: id == "pdf",
-        page: matches!(id, "ps" | "pdf" | "ibmgl"),
-        multiple: matches!(id, "ps" | "pdf"),
+        page: id == "pdf",
+        multiple: id == "pdf",
         bitmap,
-        hpgl: id == "ibmgl",
         asy: id == "asy",
     }
 }
@@ -352,20 +312,8 @@ pub fn params(e: &Engine, id: &str, s: &PanelSettings) -> Map<String, Value> {
             options.insert("G".into(), json!(g));
         }
     }
-    match (id, s.preview) {
-        ("ps" | "eps", 1) => {
-            options.insert("A".into(), json!(true));
-        }
-        ("ps" | "eps", 2) => {
-            options.insert("C".into(), json!("x"));
-        }
-        ("ps" | "eps", 3) => {
-            options.insert("T".into(), json!(true));
-        }
-        _ => {}
-    }
-    let page_mode = id == "ps" || (id == "pdf" && s.pdf_page_mode);
-    if id == "pdf" && s.pdf_page_mode {
+    let page_mode = id == "pdf" && s.pdf_page_mode;
+    if page_mode {
         options.insert("P".into(), json!(true));
     }
     if page_mode {
@@ -386,19 +334,6 @@ pub fn params(e: &Engine, id: &str, s: &PanelSettings) -> Map<String, Value> {
     if r.asy && ASY_SPLINES.contains(&s.asy_splines.as_str()) && s.asy_splines != "guide" {
         options.insert("S".into(), json!(s.asy_splines));
     }
-    if r.hpgl {
-        // `print_export` for LANG_IBMGL: -F, -k, then the paper size and -P.
-        if s.hpgl_font {
-            options.insert("F".into(), json!(true));
-        }
-        if s.hpgl_pcl {
-            options.insert("k".into(), json!(true));
-        }
-        options.insert("z".into(), json!(e.doc().settings.paper.name()));
-        if e.doc().settings.orientation != rustfig_model::Orientation::Landscape {
-            options.insert("P".into(), json!(true));
-        }
-    }
     if r.bitmap {
         out.insert("dpi".into(), json!(s.dpi));
         if let Some(sm) = s.smoothing {
@@ -413,19 +348,6 @@ pub fn params(e: &Engine, id: &str, s: &PanelSettings) -> Map<String, Value> {
     }
     if r.quality {
         options.insert("quality".into(), json!(s.quality));
-    }
-    if r.transparent && s.transparent != TRANSP_NONE {
-        // "Background" makes the canvas color (white) transparent and the
-        // background that color too.
-        let color = if s.transparent == TRANSP_BACKGROUND {
-            "#ffffff".to_string()
-        } else {
-            hex(e, &s.transparent)
-        };
-        if s.transparent == TRANSP_BACKGROUND {
-            out.insert("background".into(), json!(color));
-        }
-        options.insert("t".into(), json!(color));
     }
     if !options.is_empty() {
         out.insert("options".into(), Value::Object(options));
@@ -574,40 +496,10 @@ mod tests {
 
     #[test]
     fn rows_per_language() {
-        assert!(rows("gif").transparent && !rows("png").transparent);
         assert!(rows("jpeg").quality && rows("png").bitmap && rows("png").border_pixels);
-        assert!(rows("pdf").pdf_page_mode && rows("pdf").multiple && !rows("eps").multiple);
-        assert!(rows("eps").preview && !rows("pdf").preview);
-        assert!(rows("tk").background && !rows("tk").grid && !rows("svg").background);
-        assert!(!rows("box").border);
-    }
-
-    #[test]
-    fn hpgl_rows_and_options() {
-        let r = rows("ibmgl");
-        assert!(r.hpgl && r.page && !r.multiple && !r.preview);
-        assert!(!rows("ps").hpgl);
-        let e = Engine::new();
-        let off = params(&e, "ibmgl", &PanelSettings::xfig());
-        let opts = off
-            .get("options")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        assert!(opts.get("F").is_none() && opts.get("k").is_none());
-        assert!(opts.get("z").is_some(), "the paper size goes along like xfig's -z");
-        let on = PanelSettings {
-            hpgl_pcl: true,
-            hpgl_font: true,
-            ..PanelSettings::xfig()
-        };
-        let opts = params(&e, "ibmgl", &on)
-            .get("options")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        assert_eq!(opts.get("k"), Some(&json!(true)));
-        assert_eq!(opts.get("F"), Some(&json!(true)));
+        assert!(rows("pdf").pdf_page_mode && rows("pdf").multiple && !rows("svg").multiple);
+        assert!(rows("pdf").background && !rows("svg").background);
+        assert!(!rows("emf").border && rows("tikz").border);
     }
 
     #[test]
