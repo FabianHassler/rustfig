@@ -703,7 +703,7 @@ impl Importer {
             if !latex && pc.text.chars().any(|c| c as u32 > 0xFF) {
                 self.warn_once(
                     "latin1",
-                    "Characters outside Latin-1 are kept, but Fig's PostScript fonts cannot show them",
+                    "Characters outside Latin-1 are kept, but Fig's standard fonts cannot show them",
                 );
             }
             // Join onto the text before it when it continues on the same

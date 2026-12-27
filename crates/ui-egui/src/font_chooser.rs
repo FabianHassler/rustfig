@@ -4,7 +4,7 @@
 //! canvas, `rustfig_text::shape`), a search field, a size field and a live
 //! preview of sample text, the current font marked.
 //!
-//! F7 adds a third choice, "Local fonts": every installed face
+//! F7 adds a third choice, "System fonts": every installed face
 //! (`rustfig_text::local_faces`), each name in its own font, loaded lazily
 //! for the visible rows only.
 //!
@@ -32,6 +32,10 @@ pub struct Outcome {
 pub const SAMPLE: &str = "The quick brown fox 0123";
 const MAX_TEX_W: usize = 1600;
 const MAX_TEX_H: usize = 256;
+
+/// The Fig numbers of the 14 PDF standard fonts: Times, Courier and
+/// Helvetica in four styles each, Symbol and ZapfDingbats.
+const PDF_STANDARD_FONTS: [i32; 14] = [0, 1, 2, 3, 12, 13, 14, 15, 16, 17, 18, 19, 32, 34];
 
 /// The name a font is listed under.
 pub fn list_name(font: i32, postscript: bool) -> String {
@@ -297,9 +301,9 @@ pub fn show(
     let ink = ui.visuals().text_color();
     ui.horizontal(|ui| {
         for (v, label, text) in [
-            (Kind::PostScript, "PostScript fonts", "PostScript"),
             (Kind::Latex, "LaTeX fonts", "LaTeX"),
-            (Kind::Local, "Local fonts", "Local fonts"),
+            (Kind::PostScript, "Standard fonts", "Standard"),
+            (Kind::Local, "System fonts", "System fonts"),
         ] {
             let r = ui.radio_value(&mut kind, v, text);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::RadioButton, true, label));
@@ -410,14 +414,25 @@ pub fn show(
     let list = match kind {
         Kind::PostScript | Kind::Latex => {
             let ps_list = kind == Kind::PostScript;
-            let count = if ps_list {
-                rustfig_text::PS_FONT_COUNT
+            // The standard list: the 14 PDF standard fonts, and the text's
+            // own font when it is one of xfig's 21 others (kept as it is).
+            let fonts: Vec<i32> = if ps_list {
+                let mut v = PDF_STANDARD_FONTS.to_vec();
+                if postscript
+                    && local.is_none()
+                    && (0..rustfig_text::PS_FONT_COUNT).contains(&font)
+                    && !v.contains(&font)
+                {
+                    v.push(font);
+                    v.sort_unstable();
+                }
+                v
             } else {
-                rustfig_text::LATEX_FONT_COUNT
+                (0..rustfig_text::LATEX_FONT_COUNT).collect()
             };
             list.show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for f in 0..count {
+                for f in fonts {
                     let name = list_name(f, ps_list);
                     if !matches(&name, &st.query) {
                         continue;
@@ -498,6 +513,33 @@ mod tests {
         assert!(matches("Times Bold Italic", "bold ital"));
         assert!(!matches("Courier", "bold"));
         assert!(matches("Anything", ""));
+    }
+
+    #[test]
+    fn standard_list_is_the_14_pdf_fonts() {
+        let names: Vec<&str> = PDF_STANDARD_FONTS
+            .iter()
+            .map(|&f| rustfig_text::ps_font_name(f))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Times-Roman",
+                "Times-Italic",
+                "Times-Bold",
+                "Times-BoldItalic",
+                "Courier",
+                "Courier-Oblique",
+                "Courier-Bold",
+                "Courier-BoldOblique",
+                "Helvetica",
+                "Helvetica-Oblique",
+                "Helvetica-Bold",
+                "Helvetica-BoldOblique",
+                "Symbol",
+                "ZapfDingbats",
+            ]
+        );
     }
 
     #[test]

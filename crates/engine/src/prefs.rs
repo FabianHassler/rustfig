@@ -760,7 +760,7 @@ impl Prefs {
             if let Some(f) = self.str("startpsFont") {
                 match rustfig_text::ps_font_number(&f) {
                     Some(i) => ind.font = i,
-                    None => warn.push(format!("startpsFont: unknown PostScript font {f:?}")),
+                    None => warn.push(format!("startpsFont: unknown standard font {f:?}")),
                 }
             }
         }

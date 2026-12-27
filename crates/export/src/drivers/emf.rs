@@ -1574,7 +1574,7 @@ impl Emf {
                 return 0;
             }
             if !(0..NUM_PS_FONTS).contains(&font) {
-                self.msg(format!("Unsupported Fig PostScript font index {font}."));
+                self.msg(format!("Unsupported Fig standard font index {font}."));
                 return 0;
             }
             font

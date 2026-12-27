@@ -17,6 +17,7 @@ Audience: the old xfig audience, not people coming from Inkscape; a modern look 
 - RustFig 0.9 and fig2dev 0.9 frozen on `0.9` branches (bug fixes only). fig2dev retired; its code moves into RustFig.
 - Export languages kept: PDF, SVG, PNG, JPEG, TIFF, TikZ, pict2e, pdftex(_t), Asymptote, MetaPost, EMF, DXF, Fig 3.2. The rest retired, PostScript and EPS included (2026-12-27: with pstex, pspdftex, EPS previews and options of kept languages that write retired formats, e.g. PSTricks `-p`; PSTricks itself too, 2026-12-27); PDF is the reference for SVG and PNG.
 - EPS/PS pictures dropped 2026-12-27: no PostScript interpreter without ghostscript (none exists in Rust; poppler and cairo read no PostScript). A figure's EPS picture keeps its reference and shows a box with a message; ghostscript is out of the code.
+- Fonts (2026-12-27): the font chooser offers LaTeX fonts, the 14 PDF standard fonts ("standard fonts", the UI's name for xfig's PostScript fonts) and system fonts. xfig's 21 other PostScript fonts are still read and kept, not offered. Font embedding in Fig 4 / `.figz`: open (proposal: name plus a standard fallback in `.fig`, embeddable fonts optionally packed in `.figz`).
 
 ## UI
 - Goal (2026-12-25): "a clear, clean, great drawing program"; habits change where a clear logic is better. The four button rules and the list of 36 modes: modes.md (draft 3).

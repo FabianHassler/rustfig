@@ -412,9 +412,10 @@ pub fn parse_options(lang: &Language, items: &[(&str, OptionValue<'_>)]) -> Resu
             }
             "font" => {
                 let t = text()?;
-                o.font = Some(rustfig_base::text::ps_font_number(t.trim()).ok_or_else(|| {
-                    format!("{t:?} is not a standard PostScript font name (like Helvetica or Times-Bold)")
-                })?);
+                o.font = Some(
+                    rustfig_base::text::ps_font_number(t.trim())
+                        .ok_or_else(|| format!("{t:?} is not a standard font name (like Helvetica or Times-Bold)"))?,
+                );
             }
             "smoothing" => {
                 let v = number(0.0, 4.0)?;
@@ -537,7 +538,7 @@ mod tests {
         assert!(err("pdf", "border", OptionValue::Number(f64::NAN)).contains("number"));
         assert!(err("pdf", "grayscale", OptionValue::Number(1.0)).contains("true or false"));
         assert!(err("pdf", "background", OptionValue::Text("nosuch")).contains("color"));
-        assert!(err("pdf", "font", OptionValue::Text("Comic Sans")).contains("PostScript"));
+        assert!(err("pdf", "font", OptionValue::Text("Comic Sans")).contains("standard font"));
         assert!(err("pdf", "title", OptionValue::Text("a\nb")).contains("one line"));
         let both = parse(
             "pdf",

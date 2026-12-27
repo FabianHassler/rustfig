@@ -3274,7 +3274,7 @@ fn font_chooser_has_local_fonts() {
     h.run_steps(3);
     h.get_by_label("Text Font: Times Roman").click();
     h.run_steps(4);
-    h.get_by_label("Local fonts").click();
+    h.get_by_label("System fonts").click();
     h.run_steps(6);
     h.get_by_label("Zzfake Serif");
     h.get_by_label("Zzfake Mono");
@@ -3292,7 +3292,7 @@ fn font_chooser_has_local_fonts() {
     // Choosing a Fig font again drops it.
     h.get_by_label("Text Font: Zzfake Sans").click();
     h.run_steps(4);
-    h.get_by_label("PostScript fonts").click();
+    h.get_by_label("Standard fonts").click();
     h.run_steps(6);
     h.get_by_label("Courier").click();
     h.run_steps(3);

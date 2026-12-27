@@ -208,7 +208,7 @@ polyline 0 600 1200 0 style=curve width=2    // an override
 | (positional) | x y of the anchor on the baseline, then the string | — |
 | `align` | `left`, `center`, `right` | `left` |
 | `angle` | degrees | 0 |
-| `font` | a font text: `"Times"`, `"Helvetica"`, the PostScript 35 by name, or an installed family | left out = LaTeX text |
+| `font` | a font text: one of the 14 PDF standard fonts by name (`"Times"`, `"Helvetica-Bold"`, …) or an installed family; xfig's 21 other PostScript fonts are read by name and kept, not offered (2026-12-27) | left out = LaTeX text |
 | `family` | LaTeX text: `document`, `roman`, `sans`, `mono` | `document` |
 | `size` | LaTeX: `tiny` … `Huge`, or a typed size `(pt)9.5`; font text: `(pt)10` | `normalsize` / `(pt)12` |
 | `bold`, `italic` | booleans | `#false` |

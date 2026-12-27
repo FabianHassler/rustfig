@@ -62,7 +62,7 @@ pub(super) fn commands() -> Vec<Command> {
         shape_cmd!(
             "shape.text",
             "Add text",
-            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the PostScript font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?}",
+            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the standard font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?}",
             text
         ),
         shape_cmd!(
@@ -143,7 +143,7 @@ pub(crate) fn font_param(p: &Value, key: &str) -> Result<Option<FontChoice>, Eng
             match crate::local_font_choice(s) {
                 Ok((name, n)) => Ok(Some(FontChoice::Installed(name, n))),
                 Err(_) => Err(EngineError::bad_params(format!(
-                    "{key} {s:?} is neither a PostScript font (Times-Roman, Helvetica-Bold, ...), Default, a LaTeX font (LaTeX Roman, LaTeX Bold, LaTeX Italic, LaTeX Sans Serif, LaTeX Typewriter, LaTeX Default) nor an installed font (text.local_fonts)"
+                    "{key} {s:?} is neither a standard font (Times-Roman, Helvetica-Bold, ...), Default, a LaTeX font (LaTeX Roman, LaTeX Bold, LaTeX Italic, LaTeX Sans Serif, LaTeX Typewriter, LaTeX Default) nor an installed font (text.local_fonts)"
                 ))),
             }
         }

@@ -24,7 +24,7 @@ RustFig is xfig: the same modes, mouse buttons, panels, keys and `.fig` files. T
 
 - **LaTeX typeset on the canvas**: a text with the TeX flag shows as your TeX installation typesets it, formulas included ([Text and pictures](draw-text-pictures.md)).
 - **The figure's own LaTeX preamble**, saved in its file, so it typesets the same on any computer ([Text and pictures](draw-text-pictures.md)).
-- **Installed fonts** for a text besides xfig's 35 PostScript fonts, a **character map** and a **spell checker** ([Text and pictures](draw-text-pictures.md)).
+- **Installed fonts** for a text besides xfig's 35 standard fonts, a **character map** and a **spell checker** ([Text and pictures](draw-text-pictures.md)).
 
 ## Files and export
 
