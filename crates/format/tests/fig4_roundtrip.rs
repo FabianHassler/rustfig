@@ -129,6 +129,39 @@ fn fixtures_round_trip() {
 }
 
 #[test]
+fn system_fonts_keep_their_fallback() {
+    let src = "#FIG 4.0\ntext 0 0 \"a\" font=\"Fira Sans Bold\" fallback=\"Helvetica-Bold\"\n\
+               text 0 0 \"b\" font=\"Fira Sans Bold\"\ntext 0 0 \"c\" font=\"Fira Code\" fallback=monospace\n";
+    let (doc, _) = read_fig4(src.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    let fonts = |doc: &rustfig_model::Document| -> Vec<(i32, Option<String>)> {
+        doc.objects
+            .iter()
+            .filter_map(|o| match &o.kind {
+                rustfig_model::ObjectKind::Text(t) => Some((t.font, t.local_font.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    let want = vec![
+        (18, Some("Fira Sans Bold".to_string())),
+        (0, Some("Fira Sans Bold".to_string())),
+        (12, Some("Fira Code".to_string())),
+    ];
+    assert_eq!(fonts(&doc), want);
+    let text = write_fig4(&doc);
+    assert!(text.contains("fallback=\"Helvetica-Bold\""), "{text}");
+    assert!(
+        text.contains("fallback=Courier") || text.contains("fallback=\"Courier\""),
+        "{text}"
+    );
+    let (again, _) = read_fig4(text.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(fonts(&again), want);
+    // An unknown fallback is a serif in the font's style.
+    let (odd, _) = read_fig4(b"#FIG 4.0\ntext 0 0 \"a\" font=\"X Italic\" fallback=\"Nope\"\n").unwrap();
+    assert_eq!(fonts(&odd), vec![(1, Some("X Italic".to_string()))]);
+}
+
+#[test]
 #[ignore]
 fn corpus_round_trip() {
     let t = check(&[
@@ -180,10 +213,15 @@ mod fuzz {
         #[test]
         fn mutated_packed_figure(pos in 0usize..100_000, byte in any::<u8>(), cut in 0usize..100_000) {
             use rustfig_format::figz::{read_figz, write_figz};
-            let (mut doc, _) = read_fig4(sample().as_bytes()).unwrap();
+            let with_font = format!("{}text 0 0 \"k\" font=\"Key Symbols\"\n", sample());
+            let (mut doc, _) = read_fig4(with_font.as_bytes()).unwrap();
             doc.packed_pictures.push(rustfig_model::PackedPicture {
                 name: "pictures/a.xpm".into(),
                 bytes: std::sync::Arc::new(b"/* XPM */ static char *a[] = {\"1 1 1 1\", \"a c #ff0000\", \"a\"};".to_vec()),
+            });
+            doc.packed_fonts.push(rustfig_model::PackedFont {
+                name: "Key Symbols".into(),
+                bytes: std::sync::Arc::new(include_bytes!("../../../assets/fonts/rustfig-key-symbols.ttf").to_vec()),
             });
             let mut src = write_figz(&doc).unwrap();
             let n = src.len();

@@ -12,8 +12,8 @@ use crate::FormatError;
 use rustfig_geom::Point;
 use rustfig_model::{
     parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
-    ExportOnSave, Extras, FigureColor, FontKind, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode,
-    Rgb, Spline, Style, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
+    ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode, Rgb,
+    Spline, Style, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
 };
 
 /// The minor version this reader knows.
@@ -766,17 +766,8 @@ impl Reader<'_> {
                     if font.len() > rustfig_model::MAX_FONT_NAME {
                         return Err("the font name is too long".into());
                     }
-                    let lower = font.to_lowercase();
-                    let kind = if lower.contains("mono") || lower.contains("courier") || lower.contains("code") {
-                        FontKind::Mono
-                    } else if lower.contains("sans") || lower.contains("helvetica") || lower.contains("arial") {
-                        FontKind::Sans
-                    } else {
-                        FontKind::Serif
-                    };
-                    let bold = lower.contains("bold");
-                    let italic = lower.contains("italic") || lower.contains("oblique");
-                    t.set_text_font(TextFont::PostScript(rustfig_model::nearest_ps_font(kind, bold, italic)));
+                    let stand_in = names::fallback_font(font, p.str("fallback")?);
+                    t.set_text_font(TextFont::PostScript(stand_in));
                     t.local_font = Some(font.to_string());
                 }
             }

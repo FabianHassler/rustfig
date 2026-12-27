@@ -157,10 +157,20 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Save",
             menu: "",
             shortcut: "",
-            params: "{\"path\"?: string, \"part\"?: bool}  — save (to the current path if omitted); format from the extension. With a compound open the whole figure is saved; part: true saves only the visible part (the open compound's members), as xfig's \"Save Part\"",
+            params: "{\"path\"?: string, \"part\"?: bool, \"pack_fonts\"?: bool (a packed .figz takes in the system fonts its texts use whose license allows it; default from the setting pack_fonts: always packs, ask and never don't)}  — save (to the current path if omitted); format from the extension. With a compound open the whole figure is saved; part: true saves only the visible part (the open compound's members), as xfig's \"Save Part\"",
             mutates: false,
             enabled: always,
             run: save,
+        },
+        Command {
+            id: "file.fonts_to_pack",
+            label: "Fonts to pack",
+            menu: "",
+            shortcut: "",
+            params: "{\"part\"?: bool}  — the system fonts the figure's texts use that a packed save (.figz) does not carry yet: {\"pack\": [names whose license allows embedding], \"restricted\": [names that may not be embedded], \"missing\": [names not installed]}; the setting pack_fonts (ask, always, never) says whether Save packs them, file.save's pack_fonts overrides it",
+            mutates: false,
+            enabled: always,
+            run: fonts_to_pack,
         },
         Command {
             id: "file.rename",
@@ -177,7 +187,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Save to data",
             menu: "",
             shortcut: "",
-            params: "{\"format\"?: \"fig\" | \"figz\" (packed: base64), \"part\"?: bool (only the visible part while a compound is open), \"name\"?: string (a compressed Fig name such as x.fig.gz returns the compressed bytes)}  — returns {\"data\": string} or {\"base64\": string}",
+            params: "{\"format\"?: \"fig\" | \"figz\" (packed: base64), \"part\"?: bool (only the visible part while a compound is open), \"pack_fonts\"?: bool (as file.save), \"name\"?: string (a compressed Fig name such as x.fig.gz returns the compressed bytes)}  — returns {\"data\": string} or {\"base64\": string}",
             mutates: false,
             enabled: always,
             run: save_data,
@@ -929,6 +939,18 @@ pub(crate) fn add_preamble_lines(e: &mut Engine, other: &str) {
 fn merge_doc(e: &mut Engine, mut other: Document, (dx, dy): (f64, f64)) -> CmdResult {
     read_scale(&mut other, e.read_scale);
     add_preamble_lines(e, &other.latex_preamble);
+    // A merged packed figure's fonts come along (V5).
+    crate::use_packed_fonts(&other);
+    for f in std::mem::take(&mut other.packed_fonts) {
+        if !e
+            .doc()
+            .packed_fonts
+            .iter()
+            .any(|x| x.name.eq_ignore_ascii_case(&f.name))
+        {
+            e.doc_mut().packed_fonts.push(f);
+        }
+    }
     let mut objects = mapped_objects(e, other);
     for o in &mut objects {
         o.translate(dx, dy);
@@ -1035,13 +1057,16 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
     let mut notes: Vec<String> = Vec::new();
     let mut renames = std::collections::HashMap::new();
     let mut now_packed = None;
+    let mut now_fonts = None;
     let data = if format == FileFormat::Figz {
         let mut doc = scope_doc(e, p)?.into_owned();
         let (map, missing) = crate::packing::pack_pictures(&mut doc, old_dir.as_deref());
         notes.extend(missing);
+        notes.extend(pack_fonts_for_save(e, p, &mut doc)?);
         renames = map;
         let data = rustfig_format::write_bytes(&doc, format).map_err(|err| EngineError::format(err.to_string()))?;
         now_packed = Some(doc.packed_pictures);
+        now_fonts = Some(doc.packed_fonts);
         data
     } else {
         let mut doc = scope_doc(e, p)?.into_owned();
@@ -1121,6 +1146,9 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
         if let Some(pictures) = now_packed {
             e.doc_mut().packed_pictures = pictures;
         }
+        if let Some(fonts) = now_fonts {
+            e.doc_mut().packed_fonts = fonts;
+        }
     }
     // Save Part writes a file of its own: the figure keeps its name and its
     // unsaved state (xfig's `do_save` with `save_part` leaves `cur_filename`).
@@ -1136,6 +1164,14 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
     // V5: a large plain figure suggests packing (the setting, in kB).
     let limit = e.prefs.int("suggest_pack_kb").unwrap_or(1000).max(0);
     let suggest = format == FileFormat::Fig && limit > 0 && data.len() as i64 > limit.saturating_mul(1000);
+    // A plain figure never holds fonts: one with system fonts suggests packing.
+    let system_font = if format == FileFormat::Figz {
+        None
+    } else {
+        rustfig_format::figz::font_names(e.doc())
+            .first()
+            .map(|s| (*s).to_string())
+    };
     if export_error.is_none() && e.doc().export_on_save.is_none() {
         if let Some(first) = notes.first() {
             e.set_status(format!("Saved {path}; {first}"));
@@ -1143,6 +1179,10 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
             e.set_status(format!(
                 "Saved {path} ({:.1} MB): File > Save As a packed figure (.figz) makes it smaller",
                 data.len() as f64 / 1e6
+            ));
+        } else if let Some(font) = system_font.as_deref() {
+            e.set_status(format!(
+                "Saved {path}: it uses the system font {font}; File > Save As a packed figure (.figz) carries it to computers without it"
             ));
         } else if merged > 0 {
             e.set_status(format!(
@@ -1637,7 +1677,8 @@ fn save_data(e: &mut Engine, p: &Value) -> CmdResult {
     // A packed figure (V5): the bytes in base64, its pictures taken in.
     if format == FileFormat::Figz {
         let mut doc = scope_doc(e, p)?.into_owned();
-        let (_, missing) = crate::packing::pack_pictures(&mut doc, doc_dir(e).as_deref());
+        let (_, mut missing) = crate::packing::pack_pictures(&mut doc, doc_dir(e).as_deref());
+        missing.extend(pack_fonts_for_save(e, p, &mut doc)?);
         let data = rustfig_format::write_bytes(&doc, format).map_err(|err| EngineError::format(err.to_string()))?;
         return Ok(json!({"base64": crate::base64(&data), "warnings": missing}));
     }
@@ -1650,6 +1691,40 @@ fn save_data(e: &mut Engine, p: &Value) -> CmdResult {
         return Ok(json!({"base64": crate::base64(&packed)}));
     }
     Ok(json!({"data": text}))
+}
+
+/// Whether a packed save takes in system fonts: `pack_fonts` if given, else
+/// the setting (only `always` packs: `ask` is the UI's to ask).
+fn packs_fonts(e: &Engine, p: &Value) -> Result<bool, EngineError> {
+    Ok(match opt_bool(p, "pack_fonts")? {
+        Some(b) => b,
+        None => e
+            .prefs
+            .str("pack_fonts")
+            .is_some_and(|s| s.eq_ignore_ascii_case("always")),
+    })
+}
+
+/// Packs the system fonts a packed save takes in; returns a note for each
+/// font that stays referenced only.
+fn pack_fonts_for_save(e: &Engine, p: &Value, doc: &mut Document) -> Result<Vec<String>, EngineError> {
+    let plan = crate::packing::fonts_to_pack(doc);
+    let mut notes = Vec::new();
+    if packs_fonts(e, p)? {
+        crate::packing::pack_fonts(doc, &plan.pack);
+        for f in &plan.restricted {
+            notes.push(format!(
+                "{f}: the font's license does not allow embedding, it is referenced only"
+            ));
+        }
+    }
+    Ok(notes)
+}
+
+/// `file.fonts_to_pack`.
+fn fonts_to_pack(e: &mut Engine, p: &Value) -> CmdResult {
+    let plan = crate::packing::fonts_to_pack(&*scope_doc(e, p)?);
+    Ok(json!({"pack": plan.pack, "restricted": plan.restricted, "missing": plan.missing}))
 }
 
 /// The `options` object of an export (empty when absent).

@@ -18,8 +18,8 @@ pub use fonts::{
     PS_FONT_COUNT,
 };
 pub use local::{
-    find_local_font, local_faces, parse_comment as parse_local_font_comment, ps_face, Embedding, LocalFace, LocalFont,
-    PsFace,
+    find_local_font, local_faces, packed_font, parse_comment as parse_local_font_comment, ps_face, use_packed_fonts,
+    Embedding, LocalFace, LocalFont, PsFace, MAX_PACKED_FONT_BYTES,
 };
 pub use symbols::{DINGBAT_CHAR, SYMBOL_CHAR};
 pub use sysfonts::{add_font_dirs, builtin_fonts, set_builtin_fonts};

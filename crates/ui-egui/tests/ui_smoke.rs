@@ -2994,6 +2994,7 @@ fn global_settings_every_resource_is_reachable() {
         ("Drawing", "Freehand drawing resolution"),
         ("Drawing", "System fonts offered"),
         ("Files", "Recently used files"),
+        ("Files", "Pack system fonts into packed figures"),
         ("Programs", "Spell checker"),
     ] {
         assert!(all.iter().any(|(t, l)| *t == tab && l == label), "{label}");
@@ -4899,4 +4900,50 @@ fn report_a_bug_opens_the_form() {
     assert!(url.ends_with(&format!("version={}", env!("CARGO_PKG_VERSION"))));
     h.run_steps(1);
     assert!(h.state().open_url.is_none(), "handed to the browser on the next frame");
+}
+
+/// V5: a packed save asks about the system fonts it would take in (the
+/// setting Ask); Don't pack saves without them, Pack with "Remember" packs
+/// and turns the setting to Always, which asks no more.
+#[test]
+fn packed_save_asks_about_system_fonts() {
+    rustfig_engine::text::set_builtin_fonts(true);
+    const KEY_FONT: &[u8] = include_bytes!("../../../assets/fonts/rustfig-key-symbols.ttf");
+    // The font is "installed" for this program: another figure packed it.
+    rustfig_base::text::use_packed_fonts(&[("UI Packed Font".to_string(), std::sync::Arc::new(KEY_FONT.to_vec()))]);
+    let dir = std::env::temp_dir().join(format!("rustfig-ui-packfonts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let settings = dir.join("settings");
+    let mut a = app_with_settings(&settings);
+    a.engine
+        .execute(
+            "file.open_data",
+            &json!({"data": "#FIG 4.0\ntext 0 0 \"a\" font=\"UI Packed Font\"\n"}),
+        )
+        .unwrap();
+    let fonts = |p: &std::path::Path| {
+        let (doc, _) = rustfig_engine::format::figz::read_figz(&std::fs::read(p).unwrap()).unwrap();
+        doc.packed_fonts.len()
+    };
+    let mut h = harness(a);
+    let first = dir.join("a.figz").to_string_lossy().into_owned();
+    h.state_mut().run("app.save_as", json!({"path": first}));
+    h.run_steps(2);
+    h.get_by_label("Pack system fonts?");
+    h.get_by_label_contains("UI Packed Font");
+    h.get_by_label("Don't pack").click();
+    h.run_steps(2);
+    assert_eq!(fonts(std::path::Path::new(&first)), 0);
+    let second = dir.join("b.figz").to_string_lossy().into_owned();
+    h.state_mut().run("app.save_as", json!({"path": second}));
+    h.run_steps(2);
+    h.get_by_label("Remember").click();
+    h.run_steps(1);
+    h.get_by_label("Pack").click();
+    h.run_steps(2);
+    assert_eq!(fonts(std::path::Path::new(&second)), 1);
+    assert_eq!(h.state().engine.prefs.str("pack_fonts").as_deref(), Some("always"));
+    assert!(h.state().dialogs.pack_fonts.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
 }

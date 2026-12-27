@@ -185,6 +185,14 @@ pub struct PackedPicture {
     pub bytes: std::sync::Arc<Vec<u8>>,
 }
 
+/// A system font inside a packed `.figz`: the name texts use for it
+/// (`Family Style`) and the font file's bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackedFont {
+    pub name: String,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
 impl Document {
     /// The bytes of the packed picture `name`.
     pub fn packed_picture(&self, name: &str) -> Option<&std::sync::Arc<Vec<u8>>> {
@@ -224,6 +232,11 @@ pub struct Document {
     /// Not saved in the figure text: the zip holds them.
     #[serde(skip)]
     pub packed_pictures: Vec<PackedPicture>,
+    /// The system fonts a packed `.figz` carries (`docs/fig4.md` section 11):
+    /// drawn only where the font is not installed. Not saved in the figure
+    /// text: the zip holds them.
+    #[serde(skip)]
+    pub packed_fonts: Vec<PackedFont>,
     /// Top-level objects, shared so an undo snapshot copies pointers;
     /// change one through [`std::sync::Arc::make_mut`] (or [`Document::object_mut`]).
     pub objects: Vec<std::sync::Arc<Object>>,

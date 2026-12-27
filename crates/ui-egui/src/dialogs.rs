@@ -354,6 +354,9 @@ pub struct Dialogs {
     /// xfig's query when saving inside an open compound: the command (Save
     /// or Save As) waiting for "Save All", "Save Part" or "Cancel".
     pub save_scope: Option<&'static str>,
+    /// V5: a packed save waiting for "Pack" or "Don't pack" of the system
+    /// fonts it would take in (the setting `pack_fonts` is Ask).
+    pub pack_fonts: Option<PackFontsAsk>,
     resource_filter: String,
     /// Values being typed into the resources window, by resource.
     resource_edits: std::collections::BTreeMap<&'static str, String>,
@@ -1108,6 +1111,7 @@ pub(crate) fn question_open(app: &App) -> bool {
     let d = &app.dialogs;
     d.rename_confirm.is_some()
         || d.save_scope.is_some()
+        || d.pack_fonts.is_some()
         || d.pdf_page.is_some()
         || app.pending.is_some()
         || app.reload.asking.is_some()
@@ -1428,6 +1432,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     pdf_page_dialog(app, ctx);
     rename_dialog(app, ctx);
     save_scope_dialog(app, ctx);
+    pack_fonts_dialog(app, ctx);
 }
 
 /// Rename the figure's file (`file.rename`): the saved file moves on disk,
@@ -1530,6 +1535,64 @@ fn save_scope_dialog(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// A packed save asking whether to take in system fonts (V5): the save
+/// command and its parameters, and the fonts.
+#[derive(Debug, Clone)]
+pub struct PackFontsAsk {
+    pub id: &'static str,
+    pub params: Value,
+    pub fonts: Vec<String>,
+    pub remember: bool,
+}
+
+/// V5: "Pack system fonts?" before a packed save (`docs/fig4.md` section
+/// 11). Pack or Don't pack saves, "Remember" turns the setting to Always
+/// or Never; Escape cancels the save.
+fn pack_fonts_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(ask) = app.dialogs.pack_fonts.as_mut() else {
+        return;
+    };
+    let mut choice = None;
+    egui::Modal::new(egui::Id::new("pack_fonts")).show(ctx, |ui| {
+        ui.heading("Pack system fonts?");
+        ui.label("The figure uses system fonts that it does not carry yet:");
+        for f in &ask.fonts {
+            ui.label(format!("    {f}"));
+        }
+        ui.label("Packed, they draw the same on computers without them.");
+        ui.checkbox(&mut ask.remember, "Remember");
+        ui.horizontal(|ui| {
+            if ui.button("Pack").clicked() {
+                choice = Some(Some(true));
+            }
+            if ui.button("Don't pack").clicked() {
+                choice = Some(Some(false));
+            }
+        });
+    });
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(None);
+    }
+    let Some(choice) = choice else { return };
+    let Some(ask) = app.dialogs.pack_fonts.take() else {
+        return;
+    };
+    let then = app.after_save.take();
+    let Some(pack) = choice else { return };
+    if ask.remember {
+        let v = if pack { "always" } else { "never" };
+        app.run("prefs.set", json!({ "resource": "pack_fonts", "value": v }));
+    }
+    let mut params = ask.params;
+    params["pack_fonts"] = json!(pack);
+    app.run(ask.id, params);
+    if let Some(action) = then {
+        if !app.engine.is_modified() {
+            app.do_pending(action);
+        }
+    }
+}
+
 /// The values of xfig's Global settings panel while it is open: Ok applies
 /// them, Cancel (or closing the window) discards them (`show_global_settings`,
 /// `w_cmdpanel.c`).
@@ -1550,6 +1613,8 @@ struct GlobalDraft {
     recent: i64,
     save_versions: i64,
     suggest_pack_kb: i64,
+    /// `pack_fonts`: `ask`, `always` or `never` (V5).
+    pack_fonts: String,
     /// `system_fonts`: 0, 1 or 2 ([`rustfig_engine::system_fonts_level`]).
     system_fonts: i64,
     image_editor: String,
@@ -1587,6 +1652,7 @@ impl GlobalDraft {
         self.recent = num("max_recent_files");
         self.save_versions = num("save_versions");
         self.suggest_pack_kb = num("suggest_pack_kb");
+        self.pack_fonts = text("pack_fonts");
         self.system_fonts = num("system_fonts");
         self.image_editor = text("image_editor");
         self.spell = text("spellcheckcommand");
@@ -1622,6 +1688,7 @@ impl GlobalDraft {
             recent: i64::try_from(e.prefs.recent_max()).unwrap_or(9),
             save_versions: int("save_versions", 5),
             suggest_pack_kb: int("suggest_pack_kb", 1000),
+            pack_fonts: text("pack_fonts", "ask"),
             system_fonts: int("system_fonts", 0),
             image_editor: text("image_editor", rustfig_engine::prefs::SYSTEM_OPEN),
             spell: text("spellcheckcommand", "aspell list < %f"),
@@ -1734,6 +1801,11 @@ const GLOBAL_ROWS: &[(GlobalTab, &str, &str)] = &[
         GlobalTab::Files,
         "Suggest packing past (kB)",
         "suggest_pack_kb figz packed zip size",
+    ),
+    (
+        GlobalTab::Files,
+        "Pack system fonts into packed figures",
+        "pack_fonts figz packed fonts embed",
     ),
     (GlobalTab::Programs, "Image editor", "image_editor -image_editor"),
     (
@@ -1996,6 +2068,29 @@ fn global_tab_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, tab: G
                         }
                     });
                 }
+            }
+            if show("Pack system fonts into packed figures") {
+                ui.horizontal(|ui| {
+                    ui.label("Pack system fonts into packed figures");
+                    const CHOICES: [(&str, &str); 3] = [("ask", "Ask"), ("always", "Always"), ("never", "Never")];
+                    let cur = CHOICES
+                        .iter()
+                        .find(|(v, _)| d.pack_fonts.eq_ignore_ascii_case(v))
+                        .map_or("Ask", |(_, l)| l);
+                    egui::ComboBox::from_id_salt("pack_fonts")
+                        .selected_text(cur)
+                        .show_ui(ui, |ui| {
+                            for (v, l) in CHOICES {
+                                if ui.selectable_label(d.pack_fonts.eq_ignore_ascii_case(v), l).clicked() {
+                                    d.pack_fonts = v.to_string();
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "Saving a packed figure (.figz) can take in the system fonts its texts use, where their license allows it, so the figure looks the same on computers without them. The 14 standard fonts and LaTeX fonts are never packed.",
+                        );
+                });
             }
         }
         GlobalTab::Programs => {
@@ -2320,6 +2415,7 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
     let texts = [
         ("image_editor", &was.image_editor, &now.image_editor),
         ("spellcheckcommand", &was.spell, &now.spell),
+        ("pack_fonts", &was.pack_fonts, &now.pack_fonts),
     ];
     for (name, a, b) in texts {
         if a != b {
@@ -4736,8 +4832,8 @@ fn unsaved_dialog(app: &mut App, ctx: &egui::Context) {
         Some(0) => {
             app.pending = None;
             app.run("app.save", json!({}));
-            if app.dialogs.save_scope.is_some() {
-                // The Save All / Save Part query is up: go on after it.
+            if app.dialogs.save_scope.is_some() || app.dialogs.pack_fonts.is_some() {
+                // The Save All / Save Part or the fonts query is up: go on after it.
                 app.after_save = Some(action);
             } else if !app.engine.is_modified() {
                 app.do_pending(action);

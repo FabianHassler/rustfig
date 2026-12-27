@@ -327,6 +327,46 @@ fn asks_scope(app: &App, p: &Value) -> bool {
     app.engine.open_compounds() > 0 && p.get("part").is_none() && p.get("path").is_none()
 }
 
+/// `params` with the caller's `pack_fonts` answer, if it gave one.
+fn with_pack_fonts(mut params: Value, p: &Value) -> Value {
+    if let Some(b) = p.get("pack_fonts").and_then(Value::as_bool) {
+        params["pack_fonts"] = json!(b);
+    }
+    params
+}
+
+/// V5: before a packed save with the setting Ask and no answer yet, ask
+/// about the system fonts it would take in (`file.fonts_to_pack`); true
+/// when the question is up (it saves once answered).
+fn asks_fonts(app: &mut App, id: &'static str, target: &str, params: Value, p: &Value) -> bool {
+    let packed = target.to_ascii_lowercase().ends_with(".figz");
+    let ask = app
+        .engine
+        .prefs
+        .str("pack_fonts")
+        .is_none_or(|s| s.eq_ignore_ascii_case("ask"));
+    if !packed || !ask || p.get("pack_fonts").is_some() {
+        return false;
+    }
+    let part = json!({ "part": params.get("part").cloned().unwrap_or(json!(false)) });
+    let fonts: Vec<String> = app
+        .engine
+        .execute("file.fonts_to_pack", &part)
+        .ok()
+        .and_then(|r| serde_json::from_value(r["pack"].clone()).ok())
+        .unwrap_or_default();
+    if fonts.is_empty() {
+        return false;
+    }
+    app.dialogs.pack_fonts = Some(dialogs::PackFontsAsk {
+        id,
+        params,
+        fonts,
+        remember: false,
+    });
+    true
+}
+
 pub fn find_ui(id: &str) -> Option<&'static UiCommand> {
     UI_COMMANDS.iter().find(|c| c.id == id)
 }
@@ -380,10 +420,13 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         }
         "app.save" => {
             let part = p.get("part").and_then(Value::as_bool).unwrap_or(false);
-            if app.engine.path().is_some() {
+            if let Some(target) = app.engine.path().map(str::to_string) {
+                if asks_fonts(app, "app.save", &target, json!({ "part": part }), p) {
+                    return Ok(json!({}));
+                }
                 let r = app
                     .engine
-                    .execute("file.save", &json!({ "part": part }))
+                    .execute("file.save", &with_pack_fonts(json!({ "part": part }), p))
                     .map_err(|e| e.message)?;
                 let status = app.engine.status().to_string();
                 if status.is_empty() {
@@ -398,6 +441,7 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         }
         "app.save_as" => {
             let part = p.get("part").and_then(Value::as_bool).unwrap_or(false);
+            let params = p;
             if let Some(p) = path.or_else(|| {
                 app.file_dialogs.save_file(
                     dialogs::DirKind::Figure,
@@ -406,9 +450,15 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
                     &["fig", "figz", "gz", "Z", "bz2", "xz"],
                 )
             }) {
+                if asks_fonts(app, "app.save_as", &p, json!({ "path": p, "part": part }), params) {
+                    return Ok(json!({}));
+                }
                 let r = app
                     .engine
-                    .execute("file.save", &json!({ "path": p, "part": part }))
+                    .execute(
+                        "file.save",
+                        &with_pack_fonts(json!({ "path": p, "part": part }), params),
+                    )
                     .map_err(|e| e.message)?;
                 let status = app.engine.status().to_string();
                 if status.is_empty() {

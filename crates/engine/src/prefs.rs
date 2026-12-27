@@ -173,6 +173,7 @@ pub const RESOURCES: &[Resource] = &[
     r("showlengths", Bool, "false", "-showlengths, -dontshowlengths", Applied),
     r("shownums", Bool, "false", "-shownums, -dontshownums", Applied),
     r("showpageborder", Bool, "true", "-showpageborder, -dontshowpageborder", Applied),
+    r("pack_fonts", Str, "ask", "", Applied),
     r("save_versions", Int, "5", "-save_versions", Applied),
     r("suggest_pack_kb", Int, "1000", "", Applied),
     r("system_fonts", Int, "0", "", Applied),

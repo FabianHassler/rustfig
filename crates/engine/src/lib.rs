@@ -452,6 +452,8 @@ impl Engine {
         if doc.next_id == 0 {
             doc.assign_ids();
         }
+        // A packed figure's fonts draw where the font is not installed (V5).
+        use_packed_fonts(&doc);
         self.doc = doc;
         self.fix_all_text();
         self.selection.clear();
@@ -1399,6 +1401,19 @@ pub use rustfig_model::NAME_COMMENT;
 /// The name of `o`, if it has one.
 pub fn object_name(o: &Object) -> Option<&str> {
     o.name()
+}
+
+/// Lets the program draw the fonts `doc` packs, where they are not
+/// installed (they are never installed on the system).
+pub fn use_packed_fonts(doc: &Document) {
+    if !doc.packed_fonts.is_empty() {
+        let fonts: Vec<(String, std::sync::Arc<Vec<u8>>)> = doc
+            .packed_fonts
+            .iter()
+            .map(|f| (f.name.clone(), f.bytes.clone()))
+            .collect();
+        rustfig_base::text::use_packed_fonts(&fonts);
+    }
 }
 
 #[cfg(test)]

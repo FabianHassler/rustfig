@@ -1,8 +1,8 @@
 //! Packing a figure's pictures into a `.figz` and unpacking them next to a
 //! plain `.fig` (plan V5, `docs/fig4.md` section 11).
 
-use rustfig_format::figz::{picture_names, valid_entry_name};
-use rustfig_model::{Document, ObjectKind, PackedPicture};
+use rustfig_format::figz::{font_names, picture_names, valid_entry_name};
+use rustfig_model::{Document, ObjectKind, PackedFont, PackedPicture};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -158,6 +158,62 @@ pub fn unpack_pictures(doc: &Document, dir: &Path) -> Result<HashMap<String, Str
         }
     }
     Ok(map)
+}
+
+/// The system fonts a figure's texts use that it does not pack yet
+/// (`docs/fig4.md` section 11).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct FontsToPack {
+    /// Fonts whose license allows embedding.
+    pub pack: Vec<String>,
+    /// Fonts that may not be embedded (OS/2 `fsType` restricted or
+    /// bitmap-only): referenced only.
+    pub restricted: Vec<String>,
+    /// Fonts not installed here: referenced only.
+    pub missing: Vec<String>,
+}
+
+/// Sort the system fonts `doc` uses and does not pack yet.
+pub fn fonts_to_pack(doc: &Document) -> FontsToPack {
+    let mut out = FontsToPack::default();
+    for name in font_names(doc) {
+        if doc
+            .packed_fonts
+            .iter()
+            .any(|f| f.name.trim().eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        match rustfig_base::text::find_local_font(name) {
+            None => out.missing.push(name.to_string()),
+            Some(f) if f.embedding.allowed() && f.data.len() <= rustfig_base::text::MAX_PACKED_FONT_BYTES => {
+                out.pack.push(name.to_string());
+            }
+            Some(_) => out.restricted.push(name.to_string()),
+        }
+    }
+    out
+}
+
+/// Pack the fonts named (from [`FontsToPack::pack`]) into `doc`, the font
+/// file as installed.
+pub fn pack_fonts(doc: &mut Document, names: &[String]) {
+    for name in names {
+        if doc.packed_fonts.len() >= rustfig_format::figz::MAX_FONTS {
+            break;
+        }
+        if doc.packed_fonts.iter().any(|f| f.name.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        if let Some(f) = rustfig_base::text::find_local_font(name) {
+            if f.embedding.allowed() {
+                doc.packed_fonts.push(PackedFont {
+                    name: name.clone(),
+                    bytes: Arc::new(f.data.clone()),
+                });
+            }
+        }
+    }
 }
 
 #[cfg(test)]

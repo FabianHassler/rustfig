@@ -3600,6 +3600,7 @@ dependencies = [
  "js-sys",
  "log",
  "rfd",
+ "rustfig-base",
  "rustfig-engine",
  "rustfig-geom",
  "rustfig-model",

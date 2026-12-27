@@ -344,17 +344,85 @@ pub fn ps_face(font: i32) -> Option<PsFace> {
     })
 }
 
-/// The installed face a `rustfig-font:` name denotes (`None` when it is not
-/// installed, or with the built-in fonts only).
-pub fn find_local_font(name: &str) -> Option<Arc<LocalFont>> {
-    if super::builtin_fonts() {
+/// Most bytes of one font in a packed figure (`docs/fig4.md` section 11).
+pub const MAX_PACKED_FONT_BYTES: usize = 32 << 20;
+
+fn packed() -> std::sync::MutexGuard<'static, HashMap<String, Arc<LocalFont>>> {
+    static C: std::sync::OnceLock<Mutex<HashMap<String, Arc<LocalFont>>>> = std::sync::OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// The face of a font file that `name` (`Family Style`) denotes: in a
+/// collection the face whose family and style give the name, else the first.
+fn face_index(data: &[u8], name: &str) -> u32 {
+    let want = name.trim().to_lowercase();
+    let count = ttf_parser::fonts_in_collection(data).unwrap_or(1).min(64);
+    (0..count)
+        .find(|&i| {
+            Face::parse(data, i).ok().is_some_and(|face| {
+                let family = face_name_entry(&face, 16).or_else(|| face_name_entry(&face, ttf_parser::name_id::FAMILY));
+                let style =
+                    face_name_entry(&face, 17).or_else(|| face_name_entry(&face, ttf_parser::name_id::SUBFAMILY));
+                let (Some(family), style) = (family, style.unwrap_or_default()) else {
+                    return false;
+                };
+                let label = if style.eq_ignore_ascii_case("regular") {
+                    ""
+                } else {
+                    style.as_str()
+                };
+                face_name(&family, label).to_lowercase() == want
+            })
+        })
+        .unwrap_or(0)
+}
+
+/// A packed font file as the font `name`; `None` when it is too large or
+/// does not parse.
+pub fn packed_font(name: &str, data: Vec<u8>) -> Option<LocalFont> {
+    if data.len() > MAX_PACKED_FONT_BYTES {
         return None;
     }
+    let index = face_index(&data, name);
+    let face = Face::parse(&data, index).ok()?;
+    let family = face_name_entry(&face, ttf_parser::name_id::FAMILY).unwrap_or_else(|| name.trim().to_string());
+    let ps_name = face_name_entry(&face, ttf_parser::name_id::POST_SCRIPT_NAME).unwrap_or_default();
+    local_font(name.trim().to_string(), family, ps_name, data, index)
+}
+
+/// Fonts a packed figure carries, drawn where the font is not installed.
+/// They stay private to this program (never installed on the system); a
+/// name given again takes the new file.
+pub fn use_packed_fonts(fonts: &[(String, Arc<Vec<u8>>)]) {
+    for (name, data) in fonts {
+        let Some(font) = packed_font(name, data.to_vec()) else {
+            continue;
+        };
+        let key = name.trim().to_lowercase();
+        let mut p = packed();
+        if p.len() >= 256 && !p.contains_key(&key) {
+            continue;
+        }
+        p.insert(key.clone(), Arc::new(font));
+        drop(p);
+        cache().remove(&key);
+    }
+}
+
+/// The installed face a `rustfig-font:` name denotes, else the packed font
+/// of that name ([`use_packed_fonts`]); with the built-in fonts only, the
+/// packed font alone.
+pub fn find_local_font(name: &str) -> Option<Arc<LocalFont>> {
     let key = name.trim().to_lowercase();
+    if super::builtin_fonts() {
+        return packed().get(&key).cloned();
+    }
     if let Some(hit) = cache().get(&key) {
         return hit.clone();
     }
-    let found = load(name);
+    let found = load(name).or_else(|| packed().get(&key).cloned());
     let mut c = cache();
     if c.len() > 256 {
         c.clear();
@@ -510,6 +578,19 @@ fn describe(db: &Database) -> Vec<LocalFace> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn packed_fonts_stand_in_for_missing_ones() {
+        const KEY_FONT: &[u8] = include_bytes!("../../../../assets/fonts/rustfig-key-symbols.ttf");
+        let name = "RustFig Packed Test Bold";
+        assert!(super::packed_font(name, b"junk".to_vec()).is_none());
+        let before = super::find_local_font(name);
+        assert!(before.is_none());
+        super::use_packed_fonts(&[(name.to_string(), std::sync::Arc::new(KEY_FONT.to_vec()))]);
+        let f = super::find_local_font(&name.to_lowercase()).expect("the packed font");
+        assert_eq!(f.name, name);
+        assert_eq!(f.data.as_slice(), KEY_FONT);
+        assert!(f.face().is_some());
+    }
 
     #[test]
     fn embedding_from_fs_type() {

@@ -325,3 +325,26 @@ pub fn latex_size(name: &str) -> Option<f64> {
         _ => return None,
     })
 }
+
+/// The PostScript font number drawn for the system font `font` where it is
+/// missing: its `fallback` (a standard font by name, or a generic `serif`,
+/// `sans-serif`, `monospace` with the style taken from the font's name; an
+/// unknown name counts as `serif`); without one, Times Roman.
+pub fn fallback_font(font: &str, fallback: Option<&str>) -> i32 {
+    use rustfig_model::{nearest_ps_font, FontKind, TextFont};
+    let Some(f) = fallback else {
+        return 0;
+    };
+    if let Some(TextFont::PostScript(n)) = TextFont::builtin(f) {
+        return n.max(0);
+    }
+    let lower = font.to_lowercase();
+    let bold = lower.contains("bold");
+    let italic = lower.contains("italic") || lower.contains("oblique");
+    let kind = match f.to_lowercase().as_str() {
+        "sans-serif" | "helvetica" => FontKind::Sans,
+        "monospace" | "courier" => FontKind::Mono,
+        _ => FontKind::Serif,
+    };
+    nearest_ps_font(kind, bold, italic)
+}

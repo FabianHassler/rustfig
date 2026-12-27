@@ -288,6 +288,7 @@ pub fn open_state(app: &App, ctx: &egui::Context) -> Value {
         ("resources", d.resources_open),
         ("rename_confirm", d.rename_confirm.is_some()),
         ("save_scope", d.save_scope.is_some()),
+        ("pack_fonts", d.pack_fonts.is_some()),
         ("units", app.unit_panel_open),
         ("styles", app.styles.open),
         ("character_map", app.charmap.open),

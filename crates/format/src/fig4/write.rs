@@ -476,11 +476,16 @@ fn text(doc: &Document, t: &Text) -> N {
             n.prop("size", format!("(pt){}", num(t.size, 2)));
         }
     } else {
-        let font = match t.text_font() {
-            TextFont::Installed(s) => s,
-            f => f.name(),
-        };
-        n.prop_str("font", &font);
+        match t.text_font() {
+            TextFont::Installed(s) => {
+                n.prop_str("font", &s);
+                // The standard font drawn where the system font is missing.
+                if t.font > 0 {
+                    n.prop_str("fallback", &TextFont::PostScript(t.font).name());
+                }
+            }
+            f => n.prop_str("font", &f.name()),
+        }
         if (t.size - names::FONT_DEFAULT_SIZE).abs() > 1e-9 {
             n.prop("size", format!("(pt){}", num(t.size, 2)));
         }
