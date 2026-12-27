@@ -57,7 +57,7 @@ fn comment_fig() -> Vec<u8> {
 #[test]
 fn carriage_return_in_a_comment_is_a_blank() {
     let d = dir("cr");
-    for lang in ["pstricks", "tikz", "mp", "pict2e"] {
+    for lang in ["tikz", "mp", "pict2e"] {
         let out = conv(lang, &d, &comment_fig(), &[]);
         // no carriage return left except one at the end of a line
         let s = String::from_utf8_lossy(&out).into_owned();

@@ -101,7 +101,6 @@ pub const LANGUAGES: &[Language] = &[
         Available,
     ),
     lang("tikz", "TeX/LaTeX + tikz macros", "tikz", &[], Latex, Available),
-    lang("pstricks", "LaTeX + pstricks macros", "pstricks", &[], Latex, Available),
     lang(
         "pdftex",
         "Combined PDF/LaTeX (both parts)",

@@ -353,8 +353,8 @@ const FAQ: &[(&str, &str)] = &[
         "It works like xfig: the same modes, three-button mouse functions, panels, keys and file format. It is a new implementation in Rust, with modern additions such as undo, native printing, LaTeX typeset on the canvas and a command search.",
     ),
     (
-        "How do I export to PDF, EPS, SVG or LaTeX?",
-        "File > Export offers every fig2dev language: PDF, EPS, PostScript, SVG, PNG and other bitmaps, pstex/pdftex, TikZ, PSTricks, pict2e and more. fig2dev is built in (ported to Rust); no separate installation is needed.",
+        "How do I export to PDF, SVG or LaTeX?",
+        "File > Export writes PDF, SVG, PNG, JPEG and TIFF, PDF/LaTeX (graphics plus a LaTeX part for the texts), TikZ, pict2e, Asymptote, MetaPost, EMF and DXF, through drivers ported from fig2dev; no separate installation is needed.",
     ),
     (
         "Does it run on Linux and in the browser?",
@@ -419,7 +419,7 @@ pub fn landing() -> String {
 <li><strong>It runs everywhere.</strong> Native on Windows, macOS and Linux, no X11 needed, and in the browser.</li>
 <li><strong>Lightning fast.</strong> RustFig opens drawings 4 to 6 times faster than xfig and zooms, pans, moves and saves faster on most drawings, with smooth lines and text. Its fig2dev writes PDF about 9 times and PNG about 5 times faster than the C fig2dev (<a href="{REPO}/blob/main/docs/speed-compare.md">the measurements</a>).</li>
 <li><strong>LaTeX on the canvas.</strong> Text with the TeX flag is typeset by your TeX installation and shown as it will print, formulas included; plots of functions and data with LaTeX labels.</li>
-<li><strong>Every fig2dev export, built in.</strong> PDF, SVG, EPS, PNG, pstex/pdftex, TikZ, PSTricks, pict2e and all of fig2dev's other languages, through fig2dev's drivers ported to Rust. The <code>fig2dev</code> command line comes along.</li>
+<li><strong>The exports that matter today, built in.</strong> PDF, SVG, PNG, PDF/LaTeX, TikZ, pict2e, Asymptote and more, through fig2dev's drivers ported to Rust.</li>
 <li><strong>Modern where it helps.</strong> Native printing, undo, command search, F1 help everywhere, the system's keys next to xfig's, figure libraries (Feynman diagrams, quantum circuits, optics, circuits), and automation through a JSON control channel and MCP.</li>
 </ul>
 </section>
@@ -493,7 +493,7 @@ const COMPARE: &[Row] = &[
         "Windows, macOS, Linux, web browser",
         "No",
         "Opens every Fig version (1.3–3.2), saves Fig 3.2 that xfig reads",
-        "Typeset on the canvas; every fig2dev export built in (pstex/pdftex, TikZ, PSTricks, pict2e, …)",
+        "Typeset on the canvas; PDF/LaTeX, TikZ, pict2e and Asymptote export built in",
         "Open source (MIT or Apache-2.0)",
         "xfig's modes, mouse buttons, panels and keys",
     ),

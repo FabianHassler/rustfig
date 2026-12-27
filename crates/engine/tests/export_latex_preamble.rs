@@ -25,7 +25,7 @@ fn the_preamble_goes_into_complete_documents_and_asy() {
         &json!({"preamble": "\\usepackage{amssymb}\n\\newcommand{\\R}{\\mathbb{R}}"}),
     )
     .unwrap();
-    for lang in ["tikz", "pict2e", "pstricks"] {
+    for lang in ["tikz", "pict2e"] {
         let out = export(&mut e, lang, json!({"P": true}));
         let doc = out.find("\\begin{document}").unwrap();
         assert!(

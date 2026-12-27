@@ -27,7 +27,7 @@ the manual, a comparison with xfig and other programs, and the web app).
   and shown as it will print, formulas included; plots of functions and
   data with LaTeX labels.
 - **The exports that matter today, built in.** PDF, SVG, PNG, JPEG, TIFF,
-  PDF/LaTeX, TikZ, PSTricks, pict2e, Asymptote, MetaPost, EMF and DXF,
+  PDF/LaTeX, TikZ, pict2e, Asymptote, MetaPost, EMF and DXF,
   through fig2dev's drivers ported to Rust. (RustFig 0.9 also writes
   PostScript, EPS and fig2dev's older languages, and has fig2dev's command line.)
 - **Modern where it helps.** Native printing, undo, command search
@@ -151,7 +151,7 @@ bundled). `FIG2DEV_BUILTIN_FONTS=1` forces the built-in fonts.
 - Settings: preferences, xfig's command line, styles with families, colors
   (picker, user colors, pick from screen).
 - Files: reads Fig 1.3–3.2, writes Fig 3.2 and a native JSON format.
-- Export (through fig2dev's drivers, ported to Rust): PDF, SVG, PNG, JPEG, TIFF (all 22 xfig fill patterns, arrowheads and dashes as fig2dev draws them), PDF/LaTeX, TikZ, PSTricks, pict2e, Asymptote, MetaPost, EMF and DXF. RustFig 1.0 retired PostScript, EPS and fig2dev's older languages; RustFig 0.9 keeps them.
+- Export (through fig2dev's drivers, ported to Rust): PDF, SVG, PNG, JPEG, TIFF (all 22 xfig fill patterns, arrowheads and dashes as fig2dev draws them), PDF/LaTeX, TikZ, pict2e, Asymptote, MetaPost, EMF and DXF. RustFig 1.0 retired PostScript, EPS and fig2dev's older languages; RustFig 0.9 keeps them.
 - Automation: every action is a command, reachable from a JSON control
   channel, an MCP server and the command line.
 
@@ -169,7 +169,7 @@ rustfig-cli formats pdf                                   # the flags a format t
 ```
 
 Formats: PDF, SVG, PNG, JPEG, TIFF, pdftex (PDF and its LaTeX part), pict2e,
-TikZ, PSTricks, Asymptote (`asy`), MetaPost (`mp`, `mmp`), EMF and DXF.
+TikZ, Asymptote (`asy`), MetaPost (`mp`, `mmp`), EMF and DXF.
 RustFig 1.0 has no `fig2dev` command line any more, and PostScript, EPS and
 fig2dev's older languages are retired: scripts and Makefiles that call
 `fig2dev` keep using RustFig 0.9's or the C fig2dev.

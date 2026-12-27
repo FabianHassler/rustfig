@@ -1,5 +1,5 @@
 //! TeX font tables and text output shared by the LaTeX-family drivers
-//! (latex, pict2e, tikz, pictex, pstricks, textyl, mp, …): `select_font`
+//! (pict2e, tikz, mp, …): `select_font`
 //! writes the font and size selection, `put_string` writes a text with
 //! LaTeX's special characters quoted.
 //!

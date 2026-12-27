@@ -111,7 +111,6 @@ Documentation: the bundled manual (docs/manual/*.md, shown in Help > RustFig Man
 - crates/export/src/drivers/mp.rs: fig2dev/dev/genmp.c
 - crates/export/src/drivers/pict2e.rs: fig2dev/dev/genpict2e.c
 - crates/export/src/drivers/pstex.rs: fig2dev/dev/genpstex.c
-- crates/export/src/drivers/pstricks.rs: fig2dev/dev/genpstricks.c
 - crates/export/src/drivers/scene.rs: fig2dev/fig2dev.c, fig2dev/dev/genps.c, fig2dev/dev/genbitmaps.c, fig2dev/dev/genpstex.c
 - crates/export/src/drivers/svg.rs: fig2dev/dev/gensvg.c
 - crates/export/src/drivers/tikz.rs: fig2dev/dev/gentikz.c, fig2dev/dev/gentikz.h

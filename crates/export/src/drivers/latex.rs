@@ -1,4 +1,4 @@
-//! fig2dev's retired `latex` driver, kept for what pict2e, tikz, pstricks and
+//! fig2dev's retired `latex` driver, kept for what pict2e, tikz and
 //! pdftex_t share with it: the figure as a LaTeX `picture` environment.
 //!
 //! LaTeX draws lines only at slopes dx/dy with |dx|, |dy| ≤ 6 (≤ 4 for

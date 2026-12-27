@@ -78,7 +78,7 @@ fn convert_objects(lang: &str, objects: &rustfig_export::object::Compound) -> Ve
 #[test]
 fn arrow_width_zero_has_no_nan() {
     let fig = arrow_figure(0.0, 120.0, (1800, 1200));
-    for lang in ["emf", "pstricks", "tikz", "asy", "mp", "pict2e"] {
+    for lang in ["emf", "tikz", "asy", "mp", "pict2e"] {
         let out = convert_objects(lang, &fig);
         assert!(!out.is_empty(), "{lang}");
         if lang != "emf" {
@@ -105,13 +105,6 @@ fn emf_arrow_width_zero_keeps_the_line() {
         .0
         .iter()
         .any(|w| i32::from_le_bytes(*w) == i32::MIN + 3));
-}
-
-#[test]
-fn pstricks_zero_length_arrow_has_no_nan() {
-    // a line whose two points coincide (the reader merges them, a library user may not)
-    let fig = arrow_figure(60.0, 120.0, (600, 600));
-    no_garbage(&String::from_utf8_lossy(&convert_objects("pstricks", &fig)));
 }
 
 // ---- EMF text ------------------------------------------------------------
@@ -248,22 +241,6 @@ fn tikz_w_cuts_only_the_file_suffix() {
     assert!(out.contains("{my.dir/pic}") && out.contains("{my.dir/pic2}"), "{out}");
     assert!(!out.contains("{my}"), "{out}");
     std::fs::remove_dir_all(&d).ok();
-}
-
-#[test]
-fn pstricks_t_version_survives_later_options() {
-    // join style 1 (round), version 1.40 (has linejoin) then another option
-    let body = "2 1 0 2 0 7 50 -1 -1 0.000 1 0 -1 0 0 2\n\t 600 600 1800 1200\n";
-    let (a, ma) = conv("pstricks", body, &[('t', Some("1.40"))]);
-    let (b, mb) = conv("pstricks", body, &[('t', Some("1.40")), ('x', Some("0.5"))]);
-    let a = a
-        .lines()
-        .filter(|l| !l.contains("margin"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(a.contains("linejoin=1"), "{a}");
-    assert!(b.contains("linejoin=1"), "{b}");
-    assert_eq!(ma, mb);
 }
 
 #[test]

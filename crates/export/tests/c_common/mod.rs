@@ -19,19 +19,18 @@ pub const LATEX: &str = "abdFflv";
 /// (language, letters), each kept language of `drivers[]` in drivers.h and
 /// the option function of its driver. Letters C only passes to `default:`
 /// (a message) are not listed; nor are the retired languages, or letters
-/// retired with them (pstricks -p, pict2e -e).
+/// retired with them (pict2e -e); PSTricks is retired too.
 pub const C_OPTIONS: &[(&str, &str)] = &[
-    ("dxf", "acdflpPv"),          // gendxf_option
-    ("emf", "rl"),                // genemf_option
-    ("jpeg", BITMAPS),            // genbitmaps_option
-    ("mp", "Modip"),              // genmp_option (others silently ignored)
-    ("pdf", PDF),                 // genpdf_option
-    ("pdftex", PDF),              // genpdf_option
-    ("pdftex_t", "pabdFflv"),     // genpstex_t_option, genlatex_option
-    ("pict2e", "bCFifoTOPRrvw"),  // genpict2e_option
-    ("png", BITMAPS),             // genbitmaps_option
-    ("pstricks", "fLlnPRStvxyz"), // genpstrx_option
-    ("svg", "z"),                 // gensvg_option
-    ("tiff", BITMAPS),            // genbitmaps_option
-    ("tikz", "bCFifoTOPvWw"),     // gentikz_option
+    ("dxf", "acdflpPv"),         // gendxf_option
+    ("emf", "rl"),               // genemf_option
+    ("jpeg", BITMAPS),           // genbitmaps_option
+    ("mp", "Modip"),             // genmp_option (others silently ignored)
+    ("pdf", PDF),                // genpdf_option
+    ("pdftex", PDF),             // genpdf_option
+    ("pdftex_t", "pabdFflv"),    // genpstex_t_option, genlatex_option
+    ("pict2e", "bCFifoTOPRrvw"), // genpict2e_option
+    ("png", BITMAPS),            // genbitmaps_option
+    ("svg", "z"),                // gensvg_option
+    ("tiff", BITMAPS),           // genbitmaps_option
+    ("tikz", "bCFifoTOPvWw"),    // gentikz_option
 ];

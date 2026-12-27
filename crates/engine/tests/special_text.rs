@@ -36,7 +36,7 @@ fn special_text_is_raw_source_on_screen() {
 #[test]
 fn special_text_reaches_latex_outputs_raw() {
     let mut e = drawing();
-    for format in ["pdftex", "pict2e", "tikz", "pstricks"] {
+    for format in ["pdftex", "pict2e", "tikz"] {
         let r = e.execute("file.export_data", &json!({"format": format})).unwrap();
         let mut all = String::new();
         if let Some(d) = r["data"].as_str() {

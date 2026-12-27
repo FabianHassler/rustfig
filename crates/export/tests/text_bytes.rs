@@ -33,7 +33,7 @@ const TEXT: &[u8] = b"4 0 0 50 -1 0 12 0.0 4 135 900 1200 1200 caf\\351\\251\\00
 #[test]
 fn escapes_are_single_bytes_in_every_text_driver() {
     let f = fig("", TEXT);
-    for lang in ["pict2e", "tikz", "pstricks", "mp", "dxf"] {
+    for lang in ["pict2e", "tikz", "mp", "dxf"] {
         let out = run(lang, &f, None);
         assert!(has(&out, b"caf\xe9\xa9"), "{lang}");
         assert!(!has(&out, "é".as_bytes()), "{lang}");
@@ -87,7 +87,7 @@ fn unicode_view_stays_unicode() {
 fn input_charsets_beyond_latin_go_through_encoding_rs() {
     // 0xe9: KOI8-R "И", windows-1252 "é", ISO-8859-15 "é", ISO-8859-5 "щ".
     let f = fig("", b"4 0 0 50 -1 0 12 0.0 4 135 900 1200 1200 a\\351b\\001\n");
-    // (pstricks and mp write the bytes unconverted, as in C.)
+    // (mp writes the bytes unconverted, as in C.)
     for lang in ["pict2e", "tikz"] {
         for (enc, want) in [
             ("KOI8-R", "aИb"),

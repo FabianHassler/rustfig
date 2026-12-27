@@ -575,7 +575,7 @@ mod identity {
             .collect();
         assert_eq!(texts, ["  lead", "\ttab"]);
         assert!(objects_used(&doc));
-        for lang in ["svg", "pdf", "tikz", "pict2e", "pstricks"] {
+        for lang in ["svg", "pdf", "tikz", "pict2e"] {
             check(&doc, lang, &vec![], "leading blanks");
         }
     }
@@ -597,9 +597,7 @@ mod identity {
             .ok()
             .and_then(|n| n.parse().ok())
             .unwrap_or(300);
-        let langs = [
-            "svg", "pdf", "tikz", "pict2e", "pstricks", "mp", "dxf", "emf", "asy", "png",
-        ];
+        let langs = ["svg", "pdf", "tikz", "pict2e", "mp", "dxf", "emf", "asy", "png"];
         let sets = option_sets();
         let mut rng = Rng(std::env::var("D7_SEED")
             .ok()

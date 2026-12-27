@@ -16,53 +16,6 @@ fn conv(lang: &str, hdr: &str, body: &str, opts: &[(char, Option<&str>)]) -> (St
     (out, msgs)
 }
 
-// ---- 2. pstricks -------------------------------------------------------
-
-fn bezier_points(out: &str) -> Vec<Vec<f64>> {
-    out.lines()
-        .filter(|l| l.starts_with("\\psbezier"))
-        .map(|l| {
-            let nums = l.split(['(', ')', ',']).filter_map(|t| t.trim().parse::<f64>().ok());
-            nums.collect()
-        })
-        .collect()
-}
-
-#[test]
-fn pstricks_open_approximated_spline_is_continuous() {
-    // 4 points: the last curve starts where the one before ends
-    let body = "3 0 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 600 600 1800 1800 3000 600 4200 2400\n";
-    let (out, _) = conv("pstricks", HDR31, body, &[]);
-    let b = bezier_points(&out);
-    assert_eq!(b.len(), 2, "{out}");
-    // the first curve's last point is the last curve's first point
-    assert_eq!((b[0][6], b[0][7]), (b[1][0], b[1][1]), "{out}");
-}
-
-#[test]
-fn pstricks_three_point_spline_is_drawn() {
-    let body = "3 0 0 1 0 7 50 0 -1 0.000 0 0 0 3\n\t 600 600 1800 1800 3000 600\n";
-    let (out, _) = conv("pstricks", HDR31, body, &[]);
-    let b = bezier_points(&out);
-    assert_eq!(b.len(), 2, "{out}");
-    assert_eq!((b[0][6], b[0][7]), (b[1][0], b[1][1]), "{out}");
-    // ends at the last point (3000, 600 Fig units)
-    assert_eq!(b[1].len(), 8, "{out}");
-    assert!(!out.contains("nan") && !out.contains("inf"), "{out}");
-}
-
-#[test]
-fn pstricks_degenerate_arrows_write_no_nan_or_inf() {
-    // a zero-length line with an arrow
-    let body = "2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 1 0 2\n\t1 1 1.00 60.00 120.00\n\t 600 600 600 600\n";
-    let (out, _) = conv("pstricks", HDR32, body, &[]);
-    assert!(!out.contains("nan"), "{out}");
-    // an arrowhead of width 0, in pstricks' own arrows
-    let body = "2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 1 0 2\n\t1 1 1.00 0.00 120.00\n\t 600 600 1800 600\n";
-    let (out, _) = conv("pstricks", HDR32, body, &[('R', Some("1"))]);
-    assert!(!out.contains("inf") && !out.contains("nan"), "{out}");
-}
-
 // ---- 3. -f with a PostScript font name ----------------------------------
 
 const PS_TEXT: &str = "4 0 0 50 -1 -1 12 0.0000 4 135 600 600 600 hello\\001\n";
@@ -92,7 +45,7 @@ fn flattened_splines_have_a_size_budget() {
                 3 2 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 0 0 50000000 90000000 100000000 0 150000000 100000000\n\
                 \t0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
     // (dxf flattens splines without such a budget: 300 MB here, not yet capped.)
-    for lang in ["pict2e", "tikz", "pstricks", "mp", "asy"] {
+    for lang in ["pict2e", "tikz", "mp", "asy"] {
         let (out, _) = conv(lang, HDR31, body, &[]);
         assert!(out.len() < 8 << 20, "{lang}: {} bytes", out.len());
         assert!(out.len() > 100, "{lang}: {} bytes", out.len());

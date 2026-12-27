@@ -160,50 +160,6 @@ const TIKZ: DriverHelp = DriverHelp {
     ],
 };
 
-// -M, -N and -O are listed by fig2dev's help but the driver rejects them,
-// so they are left out here.
-const PSTRICKS: DriverHelp = d(
-    "PSTricks",
-    &[
-        o('f', "fontname", "set default font"),
-        o('G', "dummyarg", "draw pstricks standard grid (sizes ignored)"),
-        o(
-            'l',
-            "weight",
-            "set line weight factor 0 to 2.0 (default 0.5 matches PS driver)",
-        ),
-        o('n', "mode", "page mode (0, 1, 2, or 3)"),
-        o('P', "", "generate complete {document}; scale to fit one page"),
-        o(
-            'R',
-            "0|1|2",
-            "arrow style (default 0 = Fig, 1 = PST with Fig sizes,\n 2 = PST default, ignore Fig sizes)",
-        ),
-        o(
-            'S',
-            "scale",
-            "hard scale factor, scale must be between 8 and 12 inclusively",
-        ),
-        o('t', "version", "set PSTricks version"),
-        o('v', "", "verbose warnings and comments in output file"),
-        o(
-            'x',
-            "marginsize",
-            "add margin on left and right (default is tight bounding box)",
-        ),
-        o(
-            'y',
-            "marginsize",
-            "add margin on over and under (default is tight bounding box)",
-        ),
-        o(
-            'z',
-            "0|1|2",
-            "font handling (default 0=full, 1=size only, 2=none,PST default)",
-        ),
-    ],
-);
-
 /// The help of language `lang`'s driver in this crate, or `None` when
 /// this crate doesn't write `lang` (yet). Lists only the options the
 /// driver acts on; options it accepts and ignores are left out.
@@ -213,7 +169,6 @@ pub fn help(lang: &str) -> Option<&'static DriverHelp> {
         "emf" => &EMF,
         "mp" | "mmp" => &MP,
         "pict2e" => &PICT2E,
-        "pstricks" => &PSTRICKS,
         "pdftex_t" => &PDFTEX_T,
         "asy" => &ASY,
         "tikz" => &TIKZ,
@@ -244,8 +199,7 @@ mod tests {
     use crate::Ctx;
 
     const LANGS: &[&str] = &[
-        "asy", "dxf", "emf", "jpeg", "mmp", "mp", "pdf", "pdftex", "pdftex_t", "pict2e", "png", "pstricks", "svg",
-        "tiff", "tikz",
+        "asy", "dxf", "emf", "jpeg", "mmp", "mp", "pdf", "pdftex", "pdftex_t", "pict2e", "png", "svg", "tiff", "tikz",
     ];
 
     #[test]
@@ -266,7 +220,6 @@ mod tests {
             for opt in h.options {
                 let arg = match (*l, opt.letter) {
                     ("asy", 'S') => "guide",
-                    ("pstricks", 'S') => "10",
                     (_, 'f' | 'l' | 'p') if *l == "dxf" => "/nonexistent",
                     _ => "1",
                 };

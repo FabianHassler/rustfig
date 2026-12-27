@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The figure's LaTeX preamble (`# RustFigLaTeXPreamble` comment lines,
 //! written by RustFig): the output C fig2dev does not have (complete
-//! documents of `tikz`, `pict2e`, `pstricks` with `-P`; `asy`) carries it,
+//! documents of `tikz`, `pict2e`; `asy`) carries it,
 //! everything C writes stays as C writes it.
 
 mod tex_common;
@@ -48,7 +48,6 @@ fn complete_documents_carry_the_preamble() {
         &out("pict2e", true, &[('P', None)]),
         "\\usepackage{pict2e,graphics,color}",
     );
-    has_preamble(&out("pstricks", true, &[('P', None)]), "\\usepackage{pstricks");
 }
 
 #[test]
@@ -71,7 +70,6 @@ fn c_outputs_only_show_the_comments() {
     for (lang, opts) in [
         ("tikz", &[][..]),
         ("pict2e", &[][..]),
-        ("pstricks", &[][..]),
         ("pdftex_t", &[][..]),
         ("mp", &[][..]),
     ] {

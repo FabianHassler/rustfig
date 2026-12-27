@@ -8,7 +8,7 @@ looks and behaves like xfig, and runs natively on macOS, Windows and Linux.
 
 For TeX users it exports, through drivers ported from fig2dev, to PDF, SVG,
 PNG, JPEG and TIFF, the pdftex pair (graphics plus a LaTeX overlay for the
-texts), pict2e, TikZ, PSTricks, Asymptote, MetaPost, EMF and DXF. Texts marked with the TeX flag are passed to LaTeX
+texts), pict2e, TikZ, Asymptote, MetaPost, EMF and DXF. Texts marked with the TeX flag are passed to LaTeX
 unchanged, and can be shown typeset on the canvas. PDF and SVG files can be
 opened or merged as editable objects.
 
