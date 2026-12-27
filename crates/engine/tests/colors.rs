@@ -102,13 +102,13 @@ fn many_colors_are_fine() {
         );
     }
     assert_eq!(e.doc().colors.len(), 700);
-    // Fig 3.2 keeps 512 of them; the save says how many took the nearest.
-    let dir = std::env::temp_dir().join(format!("rustfig-v3-many-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("many.fig");
-    let r = run(&mut e, "file.save", json!({"path": path.to_string_lossy()}));
-    assert_eq!(r["colors_merged"], 700 + 700 - 512, "{r}");
-    std::fs::remove_dir_all(&dir).ok();
+    // Fig 3.2 keeps 512 of them; Save as Fig 3.2 says how many took the nearest.
+    let r = run(&mut e, "file.export_data", json!({"format": "fig32"}));
+    let w = r["warnings"].to_string();
+    assert!(
+        w.contains(&format!("{} colors past Fig 3.2's 512", 700 + 700 - 512)),
+        "{w}"
+    );
 }
 
 #[test]

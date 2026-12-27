@@ -3,8 +3,9 @@
 //! most a few seconds of work. xfig does the same in its emergency save
 //! (`SAVE.fig`, `u_error.c`), but only when it notices the crash itself.
 //!
-//! Each running instance has an id; it writes `ID.recovery` (the drawing,
-//! lossless, as JSON; the betas named it `ID.rustfig`, still found) and `ID.path` (the file it came from, if any),
+//! Each running instance has an id; it writes `ID.recovery` (the drawing in
+//! Fig 4, packed as a `.figz` when it carries pictures or fonts; before V6 a
+//! JSON copy, still read; the betas named it `ID.rustfig`, still found) and `ID.path` (the file it came from, if any),
 //! and holds an exclusive lock on `ID.lock` while it runs. The operating
 //! system releases the lock when the process ends, however it ends (even
 //! `kill -9`), so a drawing whose lock can be taken belongs to an instance
@@ -103,7 +104,12 @@ impl Recovery {
     /// Keep a copy of `doc` (opened from `original`).
     pub fn save(&self, doc: &Document, original: Option<&str>) -> Result<(), EngineError> {
         std::fs::create_dir_all(&self.dir).map_err(|e| io(e, &self.dir))?;
-        let text = rustfig_format::write_native(doc).map_err(|e| EngineError::format(e.to_string()))?;
+        let format = if doc.packed_pictures.is_empty() && doc.packed_fonts.is_empty() {
+            rustfig_format::FileFormat::Fig
+        } else {
+            rustfig_format::FileFormat::Figz
+        };
+        let text = rustfig_format::write_bytes(doc, format).map_err(|e| EngineError::format(e.to_string()))?;
         // The file name first, each file replaced whole: a crash between the
         // two leaves the old copy with the new name, never a new copy that a
         // stale name would save over another file.
@@ -116,7 +122,7 @@ impl Recovery {
             }
         }
         let f = self.file(COPY_EXT);
-        crate::cmd::file::write_atomic(&f.to_string_lossy(), text.as_bytes())
+        crate::cmd::file::write_atomic(&f.to_string_lossy(), &text)
     }
 
     /// The drawing is saved (or discarded): no copy is needed.
@@ -461,7 +467,8 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].original.as_deref(), Some("/x/fig.fig"));
         let text = std::fs::read_to_string(&found[0].file).unwrap();
-        let back = rustfig_format::read_native(text.as_bytes()).unwrap();
+        assert!(text.starts_with("#FIG 4.0"), "{text}");
+        let back = rustfig_format::read_any(text.as_bytes()).unwrap();
         assert_eq!(back.objects.len(), 1);
         assert!(discard(&dir, &found[0].id));
         assert!(b.orphans().is_empty());

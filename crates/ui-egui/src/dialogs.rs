@@ -3683,7 +3683,7 @@ fn export_language_order() -> Vec<(
     const GROUPS: &[(&str, &[&str])] = &[
         ("Common", &["pdf", "png", "svg", "jpeg", "tiff"]),
         ("LaTeX", &["pdftex", "tikz", "pict2e", "asy"]),
-        ("Other", &["emf", "mp", "dxf"]),
+        ("Other", &["emf", "mp", "dxf", "fig32"]),
     ];
     let mut out = Vec::new();
     for (head, ids) in GROUPS {

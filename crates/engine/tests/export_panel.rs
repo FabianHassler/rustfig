@@ -108,8 +108,8 @@ fn pdf_page_mode_and_page_settings() {
     let page = String::from_utf8_lossy(&decode(page["base64"].as_str().unwrap())).to_string();
     assert_ne!(mb(&small), mb(&page));
     assert!(mb(&page).contains("595"), "{}", mb(&page));
-    // The page settings are the figure's, in the .fig file.
-    let fig = rustfig_format::write(e.doc(), rustfig_format::FileFormat::Fig).unwrap();
+    // The page settings are the figure's, in a Fig 3.2 file (Fig 4 has none).
+    let fig = rustfig_format::write_fig(e.doc());
     assert!(fig.contains("Portrait") && fig.contains("A4"), "{}", &fig[..80]);
     assert!(e.execute("doc.set_page", &json!({"orientation": "sideways"})).is_err());
     e.execute("doc.set_page", &json!({"justify": "flush_left", "pages": "multiple"}))

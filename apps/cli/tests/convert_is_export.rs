@@ -158,3 +158,32 @@ fn convert_writes_what_the_export_panel_writes_with_its_defaults() {
     assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--smoothing".into(), "fancy".into()]).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// V6: convert saves Fig 4 (.fig) and packed figures (.figz); `--format
+/// fig32` writes Fig 3.2 for xfig; both read back.
+#[test]
+fn convert_writes_fig_4_figz_and_fig_3_2() {
+    let dir = std::env::temp_dir().join(format!("rustfig-cli-v6-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("in.fig");
+    std::fs::write(
+        &input,
+        "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
+         2 2 0 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 5\n\t 0 0 600 0 600 600 0 600 0 0\n",
+    )
+    .unwrap();
+    let arg = |p: &Path| p.to_string_lossy().into_owned();
+    let (fig4, figz, fig32) = (dir.join("a.fig"), dir.join("a.figz"), dir.join("old.fig"));
+    rustfig_cli::convert(&[arg(&input), arg(&fig4)]).unwrap();
+    rustfig_cli::convert(&[arg(&input), arg(&figz)]).unwrap();
+    rustfig_cli::convert(&[arg(&fig4), arg(&fig32), "--format".into(), "fig32".into()]).unwrap();
+    assert!(std::fs::read_to_string(&fig4).unwrap().starts_with("#FIG 4.0"));
+    assert!(std::fs::read(&figz).unwrap().starts_with(b"PK"));
+    assert!(std::fs::read_to_string(&fig32).unwrap().starts_with("#FIG 3.2"));
+    for p in [&fig4, &figz, &fig32] {
+        let doc = rustfig_engine::format::read_any(&std::fs::read(p).unwrap()).unwrap();
+        assert_eq!(doc.objects.len(), 1, "{}", p.display());
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

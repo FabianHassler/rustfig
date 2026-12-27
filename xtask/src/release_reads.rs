@@ -7,7 +7,7 @@
 //! line). The test `the_fixture_has_every_marker` fails when the writer gains a marker the
 //! fixture lacks.
 //!
-//! The release build saves the fixture (`rustfig-cli convert`, built-in font metrics so that the
+//! The release build saves the fixture as Fig 3.2 (`rustfig-cli convert --format fig32`, V6; built-in font metrics so that the
 //! file is the same on every machine), plain and as `.fig.gz` (RustFig's own gzip). Then, for
 //! each of the two:
 //! 1. xfig 3.2.9a opens it headless (step 13's server) without an error window, and its canvas
@@ -61,12 +61,14 @@ fn esc(s: &str) -> String {
     super::esc(s)
 }
 
-/// The release build saves `src` as `out` (built-in font metrics).
+/// The release build saves `src` as Fig 3.2 for xfig, `out` (Save as Fig
+/// 3.2, V6: `--format fig32`; built-in font metrics).
 fn rustfig_save(r_bin: &Path, src: &Path, out: &Path) -> Result<Vec<u8>, String> {
     let o = Command::new(r_bin)
         .args(["convert"])
         .arg(src)
         .arg(out)
+        .args(["--format", "fig32"])
         .env("FIG2DEV_BUILTIN_FONTS", "1")
         .output()
         .map_err(|e| format!("rustfig-cli: {e}"))?;
@@ -173,7 +175,7 @@ pub fn step(root: &Path, out: &Path, r_bin: &Path) -> Result<(bool, String), Str
             &mut h,
             format!(
                 "the release build saves the fixture differently ({}): save it again with \
-                 `FIG2DEV_BUILTIN_FONTS=1 rustfig-cli convert {FIXTURE} {FIXTURE}`, so that step 12 checks what RustFig writes",
+                 `FIG2DEV_BUILTIN_FONTS=1 rustfig-cli convert {FIXTURE} {FIXTURE} --format fig32`, so that step 12 checks what RustFig writes",
                 first_difference(&fixture_bytes, &saved)
             ),
         );

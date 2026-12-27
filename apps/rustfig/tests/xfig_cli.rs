@@ -51,13 +51,15 @@ fn update_ignores_too_many_comment_lines() {
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(std::fs::read_to_string(dir.join("comments.fig.bak")).unwrap(), src);
     let new = std::fs::read_to_string(&fig).unwrap();
-    assert!(new.starts_with("#FIG 3.2"), "{new}");
+    assert!(new.starts_with("#FIG 4.0"), "{new}");
     // The polyline is kept (xfig's default color -1 is black, 0, since
     // V3), and the comment lines as the figure's (xfig reads comments
     // before the resolution line as the figure's).
-    assert!(new.contains("2 1 0 1 0 0 50 -1 -1 0.000 0 0 -1 0 0 2"), "{new}");
-    assert!(new.contains("\t0 0 100 100"), "{new}");
-    assert!(new.lines().filter(|l| l.starts_with('#')).count() >= 102, "{new}");
+    assert!(new.contains("\npolyline 0 0 100 100"), "{new}");
+    assert!(
+        new.lines().filter(|l| l.trim_start().starts_with("comment ")).count() >= 102,
+        "{new}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -80,6 +82,6 @@ fn update_keeps_earlier_backups() {
     }
     assert_eq!(std::fs::read_to_string(dir.join("a.fig.bak")).unwrap(), src);
     let second = std::fs::read_to_string(dir.join("a.fig.bak.1")).unwrap();
-    assert!(second.starts_with("#FIG 3.2  Produced by RustFig"), "{second}");
+    assert!(second.starts_with("#FIG 4.0  Produced by RustFig"), "{second}");
     let _ = std::fs::remove_dir_all(&dir);
 }

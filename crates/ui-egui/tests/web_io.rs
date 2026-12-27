@@ -86,7 +86,7 @@ fn save_of_a_new_figure_is_figure_fig_and_save_as_too() {
     let d = dialogs.downloads();
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].0, "figure.fig");
-    assert!(String::from_utf8_lossy(&d[0].1).starts_with("#FIG 3.2"));
+    assert!(String::from_utf8_lossy(&d[0].1).starts_with("#FIG 4.0"));
 }
 
 #[test]

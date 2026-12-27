@@ -551,10 +551,7 @@ fn the_figure_preamble_is_the_only_one() {
         .as_str()
         .unwrap()
         .to_string();
-    assert!(
-        data.contains("# RustFigLaTeXPreamble \\usepackage{siunitx}\n"),
-        "{data}"
-    );
+    assert!(data.contains("preamble #\"\\usepackage{siunitx}\"#"), "{data}");
     assert!(!data.contains("{bm}"), "{data}");
     e.execute("file.new", &json!({})).unwrap();
     assert_eq!(
@@ -590,7 +587,7 @@ fn a_figure_without_latex_texts_keeps_its_preamble() {
         .as_str()
         .unwrap()
         .to_string();
-    assert!(data.contains("# RustFigLaTeXPreamble \\usepackage{bm}\n"), "{data}");
+    assert!(data.contains("preamble #\"\\usepackage{bm}\"#"), "{data}");
     e.execute("file.open_data", &json!({"data": data})).unwrap();
     assert_eq!(e.doc().latex_preamble, "\\usepackage{bm}");
 }

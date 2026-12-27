@@ -124,6 +124,8 @@ pub const LANGUAGES: &[Language] = &[
     ),
     lang("png", "PNG (Portable Network Graphics)", "png", &[], Bitmap, Available),
     lang("tiff", "TIFF (no compression)", "tif", &["tiff"], Bitmap, Available),
+    // RustFig's Save as Fig 3.2 (V6): written by the program, not a driver.
+    lang("fig32", "Fig 3.2 (xfig)", "fig", &[], Vector, Available),
 ];
 
 /// The language with this id (fig2dev's `-L` name), ignoring case.

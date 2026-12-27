@@ -42,9 +42,9 @@ fn save_writes_the_figure_and_the_export() {
     assert!(svg.exists(), "automatic export written");
     assert!(!e.is_modified());
 
-    // The setting is stored as a comment xfig and fig2dev ignore.
+    // The setting is stored in the figure node.
     let fig_text = std::fs::read_to_string(&fig).unwrap();
-    assert!(fig_text.contains("# RustFigExportOnSave "), "{fig_text}");
+    assert!(fig_text.contains("export-on-save "), "{fig_text}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

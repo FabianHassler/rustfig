@@ -28,8 +28,8 @@ pub fn run(app: &mut App) -> Result<String, String> {
         .and_then(Value::as_str)
         .ok_or("file.save_data returned no text")?
         .to_string();
-    if !text.starts_with("#FIG 3.2") {
-        return Err("the saved figure is not Fig 3.2".into());
+    if !text.starts_with("#FIG 4.0") {
+        return Err("the saved figure is not Fig 4".into());
     }
     app.try_run("file.new", &json!({}))?;
     open_pick(

@@ -213,3 +213,30 @@ fn exports_of_a_packed_figure_contain_its_pictures() {
         "no red pixel"
     );
 }
+
+/// V6: the recovery copy of a packed figure is packed too, so its pictures
+/// come back without their files.
+#[test]
+fn the_recovery_copy_of_a_packed_figure_keeps_its_pictures() {
+    let dir = scratch("pack-recover");
+    let mut e = figure_with_pictures(&dir);
+    let packed = dir.join("sub/fig.figz");
+    e.execute("file.save", &json!({"path": s(&packed)})).unwrap();
+    let mut f = Engine::new();
+    f.execute("file.open", &json!({"path": s(&packed)})).unwrap();
+    let rec = dir.join("recovery");
+    let r = rustfig_engine::recovery::Recovery::new(rec.clone());
+    r.save(f.doc(), None).unwrap();
+    let copy = rec.join(format!("{}.recovery", r.id()));
+    assert!(std::fs::read(&copy).unwrap().starts_with(b"PK"));
+    // Recovered in a fresh engine (the instance is gone: its lock released).
+    let id = r.id().to_string();
+    drop(r);
+    std::fs::remove_dir_all(dir.join("sub")).unwrap();
+    let mut g = Engine::new();
+    g.recovery_dir = Some(rec);
+    g.execute("file.recover", &json!({"id": id})).unwrap();
+    let pics = pictures(g.doc());
+    assert_eq!(pics.len(), 2);
+    assert!(pics[1].image.is_some(), "the packed picture shows");
+}

@@ -15,7 +15,6 @@
 mod circuits;
 mod optics;
 
-use rustfig_format::{write, FileFormat};
 use rustfig_geom::Point;
 use rustfig_model::*;
 use std::f64::consts::PI;
@@ -997,7 +996,7 @@ pub fn render(part: &Part) -> Result<String, String> {
     doc.settings.units = Units::Inches;
     doc.objects.push(std::sync::Arc::new(part.object.clone()));
     doc.assign_ids();
-    write(&doc, FileFormat::Fig).map_err(|e| format!("{}: {e:?}", part.name))
+    Ok(rustfig_format::write_fig(&doc))
 }
 
 /// Write the generated libraries: `libraries/Feynman/*.fig` and

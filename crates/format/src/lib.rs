@@ -14,7 +14,7 @@ mod native;
 
 pub use compress::{unpack, unpack_file, Compression, MAX_DECOMPRESSED_BYTES};
 pub use fig_read::{read_fig, read_fig_encoded, read_fig_messages, TextEncoding, MAX_NESTING, MAX_TEXT_BYTES};
-pub use fig_write::write_fig;
+pub use fig_write::{fig32_changes, write_fig};
 pub use native::{read_native, write_native, NATIVE_VERSION};
 
 use rustfig_geom::Point;
@@ -108,6 +108,8 @@ pub fn is_fig4(src: &[u8]) -> bool {
 /// Document file formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileFormat {
+    /// A plain figure: Fig 4 text (V6). Fig 3.2 is written by
+    /// [`write_fig`], File > Export's "Fig 3.2 (xfig)".
     Fig,
     /// The packed figure, `.figz` (a zip: the figure and its pictures).
     Figz,
@@ -165,6 +167,7 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
         Some(FileFormat::Fig) => read_fig_messages(src, TextEncoding::Auto),
         None => match embed::extract_figure(src)? {
             // A PDF, SVG or PNG export with the figure inside (plan E16).
+            Some(fig) if is_fig4(fig.as_bytes()) => fig4::read_fig4(fig.as_bytes()),
             Some(fig) => read_fig_messages(fig.as_bytes(), TextEncoding::Auto),
             None if embed::is_embedding_container(src) => Err(FormatError::new("no embedded figure in this file")),
             None => Err(FormatError::new("unrecognized file format (expected a Fig file)")),
@@ -175,7 +178,7 @@ pub fn read_any_messages(src: &[u8]) -> Result<(Document, Vec<String>), FormatEr
 /// Serialize a document in the given format.
 pub fn write(doc: &Document, format: FileFormat) -> Result<String, FormatError> {
     match format {
-        FileFormat::Fig => Ok(write_fig(doc)),
+        FileFormat::Fig => Ok(fig4::write_fig4(doc)),
         FileFormat::Figz => Err(FormatError::new("a packed figure is bytes: use write_bytes")),
     }
 }
@@ -184,6 +187,6 @@ pub fn write(doc: &Document, format: FileFormat) -> Result<String, FormatError> 
 pub fn write_bytes(doc: &Document, format: FileFormat) -> Result<Vec<u8>, FormatError> {
     match format {
         FileFormat::Figz => figz::write_figz(doc),
-        FileFormat::Fig => Ok(write_fig(doc).into_bytes()),
+        FileFormat::Fig => Ok(fig4::write_fig4(doc).into_bytes()),
     }
 }

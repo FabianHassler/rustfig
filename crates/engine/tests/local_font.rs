@@ -122,7 +122,7 @@ fn missing_family_draws_with_the_fig_font_and_is_reported_once() {
     let out = e.execute("file.save_data", &json!({"format": "fig"}));
     if let Ok(out) = out {
         if let Some(d) = out["data"].as_str() {
-            assert!(d.contains("rustfig-font: Gone Away Sans"));
+            assert!(d.contains("font=\"Gone Away Sans\""), "{d}");
         }
     }
 }

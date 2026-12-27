@@ -394,6 +394,70 @@ fn object(out: &mut String, o: &Object, w: &Numbers) {
     }
 }
 
+/// What Save as Fig 3.2 changes or leaves out of `doc` (V6): one line per
+/// kind of loss, empty when the Fig 3.2 file holds the whole figure.
+pub fn fig32_changes(doc: &Document) -> Vec<String> {
+    fn walk<'a>(objs: impl Iterator<Item = &'a Object>, f: &mut dyn FnMut(&'a Object)) {
+        for o in objs {
+            f(o);
+            if let ObjectKind::Compound(c) = &o.kind {
+                walk(c.objects.iter(), f);
+            }
+        }
+    }
+    let (mut widths, mut styles, mut unknown) = (0usize, 0usize, 0usize);
+    walk(doc.objects.iter().map(|o| &**o), &mut |o| {
+        if o.style().is_some_and(|s| s.thickness.tenths() % 10 != 0) {
+            widths += 1;
+        }
+        if let Some(x) = &o.extras {
+            styles += usize::from(x.style.is_some());
+            unknown += usize::from(!x.unknown.is_empty());
+        }
+    });
+    let plural = |n: usize, one: &str, many: &str| {
+        if n == 1 {
+            format!("1 {one}")
+        } else {
+            format!("{n} {many}")
+        }
+    };
+    let mut out = Vec::new();
+    if widths > 0 {
+        out.push(format!(
+            "{}: line width rounded to whole 1/80 inch",
+            plural(widths, "object", "objects")
+        ));
+    }
+    if doc.depths().last().is_some_and(|&d| d > FIG32_MAX_DEPTH) {
+        out.push("depths past 999 renumbered into 0–999, in the same order".to_string());
+    }
+    let merged = crate::fig_colors::FigColorTable::new(doc).merged;
+    if merged > 0 {
+        out.push(format!(
+            "{} past Fig 3.2's 512 took the nearest one",
+            plural(merged, "color", "colors")
+        ));
+    }
+    if styles > 0 {
+        out.push(format!(
+            "{}: named style left out (the look is kept)",
+            plural(styles, "object", "objects")
+        ));
+    }
+    let unknown = unknown + doc.unknown_nodes.len();
+    if unknown > 0 {
+        out.push(format!(
+            "{} from a newer RustFig left out",
+            plural(unknown, "piece of content", "pieces of content")
+        ));
+    }
+    if !doc.packed_pictures.is_empty() || !doc.packed_fonts.is_empty() {
+        out.push("packed pictures and fonts are not in a Fig 3.2 file: pictures must lie next to it".to_string());
+    }
+    out
+}
+
 /// Serialize a document as Fig 3.2.
 pub fn write_fig(doc: &Document) -> String {
     let mut out = String::new();

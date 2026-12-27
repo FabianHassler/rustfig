@@ -548,6 +548,9 @@ pub fn comments_of_bytes(bytes: &[u8]) -> Vec<String> {
 }
 
 fn comments_of_lines(lines: Vec<String>) -> Vec<String> {
+    if lines.first().is_some_and(|l| rustfig_format::is_fig4(l.as_bytes())) {
+        return rustfig_format::fig4::top_comments(&lines.join("\n"));
+    }
     let mut out = Vec::new();
     // The `#FIG` line (and `#encoding`), then seven header lines (orientation,
     // justification, units, paper size, magnification, pages, transparent

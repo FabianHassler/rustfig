@@ -145,7 +145,13 @@ fn saved_as_the_first_comment_and_read_back() {
     .unwrap();
     e.execute("file.save", &json!({"path": fig.to_str().unwrap()})).unwrap();
     let text = std::fs::read_to_string(&fig).unwrap();
-    let first_comment = text.lines().find(|l| l.starts_with("# ")).unwrap();
+    // Fig 4 keeps it in the figure node; Fig 3.2 as the first comment.
+    assert!(text.contains("bounding-box -100 50 3000 2000"), "{text}");
+    let fig32 = e.execute("file.export_data", &json!({"format": "fig32"})).unwrap()["data"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let first_comment = fig32.lines().find(|l| l.starts_with("# ")).unwrap();
     assert_eq!(first_comment, "# RustFigBoundingBox -100 50 3000 2000");
 
     let mut f = Engine::new();

@@ -26,6 +26,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+/// The export language "Fig 3.2 (xfig)": Save as Fig 3.2 (V6), written by
+/// RustFig's Fig 3.2 writer, not by a driver.
+pub const FIG32: &str = "fig32";
+
 /// Whether rustfig-export writes language `id` (fig2dev's name).
 pub fn driver_available(id: &str) -> bool {
     rustfig_export::drivers::driver(id).is_some()
@@ -35,6 +39,7 @@ pub fn driver_available(id: &str) -> bool {
 /// (for the combined language, the drivers of both halves).
 pub fn language_available(lang: &Language) -> bool {
     match lang.id {
+        FIG32 => true,
         "pdftex" => driver_available("pdftex") && driver_available("pdftex_t"),
         id => driver_available(id),
     }
@@ -71,6 +76,13 @@ pub fn export_typeset(
     typesetter: Option<std::sync::Arc<dyn rustfig_export::scene::typeset::TextTypesetter>>,
     bounds: Option<BoundingBox>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
+    // Save as Fig 3.2 (V6): the Fig 3.2 writer, with what it changed.
+    if lang == FIG32 {
+        return Ok((
+            rustfig_format::write_fig(doc).into_bytes(),
+            rustfig_format::fig32_changes(doc),
+        ));
+    }
     let user_bounds = bounds.map(|b| (b.x1, b.y1, b.x2, b.y2));
     let held = held_pictures(doc, dir);
     let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;

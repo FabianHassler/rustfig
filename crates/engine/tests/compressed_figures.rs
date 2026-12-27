@@ -73,7 +73,7 @@ fn save_as_gz_writes_gzip_with_plain_fig_inside() {
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(&bytes[..2], &[0x1f, 0x8b]);
     let inner = rustfig_format::compress::decompress(&bytes, Compression::Gzip, 1 << 24).unwrap();
-    assert!(inner.starts_with(b"#FIG 3.2"));
+    assert!(inner.starts_with(b"#FIG 4.0"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

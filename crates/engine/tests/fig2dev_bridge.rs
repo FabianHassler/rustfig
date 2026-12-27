@@ -40,11 +40,11 @@ fn fig_2_1_and_1_3_files_open() {
     assert_eq!(types(&e), ["box", "polyline", "spline", "text"]);
     let x = e.doc_bounds().max.x;
     assert!((1350.0..1370.0).contains(&x), "80 ppi scaled to 1200: {x}");
-    // Saved as Fig 3.2, it reads back with the reader.
+    // Saved (Fig 4), it reads back.
     let saved = dir.join("saved.fig");
     e.execute("file.save", &json!({"path": saved})).unwrap();
     let text = std::fs::read_to_string(&saved).unwrap();
-    assert!(text.starts_with("#FIG 3.2"), "{text}");
+    assert!(text.starts_with("#FIG 4.0"), "{text}");
     let mut e2 = Engine::new();
     e2.execute("file.open", &json!({"path": saved})).unwrap();
     assert_eq!(types(&e2), types(&e));

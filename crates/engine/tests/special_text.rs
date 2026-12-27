@@ -181,7 +181,7 @@ fn special_text_leaves_the_postscript_font() {
         )
         .unwrap();
     let fig = |e: &mut Engine| {
-        e.execute("file.save_data", &json!({"format": "fig"})).unwrap()["data"]
+        e.execute("file.export_data", &json!({"format": "fig32"})).unwrap()["data"]
             .as_str()
             .unwrap()
             .to_string()

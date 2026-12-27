@@ -391,8 +391,14 @@ fn recover(e: &mut Engine, p: &Value) -> CmdResult {
     let (dir, id) = recovery_id(e, p)?;
     let file =
         crate::recovery::copy_file(&dir, &id).ok_or_else(|| EngineError::io(format!("no copy {id} to recover")))?;
-    let mut doc = rustfig_format::read_native(&read_file(&file.to_string_lossy())?)
-        .map_err(|err| EngineError::format(err.to_string()))?;
+    let bytes = read_file(&file.to_string_lossy())?;
+    // Fig 4 (or packed) since V6; a JSON copy from before.
+    let read = if bytes.trim_ascii_start().starts_with(b"{") {
+        rustfig_format::read_native(&bytes)
+    } else {
+        rustfig_format::read_any(&bytes)
+    };
+    let mut doc = read.map_err(|err| EngineError::format(err.to_string()))?;
     let original = std::fs::read_to_string(dir.join(format!("{id}.path")))
         .ok()
         .filter(|s| !s.is_empty());
@@ -1044,13 +1050,6 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
         (Some(o), Some(n)) => rebase_fn(o, n),
         _ => None,
     };
-    // Fig 3.2 holds 512 colors besides the standard ones: the rest take
-    // the nearest (V3).
-    let merged = if format == FileFormat::Fig {
-        rustfig_format::fig_colors::FigColorTable::new(&*scope_doc(e, p)?).merged
-    } else {
-        0
-    };
     // V5: a packed figure takes its linked pictures in; a plain one saved
     // from a packed figure gets them written next to it. `renames`: the
     // picture names the figure takes on once saved.
@@ -1184,10 +1183,6 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
             e.set_status(format!(
                 "Saved {path}: it uses the system font {font}; File > Save As a packed figure (.figz) carries it to computers without it"
             ));
-        } else if merged > 0 {
-            e.set_status(format!(
-                "Saved {path}: {merged} colors past Fig 3.2's 512 took the nearest one"
-            ));
         } else {
             e.set_status(format!("Saved {path}"));
         }
@@ -1198,9 +1193,6 @@ fn save(e: &mut Engine, p: &Value) -> CmdResult {
     }
     if suggest {
         result["suggest_packing"] = json!(true);
-    }
-    if merged > 0 {
-        result["colors_merged"] = json!(merged);
     }
     if let Some(error) = export_error {
         result["export_on_save_error"] = json!(error);
