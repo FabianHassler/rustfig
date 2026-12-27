@@ -22,7 +22,6 @@ pub mod page;
 pub mod pattern;
 pub mod pdf;
 pub mod raster;
-pub mod svg;
 mod textcache;
 pub mod typeset;
 

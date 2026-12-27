@@ -117,16 +117,3 @@ fn asy_text_size_is_genps_size() {
 }
 
 // ---- 9. the scene SVG writer ---------------------------------------------
-
-#[test]
-fn scene_svg_strokes_carry_the_postscript_miter_limit() {
-    use rustfig_export::scene::build::{build, TextOptions};
-    // a sharp polyline (miter joins, thickness 2)
-    let body = "2 1 0 2 0 7 50 -1 -1 0.000 0 0 -1 0 0 3\n\t 600 600 1800 700 600 800\n";
-    let mut ctx = rustfig_export::Ctx::default();
-    let objects = rustfig_export::read::readfp_fig(&mut ctx, format!("{HDR32}{body}").as_bytes()).unwrap();
-    let (scene, _) = build(&mut ctx, &objects, TextOptions::default());
-    let bounds = rustfig_export::scene::output::export_bounds(&scene, 0.0);
-    let svg = rustfig_export::scene::svg::to_svg(&scene, &bounds, 1.0, None);
-    assert!(svg.contains("stroke-miterlimit=\"10\""), "{svg}");
-}

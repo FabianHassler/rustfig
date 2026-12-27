@@ -5,7 +5,7 @@
 // Ported from fig2dev dev/genbitmaps.c (bitmap size and smoothing) and
 // dev/genps.c (pages) (xfig license, see LICENSE-xfig).
 
-use super::{bitmaps, pattern, pdf, raster, svg, Rgba, Scene};
+use super::{bitmaps, pattern, pdf, raster, Rgba, Scene};
 use rustfig_base::geom::Rect;
 use std::collections::BTreeMap;
 
@@ -146,7 +146,8 @@ pub fn write_with_notes(
     let (bounds, scale, bg) = (&page.bounds, page.scale, page.background);
     let notes = Vec::new();
     let bytes = match format {
-        ExportFormat::Svg => svg::to_svg_page(scene, bounds, scale, bg, page.svg_paper, &page.meta).into_bytes(),
+        // SVG is written object by object by the gensvg driver (drivers/svg.rs).
+        ExportFormat::Svg => return Err("SVG is written by the svg driver, not from the scene".into()),
         ExportFormat::Pdf => pdf::to_pdf_pages(
             scene,
             bounds,

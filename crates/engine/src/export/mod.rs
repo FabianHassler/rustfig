@@ -1,21 +1,18 @@
-//! fig2dev in the engine (`fig2dev`, a program of its own that
-//! RustFig depends on, plan B12):
+//! Exports and pictures through rustfig-export (fig2dev's drivers, ported):
 //!
-//! - Every export goes through fig2dev: the document's objects, as fig2dev's
-//!   reader would return them for the saved Fig 3.2 text, go straight to
-//!   the language's driver with fig2dev's options ([`export`]); where the
-//!   reader would print a message or refuse the file, the text is written
-//!   and read ([`export_via_text`], as xfig hands a figure to fig2dev). A
-//!   language is available as soon as `rustfig_export::drivers::driver` provides
-//!   it; the combined LaTeX exports (`pstex`, `pdftex`, `pspdftex`) need
-//!   both halves.
+//! - Every export: the document's objects, as fig2dev's reader would return
+//!   them for the saved Fig 3.2 text, go straight to the language's driver
+//!   with fig2dev's options ([`export`]); where the reader would print a
+//!   message or refuse the file, the text is written and read
+//!   ([`export_via_text`], as xfig hands a figure to fig2dev). The combined
+//!   LaTeX export (`pdftex`) needs both halves.
 //! - Every Fig file (1.3 to 3.2) opens through fig2dev's reader, converted by
 //!   `rustfig_format::bridge` (`rustfig_format::read_any`).
 //! - Pictures as fig2dev reads them (`readpics.c`), where the `image`
 //!   crate can't.
 //!
-//! fig2dev's language and option tables are re-exported here
-//! ([`languages`], [`options`]) for the export dialog and the CLI.
+//! The language and option tables are re-exported here ([`languages`],
+//! [`options`]) for the export dialog and the CLI.
 
 pub use rustfig_export::util::pdfpic::PdfPicture;
 pub use rustfig_export::util::readpics::LoadedPicture;
@@ -27,7 +24,7 @@ use rustfig_export::{read, Ctx, Driver};
 use rustfig_model::{BoundingBox, Document};
 use std::path::Path;
 
-/// Whether the fig2dev crate writes language `id` (fig2dev's name).
+/// Whether rustfig-export writes language `id` (fig2dev's name).
 pub fn driver_available(id: &str) -> bool {
     rustfig_export::drivers::driver(id).is_some()
 }
@@ -73,13 +70,13 @@ pub fn export_typeset(
     bounds: Option<BoundingBox>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     let user_bounds = bounds.map(|b| (b.x1, b.y1, b.x2, b.y2));
-    let (mut dev, mut ctx) = setup(lang, options, dir)?;
+    let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;
     ctx.typesetter = typesetter.clone();
     ctx.user_bounds = user_bounds;
     match rustfig_format::bridge::export_objects(doc, &mut ctx) {
         Some(objects) => finish(lang, dev.as_mut(), &mut ctx, &objects),
         None => {
-            let (mut dev, mut ctx) = setup(lang, options, dir)?;
+            let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;
             ctx.typesetter = typesetter;
             ctx.user_bounds = user_bounds;
             let fig = rustfig_format::write_fig(doc);
@@ -97,15 +94,10 @@ pub fn export_via_text(
     options: &[(char, Option<String>)],
     dir: Option<&Path>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
-    let (mut dev, mut ctx) = setup(lang, options, dir)?;
+    let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;
     let fig = rustfig_format::write_fig(doc);
     let objects = read::readfp_fig(&mut ctx, fig.as_bytes()).map_err(|_| ctx.messages.join("\n"))?;
     finish(lang, dev.as_mut(), &mut ctx, &objects)
-}
-
-/// The driver and the context with fig2dev's options applied.
-fn setup(lang: &str, options: &[(char, Option<String>)], dir: Option<&Path>) -> Result<(Box<dyn Driver>, Ctx), String> {
-    rustfig_export::prepare(lang, options, dir)
 }
 
 fn finish(

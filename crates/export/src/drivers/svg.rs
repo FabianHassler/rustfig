@@ -204,7 +204,7 @@ impl SvgDriver {
         .map(|p| rustfig_base::geom::Point::new(origin.x + p.x * k, origin.y + p.y * k));
         self.typeset += 1;
         let mut svg = String::new();
-        crate::scene::svg::pdf_picture(
+        pdf_picture(
             &mut svg,
             &corners,
             false,
@@ -1366,6 +1366,65 @@ fn typeset_into_bounds(ctx: &mut Ctx, objects: &Compound) {
         ctx.lly = ctx.lly.min(y0);
         ctx.urx = ctx.urx.max(x1);
         ctx.ury = ctx.ury.max(y1);
+    }
+}
+
+// Moved from the scene's SVG writer (retired 2026-12-27).
+/// A PDF picture: the first page as SVG markup (vectors where it can),
+/// its box mapped onto the corners as the PDF writer and the rasteriser do
+/// (`flipped` mirrors it along the box's diagonal).
+/// Its glyphs are `<use>`s of the paths of `glyphs`, which the file
+/// defines once ([`crate::util::pdfpic::GlyphDefs::svg_defs`]).
+fn pdf_picture(
+    out: &mut String,
+    corners: &[rustfig_base::geom::Point; 4],
+    flipped: bool,
+    pdf: &crate::util::pdfpic::PdfPicture,
+    id: u32,
+    glyphs: &mut crate::util::pdfpic::GlyphDefs,
+) {
+    use std::fmt::Write as _;
+    let Some(page) = pdf.to_svg_shared(&format!("pdf{id}_"), glyphs) else {
+        return;
+    };
+    let [tl, tr, _, bl] = *corners;
+    let (ex, ey) = if flipped {
+        (bl - tl, tr - tl)
+    } else {
+        (tr - tl, bl - tl)
+    };
+    // the page's (x, y), y down, goes to tl + x/W ex + y/H ey
+    let _ = writeln!(
+        out,
+        "<g transform=\"matrix({} {} {} {} {} {})\">\n{}</g>",
+        n6(ex.x / page.width),
+        n6(ex.y / page.width),
+        n6(ey.x / page.height),
+        n6(ey.y / page.height),
+        n2(tl.x),
+        n2(tl.y),
+        page.svg
+    );
+}
+
+/// A coordinate with at most two decimals ("0" when not finite).
+fn n2(v: f64) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    let r = (v * 100.0).round() / 100.0;
+    if r == r.trunc() {
+        format!("{}", r as i64)
+    } else {
+        format!("{r}")
+    }
+}
+
+fn n6(v: f64) -> String {
+    if v.is_finite() {
+        format!("{v:.6}")
+    } else {
+        "0".into()
     }
 }
 

@@ -20,7 +20,6 @@
 
 use super::pdfpic::{dash_ok, num, GlyphDefs, PdfPicture, MAX_PAGE_IMAGE_PIXELS};
 use crate::scene::raster::write_png;
-use crate::scene::svg::base64;
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
 use hayro::hayro_interpret::pattern::{Pattern, ShadingPattern};
 use hayro::hayro_interpret::shading::{Shading, ShadingFunction, ShadingType};
@@ -29,6 +28,7 @@ use hayro::hayro_interpret::{
     ImageDrawProps, InterpreterCache, InterpreterSettings, Paint, SoftMask, StrokeProps, TransformExt,
 };
 use hayro::kurbo::{Affine, BezPath, Cap, Join, PathEl, Rect};
+use rustfig_base::codec::base64;
 use smallvec::smallvec;
 use std::fmt::Write as _;
 
