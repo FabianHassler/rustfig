@@ -45,7 +45,7 @@ impl Out {
         Out::default()
     }
     /// Starts the budget of one flattened curve: the drivers that split
-    /// splines until the pieces are short (epic, tpic, pictex, pic) write at most
+    /// splines until the pieces are short (DXF) write at most
     /// [`CURVE_BUDGET`] bytes for one object (C goes on until memory or the disk is full).
     pub fn curve_start(&mut self) {
         self.mark = self.buf.len();

@@ -44,8 +44,7 @@ fn flattened_splines_have_a_size_budget() {
     let body = "3 0 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 0 0 50000000 90000000 100000000 0 150000000 100000000\n\
                 3 2 0 1 0 7 50 0 -1 0.000 0 0 0 4\n\t 0 0 50000000 90000000 100000000 0 150000000 100000000\n\
                 \t0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
-    // (dxf flattens splines without such a budget: 300 MB here, not yet capped.)
-    for lang in ["pict2e", "tikz", "mp", "asy"] {
+    for lang in ["pict2e", "tikz", "mp", "asy", "dxf"] {
         let (out, _) = conv(lang, HDR31, body, &[]);
         assert!(out.len() < 8 << 20, "{lang}: {} bytes", out.len());
         assert!(out.len() > 100, "{lang}: {} bytes", out.len());

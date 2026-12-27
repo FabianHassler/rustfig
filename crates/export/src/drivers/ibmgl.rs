@@ -273,7 +273,7 @@ fn pa(out: &mut Out, x: f64, y: f64) {
 fn bezier_spline(out: &mut Out, a0: f64, b0: f64, a1: f64, b1: f64, a2: f64, b2: f64, a3: f64, b3: f64, depth: u32) {
     let (x0, y0, x3, y3) = (a0, b0, a3, b3);
     let near = (x0 - x3).abs() < THRESHOLD && (y0 - y3).abs() < THRESHOLD;
-    if near || depth >= MAX_SUBDIVISION || !(x0 - x3).is_finite() || !(y0 - y3).is_finite() {
+    if near || depth >= MAX_SUBDIVISION || out.curve_full() || !(x0 - x3).is_finite() || !(y0 - y3).is_finite() {
         pa(out, x3, y3);
         return;
     }
@@ -292,7 +292,7 @@ fn bezier_spline(out: &mut Out, a0: f64, b0: f64, a1: f64, b1: f64, a2: f64, b2:
 fn quadratic_spline(out: &mut Out, a1: f64, b1: f64, a2: f64, b2: f64, a3: f64, b3: f64, a4: f64, b4: f64, depth: u32) {
     let (x1, y1, x4, y4) = (a1, b1, a4, b4);
     let (xmid, ymid) = ((a2 + a3) / 2.0, (b2 + b3) / 2.0);
-    let stop = depth >= MAX_SUBDIVISION || !(x1 - x4).is_finite() || !(y1 - y4).is_finite();
+    let stop = depth >= MAX_SUBDIVISION || out.curve_full() || !(x1 - x4).is_finite() || !(y1 - y4).is_finite();
     if stop || ((x1 - xmid).abs() < THRESHOLD && (y1 - ymid).abs() < THRESHOLD) {
         pa(out, xmid, ymid);
     } else {
@@ -339,6 +339,7 @@ pub(crate) fn itp_spline(
     let (Some(p1), Some(c1)) = (s.points.first(), s.controls.first()) else {
         return;
     };
+    out.curve_start();
     let (mut x2, mut y2) = (sx(f64::from(p1.x)), sy(f64::from(p1.y)));
     if s.thickness != 0 {
         if let Some(a) = &s.back_arrow {
@@ -375,6 +376,7 @@ pub(crate) fn ctl_spline(
     };
     let (mut x1, mut y1) = (sx(f64::from(p0.x)), sy(f64::from(p0.y)));
     let (mut x2, mut y2) = (sx(f64::from(p1.x)), sy(f64::from(p1.y)));
+    out.curve_start();
     let (mut cx1, mut cy1) = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
     let (mut cx2, mut cy2) = (fma(3.0, x2, x1) / 4.0, fma(3.0, y2, y1) / 4.0);
     if s.closed_spline() {
