@@ -164,7 +164,7 @@ fn rustfig(doc: &rustfig_engine::model::Document, lang: &str, dir: Option<&Path>
             ('S', s("4")),
         ]);
     }
-    rustfig_engine::fig2dev::export(doc, lang, &args, dir).map(|(bytes, _)| bytes)
+    rustfig_engine::export::export(doc, lang, &args, dir).map(|(bytes, _)| bytes)
 }
 
 fn run_one(path: &Path) -> (Outcome, Option<Rasters>) {

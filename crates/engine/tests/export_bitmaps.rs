@@ -10,8 +10,8 @@
 mod support;
 
 use image::{ImageFormat, RgbImage, RgbaImage};
-use rustfig_engine::fig2dev::languages::language;
-use rustfig_engine::fig2dev::options::{parse_options, OptionValue};
+use rustfig_engine::export::languages::language;
+use rustfig_engine::export::options::{parse_options, OptionValue};
 use rustfig_engine::model::Document;
 use rustfig_engine::Engine;
 use serde_json::json;
@@ -36,7 +36,7 @@ fn render(doc: &Document, lang: &str, items: &[(char, &str)]) -> Vec<u8> {
         .iter()
         .map(|(c, a)| (*c, (!a.is_empty()).then(|| a.to_string())))
         .collect();
-    rustfig_engine::fig2dev::export(doc, lang, &args, None).unwrap().0
+    rustfig_engine::export::export(doc, lang, &args, None).unwrap().0
 }
 
 fn decode(bytes: &[u8], f: ImageFormat) -> RgbaImage {
@@ -98,10 +98,10 @@ fn bitmaps_are_sized_as_genbitmaps_sizes_them() {
     let size = |items: &[(char, &str)]| decode(&render(&doc, "tiff", items), ImageFormat::Tiff).dimensions();
     let (w, h) = size(&[]);
     // fig2dev's bounds of the figure (1200 units per inch).
-    let mut ctx = ::fig2dev::Ctx::default();
+    let mut ctx = ::rustfig_export::Ctx::default();
     let fig = rustfig_engine::format::write_fig(&doc);
-    let objects = ::fig2dev::read::readfp_fig(&mut ctx, fig.as_bytes()).unwrap();
-    let (llx, lly, urx, ury) = ::fig2dev::bound::compound_bound(&ctx, &objects, true);
+    let objects = ::rustfig_export::read::readfp_fig(&mut ctx, fig.as_bytes()).unwrap();
+    let (llx, lly, urx, ury) = ::rustfig_export::bound::compound_bound(&ctx, &objects, true);
     assert_eq!(w, (f64::from(urx - llx) / 15.0 + 0.9).floor() as u32);
     assert_eq!(h, (f64::from(ury - lly) / 15.0 + 0.9).floor() as u32);
     // -m 2 doubles it; -b 5 adds five pixels on each side.

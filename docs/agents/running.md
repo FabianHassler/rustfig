@@ -16,7 +16,7 @@ For tasks that need the running app, fig2dev, the CLI, performance or the refere
 
 ## Export crates, CLI, MCP
 
-- Export crates: `crates/fig2dev` (package `fig2dev-rs-lib`) and `crates/figbase`, in the workspace since V25 (kept languages only; fig2dev's command line is retired, the 0.9 branch of `FabianHassler/fig2dev` keeps it). In code: `fig2dev::convert_fig(fig, lang, options, dir)`. Tests: `cargo test -p fig2dev-rs-lib -p figbase` (tests that need the C sources run when `old/` is present). The local C-bug notes are `plan/c-bugs.md` and `plan/c-bugs-diffs.txt`.
+- Export crates: `crates/export` (`rustfig-export`, was fig2dev-rs-lib) and `crates/base` (`rustfig-base`, was figbase), in the workspace since V25 (kept languages only; fig2dev's command line is retired, the 0.9 branch of `FabianHassler/fig2dev` keeps it). In code: `rustfig_export::convert_fig(fig, lang, options, dir)`. Tests: `cargo test -p rustfig-export -p rustfig-base` (tests that need the C sources run when `old/` is present). The local C-bug notes are `plan/c-bugs.md` and `plan/c-bugs-diffs.txt`.
 - CLI: `rustfig-cli convert in.fig out.{fig,rustfig,svg,pdf,png,tikz} [--format LANG] [--option KEY=VALUE]…` (fig2dev's options by name or letter), `rustfig-cli formats [LANG]`, `rustfig-cli info FILE`.
 - MCP: `rustfig-cli mcp` (see [`docs/mcp.md`](../mcp.md)).
 

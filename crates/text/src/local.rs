@@ -4,7 +4,7 @@
 //! Fig 3.2 knows fonts only as numbers; a text that uses an installed font
 //! keeps the nearest Fig font as its number and the font's name beside it
 //! (see `rustfig_model::Text::local_font`). The faces, their names and their
-//! layout are figbase's (`figbase::text::local`), the ones the exports use,
+//! layout are figbase's (`rustfig_base::text::local`), the ones the exports use,
 //! so the canvas draws an installed font as the exports do. With the
 //! built-in fonts switched on (tests, wasm) the list is empty, unless a test
 //! injects a family list with [`override_local_faces`].
@@ -30,7 +30,7 @@ pub fn local_faces() -> Vec<LocalFace> {
     if let Some(v) = injected().as_ref() {
         return v.clone();
     }
-    figbase::text::local_faces().as_ref().clone()
+    rustfig_base::text::local_faces().as_ref().clone()
 }
 
 /// The face a stored name stands for (case-insensitive), if it is in the

@@ -189,8 +189,7 @@ pub fn apply_ui(app: &mut App) {
         app.reload.set(b);
     }
     if let Some(l) = p.str("exportLanguage") {
-        match rustfig_engine::fig2dev::languages::language(&l)
-            .filter(|l| rustfig_engine::fig2dev::language_available(l))
+        match rustfig_engine::export::languages::language(&l).filter(|l| rustfig_engine::export::language_available(l))
         {
             Some(lang) => app.dialogs.export.format = lang.id,
             None => app.info(format!(

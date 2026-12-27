@@ -4,8 +4,8 @@
 //! labels and parameter docs (engine and UI commands), export languages and
 //! their options, the resources, and the manual's pages.
 
-use rustfig_engine::fig2dev::languages::LANGUAGES;
-use rustfig_engine::fig2dev::options::options_for;
+use rustfig_engine::export::languages::LANGUAGES;
+use rustfig_engine::export::options::options_for;
 
 /// Words that look like a task id but are not one: paper sizes, function
 /// keys, the PPM magic number.

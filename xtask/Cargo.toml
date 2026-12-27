@@ -16,7 +16,7 @@ flate2.workspace = true
 serde_json.workspace = true
 tiny-skia.workspace = true
 image.workspace = true
-fig2dev.workspace = true
+rustfig-export.workspace = true
 
 rustfig-geom.workspace = true
 rustfig-model.workspace = true

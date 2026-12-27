@@ -122,12 +122,12 @@ pub fn load_picture_from(path: &Path, stored: Option<Arc<Vec<u8>>>) -> Result<Ra
         }
     }
     let loaded = match &stored {
-        Some(b) => crate::fig2dev::load_picture_bytes(&path.to_string_lossy(), b.to_vec()),
-        None => crate::fig2dev::load_picture(path),
+        Some(b) => crate::export::load_picture_bytes(&path.to_string_lossy(), b.to_vec()),
+        None => crate::export::load_picture(path),
     };
     match loaded {
-        Ok(crate::fig2dev::LoadedPicture::Raster(img))
-        | Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: Some(img), .. }) => {
+        Ok(crate::export::LoadedPicture::Raster(img))
+        | Ok(crate::export::LoadedPicture::Jpeg { raster: Some(img), .. }) => {
             if img.width > MAX_PICTURE_EDGE || img.height > MAX_PICTURE_EDGE {
                 return Err(format!(
                     "{}: picture size {}x{} is not supported",
@@ -140,11 +140,11 @@ pub fn load_picture_from(path: &Path, stored: Option<Arc<Vec<u8>>>) -> Result<Ra
         }
         // An EPS file: ghostscript's rendering where it is installed (B15),
         // else the preview the file carries; exports embed the file itself.
-        Ok(crate::fig2dev::LoadedPicture::Eps { ps, preview, .. }) => canvas_eps(path, &ps, preview),
+        Ok(crate::export::LoadedPicture::Eps { ps, preview, .. }) => canvas_eps(path, &ps, preview),
         // A PDF file: its first page, rendered (exports keep it a vector).
-        Ok(crate::fig2dev::LoadedPicture::Pdf(Some(pdf))) => canvas_pdf(path, &pdf),
-        Ok(crate::fig2dev::LoadedPicture::Pdf(None)) => Err(format!("{}: PDF picture can't be read", path.display())),
-        Ok(crate::fig2dev::LoadedPicture::Jpeg { raster: None, .. }) => {
+        Ok(crate::export::LoadedPicture::Pdf(Some(pdf))) => canvas_pdf(path, &pdf),
+        Ok(crate::export::LoadedPicture::Pdf(None)) => Err(format!("{}: PDF picture can't be read", path.display())),
+        Ok(crate::export::LoadedPicture::Jpeg { raster: None, .. }) => {
             decode_fallback(path, stored.as_ref().map(|b| b.as_slice()))
         }
         // what fig2dev refuses may still be a format the `image` crate
@@ -162,7 +162,7 @@ fn decode_fallback(path: &Path, stored: Option<&[u8]>) -> Result<RasterImage, St
 
 /// The canvas's pixels for a PDF page: up to 3 pixels per point and
 /// `CANVAS_PDF_EDGE` on the longer side.
-fn canvas_pdf(path: &Path, pdf: &crate::fig2dev::PdfPicture) -> Result<RasterImage, String> {
+fn canvas_pdf(path: &Path, pdf: &crate::export::PdfPicture) -> Result<RasterImage, String> {
     let (w, h) = pdf.size();
     let s = 3.0f64.min(CANVAS_PDF_EDGE / w.max(h));
     pdf.render((w * s).ceil() as u32, (h * s).ceil() as u32)
@@ -173,8 +173,8 @@ fn canvas_pdf(path: &Path, pdf: &crate::fig2dev::PdfPicture) -> Result<RasterIma
 /// installed; else the file's preview image).
 fn canvas_eps(path: &Path, ps: &[u8], preview: Option<RasterImage>) -> Result<RasterImage, String> {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Ok(pdf) = crate::fig2dev::gs_eps_to_pdf(ps) {
-        if let Some(p) = crate::fig2dev::PdfPicture::open(pdf.to_vec()) {
+    if let Ok(pdf) = crate::export::gs_eps_to_pdf(ps) {
+        if let Some(p) = crate::export::PdfPicture::open(pdf.to_vec()) {
             return canvas_pdf(path, &p);
         }
     }
@@ -258,7 +258,7 @@ fn needs_load(o: &Object) -> bool {
 mod tests {
     use super::*;
 
-    use figbase::codec::crc32;
+    use rustfig_base::codec::crc32;
 
     fn encode(img: &image::RgbaImage, f: image::ImageFormat) -> Vec<u8> {
         let mut out = std::io::Cursor::new(Vec::new());
@@ -268,8 +268,8 @@ mod tests {
 
     /// The picture `readpics` reads, as the exports see it.
     fn via_readpics(path: &Path) -> RasterImage {
-        match crate::fig2dev::load_picture(path).unwrap() {
-            crate::fig2dev::LoadedPicture::Raster(r) => r,
+        match crate::export::load_picture(path).unwrap() {
+            crate::export::LoadedPicture::Raster(r) => r,
             _ => panic!("not a raster"),
         }
     }

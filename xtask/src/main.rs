@@ -19,11 +19,11 @@ mod xfig_compare;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-/// Workspace crates and their layers. `figbase` and `fig2dev` (brought in from
-/// https://github.com/FabianHassler/fig2dev, V25) sit below every RustFig layer.
+/// Workspace crates and their layers. `rustfig-base` and `rustfig-export` (fig2dev's
+/// crates, brought in from https://github.com/FabianHassler/fig2dev, V25) sit below the others.
 const LAYERS: &[(&str, &str, i32)] = &[
-    ("figbase", "crates/figbase", -2),
-    ("fig2dev-rs-lib", "crates/fig2dev", -1),
+    ("rustfig-base", "crates/base", -2),
+    ("rustfig-export", "crates/export", -1),
     ("rustfig-geom", "crates/geom", 0),
     ("rustfig-model", "crates/model", 1),
     ("rustfig-text", "crates/text", 1),

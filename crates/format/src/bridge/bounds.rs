@@ -1,12 +1,12 @@
 //! Bounding boxes as fig2dev computes them (plan D2): the objects go
-//! through the bridge ([`super::from_model`]) and `fig2dev::bound` measures
+//! through the bridge ([`super::from_model`]) and `rustfig_export::bound` measures
 //! them, so the box RustFig fits to, selects by and reports equals the
 //! frame fig2dev's drivers export (line widths, arrowheads, text extents and
 //! C's truncations included).
 
-use fig2dev::bound::{compound_bound, Bounds};
-use fig2dev::object::Compound;
-use fig2dev::Ctx;
+use rustfig_export::bound::{compound_bound, Bounds};
+use rustfig_export::object::Compound;
+use rustfig_export::Ctx;
 use rustfig_geom::{Point, Rect};
 use rustfig_model::{Document, Object};
 

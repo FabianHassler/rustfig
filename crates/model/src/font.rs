@@ -6,7 +6,7 @@
 //! [`Text::set_text_font`] read and set them as one name.
 
 use crate::{text_flags, Text};
-use figbase::text::{latex_font_name, ps_font_display_name, ps_font_name, LATEX_FONT_COUNT, PS_FONT_COUNT};
+use rustfig_base::text::{latex_font_name, ps_font_display_name, ps_font_name, LATEX_FONT_COUNT, PS_FONT_COUNT};
 
 /// The longest font name taken (installed font names included).
 pub const MAX_FONT_NAME: usize = 128;

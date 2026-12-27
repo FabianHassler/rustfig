@@ -1,8 +1,8 @@
 //! Which characters a Fig font can draw: the font's own face or the
-//! fallback face that [`figbase::text::shape`] uses for missing glyphs.
+//! fallback face that [`rustfig_base::text::shape`] uses for missing glyphs.
 //! A character neither has is drawn as the "missing glyph" box.
 
-use figbase::text::{shape, FontRequest, PathOp};
+use rustfig_base::text::{shape, FontRequest, PathOp};
 
 /// A code point no font has (plane 16 private use).
 const MISSING: &str = "\u{10FFFD}";
@@ -46,7 +46,7 @@ mod tests {
     fn latin_letters_are_covered_private_use_is_not() {
         // Installed fonts may cover the private-use area (Apple logo): use the built-in ones.
         let _s = crate::local::tests::SERIAL.lock().unwrap_or_else(|p| p.into_inner());
-        figbase::text::set_builtin_fonts(true);
+        rustfig_base::text::set_builtin_fonts(true);
         let req = FontRequest::for_fig(0, true);
         assert!(covers(&req, 'A'));
         assert!(covers(&req, 'é'));

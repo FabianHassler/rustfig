@@ -19,7 +19,7 @@ fn harness(app: App) -> Harness<'static, App> {
 }
 
 fn language(h: &mut Harness<'static, App>, id: &str) {
-    let lang = rustfig_engine::fig2dev::languages::language(id).unwrap();
+    let lang = rustfig_engine::export::languages::language(id).unwrap();
     h.state_mut().dialogs.export.format = lang.id;
     h.run_steps(3);
 }

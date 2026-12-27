@@ -9,27 +9,27 @@ lower layers; nothing below L6 may depend on egui, eframe, winit or rfd.
 
 | Layer | Crate | Role |
 |---|---|---|
-| ext | `figbase` (FabianHassler/fig2dev) | what fig2dev and RustFig share: points, X-splines, arcs, arrowheads, line widths; Fig font tables, metrics, glyph outlines (system fonts, TeX Gyre, or the built-in fallback); color tables |
-| L0 | `rustfig-geom` | `figbase`'s geometry plus hit testing |
-| ext | `fig2dev` (FabianHassler/fig2dev) | fig2dev: reader (`read.c`, Fig 1.3–3.2), `bound.c`, `gendev` (`convert`), option and language tables, every ported driver; the scene drivers (EPS, PDF, SVG, bitmaps) draw a `Scene` with its rasterizer and fill patterns |
+| base (−2) | `rustfig-base` | what every crate shares: points, X-splines, arcs, arrowheads, line widths; Fig font tables, metrics, glyph outlines (system fonts, TeX Gyre, or the built-in fallback); color tables |
+| L0 | `rustfig-geom` | `rustfig-base`'s geometry plus hit testing |
+| base (−1) | `rustfig-export` | the exports, ported from fig2dev: reader (`read.c`, Fig 1.3–3.2), `bound.c`, `gendev` (`prepare`, `convert_fig`), option and language tables, the kept drivers; the scene drivers (PDF, bitmaps) draw a `Scene` with its rasterizer and fill patterns |
 | L1 | `rustfig-model` | document model: objects, styles, colors, ids, transforms, flattening |
-| L1 | `rustfig-text` | `figbase`'s font tables and metrics plus text composition |
+| L1 | `rustfig-text` | `rustfig-base`'s font tables and metrics plus text composition |
 | L2 | `rustfig-format` | Fig 1.3–3.2 reader (fig2dev's, through the bridge), Fig 3.2 writer, native JSON |
 | L3 | `rustfig-render` | the canvas scene: a document → fig2dev's `Scene` (depth order, gray layers), drawn by fig2dev's rasterizer |
-| L4 | `rustfig-engine` | session: commands, undo, selection, indicator, view, tools, guard, picture import; exports through `fig2dev::convert` |
+| L4 | `rustfig-engine` | session: commands, undo, selection, indicator, view, tools, guard, picture import; exports through `rustfig_export` (`engine::export`) |
 | L5 | `rustfig-mcp` | MCP server over stdio |
 | L5 | `rustfig-os` | OS calls: pick a color from the screen (E4b) and the native print dialog for a PDF (B5b): the only crate with `unsafe` (`deny` plus `allow` on the few OS-call functions: macOS NSColorSampler and PDFKit print operation, Windows GetPixel and `PrintDlgEx`); safe API, no egui |
 | L6 | `rustfig-ui-egui` | egui app: canvas, panels, menus, dialogs, control channel |
 | L7 | `rustfig-cli` | the command line (library and program) |
-| L8 | `rustfig` (app; `rustfig-cli` and `fig2dev` as links to it) | binaries |
+| L8 | `rustfig` (app; `rustfig-cli` as a link to it) | binaries |
 
-fig2dev's crates `figbase` and `fig2dev` (package `fig2dev-rs-lib`) are part of the
-workspace since V25 (`crates/figbase`, `crates/fig2dev`, brought in from
+`rustfig-base` (`crates/base`) and `rustfig-export` (`crates/export`) were fig2dev's
+crates `figbase` and `fig2dev-rs-lib`; they are part of the workspace since V25 (brought in from
 <https://github.com/FabianHassler/fig2dev> with their history by `git subtree`; that
-repository stays for the 0.9 line). fig2dev's command line is retired in 1.0 (the 0.9 line keeps it): exports go through `file.export` and `rustfig-cli convert`, which call the crate's `prepare`/`convert_fig` through `engine::fig2dev`. The two crates use no RustFig crate. Who uses whom (workspace crates only):
+repository stays for the 0.9 line). fig2dev's command line is retired in 1.0 (the 0.9 line keeps it): exports go through `file.export` and `rustfig-cli convert`, which call the crate's `prepare`/`convert_fig` through `engine::export`. The two crates use no RustFig crate. Who uses whom (workspace crates only):
 
-- `figbase` ← `rustfig-geom`, `rustfig-text`, `rustfig-model`, `fig2dev`
-- `fig2dev` ← `rustfig-render` (the `Scene` and its rasterizer), `rustfig-engine` (every export, old Fig files, pictures)
+- `rustfig-base` ← `rustfig-geom`, `rustfig-text`, `rustfig-model`, `rustfig-export`
+- `rustfig-export` ← `rustfig-render` (the `Scene` and its rasterizer), `rustfig-engine` (every export, old Fig files, pictures)
 - `rustfig-geom` + `rustfig-model` ← `rustfig-format` ← `rustfig-engine`
 - `rustfig-render` (canvas only) ← `rustfig-engine`, `rustfig-ui-egui`, `rustfig-cli`
 
@@ -79,7 +79,7 @@ Exports: the engine converts the document to fig2dev's objects and context
 (`rustfig_format::bridge::export_objects`: what fig2dev's reader returns for
 the Fig 3.2 text the document would be saved as, repairs included, built with
 fig2dev's own repair functions) and runs the language's driver through
-`gendev::convert` (`crates/engine/src/fig2dev/mod.rs` `export`). Where the
+`gendev::convert` (`crates/engine/src/export/mod.rs` `export`). Where the
 reader would print a message or refuse something (`export_objects` is `None`),
 `export` writes the Fig text and reads it, as xfig does (`export_via_text`, the
 reference of the identity tests), so messages and errors are fig2dev's. It passes
@@ -88,7 +88,7 @@ resolution → `-m`, margin → `-b`, background → `-g`, active layers →
 `-D`/`-K`, `-F`). fig2dev's messages come back as warnings or errors. The
 scene drivers (EPS, PDF, SVG, the bitmap languages) build a `Scene` from
 fig2dev's objects with the same primitives the canvas uses
-(fig2dev repo, `crates/fig2dev/src/scene/`), so what the canvas shows is what fig2dev
+(fig2dev repo, `crates/export/src/scene/`), so what the canvas shows is what fig2dev
 writes. Every Fig file (1.3–3.2) opens through fig2dev's reader (`Ctx::editing`), converted by the
 bridge (`crates/format/src/bridge/`, L2: `to_model` fig2dev objects → document,
 `from_model` document → fig2dev `Ctx` + objects, which equal what fig2dev's reader
@@ -113,6 +113,6 @@ protocols are fuzzed with proptest.
 |---|---|
 | 2026-10-13 | First version. |
 | 2026-10-16 | B12: `figbase`, fig2dev at L0 and self-contained, render canvas-only, exports through `convert`. |
-| 2026-10-21 | DD9: removed the `engine::fig2dev::to_model` re-export from the text. |
+| 2026-10-21 | DD9: removed the `engine::export::to_model` re-export from the text. |
 | 2026-10-21 | DD7: exports from the bridge's objects (`export_objects`), text path as reference and fallback. |
 | 2026-10-22 | E14: Copy as picture; `clipboard-rs` in `rustfig-ui-egui`. |

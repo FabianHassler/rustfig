@@ -6,13 +6,13 @@
 // (xfig license, see LICENSE-xfig).
 
 use super::{always, has_objects, num_or, opt_bool, opt_num, opt_str, string, CmdResult, Command};
-use crate::fig2dev::languages::{language, language_for_path, Language, Status, LANGUAGES};
-use crate::fig2dev::options::{option_spec, options_for, Arg, Support};
+use crate::export::languages::{language, language_for_path, Language, Status, LANGUAGES};
+use crate::export::options::{option_spec, options_for, Arg, Support};
 use crate::latex_preview::ExportTypesetter;
 use crate::{import, Engine, EngineError};
-use fig2dev::drivers::scene;
-use fig2dev::scene::ExportFormat;
-pub use figbase::codec::{base64, base64_decode};
+pub use rustfig_base::codec::{base64, base64_decode};
+use rustfig_export::drivers::scene;
+use rustfig_export::scene::ExportFormat;
 use rustfig_format::FileFormat;
 use rustfig_model::{Document, ObjectKind, Rgb};
 use serde_json::{json, Value};
@@ -1715,7 +1715,7 @@ fn parts(lang: &Language, path: &str) -> Vec<(String, Part)> {
 fn takes(drv: &str, key: &str, letter: char) -> bool {
     let olang = scene::options_lang(drv);
     option_spec(olang, key).is_some_and(|s| s.letter == letter && s.effective_for(olang))
-        || fig2dev::drivers::help::help(drv).is_some_and(|h| h.options.iter().any(|o| o.letter == letter))
+        || rustfig_export::drivers::help::help(drv).is_some_and(|h| h.options.iter().any(|o| o.letter == letter))
 }
 
 /// A number as an option argument (`2`, not `2.0`, for whole numbers).
@@ -1740,7 +1740,7 @@ fn driver_args(e: &Engine, drv: &str, half: Half, p: &Value) -> Result<Vec<(char
     // Letters given, also those switched off (`false`).
     let mut given = Vec::new();
     let olang = scene::options_lang(drv);
-    let help = fig2dev::drivers::help::help(drv);
+    let help = rustfig_export::drivers::help::help(drv);
     for (k, v) in option_items(p)? {
         let letter = match half {
             Half::Latex(g) => {
@@ -1828,7 +1828,7 @@ fn driver_args(e: &Engine, drv: &str, half: Half, p: &Value) -> Result<Vec<(char
                 // An explicit -m: scale it.
                 Some(i) => {
                     let (_, a) = args.remove(i);
-                    fig2dev::gendev::atof(a.as_deref().unwrap_or(""))
+                    rustfig_export::gendev::atof(a.as_deref().unwrap_or(""))
                 }
                 None => mag.unwrap_or(e.doc().settings.magnification / 100.0),
             };
@@ -1839,7 +1839,7 @@ fn driver_args(e: &Engine, drv: &str, half: Half, p: &Value) -> Result<Vec<(char
     if let Some(m) = mag {
         // fig2dev refuses a larger -m with a warning and exports at the
         // figure's own size: the request would pass with another picture.
-        if !(m > 0.0 && m <= fig2dev::gendev::MAX_MAGNIFICATION) {
+        if !(m > 0.0 && m <= rustfig_export::gendev::MAX_MAGNIFICATION) {
             return Err(EngineError::bad_params(
                 "the magnification (times dpi/80 for a bitmap) is too large",
             ));
@@ -1859,7 +1859,7 @@ fn driver_args(e: &Engine, drv: &str, half: Half, p: &Value) -> Result<Vec<(char
         let points = margin * 72.0 / 1200.0;
         match args.iter_mut().find(|(l, _)| *l == 'b') {
             Some((_, a)) => {
-                let b = fig2dev::gendev::atof(a.as_deref().unwrap_or("")) + points;
+                let b = rustfig_export::gendev::atof(a.as_deref().unwrap_or("")) + points;
                 *a = Some(number_arg(b));
             }
             None => args.push(('b', Some(number_arg(points)))),
@@ -1908,7 +1908,7 @@ fn write_part_of(
     }
     let (ts, mut msgs) = typesetter(e, part.lang, p)?;
     let bounds = page_bounds(part.lang, bounds, num_or(p, "margin", 0.0)?, &mut msgs);
-    let (bytes, more) = crate::fig2dev::export_typeset(
+    let (bytes, more) = crate::export::export_typeset(
         doc,
         part.lang,
         &args,
@@ -2012,7 +2012,7 @@ fn export_language(p: &Value, path: Option<&str>) -> Result<&'static Language, E
         })?,
         (None, None) => return Err(EngineError::bad_params("missing \"format\"")),
     };
-    if !crate::fig2dev::language_available(lang) {
+    if !crate::export::language_available(lang) {
         return Err(EngineError::bad_params(format!(
             "{} export is not available yet",
             lang.description
@@ -2167,7 +2167,7 @@ impl ExportJob {
             }
             let mut early = Vec::new();
             let bounds = page_bounds(part.lang, self.doc.export_bounds(), self.margin, &mut early);
-            let (mut bytes, mut msgs) = crate::fig2dev::export_typeset(
+            let (mut bytes, mut msgs) = crate::export::export_typeset(
                 &self.doc,
                 part.lang,
                 &args,
@@ -2372,7 +2372,7 @@ fn export_formats(_: &mut Engine, _: &Value) -> CmdResult {
     let formats: Vec<Value> = LANGUAGES
         .iter()
         .map(|l| {
-            let available = crate::fig2dev::language_available(l);
+            let available = crate::export::language_available(l);
             let (status, task) = match l.status {
                 _ if available && !l.available() => ("available", None),
                 Status::Available => ("available", None),
@@ -2403,7 +2403,7 @@ fn export_formats(_: &mut Engine, _: &Value) -> CmdResult {
                     "pdftex" => "pdftex_t",
                     id => id,
                 };
-                for o in fig2dev::drivers::help::help(drv).map_or(&[][..], |h| h.options) {
+                for o in rustfig_export::drivers::help::help(drv).map_or(&[][..], |h| h.options) {
                     options.push(json!({
                         "key": o.letter.to_string(),
                         "letter": o.letter.to_string(),

@@ -26,9 +26,9 @@
 //! does what the reader does, for the exports (plan D7).
 
 use crate::fig_colors::{transparent_number, FigColorTable};
-use fig2dev::gendev::{FIG_COLOR_NAMES, MAX_USR_COLS, NUM_STD_COLS};
-use fig2dev::object::{self as f, Compound};
-use fig2dev::{Ctx, Figure};
+use rustfig_export::gendev::{FIG_COLOR_NAMES, MAX_USR_COLS, NUM_STD_COLS};
+use rustfig_export::object::{self as f, Compound};
+use rustfig_export::{Ctx, Figure};
 use rustfig_geom::Point;
 use rustfig_model::{Arrow, Color, Document, ObjectKind, Orientation, PolyKind, Style, Units};
 use std::cell::Cell;
@@ -162,21 +162,21 @@ pub fn driver_objects(fig: &mut Figure) -> Compound {
 
 /// [`driver_objects`] for any compound built by this module (one object
 /// wrapped in a compound, for instance): the repairs of `read.c`'s
-/// `sanitize_lineobject` (fig2dev's own [`fig2dev::read::repair_line`]),
+/// `sanitize_lineobject` (fig2dev's own [`rustfig_export::read::repair_line`]),
 /// consecutive equal points dropped, the splines converted to lines. A
 /// malformed arc-box or picture box, which the reader rejects, is left as
 /// it is.
 pub fn driver_compound(ctx: &mut Ctx, com: &Compound) -> Compound {
     let mut objects = com.clone();
     repair_lines(&mut objects);
-    fig2dev::trans_spline::splines_to_lines(ctx, &objects)
+    rustfig_export::trans_spline::splines_to_lines(ctx, &objects)
 }
 
 fn repair_lines(c: &mut Compound) {
     for l in &mut c.lines {
         l.points.dedup();
         let saved = l.clone();
-        if fig2dev::read::repair_line(l, l.points.len() as i64).is_err() {
+        if rustfig_export::read::repair_line(l, l.points.len() as i64).is_err() {
             *l = saved;
         }
     }
@@ -184,7 +184,7 @@ fn repair_lines(c: &mut Compound) {
     // center (an arc the reader rejects is left as it is).
     for a in &mut c.arcs {
         let saved = a.clone();
-        if fig2dev::read::repair_arc(a).is_err() {
+        if rustfig_export::read::repair_arc(a).is_err() {
             *a = saved;
         }
     }
@@ -447,7 +447,7 @@ struct Conv<'a> {
 
 impl Conv<'_> {
     fn thick_factor(&self) -> i32 {
-        fig2dev::round(f64::from(self.ctx.thick_scale))
+        rustfig_export::round(f64::from(self.ctx.thick_scale))
     }
 
     /// A color number as the objects carry it: user colors become
@@ -469,7 +469,7 @@ impl Conv<'_> {
     fn style(&self, s: &Style) -> Common {
         Common {
             line: s.line.to_fig(),
-            thickness: fig2dev::round(s.thickness.units() * f64::from(self.thick_factor())),
+            thickness: rustfig_export::round(s.thickness.units() * f64::from(self.thick_factor())),
             pen: self.color(s.pen_color),
             fill: self.color(s.fill_color),
             depth: s.depth,
@@ -483,7 +483,7 @@ impl Conv<'_> {
     fn arrow(&self, allowed: bool, a: &Option<Arrow>) -> Option<f::Arrow> {
         let a = a.as_ref().filter(|_| allowed)?;
         let (thickness, wid, ht) = (q(a.thickness, 2), q(a.width, 2), q(a.height, 2));
-        if fig2dev::read::arrow_fault(a.kind, a.style, thickness, wid, ht).is_some() {
+        if rustfig_export::read::arrow_fault(a.kind, a.style, thickness, wid, ht).is_some() {
             self.odd.set(true);
         }
         Some(f::Arrow {

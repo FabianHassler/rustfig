@@ -3,9 +3,9 @@
 //! keeps everything the Fig 3.2 format carries, and `from_model(doc)` equals
 //! what fig2dev's reader returns for the text `write_fig` writes.
 
-use fig2dev::object::Compound as FigCompound;
-use fig2dev::Ctx;
 use proptest::prelude::*;
+use rustfig_export::object::Compound as FigCompound;
+use rustfig_export::Ctx;
 use rustfig_format::bridge::{driver_objects, from_model, to_document};
 use rustfig_format::{read_fig, write_fig};
 use rustfig_geom::Point;
@@ -86,7 +86,7 @@ fn round_trip(doc: &Document) -> Document {
 fn read_and_bridge(doc: &Document) -> (Ctx, FigCompound, Ctx, FigCompound) {
     let mut rctx = Ctx::default();
     let text = write_fig(doc);
-    let robjs = fig2dev::read::readfp_fig(&mut rctx, text.as_bytes())
+    let robjs = rustfig_export::read::readfp_fig(&mut rctx, text.as_bytes())
         .unwrap_or_else(|_| panic!("{}", rctx.messages.join("\n")));
     let mut fig = from_model(doc);
     let bobjs = driver_objects(&mut fig);
@@ -208,7 +208,7 @@ fn check(doc: &Document, what: &str) {
 /// The document's bounds (plan D2) are `compound_bound` of fig2dev's own
 /// reading of the Fig text, whole and per top-level object.
 fn check_bounds(doc: &Document, rctx: &Ctx, robjs: &FigCompound, what: &str) {
-    let b = fig2dev::bound::compound_bound(rctx, robjs, true);
+    let b = rustfig_export::bound::compound_bound(rctx, robjs, true);
     let want = if b.0 > b.2 || b.1 > b.3 {
         rustfig_geom::Rect::EMPTY
     } else {

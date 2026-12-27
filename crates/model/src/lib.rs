@@ -13,10 +13,10 @@ mod object;
 
 pub use color::*;
 pub use extras::*;
-pub use figbase::color::{area_fill_color, x_color, x_color_names, Rgb, STANDARD_COLORS, STANDARD_COLOR_NAMES};
 pub use font::*;
 pub use geometry::{arc_geom, flatten_object, FlatPath};
 pub use object::*;
+pub use rustfig_base::color::{area_fill_color, x_color, x_color_names, Rgb, STANDARD_COLORS, STANDARD_COLOR_NAMES};
 
 use rustfig_geom::Point;
 use serde::{Deserialize, Serialize};
@@ -61,7 +61,7 @@ impl PaperSize {
     /// xfig's sizes, in its order.
     pub fn all() -> Vec<PaperSize> {
         let index = |keep: &dyn Fn(&str) -> bool| -> Vec<PaperSize> {
-            figbase::paper::PAPERDEF
+            rustfig_base::paper::PAPERDEF
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| keep(p.0))
@@ -74,7 +74,7 @@ impl PaperSize {
     }
 
     fn entry(self) -> (&'static str, i32, i32) {
-        figbase::paper::PAPERDEF
+        rustfig_base::paper::PAPERDEF
             .get(usize::from(self.0))
             .copied()
             .unwrap_or(("Letter", 612, 792))

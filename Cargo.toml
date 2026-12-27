@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/figbase",
-    "crates/fig2dev",
+    "crates/base",
+    "crates/export",
     "crates/geom",
     "crates/model",
     "crates/text",
@@ -29,8 +29,8 @@ rust-version = "1.92"
 [workspace.dependencies]
 # fig2dev's crates, brought in from https://github.com/FabianHassler/fig2dev with their
 # history (V25); that repository stays for the 0.9 line.
-figbase = { path = "crates/figbase" }
-fig2dev = { package = "fig2dev-rs-lib", path = "crates/fig2dev" }
+rustfig-base = { path = "crates/base" }
+rustfig-export = { path = "crates/export" }
 rustfig-geom = { path = "crates/geom" }
 rustfig-model = { path = "crates/model" }
 rustfig-text = { path = "crates/text" }

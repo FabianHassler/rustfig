@@ -2,8 +2,8 @@
 //! fit to page, and the figure's page settings.
 
 use super::{always, has_objects, opt_bool, opt_str, string, CmdResult, Command};
+use crate::export::languages::language;
 use crate::export_panel::{figure_size, fit_page, merge, rows, settings_for, store, PanelSettings};
-use crate::fig2dev::languages::language;
 use crate::{Engine, EngineError};
 use rustfig_model::Orientation;
 use serde_json::{json, Value};

@@ -2,7 +2,7 @@
 //! 9): dash kinds, caps, joins, fills and patterns, arrowheads, LaTeX
 //! looks. Each mapping has its inverse for the reader.
 
-use figbase::text::ps_font_name;
+use rustfig_base::text::ps_font_name;
 use rustfig_model::{CapStyle, Color, JoinStyle, Justify, LineKind, SplineKind, Style, Text};
 
 /// A LaTeX text's size when none is written: `normalsize` of a 10 pt document.

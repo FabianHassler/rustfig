@@ -168,8 +168,8 @@ fn parameters_per_language() {
 fn every_language_exports_with_panel_settings() {
     let mut e = drawing();
     e.execute("doc.set_page", &json!({"pages": "multiple"})).unwrap();
-    for l in rustfig_engine::fig2dev::languages::LANGUAGES {
-        if !rustfig_engine::fig2dev::language_available(l) {
+    for l in rustfig_engine::export::languages::LANGUAGES {
+        if !rustfig_engine::export::language_available(l) {
             continue;
         }
         e.execute(

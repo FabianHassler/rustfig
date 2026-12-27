@@ -31,9 +31,9 @@
 //!   default font are special (LaTeX) texts, the others PostScript texts.
 
 use crate::fig_colors::{color_of_number, transparent_of_number, FIRST_USER_COLOR, LAST_USER_COLOR};
-use fig2dev::gendev::{FIG_COLOR_NAMES, NUM_STD_COLS};
-use fig2dev::object::{self as f, Compound};
-use fig2dev::Ctx;
+use rustfig_export::gendev::{FIG_COLOR_NAMES, NUM_STD_COLS};
+use rustfig_export::object::{self as f, Compound};
+use rustfig_export::Ctx;
 use rustfig_geom::Point;
 use rustfig_model::{
     pt, Arc, Arrow, CapStyle, Color, DocSettings, Document, Ellipse, EllipseKind, JoinStyle, Justify, LineKind,
@@ -54,7 +54,7 @@ struct Conv<'a> {
     thick_factor: i32,
 }
 
-/// The figure `objects` read by [`fig2dev::read::readfp_fig`] into `ctx`, as a
+/// The figure `objects` read by [`rustfig_export::read::readfp_fig`] into `ctx`, as a
 /// RustFig document (see the module documentation for what is lost).
 pub fn to_document(ctx: &Ctx, objects: &Compound) -> Document {
     let scale = if ctx.ppi.is_finite() && ctx.ppi > 0.0 {
@@ -85,7 +85,7 @@ pub fn to_document(ctx: &Ctx, objects: &Compound) -> Document {
         ctx,
         users,
         scale,
-        thick_factor: fig2dev::round(f64::from(ctx.thick_scale)),
+        thick_factor: rustfig_export::round(f64::from(ctx.thick_scale)),
     };
     doc.objects = c.compound(objects).into_iter().map(std::sync::Arc::new).collect();
     doc.assign_ids();
@@ -341,7 +341,7 @@ impl Conv<'_> {
             let rect = vec![lo, pt(hi.x, lo.y), hi, pt(lo.x, hi.y)];
             // A picture keeps its turn (genps.c reads it from the first and third point): the
             // same rectangle, starting at the corner the file starts with.
-            points = match (kind == PolyKind::Picture).then(|| fig2dev::scene::picture_corners(&points)) {
+            points = match (kind == PolyKind::Picture).then(|| rustfig_export::scene::picture_corners(&points)) {
                 Some(Some(c)) => c.to_vec(),
                 _ => rect,
             };
@@ -453,14 +453,14 @@ fn with_comments(kind: ObjectKind, comments: &[f::Comment]) -> Object {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fig2dev::util::readpics::{load_picture as read_picture, pic_to_raster};
+    use rustfig_export::util::readpics::{load_picture as read_picture, pic_to_raster};
 
     fn read(src: &str, from: Option<&str>) -> (Ctx, Document) {
         let mut ctx = Ctx {
             from: from.map(str::to_string),
             ..Ctx::default()
         };
-        let objs = fig2dev::read::readfp_fig(&mut ctx, src.as_bytes()).unwrap();
+        let objs = rustfig_export::read::readfp_fig(&mut ctx, src.as_bytes()).unwrap();
         let doc = to_document(&ctx, &objs);
         (ctx, doc)
     }

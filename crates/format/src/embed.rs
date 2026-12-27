@@ -15,7 +15,7 @@
 //! Everything read is untrusted: bounds-checked, sizes capped.
 
 use crate::FormatError;
-use figbase::codec::{base64, base64_decode, crc32};
+use rustfig_base::codec::{base64, base64_decode, crc32};
 use std::io::{Read, Write};
 
 /// The most an embedded figure may be, uncompressed (bytes).

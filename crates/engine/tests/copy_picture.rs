@@ -48,7 +48,7 @@ fn clipboard_gets_the_platform_vector_type_and_png() {
     let got = fake.got.lock().unwrap().clone();
     let kinds: Vec<_> = got.iter().map(|i| i.kind).collect();
     // Windows gets SVG for EMF only when fig2dev lacks the EMF driver.
-    let emf = rustfig_engine::fig2dev::driver_available("emf");
+    let emf = rustfig_engine::export::driver_available("emf");
     let want: Vec<_> = PictureKind::platform_set()
         .into_iter()
         .map(|k| {

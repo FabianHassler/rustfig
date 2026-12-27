@@ -228,7 +228,7 @@ fn xfig_test4_point_spacing_zero() {
 #[test]
 fn xfig_test3_pdf_mediabox() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/xfig-cross.pdf");
-    let pdf = rustfig_engine::fig2dev::PdfPicture::open(std::fs::read(&path).unwrap()).expect("PDF reads");
+    let pdf = rustfig_engine::export::PdfPicture::open(std::fs::read(&path).unwrap()).expect("PDF reads");
     let (w, h) = pdf.size();
     assert!((w - 72.4).abs() < 1e-3 && (h - 73.7).abs() < 1e-3, "{w} x {h}");
     // Inside xfig's whole-point box (-1, -1, 73, 73).

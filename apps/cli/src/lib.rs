@@ -386,7 +386,7 @@ fn option_shown(lang: &str, o: &Value) -> bool {
     }
     let key = o["key"].as_str().unwrap_or_default();
     let letter = o["letter"].as_str().unwrap_or_default();
-    match rustfig_engine::fig2dev::options::options_for(lang).find(|s| s.key == key && s.letter.to_string() == letter) {
+    match rustfig_engine::export::options::options_for(lang).find(|s| s.key == key && s.letter.to_string() == letter) {
         Some(s) => s.effective_for(lang),
         // An option of a ported fig2dev driver, by letter.
         None => key == letter,
@@ -577,7 +577,7 @@ fn measure_doc(doc: &Document, report: &mut Report, scale_budget: f64) -> Result
     parsed.map_err(|e| e.to_string())?;
     report.add("open .fig", ms, 1200.0 * scale_budget);
     // As `file.export` exports: Fig text through fig2dev's reader and driver.
-    let (svg, ms) = time(|| rustfig_engine::fig2dev::export(doc, "svg", &[], None));
+    let (svg, ms) = time(|| rustfig_engine::export::export(doc, "svg", &[], None));
     svg?;
     report.add("export SVG", ms, 1500.0 * scale_budget);
     Ok(())

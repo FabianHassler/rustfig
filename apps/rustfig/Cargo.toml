@@ -31,4 +31,4 @@ wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["Window", "Document", "HtmlCanvasElement", "Element", "Location"] }
 
 [dev-dependencies]
-fig2dev.workspace = true
+rustfig-export.workspace = true

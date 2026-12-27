@@ -23,7 +23,7 @@ RUSTFIG_CORPUS_LIST=plan/corpus-sample.txt cargo test --release -p rustfig-engin
 ```
 
 Every export goes through fig2dev (plan B12): the engine writes the drawing
-as Fig text and runs `fig2dev::convert` (`crates/engine/src/fig2dev/`),
+as Fig text and runs `fig2dev::convert` (`crates/engine/src/export/`),
 so a change to an export lives in the fig2dev repository (`crates/fig2dev` there: the scene writers in
 `src/scene/`, the drivers in `src/drivers/`), which keeps its crates free of every RustFig crate.
 
@@ -101,7 +101,7 @@ CI runs on pushes to `main` and `0.9` and on every pull request; `release.yml` o
 
 Fonts are not committed here (the one exception is the key-symbol subset,
 see `ASSETS.md`). Text uses the fonts installed on the system, found by
-figbase; TeX Gyre fonts from a TeX installation or from Help > Install TeX
+rustfig-base; TeX Gyre fonts from a TeX installation or from Help > Install TeX
 Gyre fonts… are used too; the fallback is Ubuntu Light and Hack from the
 `epaint_default_fonts` crate with synthetic bold and italic.
 `FIG2DEV_BUILTIN_FONTS=1` (or `rustfig_text::set_builtin_fonts(true)`) forces

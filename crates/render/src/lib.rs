@@ -11,7 +11,7 @@
 // dev/genps.c (`PSFONTMAG` text sizes, arrows on pie arcs) (xfig license,
 // see LICENSE-xfig).
 
-pub use fig2dev::scene::{
+pub use rustfig_export::scene::{
     font_px, head_at_end, line_width, pattern, raster, Fill, Prim, Rgba, Scene, Stroke, SubPath, TextPrim,
 };
 
@@ -209,8 +209,8 @@ fn rasterize_in_bands(
     Some(pm)
 }
 
-use fig2dev::scene::build::{Builder, TextOptions};
-use fig2dev::scene::picture_prims;
+use rustfig_export::scene::build::{Builder, TextOptions};
+use rustfig_export::scene::picture_prims;
 use rustfig_format::bridge::FigObject;
 use rustfig_geom::{ArrowSpec, Point, Rect, Seg};
 use rustfig_model::{Arrow, Color, Document, Object, ObjectKind, PolyKind};
@@ -220,7 +220,7 @@ use std::sync::Arc;
 // Special (LaTeX) texts typeset by TeX (F8): fig2dev's types, shared by the
 // canvas and the exports. L3 never starts a process: the engine provides
 // the typesetter.
-pub use fig2dev::scene::typeset::{TextTypesetter as Typesetter, Typeset, TypesetRequest};
+pub use rustfig_export::scene::typeset::{TextTypesetter as Typesetter, Typeset, TypesetRequest};
 
 /// Options for building a scene.
 #[derive(Debug, Clone, Default)]
@@ -375,7 +375,7 @@ pub fn typeset_corners(
     ts: &Typeset,
     pad: f64,
 ) -> [Point; 4] {
-    fig2dev::scene::typeset::corners(origin, angle, justify, ts, pad)
+    rustfig_export::scene::typeset::corners(origin, angle, justify, ts, pad)
 }
 
 /// The typeset text as a vector picture at the text's anchor, justification
@@ -471,7 +471,7 @@ fn object_prims(
     doc: &Document,
     o: &Object,
     opts: &SceneOptions,
-    (ctx, colors): (&mut fig2dev::Ctx, &rustfig_format::fig_colors::FigColorTable),
+    (ctx, colors): (&mut rustfig_export::Ctx, &rustfig_format::fig_colors::FigColorTable),
     builder: &mut Builder,
     out: &mut Vec<Prim>,
 ) {
@@ -525,7 +525,7 @@ fn object_prims(
             let pic = p.picture.as_ref();
             // xfig shows no frame around a picture, whatever its line thickness.
             picture_prims(
-                fig2dev::scene::picture_corners(&p.points).unwrap_or_else(|| r.corners()),
+                rustfig_export::scene::picture_corners(&p.points).unwrap_or_else(|| r.corners()),
                 pic.and_then(|pic| pic.image.clone()),
                 pic.is_some_and(|pic| pic.flipped),
                 pic.map(|pic| pic.file.as_str()).unwrap_or_default(),

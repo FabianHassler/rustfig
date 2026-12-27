@@ -351,14 +351,14 @@ pub fn step2(root: &Path, out: &Path, prev: &Path, cur: &Path, tag: &str) -> Res
 pub fn step3(root: &Path, mut cargo: Command) -> (bool, String) {
     // fig2dev's crates are in the workspace since V25: their own tests.
     let st = cargo
-        .args(["test", "-q", "-p", "fig2dev-rs-lib", "-p", "figbase"])
+        .args(["test", "-q", "-p", "rustfig-export", "-p", "rustfig-base"])
         .current_dir(root)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
     let passed = st.is_ok_and(|s| s.success());
     let h = format!(
-        "<p class={}>The export crates' tests (<code>cargo test -p fig2dev-rs-lib -p figbase</code>): {}</p>",
+        "<p class={}>The export crates' tests (<code>cargo test -p rustfig-export -p rustfig-base</code>): {}</p>",
         if passed { "ok" } else { "bad" },
         if passed { "pass" } else { "failed" }
     );

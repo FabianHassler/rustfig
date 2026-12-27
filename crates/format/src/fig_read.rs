@@ -1,15 +1,15 @@
 //! Reader for the Fig format, versions 1.3 to 3.2 (plan D3): fig2dev's
-//! reader ([`fig2dev::read::readfp_fig`], with its checks, repairs and
+//! reader ([`rustfig_export::read::readfp_fig`], with its checks, repairs and
 //! messages) and the bridge's [`crate::bridge::to_document`].
 
 use crate::bridge::to_document;
 use crate::fig_write::{restore_bounding_box, restore_export_on_save, restore_latex_preamble};
 use crate::FormatError;
-use fig2dev::Ctx;
+use rustfig_export::Ctx;
 use rustfig_model::Document;
 
 /// Deepest compound nesting accepted (fig2dev's reader's limit).
-pub const MAX_NESTING: usize = fig2dev::read::MAX_NESTING;
+pub const MAX_NESTING: usize = rustfig_export::read::MAX_NESTING;
 /// Largest text string RustFig's commands accept, in bytes.
 pub const MAX_TEXT_BYTES: usize = 1 << 20;
 
@@ -73,7 +73,7 @@ pub fn read_fig_messages(src: &[u8], enc: TextEncoding) -> Result<(Document, Vec
         center: true,
         ..Ctx::default()
     };
-    match fig2dev::read::readfp_fig(&mut ctx, src) {
+    match rustfig_export::read::readfp_fig(&mut ctx, src) {
         Ok(objects) => {
             let mut doc = to_document(&ctx, &objects);
             restore_bounding_box(&mut doc);

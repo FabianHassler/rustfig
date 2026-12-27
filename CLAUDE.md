@@ -21,7 +21,7 @@ Read when the task needs it:
 
 | Layer | Crate | Path | Role |
 |---|---|---|---|
-| base | `figbase`, `fig2dev-rs-lib` (`fig2dev` in code) | `crates/figbase`, `crates/fig2dev` | fig2dev's crates, brought in with their history (V25; the [fig2dev repository](https://github.com/FabianHassler/fig2dev) stays for the 0.9 line): geometry, fonts, colors, reader, drivers, scene, rasteriser |
+| base | `rustfig-base`, `rustfig-export` | `crates/base`, `crates/export` | fig2dev's crates (`figbase`, `fig2dev-rs-lib`), brought in with their history (V25; the [fig2dev repository](https://github.com/FabianHassler/fig2dev) stays for the 0.9 line): geometry, fonts, colors; reader, export drivers, scene, rasteriser |
 | L0 | `rustfig-geom` | `crates/geom` | geometry + hit testing |
 | L1 | `rustfig-model` | `crates/model` | document model, styles, colors, transforms, flattening |
 | L1 | `rustfig-text` | `crates/text` | Fig fonts, metrics, glyph outlines |
@@ -35,7 +35,7 @@ Read when the task needs it:
 | L8 | `rustfig` | `apps/rustfig` | desktop/web app; also runs as `rustfig-cli` and `fig2dev` |
 | — | `xtask` | `xtask/` | `cargo xtask ci \| layers \| assets \| licenses \| wasm \| source-audit` |
 
-Coordinates are Fig units (1200 per inch; metric 450 per cm), y grows downwards; line thickness is in 1/80 inch, drawn as fig2dev draws it (`figbase::geom::stroke_width`).
+Coordinates are Fig units (1200 per inch; metric 450 per cm), y grows downwards; line thickness is in 1/80 inch, drawn as fig2dev draws it (`rustfig_base::geom::stroke_width`).
 
 ## Non-negotiables (details in `docs/agents/rules.md`)
 

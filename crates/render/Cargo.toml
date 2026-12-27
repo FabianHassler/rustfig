@@ -14,7 +14,7 @@ workspace = true
 rustfig-geom.workspace = true
 rustfig-model.workspace = true
 rustfig-text.workspace = true
-fig2dev.workspace = true
+rustfig-export.workspace = true
 rustfig-format.workspace = true
 
 [dev-dependencies]

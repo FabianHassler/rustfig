@@ -1,5 +1,5 @@
 //! A document as fig2dev's drivers take it, without Fig text (plan D7):
-//! what [`fig2dev::read::readfp_fig`] returns for `write_fig(doc)` in its
+//! what [`rustfig_export::read::readfp_fig`] returns for `write_fig(doc)` in its
 //! default mode (fig2dev's repairs, as when xfig runs fig2dev on a saved
 //! file), and the context it leaves.
 //!
@@ -9,19 +9,19 @@
 //! text would be read differently from what the model holds (a carriage
 //! return, a NUL, a backslash at the end). The caller then writes the Fig
 //! text and reads it, so the messages and failures are fig2dev's. Every
-//! check is fig2dev's own function from `fig2dev::read`
-//! ([`repair_line`](fig2dev::read::repair_line),
-//! [`repair_arc`](fig2dev::read::repair_arc), `*_invalid`,
-//! [`apply_font_size`](fig2dev::read::apply_font_size)), not a copy.
+//! check is fig2dev's own function from `rustfig_export::read`
+//! ([`repair_line`](rustfig_export::read::repair_line),
+//! [`repair_arc`](rustfig_export::read::repair_arc), `*_invalid`,
+//! [`apply_font_size`](rustfig_export::read::apply_font_size)), not a copy.
 
 use super::from_model::{
     context_with, give_children, note_arc, note_ellipse, note_line, note_spline, note_text, object_at,
     whole_figure_comments, whole_figure_comments_text, FigObject,
 };
 use crate::fig_colors::{transparent_number, FigColorTable};
-use fig2dev::object::Compound;
-use fig2dev::read as rd;
-use fig2dev::Ctx;
+use rustfig_export::object::Compound;
+use rustfig_export::read as rd;
+use rustfig_export::Ctx;
 use rustfig_model::Document;
 use std::cell::Cell;
 
@@ -178,7 +178,7 @@ fn fix(obj: FigObject, ctx: &mut Ctx) -> Option<FigObject> {
                 return None;
             }
             note_spline(ctx, &s);
-            let line = fig2dev::trans_spline::create_line_with_spline(ctx, &s)?;
+            let line = rustfig_export::trans_spline::create_line_with_spline(ctx, &s)?;
             // A driver that draws splines itself (asy) gets the spline; the
             // conversion only checked that it works, as in the reader.
             if ctx.keep_splines {

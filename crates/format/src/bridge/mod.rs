@@ -1,7 +1,7 @@
 //! The bridge between RustFig's document model and fig2dev's objects (plan
 //! D1): [`to_model`] turns what fig2dev's reader returns into a
 //! [`rustfig_model::Document`]; [`from_model`] builds fig2dev's objects
-//! and [`fig2dev::Ctx`] from a document without writing and parsing Fig
+//! and [`rustfig_export::Ctx`] from a document without writing and parsing Fig
 //! text.
 //!
 //! [`from_model::from_model`] gives the objects as `read.c` returns them

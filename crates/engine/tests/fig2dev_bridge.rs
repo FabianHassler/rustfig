@@ -304,7 +304,7 @@ fn arrowheads_count_in_the_bounds() {
 // ---- D7: export straight from the objects equals the text path ----
 
 mod identity {
-    use rustfig_engine::fig2dev::{driver_available, export, export_via_text, languages::LANGUAGES};
+    use rustfig_engine::export::{driver_available, export, export_via_text, languages::LANGUAGES};
     use rustfig_model::Document;
     use serde_json::Value;
     use std::path::Path;
@@ -410,7 +410,7 @@ mod identity {
     }
 
     fn objects_used(doc: &Document) -> bool {
-        rustfig_format::bridge::export_objects(doc, &mut fig2dev::Ctx::default()).is_some()
+        rustfig_format::bridge::export_objects(doc, &mut rustfig_export::Ctx::default()).is_some()
     }
 
     #[test]

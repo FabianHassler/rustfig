@@ -166,7 +166,7 @@ fn lcm(a: i64, b: i64) -> i64 {
 fn get_slope(dx: i64, dy: i64, arrow: bool) -> (i64, i64) {
     let k = dx.saturating_abs().max(dy.saturating_abs()) / i64::from(i32::MAX) + 1;
     let n = |v: i64| i32::try_from(v / k).unwrap_or(0);
-    let (sx, sy) = fig2dev::drivers::latex::get_slope(n(dx), n(dy), arrow);
+    let (sx, sy) = rustfig_export::drivers::latex::get_slope(n(dx), n(dy), arrow);
     (i64::from(sx), i64::from(sy))
 }
 

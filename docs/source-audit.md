@@ -1190,15 +1190,15 @@ Nothing is missing (0 h). Everything in xfig's 2,122 function definitions is por
 | `u_pan.c` | `pan_origin` | 71 | ported | `ui-egui/rulers.rs` `pan_step`, commands `view.pan`, `view.pan_origin` |  |
 | `u_print.c` | `cmdlinetoargarray` | 72 | ported | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
 | `u_print.c` | `start_argumentlist` | 125 | replaced | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
-| `u_print.c` | `addargs_postscript` | 157 | replaced | export runs fig2dev's ported drivers in process (`engine::fig2dev::export`, `file.export`); options map in `driver_args` |  |
-| `u_print.c` | `border_arg` | 195 | replaced | export runs fig2dev's ported drivers in process (`engine::fig2dev::export`, `file.export`); options map in `driver_args` |  |
-| `u_print.c` | `spawn_export_to_fd` | 208 | replaced | export runs fig2dev's ported drivers in process (`engine::fig2dev::export`, `file.export`); options map in `driver_args` |  |
-| `u_print.c` | `spawn_exportcommand` | 225 | replaced | export runs fig2dev's ported drivers in process (`engine::fig2dev::export`, `file.export`); options map in `driver_args` |  |
+| `u_print.c` | `addargs_postscript` | 157 | replaced | export runs fig2dev's ported drivers in process (`engine::export::export`, `file.export`); options map in `driver_args` |  |
+| `u_print.c` | `border_arg` | 195 | replaced | export runs fig2dev's ported drivers in process (`engine::export::export`, `file.export`); options map in `driver_args` |  |
+| `u_print.c` | `spawn_export_to_fd` | 208 | replaced | export runs fig2dev's ported drivers in process (`engine::export::export`, `file.export`); options map in `driver_args` |  |
+| `u_print.c` | `spawn_exportcommand` | 225 | replaced | export runs fig2dev's ported drivers in process (`engine::export::export`, `file.export`); options map in `driver_args` |  |
 | `u_print.c` | `print_to_printer` | 248 | replaced | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
 | `u_print.c` | `print_to_batchfile` | 308 | replaced | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
 | `u_print.c` | `strsub` | 336 | replaced | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
 | `u_print.c` | `pass_environment` | 357 | replaced | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
-| `u_print.c` | `print_export` | 383 | replaced | export runs fig2dev's ported drivers in process (`engine::fig2dev::export`, `file.export`); options map in `driver_args` |  |
+| `u_print.c` | `print_export` | 383 | replaced | export runs fig2dev's ported drivers in process (`engine::export::export`, `file.export`); options map in `driver_args` |  |
 | `u_print.c` | `print_spawn_printcmd` | 769 | replaced | Print panel and PDF to the OS print system (B5): `print.rs`, `cmd/print.rs`, `print_dialog.rs` | B5 |
 | `u_print.c` | `make_rgb_string` | 825 | ported | background color and active layers as export options (`driver_args`, `active_layers_only`) |  |
 | `u_print.c` | `build_layer_list` | 840 | ported | background color and active layers as export options (`driver_args`, `active_layers_only`) |  |

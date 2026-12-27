@@ -8,8 +8,8 @@ use crate::attributes::{arrow_menu, cap_menu, hovered, join_menu, line_menu, num
 use crate::panels::{color_combo, font_combo, limit_fill};
 use crate::web_io::{WebInbox, WebPick};
 use crate::{menus, App};
+use rustfig_engine::export::languages::{language, LANGUAGES};
 use rustfig_engine::export_panel::{figure_size, PanelSettings};
-use rustfig_engine::fig2dev::languages::{language, LANGUAGES};
 use rustfig_engine::Engine;
 use rustfig_model::{CapStyle, JoinStyle, Justify, LineKind, ObjectId, ObjectKind, PaperSize, PolyKind, SplineKind};
 use serde_json::{json, Value};
@@ -3543,7 +3543,7 @@ struct ExportActions {
 /// language missing here goes to the end, so a new fig2dev language still shows.
 fn export_language_order() -> Vec<(
     Option<&'static str>,
-    &'static rustfig_engine::fig2dev::languages::Language,
+    &'static rustfig_engine::export::languages::Language,
 )> {
     const GROUPS: &[(&str, &[&str])] = &[
         ("Common", &["pdf", "png", "svg", "jpeg", "tiff"]),
@@ -3648,7 +3648,7 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                                     if let Some(head) = head {
                                         ui.label(egui::RichText::new(head).small().weak());
                                     }
-                                    let available = rustfig_engine::fig2dev::language_available(l);
+                                    let available = rustfig_engine::export::language_available(l);
                                     let item = ui.add_enabled(
                                         available,
                                         egui::Button::selectable(st.format == l.id, l.description),

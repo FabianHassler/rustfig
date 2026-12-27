@@ -1326,39 +1326,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3296eb97d869113eaf148a6bdf01884e90b3828ad7ae2340b0f93362fc158611"
 
 [[package]]
-name = "fig2dev-rs-lib"
-version = "0.9.0"
-dependencies = [
- "encoding_rs",
- "figbase",
- "fontdb",
- "gif",
- "hayro",
- "hayro-write",
- "image",
- "miniz_oxide 0.8.9",
- "pdf-writer",
- "png 0.18.1",
- "smallvec",
- "subsetter",
- "tiff",
- "time",
- "tiny-skia 0.11.4",
- "weezl",
- "zune-jpeg",
-]
-
-[[package]]
-name = "figbase"
-version = "0.9.0"
-dependencies = [
- "epaint_default_fonts",
- "fontdb",
- "serde",
- "ttf-parser",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3450,10 +3417,10 @@ version = "0.9.0"
 dependencies = [
  "eframe",
  "egui",
- "fig2dev-rs-lib",
  "log",
  "rustfig-cli",
  "rustfig-engine",
+ "rustfig-export",
  "rustfig-ui-egui",
  "serde_json",
  "wasm-bindgen-futures",
@@ -3462,11 +3429,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustfig-base"
+version = "0.9.0"
+dependencies = [
+ "epaint_default_fonts",
+ "fontdb",
+ "serde",
+ "ttf-parser",
+]
+
+[[package]]
 name = "rustfig-cli"
 version = "0.9.0"
 dependencies = [
- "fig2dev-rs-lib",
  "rustfig-engine",
+ "rustfig-export",
  "rustfig-format",
  "rustfig-geom",
  "rustfig-mcp",
@@ -3480,8 +3457,6 @@ name = "rustfig-engine"
 version = "0.9.0"
 dependencies = [
  "epaint_default_fonts",
- "fig2dev-rs-lib",
- "figbase",
  "flate2",
  "hayro",
  "hayro-syntax",
@@ -3489,6 +3464,8 @@ dependencies = [
  "image",
  "proptest",
  "resvg",
+ "rustfig-base",
+ "rustfig-export",
  "rustfig-format",
  "rustfig-geom",
  "rustfig-model",
@@ -3501,16 +3478,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustfig-export"
+version = "0.9.0"
+dependencies = [
+ "encoding_rs",
+ "fontdb",
+ "gif",
+ "hayro",
+ "hayro-write",
+ "image",
+ "miniz_oxide 0.8.9",
+ "pdf-writer",
+ "png 0.18.1",
+ "rustfig-base",
+ "smallvec",
+ "subsetter",
+ "tiff",
+ "time",
+ "tiny-skia 0.11.4",
+ "weezl",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "rustfig-format"
 version = "0.9.0"
 dependencies = [
  "bzip2",
- "fig2dev-rs-lib",
- "figbase",
  "flate2",
  "kdl",
  "lzma-rust2",
  "proptest",
+ "rustfig-base",
+ "rustfig-export",
  "rustfig-geom",
  "rustfig-model",
  "serde",
@@ -3522,7 +3522,7 @@ dependencies = [
 name = "rustfig-geom"
 version = "0.9.0"
 dependencies = [
- "figbase",
+ "rustfig-base",
 ]
 
 [[package]]
@@ -3538,7 +3538,7 @@ dependencies = [
 name = "rustfig-model"
 version = "0.9.0"
 dependencies = [
- "figbase",
+ "rustfig-base",
  "rustfig-geom",
  "serde",
  "serde_json",
@@ -3550,13 +3550,13 @@ version = "0.9.0"
 dependencies = [
  "ashpd",
  "block2 0.6.2",
- "figbase",
  "js-sys",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-pdf-kit",
  "pollster",
+ "rustfig-base",
  "wasm-bindgen",
  "web-sys",
  "windows-sys 0.61.2",
@@ -3574,7 +3574,7 @@ dependencies = [
 name = "rustfig-render"
 version = "0.9.0"
 dependencies = [
- "fig2dev-rs-lib",
+ "rustfig-export",
  "rustfig-format",
  "rustfig-geom",
  "rustfig-model",
@@ -3586,7 +3586,7 @@ name = "rustfig-text"
 version = "0.9.0"
 dependencies = [
  "epaint_default_fonts",
- "figbase",
+ "rustfig-base",
 ]
 
 [[package]]
@@ -5316,11 +5316,11 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "0.9.0"
 dependencies = [
- "fig2dev-rs-lib",
  "flate2",
  "image",
  "pulldown-cmark",
  "rustfig-engine",
+ "rustfig-export",
  "rustfig-format",
  "rustfig-geom",
  "rustfig-model",

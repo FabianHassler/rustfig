@@ -102,53 +102,53 @@ drivers as fig2dev/dev/...); app-defaults/Fig is xfig's resource file.
 
 Documentation: the bundled manual (docs/manual/*.md, shown in Help > RustFig Manual) is written for RustFig and adapts parts of xfig's HTML manual (doc/html/); it carries the notice above.
 - crates/text/src/symbol_tables.rs: fig2dev dev/gensvg.c (Symbol and ZapfDingbats code tables)
-- crates/fig2dev/src/bound.rs: fig2dev/bound.c, fig2dev/bound.h, fig2dev/localmath.c
-- crates/fig2dev/src/drivers/dxf.rs: fig2dev/dev/gendxf.c
-- crates/fig2dev/src/drivers/emf.rs: fig2dev/dev/genemf.c, fig2dev/dev/genemf.h
-- crates/fig2dev/src/drivers/help.rs: fig2dev/fig2dev.c, fig2dev/dev/gencgm.c, gendxf.c, genepic.c, genemf.c, gengbx.c, genibmgl.c, genlatex.c, genmap.c, genmf.c, genmp.c, genpic.c, genpict2e.c, genpictex.c, genpstricks.c, genshape.c, gentextyl.c, gentikz.c, gentk.c, genptk.c, gentpic.c
-- crates/fig2dev/src/drivers/ibmgl.rs: fig2dev/dev/genibmgl.c
-- crates/fig2dev/src/drivers/latex.rs: fig2dev/dev/genlatex.c
-- crates/fig2dev/src/drivers/mp.rs: fig2dev/dev/genmp.c
-- crates/fig2dev/src/drivers/pict2e.rs: fig2dev/dev/genpict2e.c
-- crates/fig2dev/src/drivers/pstex.rs: fig2dev/dev/genpstex.c
-- crates/fig2dev/src/drivers/pstricks.rs: fig2dev/dev/genpstricks.c
-- crates/fig2dev/src/drivers/scene.rs: fig2dev/fig2dev.c, fig2dev/dev/genps.c, fig2dev/dev/genbitmaps.c, fig2dev/dev/genpstex.c
-- crates/fig2dev/src/drivers/svg.rs: fig2dev/dev/gensvg.c
-- crates/fig2dev/src/drivers/tikz.rs: fig2dev/dev/gentikz.c, fig2dev/dev/gentikz.h
-- crates/fig2dev/src/gendev.rs: fig2dev/fig2dev.c, fig2dev/fig2dev.h, fig2dev/drivers.h
-- crates/fig2dev/src/languages.rs: xfig src/mode.c, src/w_export.c
-- crates/fig2dev/src/object.rs: fig2dev/object.h
-- crates/fig2dev/src/options.rs: fig2dev/fig2dev.c, fig2dev/dev/genps.c, genpdf.c, genbitmaps.c, gensvg.c
-- crates/fig2dev/src/read.rs: fig2dev/read.c, fig2dev/read1_3.c, fig2dev/free.c, fig2dev/messages.c
-- crates/fig2dev/src/read/read1_3.rs: fig2dev/read1_3.c
-- crates/fig2dev/src/scene/bitmaps.rs: fig2dev/dev/genbitmaps.c
-- crates/fig2dev/src/scene/build.rs: fig2dev/dev/genps.c, fig2dev/read.c
-- crates/fig2dev/src/scene/grid.rs: fig2dev/dev/genps.c
-- crates/fig2dev/src/scene/mod.rs: fig2dev/dev/genps.c, fig2dev/bound.c, fig2dev/colors.c
-- crates/fig2dev/src/scene/output.rs: fig2dev/dev/genbitmaps.c, fig2dev/dev/genps.c
-- crates/fig2dev/src/scene/page.rs: fig2dev/dev/genps.c, fig2dev/fig2dev.c
-- crates/fig2dev/src/scene/pattern.rs: fig2dev/dev/psprolog.h
-- crates/figbase/src/text/symbols.rs: fig2dev/dev/gensvg.c
-- crates/fig2dev/src/scene/svg.rs: fig2dev/dev/gensvg.c
-- crates/fig2dev/src/trans_spline.rs: fig2dev/trans_spline.c, fig2dev/trans_spline.h
-- crates/fig2dev/src/util/creationdate.rs: fig2dev/creationdate.c
-- crates/fig2dev/src/util/gs.rs: fig2dev/dev/readeps.c
-- crates/fig2dev/src/util/iso2tex.rs: fig2dev/iso2tex.c
-- crates/fig2dev/src/util/latex.rs: fig2dev/dev/genlatex.h, fig2dev/dev/genlatex.c
-- crates/fig2dev/src/util/pdfpic.rs: fig2dev/dev/readeps.c
-- crates/fig2dev/src/util/pdfps.rs: fig2dev/dev/readeps.c
-- crates/fig2dev/src/util/psfonts.rs: fig2dev/dev/psfonts.c
-- crates/fig2dev/src/util/readjpg.rs: fig2dev/dev/readjpg.c, fig2dev/dev/encode.c
-- crates/fig2dev/src/util/readpics.rs: fig2dev/dev/readpics.c, fig2dev/dev/readeps.c, fig2dev/dev/readgif.c, fig2dev/dev/readpcx.c, fig2dev/dev/readpng.c, fig2dev/dev/readppm.c, fig2dev/dev/readxbm.c, fig2dev/dev/genps.c
-- crates/fig2dev/src/util/setfigfont.rs: fig2dev/dev/setfigfont.c
-- crates/fig2dev/src/util/texfonts.rs: fig2dev/dev/texfonts.c, fig2dev/dev/textconvert.c
-- crates/fig2dev/src/util/textconvert.rs: fig2dev/dev/textconvert.c
-- crates/fig2dev/src/util/tkpattern.rs: fig2dev/dev/tkpattern.c
-- crates/figbase/src/color/mod.rs: xfig src/u_colors.c; fig2dev/colors.c
-- crates/figbase/src/color/xcolors.rs: fig2dev/colors.c
-- crates/figbase/src/geom/arrow.rs: fig2dev/bound.c, fig2dev/dev/genps.c, xfig src/u_draw.c
-- crates/figbase/src/geom/xspline.rs: fig2dev/trans_spline.c
-- crates/figbase/src/paper.rs: fig2dev/dev/gendev.c
-- crates/figbase/src/geom/mod.rs: fig2dev/dev/genps.c, fig2dev/dev/gensvg.c
-- crates/figbase/src/style.rs: fig2dev/dev/genps.c
-- crates/figbase/src/text/fonts.rs: xfig src/u_fonts.c; fig2dev/dev/psfonts.c
+- crates/export/src/bound.rs: fig2dev/bound.c, fig2dev/bound.h, fig2dev/localmath.c
+- crates/export/src/drivers/dxf.rs: fig2dev/dev/gendxf.c
+- crates/export/src/drivers/emf.rs: fig2dev/dev/genemf.c, fig2dev/dev/genemf.h
+- crates/export/src/drivers/help.rs: fig2dev/fig2dev.c, fig2dev/dev/gencgm.c, gendxf.c, genepic.c, genemf.c, gengbx.c, genibmgl.c, genlatex.c, genmap.c, genmf.c, genmp.c, genpic.c, genpict2e.c, genpictex.c, genpstricks.c, genshape.c, gentextyl.c, gentikz.c, gentk.c, genptk.c, gentpic.c
+- crates/export/src/drivers/ibmgl.rs: fig2dev/dev/genibmgl.c
+- crates/export/src/drivers/latex.rs: fig2dev/dev/genlatex.c
+- crates/export/src/drivers/mp.rs: fig2dev/dev/genmp.c
+- crates/export/src/drivers/pict2e.rs: fig2dev/dev/genpict2e.c
+- crates/export/src/drivers/pstex.rs: fig2dev/dev/genpstex.c
+- crates/export/src/drivers/pstricks.rs: fig2dev/dev/genpstricks.c
+- crates/export/src/drivers/scene.rs: fig2dev/fig2dev.c, fig2dev/dev/genps.c, fig2dev/dev/genbitmaps.c, fig2dev/dev/genpstex.c
+- crates/export/src/drivers/svg.rs: fig2dev/dev/gensvg.c
+- crates/export/src/drivers/tikz.rs: fig2dev/dev/gentikz.c, fig2dev/dev/gentikz.h
+- crates/export/src/gendev.rs: fig2dev/fig2dev.c, fig2dev/fig2dev.h, fig2dev/drivers.h
+- crates/export/src/languages.rs: xfig src/mode.c, src/w_export.c
+- crates/export/src/object.rs: fig2dev/object.h
+- crates/export/src/options.rs: fig2dev/fig2dev.c, fig2dev/dev/genps.c, genpdf.c, genbitmaps.c, gensvg.c
+- crates/export/src/read.rs: fig2dev/read.c, fig2dev/read1_3.c, fig2dev/free.c, fig2dev/messages.c
+- crates/export/src/read/read1_3.rs: fig2dev/read1_3.c
+- crates/export/src/scene/bitmaps.rs: fig2dev/dev/genbitmaps.c
+- crates/export/src/scene/build.rs: fig2dev/dev/genps.c, fig2dev/read.c
+- crates/export/src/scene/grid.rs: fig2dev/dev/genps.c
+- crates/export/src/scene/mod.rs: fig2dev/dev/genps.c, fig2dev/bound.c, fig2dev/colors.c
+- crates/export/src/scene/output.rs: fig2dev/dev/genbitmaps.c, fig2dev/dev/genps.c
+- crates/export/src/scene/page.rs: fig2dev/dev/genps.c, fig2dev/fig2dev.c
+- crates/export/src/scene/pattern.rs: fig2dev/dev/psprolog.h
+- crates/base/src/text/symbols.rs: fig2dev/dev/gensvg.c
+- crates/export/src/scene/svg.rs: fig2dev/dev/gensvg.c
+- crates/export/src/trans_spline.rs: fig2dev/trans_spline.c, fig2dev/trans_spline.h
+- crates/export/src/util/creationdate.rs: fig2dev/creationdate.c
+- crates/export/src/util/gs.rs: fig2dev/dev/readeps.c
+- crates/export/src/util/iso2tex.rs: fig2dev/iso2tex.c
+- crates/export/src/util/latex.rs: fig2dev/dev/genlatex.h, fig2dev/dev/genlatex.c
+- crates/export/src/util/pdfpic.rs: fig2dev/dev/readeps.c
+- crates/export/src/util/pdfps.rs: fig2dev/dev/readeps.c
+- crates/export/src/util/psfonts.rs: fig2dev/dev/psfonts.c
+- crates/export/src/util/readjpg.rs: fig2dev/dev/readjpg.c, fig2dev/dev/encode.c
+- crates/export/src/util/readpics.rs: fig2dev/dev/readpics.c, fig2dev/dev/readeps.c, fig2dev/dev/readgif.c, fig2dev/dev/readpcx.c, fig2dev/dev/readpng.c, fig2dev/dev/readppm.c, fig2dev/dev/readxbm.c, fig2dev/dev/genps.c
+- crates/export/src/util/setfigfont.rs: fig2dev/dev/setfigfont.c
+- crates/export/src/util/texfonts.rs: fig2dev/dev/texfonts.c, fig2dev/dev/textconvert.c
+- crates/export/src/util/textconvert.rs: fig2dev/dev/textconvert.c
+- crates/export/src/util/tkpattern.rs: fig2dev/dev/tkpattern.c
+- crates/base/src/color/mod.rs: xfig src/u_colors.c; fig2dev/colors.c
+- crates/base/src/color/xcolors.rs: fig2dev/colors.c
+- crates/base/src/geom/arrow.rs: fig2dev/bound.c, fig2dev/dev/genps.c, xfig src/u_draw.c
+- crates/base/src/geom/xspline.rs: fig2dev/trans_spline.c
+- crates/base/src/paper.rs: fig2dev/dev/gendev.c
+- crates/base/src/geom/mod.rs: fig2dev/dev/genps.c, fig2dev/dev/gensvg.c
+- crates/base/src/style.rs: fig2dev/dev/genps.c
+- crates/base/src/text/fonts.rs: xfig src/u_fonts.c; fig2dev/dev/psfonts.c

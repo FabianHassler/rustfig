@@ -102,8 +102,8 @@ fn draw(fig: &Path, size: (i32, i32)) -> image::RgbImage {
 fn export(fig: &Path) -> (image::RgbImage, (f64, f64)) {
     let bytes = std::fs::read(fig).unwrap();
     let opts = [('m', Some("3".to_string())), ('b', Some("0".to_string()))];
-    let (out, _) =
-        fig2dev::convert_fig(&bytes, "png", &opts, fig.parent()).unwrap_or_else(|e| panic!("{}: {e}", fig.display()));
+    let (out, _) = rustfig_export::convert_fig(&bytes, "png", &opts, fig.parent())
+        .unwrap_or_else(|e| panic!("{}: {e}", fig.display()));
     let mut e = Engine::new();
     e.execute("file.open", &json!({"path": fig.to_str().unwrap()})).unwrap();
     let b = rustfig_format::bridge::document_bounds(e.doc());

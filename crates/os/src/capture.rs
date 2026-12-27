@@ -262,7 +262,7 @@ pub fn encode_png_rgb(width: usize, height: usize, rgb: &[u8]) -> Result<Vec<u8>
         z.extend_from_slice(&(!n).to_le_bytes());
         z.extend_from_slice(b);
     }
-    z.extend_from_slice(&figbase::codec::adler32(&raw).to_be_bytes());
+    z.extend_from_slice(&rustfig_base::codec::adler32(&raw).to_be_bytes());
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&(width as u32).to_be_bytes());
@@ -280,7 +280,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     let start = out.len();
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
-    let crc = figbase::codec::crc32(&out[start..]);
+    let crc = rustfig_base::codec::crc32(&out[start..]);
     out.extend_from_slice(&crc.to_be_bytes());
 }
 

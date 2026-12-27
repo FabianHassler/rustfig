@@ -251,7 +251,7 @@ fn publish_cut_buffer(e: &mut Engine, objs: Vec<Object>) {
     let params = json!({"magnification": e.doc().settings.magnification});
     let mut items = Vec::new();
     for kind in PictureKind::platform_set() {
-        let kind = if kind == PictureKind::Emf && !crate::fig2dev::driver_available("emf") {
+        let kind = if kind == PictureKind::Emf && !crate::export::driver_available("emf") {
             PictureKind::Svg
         } else {
             kind
@@ -414,7 +414,7 @@ fn copy_picture(e: &mut Engine, p: &Value) -> CmdResult {
     let mut items = Vec::new();
     for kind in PictureKind::platform_set() {
         // Windows gets SVG when the EMF driver is missing.
-        let kind = if kind == PictureKind::Emf && !crate::fig2dev::driver_available("emf") {
+        let kind = if kind == PictureKind::Emf && !crate::export::driver_available("emf") {
             PictureKind::Svg
         } else {
             kind

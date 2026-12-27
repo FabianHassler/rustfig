@@ -13,8 +13,8 @@ pub mod coords;
 pub mod dimline;
 pub mod dirs;
 mod error;
+pub mod export;
 pub mod export_panel;
-pub mod fig2dev;
 pub mod file_panel;
 mod globals;
 pub mod guard;
@@ -791,7 +791,7 @@ impl Engine {
     }
 
     /// The boxes of the top-level objects with fig2dev's bounds filled in
-    /// (`fig2dev::bound` through the bridge), each computed once per
+    /// (`rustfig_export::bound` through the bridge), each computed once per
     /// changed object.
     fn fig_bounds(&self) -> std::cell::Ref<'_, Vec<BoxEntry>> {
         let boxes = self.object_bboxes();
@@ -859,7 +859,12 @@ impl Engine {
         let mut ctx = rustfig_format::bridge::from_model::context(&self.doc);
         // One object's bounds with its LaTeX texts typeset (fig2dev's for
         // a text TeX cannot typeset).
-        fn walk(o: &Object, ctx: &mut ::fig2dev::Ctx, typeset: &dyn Fn(&Text) -> Option<Rect>, depth: usize) -> Rect {
+        fn walk(
+            o: &Object,
+            ctx: &mut ::rustfig_export::Ctx,
+            typeset: &dyn Fn(&Text) -> Option<Rect>,
+            depth: usize,
+        ) -> Rect {
             match &o.kind {
                 ObjectKind::Text(t) if t.is_special() && !t.is_hidden() => {
                     typeset(t).unwrap_or_else(|| rustfig_format::bridge::object_bounds(o, ctx))

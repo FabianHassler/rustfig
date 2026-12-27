@@ -266,9 +266,9 @@ fn close_to_polyline(l: &Polyline, xp: f64, yp: f64, d: f64) -> Option<CurvePoin
 /// The spline's points as xfig computes them for hit tests (integer points,
 /// closed splines end on their first point), through fig2dev's port.
 fn xfig_spline_points(o: &Object) -> Option<Vec<Point>> {
-    use fig2dev::trans_spline::{compute_closed_spline, compute_open_spline, HIGH_PRECISION};
+    use rustfig_export::trans_spline::{compute_closed_spline, compute_open_spline, HIGH_PRECISION};
     use rustfig_format::bridge::{object_to_fig2dev, FigObject};
-    let mut ctx = fig2dev::Ctx::default();
+    let mut ctx = rustfig_export::Ctx::default();
     let FigObject::Spline(sp) = object_to_fig2dev(o, &ctx) else {
         return None;
     };
@@ -286,7 +286,7 @@ fn close_to_spline(o: &Object, xp: f64, yp: f64, d: f64) -> Option<CurvePoint> {
     let ObjectKind::Spline(s) = &o.kind else { return None };
     // xfig walks the points of its own spline computation at HIGH_PRECISION
     // (`compute_open_spline` / `compute_closed_spline`), whose steps are
-    // fine enough for the tangent: use fig2dev's port of it (W22-25).
+    // fine enough for the tangent: use rustfig_export's port of it (W22-25).
     let mut pts: Vec<Point> = xfig_spline_points(o).unwrap_or_else(|| {
         let flat = flatten_object(o);
         flat.first().map(|p| p.pts.clone()).unwrap_or_default()

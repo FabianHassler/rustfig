@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use rustfig_engine::fig2dev::{language_available, languages::LANGUAGES};
+use rustfig_engine::export::{language_available, languages::LANGUAGES};
 use rustfig_engine::{base64_decode, Engine};
 use serde_json::json;
 

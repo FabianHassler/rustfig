@@ -114,7 +114,7 @@ fn rustfig_png(fig: &[u8]) -> Vec<u8> {
     let doc = rustfig_engine::format::read_fig(fig).unwrap();
     let s = |v: &str| Some(v.to_string());
     let args = [('F', None), ('m', s("1.875")), ('g', s("#ffffff")), ('S', s("4"))];
-    rustfig_engine::fig2dev::export(&doc, "png", &args, None).unwrap().0
+    rustfig_engine::export::export(&doc, "png", &args, None).unwrap().0
 }
 
 #[test]

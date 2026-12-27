@@ -8,8 +8,8 @@ use rustfig_geom::{arc_from_three_points, flatten_round_rect, Affine, Point, Rec
 use serde::{Deserialize, Serialize};
 use std::sync::Arc as Shared;
 
-pub use figbase::image::RasterImage;
-pub use figbase::style::{CapStyle, JoinStyle, Justify, LineKind};
+pub use rustfig_base::image::RasterImage;
+pub use rustfig_base::style::{CapStyle, JoinStyle, Justify, LineKind};
 
 /// Stable identity of an object within a document session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]

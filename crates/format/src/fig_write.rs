@@ -22,7 +22,7 @@ const BOUNDING_BOX_MARKER: &str = "RustFigBoundingBox";
 
 // The whole-figure comment lines that carry `Document::latex_preamble`,
 // one per preamble line, after the export-on-save line.
-use fig2dev::gendev::LATEX_PREAMBLE_MARKER;
+use rustfig_export::gendev::LATEX_PREAMBLE_MARKER;
 
 fn i(v: f64) -> i64 {
     if v.is_finite() {

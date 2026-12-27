@@ -334,7 +334,7 @@ mod tests {
         // The preamble's marker is fig2dev's constant.
         assert!(MARKERS
             .iter()
-            .any(|(k, _)| k.contains(fig2dev::gendev::LATEX_PREAMBLE_MARKER)));
+            .any(|(k, _)| k.contains(rustfig_export::gendev::LATEX_PREAMBLE_MARKER)));
         for (m, what) in MARKERS.iter().chain(FEATURES) {
             assert!(fixture.contains(m), "{FIXTURE} lacks {what} ({m:?})");
         }

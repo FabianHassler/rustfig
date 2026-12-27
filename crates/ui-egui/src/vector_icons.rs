@@ -186,7 +186,7 @@ pub fn svg(icon: VIcon) -> Option<String> {
         x2: (w as f64 * U).round() as i32,
         y2: (h as f64 * U).round() as i32,
     };
-    let (bytes, _) = rustfig_engine::fig2dev::export_typeset(&doc, "svg", &[], None, None, Some(page)).ok()?;
+    let (bytes, _) = rustfig_engine::export::export_typeset(&doc, "svg", &[], None, None, Some(page)).ok()?;
     let text = String::from_utf8(bytes).ok()?;
     let mut out = String::new();
     let mut comment = false;

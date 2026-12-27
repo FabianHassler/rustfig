@@ -961,7 +961,7 @@ fn run_batch(program: &std::path::Path, preamble: &str, keys: &[Key]) -> Result<
                     parse_dim(dim).ok_or_else(|| format!("TeX gave no size ({:?})", shorten(dim.trim(), 40)))?;
                 // Each text is its page of the one file: the exports copy
                 // the pages of one file together, with their fonts once.
-                let page = fig2dev::util::pdfpic::PdfPicture::open_page(file.clone(), i)
+                let page = rustfig_export::util::pdfpic::PdfPicture::open_page(file.clone(), i)
                     .ok_or("the TeX output cannot be shown")?;
                 render_pdf(page, (w, h, d), margin_pt(k.size as f64 / 100.0))
             })
@@ -1058,7 +1058,7 @@ fn run_tex(program: &std::path::Path, preamble: &str, key: &Key) -> Result<Types
         let pdf = run_document(program, &dir, &tex, MAX_TEX_SECONDS)?;
         let dim = read_dims(&dir);
         let (w, h, d) = parse_dim(&dim).ok_or_else(|| format!("TeX gave no size ({:?})", shorten(dim.trim(), 40)))?;
-        let pic = fig2dev::util::pdfpic::PdfPicture::open(pdf).ok_or("the TeX output cannot be shown")?;
+        let pic = rustfig_export::util::pdfpic::PdfPicture::open(pdf).ok_or("the TeX output cannot be shown")?;
         render_pdf(pic, (w, h, d), margin_pt(size))
     })();
     // Best effort: a stray temp folder is harmless.
@@ -1110,7 +1110,7 @@ pub fn with_hint(err: &str) -> String {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn render_pdf(
-    pic: fig2dev::util::pdfpic::PdfPicture,
+    pic: rustfig_export::util::pdfpic::PdfPicture,
     (w, h, d): (f64, f64, f64),
     margin: f64,
 ) -> Result<Typeset, String> {
