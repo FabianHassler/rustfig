@@ -413,7 +413,21 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
             app.file_panel.show(id == "app.merge_panel");
         }
         // The browser saves by download (C2).
-        "app.save" | "app.save_as" if path.is_none() && app.file_dialogs.is_web() => crate::web_io::save(app),
+        "app.save" if path.is_none() && app.file_dialogs.is_web() => crate::web_io::save(app),
+        // V5: the browser's Save As asks for the name and packed or not; a
+        // `path` names the download.
+        "app.save_as" if app.file_dialogs.is_web() => match path {
+            Some(name) => crate::web_io::save_as(app, &crate::web_io::base_name(&name)),
+            None => {
+                let current = app
+                    .engine
+                    .path()
+                    .map(crate::web_io::base_name)
+                    .filter(|n| !n.is_empty());
+                let name = current.unwrap_or_else(|| "figure.fig".to_string());
+                app.dialogs.web_save_as = Some(dialogs::WebSaveAs::new(&name));
+            }
+        },
         "app.save" | "app.save_as" if asks_scope(app, p) => {
             // xfig asks before saving inside an open compound.
             app.dialogs.save_scope = Some(if id == "app.save" { "app.save" } else { "app.save_as" });

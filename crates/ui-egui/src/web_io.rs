@@ -223,6 +223,12 @@ pub fn browser_download(name: &str, bytes: &[u8]) -> Result<(), String> {
 pub fn save(app: &mut App) {
     let current = app.engine.path().map(base_name).filter(|n| !n.is_empty());
     let name = current.unwrap_or_else(|| "figure.fig".to_string());
+    save_as(app, &name);
+}
+
+/// Save As: the figure as a download called `name`, which the figure takes.
+pub fn save_as(app: &mut App, name: &str) {
+    let name = name.to_string();
     // A .figz name downloads the packed figure; a .fig.gz/.bz2/.xz/.Z name
     // the compressed bytes.
     let format = if extension(&name) == "figz" { "figz" } else { "fig" };

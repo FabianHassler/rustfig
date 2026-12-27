@@ -357,6 +357,9 @@ pub struct Dialogs {
     /// V5: a packed save waiting for "Pack" or "Don't pack" of the system
     /// fonts it would take in (the setting `pack_fonts` is Ask).
     pub pack_fonts: Option<PackFontsAsk>,
+    /// V5: the browser's Save As: the download's name and whether it is
+    /// packed (`.figz`), waiting for Download or Cancel.
+    pub web_save_as: Option<WebSaveAs>,
     resource_filter: String,
     /// Values being typed into the resources window, by resource.
     resource_edits: std::collections::BTreeMap<&'static str, String>,
@@ -1112,6 +1115,7 @@ pub(crate) fn question_open(app: &App) -> bool {
     d.rename_confirm.is_some()
         || d.save_scope.is_some()
         || d.pack_fonts.is_some()
+        || d.web_save_as.is_some()
         || d.pdf_page.is_some()
         || app.pending.is_some()
         || app.reload.asking.is_some()
@@ -1433,6 +1437,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     rename_dialog(app, ctx);
     save_scope_dialog(app, ctx);
     pack_fonts_dialog(app, ctx);
+    web_save_as_dialog(app, ctx);
 }
 
 /// Rename the figure's file (`file.rename`): the saved file moves on disk,
@@ -1590,6 +1595,93 @@ fn pack_fonts_dialog(app: &mut App, ctx: &egui::Context) {
         if !app.engine.is_modified() {
             app.do_pending(action);
         }
+    }
+}
+
+/// The browser's Save As (V5): a name and the choice of a packed figure.
+#[derive(Debug, Clone, Default)]
+pub struct WebSaveAs {
+    pub name: String,
+    pub packed: bool,
+}
+
+impl WebSaveAs {
+    /// For the figure's download name (`figure.fig` for a new one).
+    pub fn new(name: &str) -> Self {
+        let packed = name.to_ascii_lowercase().ends_with(".figz");
+        WebSaveAs {
+            name: name.to_string(),
+            packed,
+        }
+    }
+
+    /// The name to download: `.figz` when packed, `.fig` (or the compressed
+    /// `.fig.gz` and the like typed) when not; a name without a stem is
+    /// `figure`.
+    pub fn file_name(&self) -> String {
+        let name = self.name.trim();
+        let lower = name.to_ascii_lowercase();
+        let stem = if lower.ends_with(".figz") {
+            name.get(..name.len() - 5).unwrap_or(name)
+        } else if lower.ends_with(".fig") {
+            name.get(..name.len() - 4).unwrap_or(name)
+        } else if !self.packed && is_compressed_fig(&lower) {
+            return name.to_string();
+        } else {
+            name
+        };
+        let stem = if stem.is_empty() { "figure" } else { stem };
+        format!("{stem}.{}", if self.packed { "figz" } else { "fig" })
+    }
+}
+
+/// `x.fig.gz`, `.fig.bz2`, `.fig.xz`, `.fig.z`: a compressed plain figure.
+fn is_compressed_fig(lower: &str) -> bool {
+    [".fig.gz", ".fig.bz2", ".fig.xz", ".fig.z"]
+        .iter()
+        .any(|e| lower.ends_with(e) && lower.len() > e.len())
+}
+
+/// V5: File > Save As in the browser: the download's name and "Packed"
+/// (pictures and fonts in the one `.figz` file). Download saves, Escape or
+/// Cancel does not.
+fn web_save_as_dialog(app: &mut App, ctx: &egui::Context) {
+    let Some(ask) = app.dialogs.web_save_as.as_mut() else {
+        return;
+    };
+    let mut choice = None;
+    egui::Modal::new(egui::Id::new("web_save_as")).show(ctx, |ui| {
+        ui.heading("Save As");
+        ui.horizontal(|ui| {
+            ui.label("Name:");
+            let r = ui.text_edit_singleline(&mut ask.name);
+            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                choice = Some(true);
+            }
+        });
+        let was = ask.packed;
+        ui.checkbox(&mut ask.packed, "Packed (.figz): pictures and fonts in the one file");
+        if ask.packed != was {
+            ask.name = ask.file_name();
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Download").clicked() {
+                choice = Some(true);
+            }
+            if ui.button("Cancel").clicked() {
+                choice = Some(false);
+            }
+        });
+    });
+    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        choice = Some(false);
+    }
+    let Some(save) = choice else { return };
+    let Some(ask) = app.dialogs.web_save_as.take() else {
+        return;
+    };
+    if save {
+        crate::web_io::save_as(app, &ask.file_name());
     }
 }
 
@@ -5076,6 +5168,28 @@ fn picture_rows(ui: &mut egui::Ui, ctx: &egui::Context, app: &mut App, st: &mut 
 
 #[cfg(test)]
 mod tests {
+    /// V5: the browser's Save As name follows the Packed box.
+    #[test]
+    fn web_save_as_names_follow_packed() {
+        let n = |name: &str, packed| {
+            super::WebSaveAs {
+                name: name.into(),
+                packed,
+            }
+            .file_name()
+        };
+        assert_eq!(n("a.fig", true), "a.figz");
+        assert_eq!(n("a.figz", false), "a.fig");
+        assert_eq!(n("a.FIG", true), "a.figz");
+        assert_eq!(n("notes", false), "notes.fig");
+        assert_eq!(n("  ", true), "figure.figz");
+        assert_eq!(n(".figz", false), "figure.fig");
+        assert_eq!(n("a.fig.gz", false), "a.fig.gz");
+        assert_eq!(n("a.fig.gz", true), "a.fig.gz.figz");
+        assert!(super::WebSaveAs::new("x.figz").packed);
+        assert!(!super::WebSaveAs::new("x.fig").packed);
+    }
+
     /// The export dialog lists every language once, the common modern ones
     /// first and the legacy ones last.
     #[test]

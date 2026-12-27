@@ -81,12 +81,67 @@ fn save_of_a_new_figure_is_figure_fig_and_save_as_too() {
     let (mut app, dialogs) = web_app(vec![]);
     app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 300, "height": 300}));
     let mut h = harness(app);
-    h.state_mut().run("app.save_as", json!({}));
+    h.state_mut().run("app.save", json!({}));
     h.run_steps(2);
     let d = dialogs.downloads();
     assert_eq!(d.len(), 1);
     assert_eq!(d[0].0, "figure.fig");
     assert!(String::from_utf8_lossy(&d[0].1).starts_with("#FIG 4.0"));
+    // Save As asks for the name; Download keeps figure.fig.
+    h.state_mut().run("app.save_as", json!({}));
+    h.run_steps(2);
+    assert!(h.state().dialogs.web_save_as.is_some());
+    h.get_by_label("Download").click();
+    h.run_steps(2);
+    assert!(h.state().dialogs.web_save_as.is_none());
+    let d = dialogs.downloads();
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[1].0, "figure.fig");
+}
+
+/// V5: the browser's Save As offers the packed figure; its download opens
+/// again with the figure, and the next Save stays packed.
+#[test]
+fn save_as_packed_downloads_a_figz() {
+    let (mut app, dialogs) = web_app(vec![]);
+    app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 300, "height": 300}));
+    let mut h = harness(app);
+    h.state_mut().run("app.save_as", json!({}));
+    h.run_steps(2);
+    h.get_by_label("Packed (.figz): pictures and fonts in the one file")
+        .click();
+    h.run_steps(2);
+    assert_eq!(h.state().dialogs.web_save_as.as_ref().unwrap().name, "figure.figz");
+    h.get_by_label("Download").click();
+    h.run_steps(2);
+    let d = dialogs.downloads();
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].0, "figure.figz");
+    assert!(d[0].1.starts_with(b"PK"));
+    assert_eq!(h.state().engine.path(), Some("figure.figz"));
+    // Save keeps the packed name.
+    h.state_mut().run("app.save", json!({}));
+    h.run_steps(2);
+    assert_eq!(dialogs.downloads()[1].0, "figure.figz");
+    // Cancel downloads nothing.
+    h.state_mut().run("app.save_as", json!({}));
+    h.run_steps(2);
+    h.get_by_label("Cancel").click();
+    h.run_steps(2);
+    assert_eq!(dialogs.downloads().len(), 2);
+    // A path names the download without asking.
+    h.state_mut().run("app.save_as", json!({"path": "dir/other.fig"}));
+    h.run_steps(2);
+    assert_eq!(dialogs.downloads()[2].0, "other.fig");
+    // The packed download opens again.
+    let (app2, _) = web_app(vec![WebPick {
+        name: d[0].0.clone(),
+        bytes: d[0].1.clone(),
+    }]);
+    let mut h2 = harness(app2);
+    h2.state_mut().run("app.open", json!({}));
+    h2.run_steps(3);
+    assert_eq!(count(h2.state()), 1);
 }
 
 #[test]
