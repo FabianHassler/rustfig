@@ -1,4 +1,4 @@
-# Export settings for 1.0: proposal (V26, 2026-12-27)
+# Export settings for 1.0 (V26; proposal 2026-12-27, accepted by the owner the same day)
 
 For the owner's decision. Nothing here is built yet.
 
@@ -31,7 +31,7 @@ Generated from the table:
 - **`rustfig-cli convert`**: one `--key` flag per setting (`--margin 5mm`, `--background none`, `--page a4`). `convert --help` lists them by group, and `convert --help pdf` lists only PDF's.
 - **MCP**: the `file.export` params schema and `file.export_formats`, which lists each format's settings with type, range, default and help instead of fig2dev letters.
 - **Manual**: the Export topic's settings table. A test fails when the manual and the table disagree.
-- **`fig2dev` command line**: it keeps its letters for old scripts, and the letters map to the same table entries through `fig2dev`.
+- **`fig2dev` command line**: retired (2026-12-27); `rustfig-cli convert` takes the settings by name.
 
 ## The settings
 
@@ -136,9 +136,9 @@ What helps instead are **saved settings sets** that the user names ("Thesis", "B
 
 About 12 hours; `docs/plan.md` V26.
 
-## Questions for the owner
+## Decisions (owner, 2026-12-27)
 
-1. Is the approach right (one table; settings named for the result; fig2dev letters only for the `fig2dev` command)?
-2. Defaults: bitmaps at 300 dpi, and TIFF transparent like PNG?
-3. Saved settings sets now, later, or never?
-4. Should `file.export` over MCP still accept fig2dev letters (`{"-b": 10}`) during 1.0, or names only?
+1. The approach: one table, settings named for the result. fig2dev's letters go with its retired command line.
+2. Defaults: bitmaps at 300 dpi; TIFF transparent like PNG.
+3. Saved settings sets: later, only if asked for.
+4. MCP `file.export`: names only (no fig2dev letters).
