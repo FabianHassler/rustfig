@@ -209,6 +209,7 @@ polyline 0 600 1200 0 style=curve width=2    // an override
 | `align` | `left`, `center`, `right` | `left` |
 | `angle` | degrees | 0 |
 | `font` | a font text: one of the 14 PDF standard fonts by name (`"Times"`, `"Helvetica-Bold"`, …) or an installed family; xfig's 21 other PostScript fonts are read by name and kept, not offered (2026-12-27) | left out = LaTeX text |
+| `fallback` | font text with a system font: the standard font (or `serif`, `sans-serif`, `monospace`) used where that font is missing; written by the writer from the font's style | `"Times"` |
 | `family` | LaTeX text: `document`, `roman`, `sans`, `mono` | `document` |
 | `size` | LaTeX: `tiny` … `Huge`, or a typed size `(pt)9.5`; font text: `(pt)10` | `normalsize` / `(pt)12` |
 | `bold`, `italic` | booleans | `#false` |
@@ -232,6 +233,8 @@ Text color is `pen`. The text's box is not stored; it is measured when needed. A
 - Writers deflate `figure.fig` and the pictures, except PNG, JPEG and GIF, which are stored as they are; every entry has the date 1980-01-01, so the same figure packs to the same bytes. Entries no picture names are left out.
 - Reader limits: 10,000 entries, a picture 256 MB unpacked, all entries 1 GB, `figure.fig` the file limit; no `..`, absolute paths or backslashes (such entries are left out with a warning), no encryption; `figure.fig` required, and `figure.fig` may hold Fig 4 or Fig 3.2.
 - Save and Save As choose plain or packed; packing copies linked pictures in, unpacking writes them next to the figure.
+- Fonts (decided 2026-12-27): system fonts whose license allows embedding may be packed under `fonts/` (the font file as installed, stored by its family and style name); the 14 standard fonts and the LaTeX fonts are never packed. A packed font is used only where that font is not installed, from a font list private to the figure (never installed on the system). The setting "Pack system fonts into packed figures" is **Ask** (default), **Always** or **Never**; Ask lists the fonts not yet packed when a `.figz` is saved (Pack / Don't pack, with "Remember"). Fonts that may not be embedded are referenced only, and the save says which. A plain `.fig` never holds fonts: when it uses system fonts, the message line suggests Save As packed (Save never renames a file).
+- Reader limits for fonts: 64 entries, 32 MB a font, within the totals above; a font that does not parse is left out with a warning.
 
 ## 12. Versions and unknown content
 
