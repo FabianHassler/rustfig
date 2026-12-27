@@ -10,9 +10,7 @@
 //!   passes only when `tests/release-regress-accept.txt` names it with the reason: lines
 //!   `LANG FIGURE reason`, LANG and FIGURE may be `*`, FIGURE may end in `*` (a prefix). Entries
 //!   that match nothing are reported as stale; the file is emptied for each release.
-//! - Step 3, fig2dev: the tests of fig2dev's crates (in the workspace since V25) pass, and on
-//!   the corpus sample as many SVG and `-L box` outputs are byte for byte C fig2dev's as with the
-//!   previous tag, or more.
+//! - Step 3, the export crates: the tests of fig2dev's crates (in the workspace since V25) pass.
 //! - Step 4, speed: `rustfig-cli perf` within its budgets, and `rustfig-cli bench` on the figures
 //!   of the speed comparison (`examples/`) within 10 % (plus 2 ms) of the previous tag, the best
 //!   of three runs each.
@@ -350,69 +348,8 @@ pub fn step2(root: &Path, out: &Path, prev: &Path, cur: &Path, tag: &str) -> Res
 
 // ---------------------------------------------------------------- step 3
 
-fn same_byte_counts(c_bin: &Path, bin: &Path, figs: &[String], root: &Path, dir: &Path) -> (usize, usize) {
-    let mut same = (0, 0);
-    for (k, f) in figs.iter().enumerate() {
-        for (j, lang) in ["svg", "box"].iter().enumerate() {
-            let a = dir.join(format!("c{k}.{lang}"));
-            let b = dir.join(format!("r{k}.{lang}"));
-            let run = |prog: &Path, pre: &[&str], out: &Path| {
-                Command::new(prog)
-                    .args(pre)
-                    .args(["-L", lang])
-                    .arg(root.join(f))
-                    .arg(out)
-                    .env("FIG2DEV_BUILTIN_FONTS", "1")
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success())
-            };
-            if run(c_bin, &[], &a) && run(bin, &["fig2dev"], &b) {
-                let (x, y) = (
-                    std::fs::read(&a).unwrap_or_default(),
-                    std::fs::read(&b).unwrap_or_default(),
-                );
-                let strip = |v: &[u8]| -> Vec<String> {
-                    String::from_utf8_lossy(v)
-                        .lines()
-                        .filter(|l| {
-                            !(l.contains("Creator")
-                                || l.contains("CreationDate")
-                                || l.contains("fig2dev Version")
-                                || l.contains("Produced by"))
-                        })
-                        .map(|l| {
-                            l.replace(&a.to_string_lossy().to_string(), "OUT")
-                                .replace(&b.to_string_lossy().to_string(), "OUT")
-                        })
-                        .collect()
-                };
-                if strip(&x) == strip(&y) {
-                    if j == 0 {
-                        same.0 += 1;
-                    } else {
-                        same.1 += 1;
-                    }
-                }
-            }
-        }
-    }
-    same
-}
-
-pub fn step3(
-    root: &Path,
-    out: &Path,
-    mut cargo: Command,
-    prev: &Path,
-    cur: &Path,
-    tag: &str,
-) -> Result<(bool, String), String> {
-    let mut ok = true;
-    let mut h = String::new();
-    // fig2dev's crates are in the workspace since V25: their own tests stand for the suite
-    // the 0.9 line ran from the fig2dev clone.
+pub fn step3(root: &Path, mut cargo: Command) -> (bool, String) {
+    // fig2dev's crates are in the workspace since V25: their own tests.
     let st = cargo
         .args(["test", "-q", "-p", "fig2dev-rs-lib", "-p", "figbase"])
         .current_dir(root)
@@ -420,34 +357,12 @@ pub fn step3(
         .stderr(Stdio::null())
         .status();
     let passed = st.is_ok_and(|s| s.success());
-    ok &= passed;
-    let _ = write!(
-        h,
-        "<p class={}>fig2dev's tests (<code>cargo test -p fig2dev-rs-lib -p figbase</code>): {}</p>",
+    let h = format!(
+        "<p class={}>The export crates' tests (<code>cargo test -p fig2dev-rs-lib -p figbase</code>): {}</p>",
         if passed { "ok" } else { "bad" },
         if passed { "pass" } else { "failed" }
     );
-    let c_bin = PathBuf::from(std::env::var("FIG2DEV_C").unwrap_or_else(|_| super::C_FIG2DEV.into()));
-    let figs = sample(root);
-    let work = out.join("byte-counts");
-    let _ = std::fs::remove_dir_all(&work);
-    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
-    let p = same_byte_counts(&c_bin, prev, &figs, root, &work);
-    let c = same_byte_counts(&c_bin, cur, &figs, root, &work);
-    let lower = c.0 < p.0 || c.1 < p.1;
-    ok &= !lower && !figs.is_empty();
-    let _ = write!(
-        h,
-        "<p class={}>Byte for byte C fig2dev's on {} sample figures: SVG {} ({} at {}), <code>-L box</code> {} ({}).</p>",
-        if lower { "bad" } else { "ok" },
-        figs.len(),
-        c.0,
-        p.0,
-        esc(tag),
-        c.1,
-        p.1
-    );
-    Ok((ok, h))
+    (passed, h)
 }
 
 // ---------------------------------------------------------------- step 4

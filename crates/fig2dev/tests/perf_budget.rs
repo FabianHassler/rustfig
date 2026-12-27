@@ -1,3 +1,4 @@
+#![allow(clippy::panic)]
 //! Perf budget: PDF, PNG and SVG of a large synthetic figure (circles with fills
 //! and patterns, polylines with arrowheads, X-splines, arcs, texts) within a time
 //! budget each. Measured on xfig's corpus sample, this program is about 9 times
@@ -10,7 +11,6 @@
 //! 20,000 objects).
 
 use std::fmt::Write as _;
-use std::io::Cursor;
 use std::time::{Duration, Instant};
 
 /// A figure with `n` objects of each kind, spread over a 10 × 10 inch page.
@@ -79,13 +79,10 @@ fn big_fig(n: usize) -> Vec<u8> {
 }
 
 fn convert(lang: &str, fig: &[u8]) -> (Duration, usize) {
-    let args = ["-L", lang].iter().map(|s| s.to_string()).collect();
-    let mut stdin = Cursor::new(fig.to_vec());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
     let t = Instant::now();
-    let code = fig2dev::cli::run(args, &mut stdin, &mut out, &mut err);
+    let out = fig2dev::convert_fig(fig, lang, &[], None);
     let elapsed = t.elapsed();
-    assert_eq!(code, 0, "{lang}: {}", String::from_utf8_lossy(&err));
+    let (out, _) = out.unwrap_or_else(|e| panic!("{lang}: {e}"));
     (elapsed, out.len())
 }
 

@@ -714,6 +714,62 @@ pub fn drawing_order(objects: &Compound) -> Vec<(i32, Obj<'_>)> {
     recs
 }
 
+/// A driver for `lang` and fig2dev's state with `options` (letter and
+/// argument, in order) applied as fig2dev's `get_args` applies them: the
+/// general options, then the driver's own. `dir` is the figure's folder,
+/// where its pictures are looked for.
+pub fn prepare(
+    lang: &str,
+    options: &[(char, Option<String>)],
+    dir: Option<&std::path::Path>,
+) -> Result<(Box<dyn Driver>, Ctx), String> {
+    let mut dev = crate::drivers::driver(lang).ok_or_else(|| format!("no driver for {lang}"))?;
+    let mut ctx = Ctx {
+        lang: lang.to_string(),
+        dir: dir.map(std::path::Path::to_path_buf),
+        ..Ctx::default()
+    };
+    let l = Some(lang.to_string());
+    for (c, arg) in std::iter::once(&('L', l)).chain(options) {
+        let arg = arg.as_deref();
+        if !ctx.general_option(*c, arg)? {
+            dev.option(&mut ctx, *c, arg)?;
+        }
+    }
+    // After the options, so that -m counts (fig2dev's get_args).
+    ctx.font_size *= ctx.fontmag;
+    // The Asymptote driver draws splines as curves: they reach it as splines.
+    ctx.keep_splines = dev.keeps_splines();
+    Ok((dev, ctx))
+}
+
+/// The Fig text `fig` in `lang` with `options` (see [`prepare`]): the
+/// output and the messages. An error when the figure cannot be read, or
+/// when the driver fails before writing anything.
+pub fn convert_fig(
+    fig: &[u8],
+    lang: &str,
+    options: &[(char, Option<String>)],
+    dir: Option<&std::path::Path>,
+) -> Result<(Vec<u8>, Vec<String>), String> {
+    let (mut dev, mut ctx) = prepare(lang, options, dir)?;
+    let objects = match crate::read::readfp_fig(&mut ctx, fig) {
+        Ok(objects) => objects,
+        Err(_) if ctx.messages.is_empty() => return Err("the figure cannot be read".into()),
+        Err(_) => return Err(std::mem::take(&mut ctx.messages).join("\n")),
+    };
+    let status = convert(&mut ctx, dev.as_mut(), &objects)?;
+    let messages = std::mem::take(&mut ctx.messages);
+    if status.exit != 0 && status.output.is_empty() {
+        return Err(if messages.is_empty() {
+            format!("the {lang} driver failed")
+        } else {
+            messages.join("\n")
+        });
+    }
+    Ok((status.output, messages))
+}
+
 /// fig2dev's `main` after reading the figure, and `gendev_objects`: the
 /// bounds, `-Z`, the metric correction, then the driver's header, grid,
 /// objects deepest first and trailer.

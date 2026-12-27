@@ -296,27 +296,34 @@ fn temp_dir(tag: &str) -> PathBuf {
     d
 }
 
-/// Runs fig2dev's command line on `fig` (stdin), the output to a file in
-/// the scratch working directory (EMF needs a seekable output); output and
-/// messages are discarded.
+/// Converts `fig` with `args` (`-L lang`, then options as fig2dev's
+/// letters, each with its value when the next argument is no option);
+/// output and messages are discarded.
 fn run(args: &[&str], fig: &[u8]) -> u8 {
     run_err(args, fig).0
 }
 
-/// fig2dev's command line exactly as given, stdout discarded.
-fn run_args(args: Vec<String>, fig: &[u8]) -> u8 {
-    let mut stdin = Cursor::new(fig.to_vec());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    fig2dev::cli::run(args, &mut stdin, &mut out, &mut err)
+/// [`run`], with the exit status (0 or 1) and the messages or the error.
+fn run_err(args: &[&str], fig: &[u8]) -> (u8, String) {
+    let lang = args.get(1).copied().unwrap_or_default();
+    let mut opts = Vec::new();
+    let mut rest = args.iter().skip(2).peekable();
+    while let Some(a) = rest.next() {
+        let Some(c) = a.strip_prefix('-').and_then(|l| l.chars().next()) else {
+            continue;
+        };
+        let value = rest.next_if(|v| !v.starts_with('-')).map(|v| v.to_string());
+        opts.push((c, value));
+    }
+    convert(lang, &opts, fig)
 }
 
-fn run_err(args: &[&str], fig: &[u8]) -> (u8, String) {
-    let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    args.extend(["-".to_string(), format!("out-{:?}", std::thread::current().id())]);
-    let mut stdin = Cursor::new(fig.to_vec());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = fig2dev::cli::run(args, &mut stdin, &mut out, &mut err);
-    (code, String::from_utf8_lossy(&err).into_owned())
+/// `fig` in `lang` with fig2dev's options (letter, value).
+fn convert(lang: &str, opts: &[(char, Option<String>)], fig: &[u8]) -> (u8, String) {
+    match fig2dev::convert_fig(fig, lang, opts, None) {
+        Ok((_, messages)) => (0, messages.join("\n")),
+        Err(e) => (1, e),
+    }
 }
 
 fn languages() -> Vec<&'static str> {
@@ -569,21 +576,19 @@ fn extreme_option_values() {
     let fig = HEAD.to_string() + "2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 1 0 2\n\t1 1 1.00 60.00 120.00\n\t 0 0 1200 600\n";
     for v in ["-99999999999", "99999999999", "-2147483648", "2147483647"] {
         for (lang, letter) in [
-            ("pict2e", "R"),
-            ("pict2e", "b"),
-            ("tikz", "b"),
-            ("pict2e", "C"),
-            ("mp", "p"),
+            ("pict2e", 'R'),
+            ("pict2e", 'b'),
+            ("tikz", 'b'),
+            ("pict2e", 'C'),
+            ("mp", 'p'),
         ] {
-            let args = vec!["-L".to_string(), lang.to_string(), format!("-{letter}"), v.to_string()];
-            let _ = run_args(args, fig.as_bytes());
+            let _ = convert(lang, &[(letter, Some(v.to_string()))], fig.as_bytes());
         }
     }
 }
 
-/// Random command lines: options with and without values, in any order,
-/// for every language. A value taken as an operand names an input file
-/// (missing) or an output file (in the scratch working directory).
+/// Random options: letters with and without values, in any order, for
+/// every language and some that do not exist.
 #[test]
 fn option_parser_never_panics() {
     setup();
@@ -593,28 +598,14 @@ fn option_parser_never_panics() {
     let fig = HEAD.to_string() + "2 1 0 1 0 7 50 -1 -1 0.000 0 0 -1 1 0 2\n\t1 1 1.00 60.00 120.00\n\t 0 0 1200 600\n4 0 0 50 -1 0 12 0.0 4 150 405 300 600 hi\\001\n";
     let mut rng = Rng::new(5);
     for _ in 0..1500 * scale() {
-        let mut args: Vec<String> = vec!["-L".into(), rng.pick(&langs).to_string()];
+        let lang = rng.pick(&langs).to_string();
+        let mut opts = Vec::new();
         for _ in 0..rng.below(7) {
             let c = *rng.pick(&letters);
-            match rng.below(4) {
-                0 => args.push(format!("-{c}")),
-                1 => args.push(format!("-{c}{}", rng.pick(VALUES))),
-                _ => {
-                    args.push(format!("-{c}"));
-                    args.push(rng.pick(VALUES).to_string());
-                }
-            }
+            let value = (rng.below(3) != 0).then(|| rng.pick(VALUES).to_string());
+            opts.push((c, value));
         }
-        if rng.below(8) == 0 {
-            args.push("-".into());
-        }
-        let n = args.len();
-        if rng.below(2) == 0 && n > 2 {
-            let i = 2 + rng.below(n - 2);
-            let j = 2 + rng.below(n - 2);
-            args.swap(i, j);
-        }
-        let _ = run_args(args, fig.as_bytes());
+        let _ = convert(&lang, &opts, fig.as_bytes());
     }
 }
 

@@ -254,7 +254,7 @@ pub fn deb_control(version: &str, arch: &str, size_kb: u64) -> String {
          Maintainer: Fabian Hassler <hassler@physik.rwth-aachen.de>\n\
          Depends: libc6, libgtk-3-0 | zenity\n\
          Description: Rust-native reimplementation of xfig\n \
-         RustFig opens and saves Fig files and exports with the ported fig2dev drivers.\n"
+         RustFig opens and saves Fig files and exports PDF, SVG, PNG, TikZ and more.\n"
     )
 }
 
@@ -268,8 +268,6 @@ fn install_script() -> String {
      cp -R \"$d/libraries\" \"$PREFIX/share/rustfig/libraries\"\n\
      # the command line: the same program under the name rustfig-cli\n\
      ln -sf rustfig \"$PREFIX/bin/rustfig-cli\"\n\
-     # fig2dev under its own name only where no fig2dev is installed\n\
-     command -v fig2dev >/dev/null 2>&1 || ln -sf rustfig \"$PREFIX/bin/fig2dev\"\n\
      # and xfig's name (S3: `xfig file.fig` starts RustFig) where no xfig is\n\
      command -v xfig >/dev/null 2>&1 || ln -sf rustfig \"$PREFIX/bin/xfig\"\n\
      install -Dm644 \"$d/rustfig.desktop\" \"$PREFIX/share/applications/rustfig.desktop\"\n\
@@ -460,8 +458,6 @@ fn macos(root: &Path, rel: &Path, out: &Path, version: &str, app_only: bool) -> 
         copy_libraries(root, &res.join("libraries"))?;
     }
     fs::copy(&exe, macos_dir.join("rustfig")).map_err(|e| format!("rustfig: {e}"))?;
-    #[cfg(unix)]
-    std::os::unix::fs::symlink("rustfig", macos_dir.join("fig2dev")).map_err(|e| e.to_string())?;
     // Icon: iconset of PNGs from the app's own drawing, then iconutil.
     let set = out.join("RustFig.iconset");
     let mut icon = false;
@@ -612,8 +608,6 @@ fn linux(root: &Path, rel: &Path, out: &Path, version: &str) -> Result<(), Strin
     // The command line is the same program under another name.
     #[cfg(unix)]
     std::os::unix::fs::symlink("rustfig", bin.join("rustfig-cli")).map_err(|e| e.to_string())?;
-    // No /usr/bin/fig2dev: Debian's fig2dev package owns that name (and
-    // xfig depends on it); `rustfig fig2dev …` runs the built-in one.
     write(&pkg.join("usr/share/applications/rustfig.desktop"), &desktop_file())?;
     write(&pkg.join("usr/share/mime/packages/rustfig.xml"), &mime_xml())?;
     write(

@@ -102,7 +102,6 @@ drivers as fig2dev/dev/...); app-defaults/Fig is xfig's resource file.
 
 Documentation: the bundled manual (docs/manual/*.md, shown in Help > RustFig Manual) is written for RustFig and adapts parts of xfig's HTML manual (doc/html/); it carries the notice above.
 - crates/text/src/symbol_tables.rs: fig2dev dev/gensvg.c (Symbol and ZapfDingbats code tables)
-- crates/fig2dev/src/cli.rs: fig2dev/fig2dev.c, fig2dev/drivers.h, fig2dev/messages.c
 - crates/fig2dev/src/bound.rs: fig2dev/bound.c, fig2dev/bound.h, fig2dev/localmath.c
 - crates/fig2dev/src/drivers/dxf.rs: fig2dev/dev/gendxf.c
 - crates/fig2dev/src/drivers/emf.rs: fig2dev/dev/genemf.c, fig2dev/dev/genemf.h
@@ -117,7 +116,6 @@ Documentation: the bundled manual (docs/manual/*.md, shown in Help > RustFig Man
 - crates/fig2dev/src/drivers/svg.rs: fig2dev/dev/gensvg.c
 - crates/fig2dev/src/drivers/tikz.rs: fig2dev/dev/gentikz.c, fig2dev/dev/gentikz.h
 - crates/fig2dev/src/gendev.rs: fig2dev/fig2dev.c, fig2dev/fig2dev.h, fig2dev/drivers.h
-- crates/fig2dev/src/help_text.rs: fig2dev/fig2dev.c
 - crates/fig2dev/src/languages.rs: xfig src/mode.c, src/w_export.c
 - crates/fig2dev/src/object.rs: fig2dev/object.h
 - crates/fig2dev/src/options.rs: fig2dev/fig2dev.c, fig2dev/dev/genps.c, genpdf.c, genbitmaps.c, gensvg.c

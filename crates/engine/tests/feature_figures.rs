@@ -100,15 +100,10 @@ fn draw(fig: &Path, size: (i32, i32)) -> image::RgbImage {
 /// The group as File > Export writes a PNG (fig2dev's `-L png` at magnification [`ZOOM`], no
 /// border) and the Fig point of its top-left pixel (the drawing's bounds as fig2dev computes them).
 fn export(fig: &Path) -> (image::RgbImage, (f64, f64)) {
-    let args = ["-L", "png", "-m", "3", "-b", "0", fig.to_str().unwrap()];
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = fig2dev::cli::run(
-        args.iter().map(|a| a.to_string()).collect(),
-        &mut std::io::empty(),
-        &mut out,
-        &mut err,
-    );
-    assert_eq!(status, 0, "{}: {}", fig.display(), String::from_utf8_lossy(&err));
+    let bytes = std::fs::read(fig).unwrap();
+    let opts = [('m', Some("3".to_string())), ('b', Some("0".to_string()))];
+    let (out, _) =
+        fig2dev::convert_fig(&bytes, "png", &opts, fig.parent()).unwrap_or_else(|e| panic!("{}: {e}", fig.display()));
     let mut e = Engine::new();
     e.execute("file.open", &json!({"path": fig.to_str().unwrap()})).unwrap();
     let b = rustfig_format::bridge::document_bounds(e.doc());

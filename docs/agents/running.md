@@ -14,10 +14,10 @@ For tasks that need the running app, fig2dev, the CLI, performance or the refere
   - A line that is not a JSON object (or starts like an HTTP request) gets one `parse` error and the connection closes; so does a line over 64 MiB. At most 8 clients at once, idle ones closed after 5 minutes. Settings that name a program (`prefs.set` of `spellcheckcommand`, `image_editor`, `browser`, `pdf_viewer`; `view.set_latex_program`) are refused with `forbidden` over the channel, as over MCP.
   - Other methods: `engine.commands`, `ui.run` (UI commands too), `ui.state`, `app.ping` (`crates/ui-egui/src/control.rs`).
 
-## fig2dev, CLI, MCP
+## Export crates, CLI, MCP
 
-- `fig2dev`: fig2dev 3.2.9a's command line on the ported drivers of `crates/fig2dev` (in the workspace since V25; the kept languages only): `cargo run -p rustfig-cli -- fig2dev -L pdf in.fig out.pdf` (or the `rustfig` binary under the name `fig2dev`). Its options follow `fig2dev.c` and the drivers' sources, not the man page. Its tests: `cargo test -p fig2dev-rs-lib -p figbase` (with `old/` present, the tests that need the C sources run too). The 0.9 line's fig2dev lives on GitHub (`FabianHassler/fig2dev`, branch `0.9`); the local C-bug notes are `plan/c-bugs.md` and `plan/c-bugs-diffs.txt`.
-- CLI: `rustfig-cli convert in.fig out.{fig,rustfig,svg,eps,pdf,png,box} [--format LANG] [--option KEY=VALUE]…` (fig2dev's options by name or letter), `rustfig-cli formats [LANG]`, `rustfig-cli info FILE`.
+- Export crates: `crates/fig2dev` (package `fig2dev-rs-lib`) and `crates/figbase`, in the workspace since V25 (kept languages only; fig2dev's command line is retired, the 0.9 branch of `FabianHassler/fig2dev` keeps it). In code: `fig2dev::convert_fig(fig, lang, options, dir)`. Tests: `cargo test -p fig2dev-rs-lib -p figbase` (tests that need the C sources run when `old/` is present). The local C-bug notes are `plan/c-bugs.md` and `plan/c-bugs-diffs.txt`.
+- CLI: `rustfig-cli convert in.fig out.{fig,rustfig,svg,pdf,png,tikz} [--format LANG] [--option KEY=VALUE]…` (fig2dev's options by name or letter), `rustfig-cli formats [LANG]`, `rustfig-cli info FILE`.
 - MCP: `rustfig-cli mcp` (see [`docs/mcp.md`](../mcp.md)).
 
 ## Performance

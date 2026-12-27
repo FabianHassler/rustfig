@@ -6,11 +6,9 @@ xfig's Fig files (Fig 1.3 to 3.2 on reading, Fig 3.2 on writing), so old
 figures open unchanged and new ones still work with xfig and fig2dev. It
 looks and behaves like xfig, and runs natively on macOS, Windows and Linux.
 
-For TeX users it exports through a Rust port of fig2dev to every one of
-fig2dev's languages: PDF, EPS and PostScript, SVG, the combined
-pdftex/pstex pairs (graphics plus a LaTeX overlay for the texts), LaTeX
-picture, epic/eepic, pict2e, TikZ, PSTricks, PiCTeX, MetaPost, METAFONT and
-more, plus Asymptote. Texts marked with the TeX flag are passed to LaTeX
+For TeX users it exports, through drivers ported from fig2dev, to PDF, SVG,
+PNG, JPEG and TIFF, the pdftex pair (graphics plus a LaTeX overlay for the
+texts), pict2e, TikZ, PSTricks, Asymptote, MetaPost, EMF and DXF. Texts marked with the TeX flag are passed to LaTeX
 unchanged, and can be shown typeset on the canvas. PDF and SVG files can be
 opened or merged as editable objects.
 
@@ -35,11 +33,9 @@ To build from this source you need Rust 1.92 or later (https://rustup.rs):
 
     cargo build --release --locked -p rustfig -p rustfig-cli
 
-Cargo downloads the dependencies, among them fig2dev's Rust port (crates
-`figbase` and `fig2dev-rs-lib`, https://github.com/FabianHassler/fig2dev).
 The programs are `target/release/rustfig` (the drawing program) and
-`target/release/rustfig-cli` (conversions on the command line, including
-fig2dev's own command line as `rustfig-cli fig2dev`).
+`target/release/rustfig-cli` (conversions on the command line:
+`rustfig-cli convert in.fig out.pdf`).
 
 RustFig ships no fonts: texts use the fonts installed on the system (the
 TeX Gyre fonts of a TeX installation if present), with built-in fallbacks.

@@ -1,7 +1,7 @@
 # RustFig
 
 **xfig for today's computers.** The classic vector drawing program, rebuilt
-in Rust for macOS, Windows, Linux and the web, with fig2dev built in: a
+in Rust for macOS, Windows, Linux and the web, with its exports built in: a
 modern xfig that runs natively on Windows and macOS, with no X server,
 XQuartz or WSL.
 
@@ -28,8 +28,8 @@ the manual, a comparison with xfig and other programs, and the web app).
   data with LaTeX labels.
 - **The exports that matter today, built in.** PDF, SVG, PNG, JPEG, TIFF,
   PDF/LaTeX, TikZ, PSTricks, pict2e, Asymptote, MetaPost, EMF and DXF,
-  through fig2dev's drivers ported to Rust. The `fig2dev` command line comes
-  along. (RustFig 0.9 also writes PostScript, EPS and fig2dev's older languages.)
+  through fig2dev's drivers ported to Rust. (RustFig 0.9 also writes
+  PostScript, EPS and fig2dev's older languages, and has fig2dev's command line.)
 - **Modern where it helps.** Native printing, undo, command search
   (⌘⇧K / Ctrl+Shift+K), F1 help everywhere, the system's keys next to
   xfig's, and automation through a JSON control channel and MCP.
@@ -57,8 +57,8 @@ has ready-made apps (not yet signed by Apple or Microsoft):
 ### Homebrew (macOS, Linux)
 
 The tap [FabianHassler/homebrew-tap](https://github.com/FabianHassler/homebrew-tap)
-builds `rustfig` and `rustfig-cli` from source (`rustfig fig2dev …` runs
-fig2dev's command line); `fig2dev-rs` adds a plain `fig2dev` command.
+builds `rustfig` and `rustfig-cli` from source; `fig2dev-rs` (fig2dev 0.9's
+Rust port, maintained for bug fixes) adds a plain `fig2dev` command.
 
 ```sh
 brew install fabianhassler/tap/rustfig
@@ -91,8 +91,7 @@ installs the same command name as `fig2dev-rs`: keep one of them linked.
 
    Leave out `--tag …` for the latest `main`. RustFig is not on crates.io
    (a plain `cargo install rustfig` does not work); the `--git` line builds
-   the same program. Cargo fetches fig2dev, the converter RustFig exports
-   through, by itself.
+   the same program.
 
    Or from a clone:
 
@@ -156,49 +155,24 @@ bundled). `FIG2DEV_BUILTIN_FONTS=1` forces the built-in fonts.
 - Automation: every action is a command, reachable from a JSON control
   channel, an MCP server and the command line.
 
-## fig2dev
+## Command line
 
-RustFig includes [fig2dev](https://github.com/FabianHassler/fig2dev), xfig's
-converter, ported to Rust: the same command line, options, messages and exit
-codes as fig2dev 3.2.9a for the languages RustFig writes, without ghostscript
-or other helper programs. Use it three ways:
+`rustfig-cli convert` writes what File > Export writes with the panel's
+defaults, whatever your own settings are:
 
 ```sh
-rustfig fig2dev -L pdf drawing.fig drawing.pdf     # through the rustfig program
-rustfig-cli fig2dev -L png drawing.fig drawing.png # or rustfig-cli
-fig2dev -L svg drawing.fig drawing.svg             # under its own name (see below)
+rustfig-cli convert drawing.fig drawing.pdf               # the format from the extension
+rustfig-cli convert drawing.fig drawing.png --dpi 300     # a panel row as a flag
+rustfig-cli convert drawing.fig drawing.pdf --format pdftex   # graphics and its LaTeX part (drawing.pdf_t)
+rustfig-cli convert drawing.fig drawing.tikz --no-latex
+rustfig-cli formats pdf                                   # the flags a format takes
 ```
 
-Common uses (all of fig2dev's options are accepted; `rustfig fig2dev -h` lists
-the general ones, `rustfig fig2dev -h -L LANG` adds the language's own):
-
-```sh
-rustfig fig2dev -L pdf -m 0.5 in.fig out.pdf        # half size
-rustfig fig2dev -L png -m 2 -S 4 in.fig out.png     # bitmap, double size, smoothed
-rustfig fig2dev -L pdftex in.fig out.pdf            # graphics for LaTeX ...
-rustfig fig2dev -L pdftex_t -p out.pdf in.fig out.pdf_t   # ... and the text part
-rustfig fig2dev -L tikz in.fig out.tex              # TikZ picture
-rustfig fig2dev -L pdf -D +10,20 in.fig out.pdf     # only depths 10 and 20
-cat in.fig | rustfig fig2dev -L svg > out.svg       # stdin to stdout
-```
-
-Languages: PDF, SVG, PNG, JPEG, TIFF, pdftex/pdftex_t, pict2e, TikZ,
-PSTricks, Asymptote (`asy`), MetaPost (`mp`, `mmp`), EMF and DXF. PostScript,
-EPS and fig2dev's older languages are retired; scripts that need them keep
-using fig2dev 0.9 or the C fig2dev.
-
-**As `fig2dev` for old scripts and Makefiles:** the `rustfig` program behaves
-as fig2dev when it is started under that name, so a link is enough:
-
-```sh
-ln -s ~/.cargo/bin/rustfig ~/.local/bin/fig2dev   # any directory on PATH
-```
-
-On Windows copy `rustfig-cli.exe` to `fig2dev.exe` instead (the GUI program
-has no console window for messages). If the C fig2dev is installed too, the one
-that comes first on `PATH` runs (`which -a fig2dev` shows both). fig2dev can
-also be installed on its own, without RustFig: see
-[its README](https://github.com/FabianHassler/fig2dev#installation).
+Formats: PDF, SVG, PNG, JPEG, TIFF, pdftex (PDF and its LaTeX part), pict2e,
+TikZ, PSTricks, Asymptote (`asy`), MetaPost (`mp`, `mmp`), EMF and DXF.
+RustFig 1.0 has no `fig2dev` command line any more, and PostScript, EPS and
+fig2dev's older languages are retired: scripts and Makefiles that call
+`fig2dev` keep using RustFig 0.9's or the C fig2dev.
 
 **Pictures inside figures:** PDF pictures stay vectors in PDF output. EPS
 pictures need ghostscript (`gs`) installed for PDF and bitmap output,

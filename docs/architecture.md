@@ -26,7 +26,7 @@ lower layers; nothing below L6 may depend on egui, eframe, winit or rfd.
 fig2dev's crates `figbase` and `fig2dev` (package `fig2dev-rs-lib`) are part of the
 workspace since V25 (`crates/figbase`, `crates/fig2dev`, brought in from
 <https://github.com/FabianHassler/fig2dev> with their history by `git subtree`; that
-repository stays for the 0.9 line). RustFig bundles fig2dev's command line: `rustfig fig2dev ARGS`, `rustfig-cli fig2dev ARGS`, or the `rustfig` binary started as `fig2dev` call `fig2dev::cli::run` before the GUI parses anything (`engine::fig2dev::run_cli`, plan DD10). They use no RustFig crate. Who uses whom (workspace crates only):
+repository stays for the 0.9 line). fig2dev's command line is retired in 1.0 (the 0.9 line keeps it): exports go through `file.export` and `rustfig-cli convert`, which call the crate's `prepare`/`convert_fig` through `engine::fig2dev`. The two crates use no RustFig crate. Who uses whom (workspace crates only):
 
 - `figbase` ← `rustfig-geom`, `rustfig-text`, `rustfig-model`, `fig2dev`
 - `fig2dev` ← `rustfig-render` (the `Scene` and its rasterizer), `rustfig-engine` (every export, old Fig files, pictures)

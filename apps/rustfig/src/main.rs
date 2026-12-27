@@ -9,22 +9,9 @@ fn main() -> eframe::Result<()> {
     if started_as_cli() {
         std::process::exit(i32::from(rustfig_cli::status()));
     }
-    // fig2dev first: started under that name, or `rustfig fig2dev ARGS…`.
-    // The GUI is not started and its option parsing never sees the arguments.
-    if rustfig_engine::fig2dev::started_as_fig2dev() {
-        std::process::exit(i32::from(rustfig_engine::fig2dev::run_cli(
-            rustfig_engine::fig2dev::process_args(),
-        )));
-    }
-    // (`args_os`, lossily: a file name that is not UTF-8 must not abort the start.)
-    if rustfig_engine::fig2dev::process_args().first().map(String::as_str) == Some("fig2dev") {
-        let mut args = rustfig_engine::fig2dev::process_args();
-        args.drain(..1.min(args.len()));
-        std::process::exit(i32::from(rustfig_engine::fig2dev::run_cli(args)));
-    }
     // `thumbnail IN OUT.png [--size N]`: the file manager thumbnailer (Linux).
-    if rustfig_engine::fig2dev::process_args().first().map(String::as_str) == Some("thumbnail") {
-        let args = rustfig_engine::fig2dev::process_args();
+    if rustfig_engine::cmdline::process_args().first().map(String::as_str) == Some("thumbnail") {
+        let args = rustfig_engine::cmdline::process_args();
         match rustfig_engine::thumbnail::run(&args[1..]) {
             Ok(()) => std::process::exit(0),
             Err(e) => {
@@ -35,7 +22,7 @@ fn main() -> eframe::Result<()> {
     }
     // `--dump-icon SIZE`: the app icon as raw RGBA on stdout (used by `cargo xtask package`).
     {
-        let a = rustfig_engine::fig2dev::process_args();
+        let a = rustfig_engine::cmdline::process_args();
         if a.first().map(String::as_str) == Some("--dump-icon") {
             use std::io::Write;
             let size = a.get(1).and_then(|s| s.parse().ok()).unwrap_or(256);
@@ -48,7 +35,7 @@ fn main() -> eframe::Result<()> {
         }
     }
     // xfig's command line (S3), plus RustFig's --control and --background.
-    let opts = match rustfig_engine::cmdline::parse(rustfig_engine::fig2dev::process_args()) {
+    let opts = match rustfig_engine::cmdline::parse(rustfig_engine::cmdline::process_args()) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("{e}");
@@ -59,7 +46,6 @@ fn main() -> eframe::Result<()> {
     if opts.help {
         eprintln!("rustfig {} (xfig's command line)", env!("CARGO_PKG_VERSION"));
         eprint!("{}", rustfig_engine::cmdline::usage());
-        eprintln!("       rustfig fig2dev ARGS...   (fig2dev's command line; also when started as `fig2dev`)");
         return Ok(());
     }
     if opts.version {

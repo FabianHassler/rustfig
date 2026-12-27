@@ -13,7 +13,7 @@
 //!   every topic, every command id the documents name exists, every command is in the manual (by
 //!   its id or menu label) or in [`BY_MODE`] (commands a mode or panel runs, documented with it),
 //!   every MCP tool is in `docs/mcp.md` and the AI assistants topic, and every example runs: the
-//!   command lines (`rustfig-cli …`, `rustfig fig2dev …`, `fig2dev …`) of the documents with the
+//!   command lines (`rustfig-cli …`) of the documents with the
 //!   release build in a scratch folder holding the files they name, and the JSON messages (a
 //!   control-channel or MCP call) through the engine.
 //!
@@ -557,8 +557,7 @@ pub fn command_lines(texts: &[(String, String)]) -> Vec<(String, String)> {
     for (rel, md) in texts {
         for c in code(md) {
             let line = c.split(" #").next().unwrap_or("").trim().to_string();
-            let starts = ["rustfig-cli ", "rustfig fig2dev ", "fig2dev "];
-            if !starts.iter().any(|s| line.starts_with(s)) {
+            if !line.starts_with("rustfig-cli ") {
                 continue;
             }
             // Placeholders and syntax summaries are no examples.
@@ -572,12 +571,12 @@ pub fn command_lines(texts: &[(String, String)]) -> Vec<(String, String)> {
                 continue;
             }
             let n = line.split_whitespace().count();
-            if n <= 2 || (n == 3 && line.starts_with("rustfig fig2dev")) {
+            if n <= 2 {
                 continue; // a name, not an example
             }
             let w: Vec<&str> = line.split_whitespace().collect();
-            let needs_args = |sub: &str| ["convert", "info", "thumbnail", "bench", "fig2dev", "mcp"].contains(&sub);
-            if (w.len() <= 2 && w.get(1).is_some_and(|s| needs_args(s))) || (w.len() == 2 && w[0] == "rustfig") {
+            let needs_args = |sub: &str| ["convert", "info", "thumbnail", "bench", "mcp"].contains(&sub);
+            if w.len() <= 2 && w.get(1).is_some_and(|s| needs_args(s)) {
                 continue; // a name, not an example
             }
             if !v.iter().any(|(_, l)| *l == line) {
@@ -597,12 +596,6 @@ pub fn run_line(r_bin: &Path, line: &str, dir: &Path) -> Option<String> {
     match words.first().map(String::as_str) {
         Some("rustfig-cli") => {
             words.remove(0);
-        }
-        Some("rustfig") => {
-            words.remove(0);
-        }
-        Some("fig2dev") => {
-            words[0] = "fig2dev".into();
         }
         _ => return Some("not a command line".into()),
     }
@@ -786,11 +779,11 @@ mod tests {
 
     #[test]
     fn examples_are_found() {
-        let md = "Run `rustfig-cli convert in.fig out.pdf` or `rustfig-cli convert IN OUT`.\n```sh\nfig2dev -L svg drawing.fig drawing.svg   # SVG\n```\nSend `{\"id\":1,\"method\":\"engine.execute\",\"params\":{\"command\":\"view.zoom_in\"}}`.\n";
+        let md = "Run `rustfig-cli convert in.fig out.pdf` or `rustfig-cli convert IN OUT`.\n```sh\nrustfig-cli convert drawing.fig drawing.svg   # SVG\n```\nSend `{\"id\":1,\"method\":\"engine.execute\",\"params\":{\"command\":\"view.zoom_in\"}}`.\n";
         let t = vec![("x.md".to_string(), md.to_string())];
         let l = command_lines(&t);
         assert_eq!(l.len(), 2, "{l:?}");
-        assert_eq!(l[1].1, "fig2dev -L svg drawing.fig drawing.svg");
+        assert_eq!(l[1].1, "rustfig-cli convert drawing.fig drawing.svg");
         let j = json_examples(&t);
         assert_eq!(j[0].1, "view.zoom_in");
     }

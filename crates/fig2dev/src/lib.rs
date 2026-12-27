@@ -16,11 +16,9 @@
 
 pub mod bound;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod cli;
 pub mod drivers;
 pub mod gendev;
 #[cfg(not(target_arch = "wasm32"))]
-mod help_text;
 pub mod languages;
 pub mod object;
 pub mod options;
@@ -29,7 +27,7 @@ pub mod scene;
 pub mod trans_spline;
 pub mod util;
 
-pub use gendev::{convert, convert_partial, Ctx, Driver, Figure, Status};
+pub use gendev::{convert, convert_fig, convert_partial, prepare, Ctx, Driver, Figure, Status};
 
 /// Most bytes of output of one flattened spline, about 100,000 points
 /// (a figure of ordinary size is far below it).

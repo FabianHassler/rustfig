@@ -32,8 +32,7 @@ const USAGE: &str = "usage:
   rustfig-cli thumbnail IN OUT.png [--size N]   fit the figure into N x N pixels (default 256; the file manager thumbnailer)
   rustfig-cli perf [--paths N]      check performance budgets on a synthetic document
   rustfig-cli bench FILE            time render, save and open for one file
-  rustfig-cli mcp                   run the MCP server on stdio
-  rustfig-cli fig2dev ARGS...       fig2dev's own command line (fig2dev -h for its options)";
+  rustfig-cli mcp                   run the MCP server on stdio";
 
 /// The command line: `rustfig-cli` (this crate's program) and `rustfig` started under that name.
 pub fn run() -> ExitCode {
@@ -42,14 +41,7 @@ pub fn run() -> ExitCode {
 
 /// [`run`] as an exit status (0 for success), for `rustfig`, which ends with `process::exit`.
 pub fn status() -> u8 {
-    // fig2dev's command line runs exactly as the program itself (stdin,
-    // stdout, stderr, exit status), before anything here looks at the arguments.
-    if rustfig_engine::fig2dev::process_args().first().map(String::as_str) == Some("fig2dev") {
-        let mut args = rustfig_engine::fig2dev::process_args();
-        args.drain(..1.min(args.len()));
-        return rustfig_engine::fig2dev::run_cli(args);
-    }
-    let args: Vec<String> = rustfig_engine::fig2dev::process_args();
+    let args: Vec<String> = rustfig_engine::cmdline::process_args();
     let result = match args.first().map(String::as_str) {
         Some("convert") => convert(&args[1..]),
         Some("thumbnail") => rustfig_engine::thumbnail::run(&args[1..]),

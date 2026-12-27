@@ -187,6 +187,16 @@ pub fn lookup(arg: &str) -> Option<&'static (&'static str, Action)> {
         .or_else(|| OPTIONS.iter().find(|(n, _)| n.starts_with(arg)))
 }
 
+/// The process arguments after the program name (not UTF-8 is read
+/// lossily rather than aborting the start).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn process_args() -> Vec<String> {
+    std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// Read the arguments (without the program name). An unknown option, a
 /// missing value or a second file name is an error, as in xfig.
 pub fn parse<I, S>(args: I) -> Result<Parsed, String>

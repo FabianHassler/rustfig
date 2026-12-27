@@ -56,8 +56,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path boxes.pdf)) { throw "conversion failed" }
           # rustfig.exe is a GUI program: start it and wait for its exit code.
           $exe = Join-Path (scoop prefix rustfig) "rustfig.exe"
-          $p = Start-Process $exe -ArgumentList "fig2dev","-L","eps","crates\engine\tests\fixtures\boxes.fig","boxes.eps" -Wait -PassThru
-          if ($p.ExitCode -ne 0 -or -not (Test-Path boxes.eps)) { throw "rustfig fig2dev failed" }
+          $p = Start-Process $exe -ArgumentList "--version" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "rustfig --version failed" }
           # The figure libraries ship in the zip.
           $libs = Join-Path (scoop prefix rustfig) "libraries"
           if (-not (Test-Path $libs)) { throw "no libraries folder in the zip" }
