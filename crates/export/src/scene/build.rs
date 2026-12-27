@@ -315,7 +315,10 @@ impl Builder {
             l.join_style,
         );
         let kind = l.type_;
-        if kind == f::T_PIC_BOX && self.text.link_pictures {
+        // A picture the program holds (a packed figure's) has no file to link:
+        // it is embedded.
+        let held = l.pic.as_deref().is_some_and(|p| ctx.pictures.contains_key(&p.file));
+        if kind == f::T_PIC_BOX && self.text.link_pictures && !held {
             // gensvg_line: the file is not read; the box's first and third points.
             let pts = self.points(&l.points);
             if let (Some(a), Some(c)) = (pts.first(), pts.get(2)) {

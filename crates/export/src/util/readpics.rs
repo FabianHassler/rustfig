@@ -141,12 +141,38 @@ pub fn file_on_disk(path: &Path) -> Option<(PathBuf, Compression)> {
 
 /// `open_stream`: finds, reads and uncompresses picture `name`.
 pub fn open_stream(ctx: &Ctx, name: &str) -> Result<PicStream, String> {
+    if let Some(s) = held_picture(ctx, name) {
+        return s;
+    }
     open_path(ctx, pic_path(ctx, name), name)
+}
+
+/// The picture `name` from the files the program holds ([`Ctx::pictures`]),
+/// uncompressed as its suffix says.
+fn held_picture(ctx: &Ctx, name: &str) -> Option<Result<PicStream, String>> {
+    let raw = ctx.pictures.get(name)?;
+    if raw.len() > MAX_PICFILE_BYTES {
+        return Some(Err(format!("{name}: picture file too large")));
+    }
+    let compression = compression_of(name);
+    Some(
+        uncompress(raw, compression)
+            .map_err(|e| format!("{name}: {e}"))
+            .map(|data| PicStream {
+                name: name.to_string(),
+                path: PathBuf::from(name),
+                compression,
+                data,
+            }),
+    )
 }
 
 /// [`open_stream`] for a picture of the figure: the file is found by the
 /// name's raw bytes (a Latin-1 name in a legacy file opens on Unix).
 pub fn open_stream_pic(ctx: &Ctx, pic: &Pic) -> Result<PicStream, String> {
+    if let Some(s) = held_picture(ctx, &pic.file) {
+        return s;
+    }
     let p = Path::new(&pic.os_name()).to_path_buf();
     let wanted = match &ctx.dir {
         Some(dir) if p.is_relative() => dir.join(p),
@@ -2364,7 +2390,7 @@ pub fn load_picture_genps_alpha(ctx: &mut Ctx, name: &str) -> Result<LoadedPictu
 }
 
 fn load_picture_as(ctx: &mut Ctx, name: &str, genps: bool, keep_alpha: bool) -> Result<LoadedPicture, String> {
-    if file_on_disk(&pic_path(ctx, name)).is_none() {
+    if !ctx.pictures.contains_key(name) && file_on_disk(&pic_path(ctx, name)).is_none() {
         return Err(format!("No such picture file: {name}"));
     }
     let stream = open_stream(ctx, name)?;

@@ -22,7 +22,9 @@ use languages::Language;
 use rustfig_export::object::Compound;
 use rustfig_export::{read, Ctx, Driver};
 use rustfig_model::{BoundingBox, Document};
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 /// Whether rustfig-export writes language `id` (fig2dev's name).
 pub fn driver_available(id: &str) -> bool {
@@ -70,15 +72,18 @@ pub fn export_typeset(
     bounds: Option<BoundingBox>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     let user_bounds = bounds.map(|b| (b.x1, b.y1, b.x2, b.y2));
+    let held = held_pictures(doc, dir);
     let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;
     ctx.typesetter = typesetter.clone();
     ctx.user_bounds = user_bounds;
+    ctx.pictures = held.clone();
     match rustfig_format::bridge::export_objects(doc, &mut ctx) {
         Some(objects) => finish(lang, dev.as_mut(), &mut ctx, &objects),
         None => {
             let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;
             ctx.typesetter = typesetter;
             ctx.user_bounds = user_bounds;
+            ctx.pictures = held;
             let fig = rustfig_format::write_fig(doc);
             let objects = read::readfp_fig(&mut ctx, fig.as_bytes()).map_err(|_| ctx.messages.join("\n"))?;
             finish(lang, dev.as_mut(), &mut ctx, &objects)
@@ -95,9 +100,30 @@ pub fn export_via_text(
     dir: Option<&Path>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     let (mut dev, mut ctx) = rustfig_export::prepare(lang, options, dir)?;
+    ctx.pictures = held_pictures(doc, dir);
     let fig = rustfig_format::write_fig(doc);
     let objects = read::readfp_fig(&mut ctx, fig.as_bytes()).map_err(|_| ctx.messages.join("\n"))?;
     finish(lang, dev.as_mut(), &mut ctx, &objects)
+}
+
+/// The picture files the program holds for `doc`'s pictures, by the name
+/// the figure gives them: a packed figure's (V5), else those the browser
+/// gave (`picture.store`) where no file on disk has the name.
+fn held_pictures(doc: &Document, dir: Option<&Path>) -> HashMap<String, Arc<Vec<u8>>> {
+    let mut out = HashMap::new();
+    for name in rustfig_format::figz::picture_names(doc) {
+        if let Some(b) = doc.packed_picture(name) {
+            out.insert(name.to_string(), Arc::clone(b));
+            continue;
+        }
+        let path = crate::import::resolve(name, dir);
+        if cfg!(target_arch = "wasm32") || !path.exists() {
+            if let Some(b) = crate::import::stored_picture(name) {
+                out.insert(name.to_string(), b);
+            }
+        }
+    }
+    out
 }
 
 fn finish(

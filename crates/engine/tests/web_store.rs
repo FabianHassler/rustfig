@@ -83,3 +83,22 @@ fn picture_store_refuses_nonsense() {
         .execute("shape.picture", &json!({"path": "web-store-bad.png", "x": 0, "y": 0}))
         .is_err());
 }
+
+/// V25: exports take the browser's pictures from memory (gap #2): SVG
+/// embeds them, PDF and PNG draw them without a message.
+#[test]
+fn exports_contain_stored_pictures() {
+    let mut e = Engine::new();
+    let name = "web-store-export-picture.png";
+    e.execute("picture.store", &json!({"name": name, "base64": base64(&png(6, 6))}))
+        .unwrap();
+    e.execute("shape.picture", &json!({"path": name, "x": 0, "y": 0}))
+        .unwrap();
+    let r = e.execute("file.export_data", &json!({"format": "svg"})).unwrap();
+    assert!(r["data"].as_str().unwrap().contains("data:image/png;base64"), "{r}");
+    for format in ["pdf", "png"] {
+        let r = e.execute("file.export_data", &json!({"format": format})).unwrap();
+        let w = r.get("warnings").map(ToString::to_string).unwrap_or_default();
+        assert!(!w.contains(name), "{format}: {w}");
+    }
+}

@@ -174,6 +174,10 @@ pub struct Ctx {
     /// Typesets special (LaTeX) texts for the scene languages; set by a
     /// program that can run TeX (see [`crate::scene::typeset`]).
     pub typesetter: Option<std::sync::Arc<dyn crate::scene::typeset::TextTypesetter>>,
+    /// Picture files the program holds (a packed figure's pictures, those
+    /// a browser gave it), by the name the figure gives them: found before
+    /// any file on disk. Not in fig2dev.
+    pub pictures: std::collections::HashMap<String, std::sync::Arc<Vec<u8>>>,
 }
 
 impl Default for Ctx {
@@ -240,6 +244,7 @@ impl Default for Ctx {
             dir: None,
             creation_cache: None,
             typesetter: None,
+            pictures: std::collections::HashMap::new(),
         }
     }
 }

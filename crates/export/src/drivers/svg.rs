@@ -930,8 +930,15 @@ impl Driver for SvgDriver {
                 return Ok(());
             };
             out.puts("<!-- Image -->\n");
-            out.puts("<image xlink:href=\"file:");
-            put_attr(out, xml_bytes(pic.name_bytes(), &pic.file));
+            // A picture the program holds (a packed figure's) has no file
+            // to link: it goes in as a data URL (not in fig2dev).
+            if let Some(url) = held_picture_url(ctx, &pic.file) {
+                out.puts("<image xlink:href=\"");
+                out.puts(&url);
+            } else {
+                out.puts("<image xlink:href=\"file:");
+                put_attr(out, xml_bytes(pic.name_bytes(), &pic.file));
+            }
             out.puts("\" preserveAspectRatio=\"none\"\n");
             let (mut px, mut py) = (p1.x, p1.y);
             let mut width = p3.x.wrapping_sub(px);
@@ -1367,6 +1374,35 @@ fn typeset_into_bounds(ctx: &mut Ctx, objects: &Compound) {
         ctx.urx = ctx.urx.max(x1);
         ctx.ury = ctx.ury.max(y1);
     }
+}
+
+/// The data URL of a picture in [`Ctx::pictures`]: PNG, JPEG and GIF as
+/// they are, other bitmaps as PNG; `None` for pictures not held or not
+/// readable as a bitmap (PDF).
+fn held_picture_url(ctx: &mut Ctx, name: &str) -> Option<String> {
+    use crate::util::readpics::{load_picture, open_stream, LoadedPicture};
+    if !ctx.pictures.contains_key(name) {
+        return None;
+    }
+    let data = open_stream(ctx, name).ok()?.data;
+    let mime = if data.starts_with(b"\x89PNG") {
+        Some("image/png")
+    } else if data.starts_with(&[0xFF, 0xD8]) {
+        Some("image/jpeg")
+    } else if data.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else {
+        None
+    };
+    if let Some(mime) = mime {
+        return Some(format!("data:{mime};base64,{}", rustfig_base::codec::base64(&data)));
+    }
+    let img = match load_picture(ctx, name).ok()? {
+        LoadedPicture::Raster(img) | LoadedPicture::Jpeg { raster: Some(img), .. } => img,
+        _ => return None,
+    };
+    let png = crate::scene::raster::encode_rgba_png(img.width, img.height, &img.rgba).ok()?;
+    Some(format!("data:image/png;base64,{}", rustfig_base::codec::base64(&png)))
 }
 
 // Moved from the scene's SVG writer (retired 2026-12-27).

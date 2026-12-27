@@ -179,3 +179,37 @@ fn hostile_packed_files_fail_cleanly() {
             .is_err());
     }
 }
+
+/// V25/V5: exports of a packed figure contain its pictures, though no
+/// picture file is on disk (the drivers take the figure's bytes).
+#[test]
+fn exports_of_a_packed_figure_contain_its_pictures() {
+    let dir = scratch("export");
+    let mut e = figure_with_pictures(&dir);
+    let packed = dir.join("sub/fig.figz");
+    e.execute("file.save", &json!({"path": s(&packed)})).unwrap();
+    let bytes = std::fs::read(&packed).unwrap();
+    let elsewhere = scratch("export-moved");
+    std::fs::write(elsewhere.join("m.figz"), &bytes).unwrap();
+    let mut f = Engine::new();
+    f.execute("file.open", &json!({"path": s(&elsewhere.join("m.figz"))}))
+        .unwrap();
+    // SVG embeds the packed picture instead of linking a missing file.
+    let r = f.execute("file.export_data", &json!({"format": "svg"})).unwrap();
+    let svg = r["data"].as_str().unwrap();
+    assert!(svg.contains("data:image/png;base64"), "{svg}");
+    assert!(!svg.contains("pictures/b.png"), "{svg}");
+    for format in ["pdf", "png", "emf"] {
+        let r = f.execute("file.export_data", &json!({"format": format})).unwrap();
+        let w = r.get("warnings").map(ToString::to_string).unwrap_or_default();
+        assert!(!w.contains("pictures/b.png"), "{format}: {w}");
+    }
+    // The PNG shows the picture's red where it lies.
+    let r = f.execute("file.export_data", &json!({"format": "png"})).unwrap();
+    let png_bytes = base64_decode(r["base64"].as_str().unwrap());
+    let img = image::load_from_memory(&png_bytes).unwrap().to_rgba8();
+    assert!(
+        img.pixels().any(|p| p.0[0] > 150 && p.0[1] < 80 && p.0[2] < 80),
+        "no red pixel"
+    );
+}
