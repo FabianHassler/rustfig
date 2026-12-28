@@ -258,6 +258,7 @@ pub fn handle(app: &mut App, method: &str, p: &Value) -> Result<Value, (&'static
             "canvas": [app.engine.view.size.0, app.engine.view.size.1],
             "modified": app.engine.is_modified(),
             "path": app.engine.path(),
+            "figures": crate::tabs::infos(app).iter().map(|t| json!({"name": t.name, "path": t.path, "modified": t.modified, "current": t.active})).collect::<Vec<_>>(),
             "message": app.message.as_ref().map(|m| m.text.clone()),
             "render_ms": app.canvas.render_ms,
             "canvas_pending": app.canvas.is_pending(),

@@ -58,6 +58,7 @@ pub mod selftest;
 pub mod spell_dialog;
 pub mod splash;
 pub mod styles;
+pub mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod tex_gyre;
 pub mod theme;
@@ -95,12 +96,16 @@ pub enum Pending {
     Open(Option<String>),
     /// A file the browser picked or dropped (C2).
     OpenWeb(web_io::WebPick),
+    /// Close the current figure's tab.
+    Close,
     Quit,
 }
 
 /// The application.
 pub struct App {
     pub engine: Engine,
+    /// The figures in the window's tabs (the current one is `engine`'s).
+    pub tabs: tabs::Tabs,
     pub canvas: canvas::CanvasState,
     pub dialogs: dialogs::Dialogs,
     /// The latest message.
@@ -264,6 +269,7 @@ impl App {
     pub fn with_engine(engine: Engine) -> App {
         App {
             engine,
+            tabs: tabs::Tabs::default(),
             canvas: canvas::CanvasState::default(),
             dialogs: dialogs::Dialogs::default(),
             message: None,
@@ -620,21 +626,34 @@ impl App {
         self.quit_confirmed
     }
 
+    /// Ask before discarding unsaved changes: Close and Quit ask (Quit
+    /// about each figure with unsaved changes in turn); New and Open don't
+    /// need to, they open a tab.
     pub fn guard_unsaved(&mut self, action: Pending) {
-        if self.engine.is_modified() {
-            self.pending = Some(action);
-        } else {
-            self.do_pending(action);
+        match action {
+            Pending::Close if self.engine.is_modified() => self.pending = Some(action),
+            Pending::Quit => {
+                self.tabs.quit_discarded.clear();
+                self.do_pending(Pending::Quit);
+            }
+            _ => self.do_pending(action),
         }
     }
 
     pub(crate) fn do_pending(&mut self, action: Pending) {
         match action {
             Pending::New => {
-                self.run("file.new", json!({}));
-                self.engine.set_modified(false);
+                if !self.engine.is_blank() {
+                    tabs::new_tab(self);
+                }
             }
-            Pending::OpenWeb(pick) => web_io::open_pick(self, &pick),
+            Pending::OpenWeb(pick) => {
+                if tabs::prepare_open(self, None) {
+                    web_io::open_pick(self, &pick);
+                    tabs::open_finished(self);
+                }
+            }
+            Pending::Close => tabs::close_active(self),
             Pending::Open(path) if path.is_none() && self.file_dialogs.is_web() => {
                 self.web_pick(web_io::WebPurpose::Open, "Figures", dialogs::FIGURE_EXTS);
             }
@@ -644,12 +663,23 @@ impl App {
                         .pick_file(dialogs::DirKind::Figure, "Figures", dialogs::FIGURE_EXTS)
                 });
                 if let Some(p) = path {
-                    dialogs::open_or_merge(self, &p, false, json!({}));
+                    if tabs::prepare_open(self, Some(&p)) {
+                        dialogs::open_or_merge(self, &p, false, json!({}));
+                        // A PDF's page question keeps the new tab until it is answered.
+                        if self.dialogs.pdf_page.is_none() {
+                            tabs::open_finished(self);
+                        }
+                    }
                 }
             }
-            Pending::Quit => {
-                self.quit_confirmed = true;
-            }
+            Pending::Quit => match tabs::next_unsaved(self) {
+                // Each figure with unsaved changes is asked about in turn.
+                Some(i) => {
+                    let _ = tabs::select(self, i);
+                    self.pending = Some(Pending::Quit);
+                }
+                None => self.quit_confirmed = true,
+            },
         }
     }
 
@@ -684,9 +714,17 @@ impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         // Unsaved work the user didn't discard keeps its recovery copy.
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(a) = &mut self.autosave {
-            if self.quit_confirmed || !self.engine.is_modified() {
-                a.finish();
+        {
+            if let Some(a) = &mut self.autosave {
+                if self.quit_confirmed || !self.engine.is_modified() {
+                    a.finish();
+                }
+            }
+            let quit = self.quit_confirmed;
+            for (a, modified) in tabs::waiting_autosaves(self) {
+                if quit || !modified {
+                    a.finish();
+                }
             }
         }
     }
@@ -902,9 +940,11 @@ impl App {
         }
         self.sync_preview(ctx);
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.window_title()));
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed && self.engine.is_modified() {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed && tabs::any_modified(self) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.pending = Some(Pending::Quit);
+            if self.pending.is_none() {
+                self.guard_unsaved(Pending::Quit);
+            }
         }
         if self.quit_confirmed {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

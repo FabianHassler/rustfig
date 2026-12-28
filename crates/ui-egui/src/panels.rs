@@ -808,7 +808,7 @@ pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
 /// The figure's tab (V15): its file name, an orange dot while unsaved, the
 /// accent line under it; a click turns the name into a text field. Enter
 /// renames the file (`file.rename`), Escape or clicking away cancels.
-pub fn figure_tab(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
+pub fn figure_tab(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) -> Option<egui::Response> {
     let name = app
         .engine
         .path()
@@ -849,7 +849,7 @@ pub fn figure_tab(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                 crate::dialogs::rename_file(app, &typed, false);
             }
         }
-        return;
+        return None;
     }
     let modified = app.engine.is_modified();
     let text = if modified {
@@ -864,8 +864,9 @@ pub fn figure_tab(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     );
     let dot = 10.0;
     let size = galley.size() + vec2(20.0 + dot, 8.0);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let p = ui.painter();
+    p.rect_filled(rect, 3.0, ui.visuals().widgets.inactive.weak_bg_fill);
     if resp.hovered() {
         p.rect_filled(rect, 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
     }
@@ -885,11 +886,45 @@ pub fn figure_tab(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text.clone()));
     let clicked = resp.clicked();
-    resp.on_hover_text(format!("{full}\nClick to rename the file"));
+    let resp = resp.on_hover_text(format!("{full}\nClick to rename the file"));
     if clicked {
         // An unsaved figure starts with an empty field.
         app.file_edit = Some(if saved_name { name } else { String::new() });
     }
+    Some(resp)
+}
+
+/// A waiting figure's tab: its name and the orange dot while unsaved; a
+/// click makes it the current figure.
+pub fn other_tab(ui: &mut egui::Ui, t: &crate::tabs::TabInfo, tk: &Tokens) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(
+        t.name.clone(),
+        egui::TextStyle::Body.resolve(ui.style()),
+        ui.visuals().weak_text_color(),
+    );
+    let dot = 10.0;
+    let size = galley.size() + vec2(20.0 + dot, 8.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    let text_pos = rect.left_center() + vec2(8.0, -galley.size().y / 2.0);
+    p.galley(text_pos, galley.clone(), ui.visuals().weak_text_color());
+    if t.modified {
+        let c = egui::pos2(text_pos.x + galley.size().x + 4.0 + dot / 2.0, rect.center().y);
+        p.circle_filled(c, 3.5, tk.unsaved);
+    }
+    let label = if t.modified {
+        format!("{} (modified)", t.name)
+    } else {
+        t.name.clone()
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label.clone()));
+    resp.on_hover_text(format!(
+        "{}\nClick to show this figure; drag along the row to move it, below the row to give it a window of its own",
+        t.path.as_deref().unwrap_or("not saved yet")
+    ))
 }
 
 /// RGB of a color, for UI swatches.

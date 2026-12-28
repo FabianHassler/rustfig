@@ -145,7 +145,7 @@ fn save_as_packed_downloads_a_figz() {
 }
 
 #[test]
-fn dropped_file_opens_and_asks_about_unsaved_changes() {
+fn dropped_file_opens_in_a_tab_of_its_own() {
     let (mut app, _) = web_app(vec![]);
     app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 300, "height": 300}));
     let mut h = harness(app);
@@ -156,19 +156,15 @@ fn dropped_file_opens_and_asks_about_unsaved_changes() {
         ..Default::default()
     });
     h.run_steps(3);
-    // The drawing has unsaved changes: the question comes first.
-    assert_eq!(count(h.state()), 1);
-    assert!(h.state().pending.is_some());
-    h.state_mut().engine.set_modified(false);
-    h.state_mut().pending = None;
-    h.input_mut().dropped_files.push(egui::DroppedFile {
-        name: "dropped.fig".into(),
-        bytes: Some(fig_bytes(2).into()),
-        ..Default::default()
-    });
-    h.run_steps(3);
+    // The unsaved drawing keeps its tab; the file opens in a new one (V15).
+    assert!(h.state().pending.is_none());
+    assert_eq!(rustfig_ui_egui::tabs::count(h.state()), 2);
     assert_eq!(count(h.state()), 2);
     assert_eq!(h.state().engine.path(), Some("dropped.fig"));
+    h.state_mut().run("app.figure", json!({"index": 1}));
+    h.run_steps(2);
+    assert_eq!(count(h.state()), 1);
+    assert!(h.state().engine.is_modified());
 }
 
 #[test]

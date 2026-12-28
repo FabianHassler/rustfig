@@ -12,16 +12,115 @@ use serde_json::json;
 /// Height of the mouse pictures in the strip.
 const MOUSE_H: f32 = 14.0;
 
-/// The menu row: the five menus, then the figure's tab (name, an orange
-/// dot while unsaved; a click renames the file).
+/// The menu row: the five menus, then the figure tabs (name, an orange
+/// dot while unsaved; a click on the current one renames the file).
 pub fn top_row(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     ui.horizontal(|ui| {
         let r = ui.scope(|ui| crate::menus::menu_buttons(app, ui)).response.rect;
         crate::inject::mark_area(ui.ctx(), "Window area: Menus", r);
         ui.add_space(12.0);
-        let r = ui.scope(|ui| crate::panels::figure_tab(app, ui, tk)).response.rect;
-        crate::inject::mark_area(ui.ctx(), "Window area: File name", r);
+        let r = ui.scope(|ui| tab_strip(app, ui, tk)).response.rect;
+        crate::inject::mark_area(ui.ctx(), "Window area: Figure tabs", r);
     });
+}
+
+/// What a click or drag in the tab strip asks for.
+enum TabAction {
+    Select(usize),
+    Close(usize),
+    Move(usize, usize),
+    ToWindow(usize),
+}
+
+/// Below the row by this much, a dragged tab leaves for a window of its own.
+const DRAG_OUT: f32 = 40.0;
+
+/// The figure tabs: one per figure, the current one with the accent line;
+/// × closes a tab, + opens a new figure; a tab dragged along the row moves,
+/// dragged below it becomes a window of its own (saved figures only).
+fn tab_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
+    let infos = crate::tabs::infos(app);
+    let many = infos.len() > 1;
+    let mut rects = Vec::with_capacity(infos.len());
+    let mut action = None;
+    let mut dragged = None;
+    ui.spacing_mut().item_spacing.x = 2.0;
+    for (i, t) in infos.iter().enumerate() {
+        // Ids by the tab's own number, so they stay put when tabs come and go.
+        let (resp, close) = ui
+            .push_id(("figure tab", t.uid), |ui| {
+                let resp = if t.active {
+                    crate::panels::figure_tab(app, ui, tk)
+                } else {
+                    Some(crate::panels::other_tab(ui, t, tk))
+                };
+                // × on every tab but a lone blank figure.
+                let close = (many || t.modified || t.path.is_some() || !app.engine.is_blank()).then(|| {
+                    let x = ui
+                        .add(egui::Button::new(RichText::new("×").color(ui.visuals().weak_text_color())).frame(false))
+                        .on_hover_text(format!(
+                            "Close {} ({})",
+                            t.name,
+                            crate::menus::display_shortcut("Ctrl+W")
+                        ));
+                    x.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Close {}", t.name))
+                    });
+                    x.clicked()
+                });
+                (resp, close.unwrap_or(false))
+            })
+            .inner;
+        if close {
+            action = Some(TabAction::Close(i));
+        }
+        ui.add_space(6.0);
+        let Some(resp) = resp else {
+            rects.push(egui::Rect::NOTHING);
+            continue;
+        };
+        rects.push(resp.rect);
+        if !t.active && resp.clicked() {
+            action = Some(TabAction::Select(i));
+        }
+        if resp.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if resp.drag_stopped() {
+            dragged = ui.ctx().pointer_interact_pos().map(|p| (i, p, resp.rect));
+        }
+    }
+    let plus = ui
+        .add(egui::Button::new("+").frame(false))
+        .on_hover_text(format!("New figure ({})", crate::menus::display_shortcut("Ctrl+N")));
+    plus.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "New figure"));
+    if plus.clicked() {
+        app.run("app.new", json!({}));
+    }
+    if let Some((from, p, rect)) = dragged {
+        if p.y > rect.bottom() + DRAG_OUT {
+            action = Some(TabAction::ToWindow(from));
+        } else if let Some(to) = rects.iter().position(|r| r.x_range().contains(p.x)) {
+            action = Some(TabAction::Move(from, to));
+        }
+    }
+    match action {
+        Some(TabAction::Select(i)) => {
+            app.run("app.figure", json!({ "index": i + 1 }));
+        }
+        Some(TabAction::Close(i)) => {
+            if app.run("app.figure", json!({ "index": i + 1 })).is_some() {
+                app.run("app.close_figure", json!({}));
+            }
+        }
+        Some(TabAction::Move(from, to)) => crate::tabs::move_tab(app, from, to),
+        Some(TabAction::ToWindow(i)) => {
+            if app.run("app.figure", json!({ "index": i + 1 })).is_some() {
+                app.run("app.figure_to_window", json!({}));
+            }
+        }
+        None => {}
+    }
 }
 
 /// The top of a mouse: a rounded outline split into three buttons, the

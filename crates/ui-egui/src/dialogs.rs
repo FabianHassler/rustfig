@@ -1214,9 +1214,9 @@ fn recovery_dialog(app: &mut App, ctx: &egui::Context) {
         });
     if let Some((i, restore)) = action {
         if let Some((id, _)) = app.recoverable.get(i).cloned() {
-            if restore && app.engine.is_modified() {
-                app.error("Save or close the current drawing before restoring another");
-                return;
+            // A restored drawing gets a tab of its own unless the current figure is blank.
+            if restore && !app.engine.is_blank() {
+                crate::tabs::new_tab(app);
             }
             let ok = !restore || app.run("file.recover", json!({ "id": id })).is_some();
             if ok {
@@ -4858,8 +4858,13 @@ fn pdf_page_dialog(app: &mut App, ctx: &egui::Context) {
             let mut p = q.params.clone();
             p["page"] = json!(q.page);
             open_or_merge(app, &q.path, q.merge, p);
+            crate::tabs::open_finished(app);
         }
-        Some(false) => app.dialogs.pdf_page = None,
+        Some(false) => {
+            app.dialogs.pdf_page = None;
+            // The tab made for the PDF goes again.
+            crate::tabs::open_finished(app);
+        }
         None => app.dialogs.pdf_page = Some(q),
     }
 }
@@ -4869,7 +4874,13 @@ fn unsaved_dialog(app: &mut App, ctx: &egui::Context) {
     let mut choice = None;
     egui::Modal::new(egui::Id::new("unsaved")).show(ctx, |ui| {
         ui.heading("Save changes?");
-        ui.label("The drawing has unsaved changes.");
+        let name = app
+            .engine
+            .path()
+            .and_then(|p| std::path::Path::new(p).file_name())
+            .and_then(|n| n.to_str())
+            .map_or_else(|| "The untitled drawing".to_string(), |n| format!("\"{n}\""));
+        ui.label(format!("{name} has unsaved changes."));
         ui.horizontal(|ui| {
             if ui.button("Save").clicked() {
                 choice = Some(0);
@@ -4889,6 +4900,11 @@ fn unsaved_dialog(app: &mut App, ctx: &egui::Context) {
     match choice {
         Some(0) => {
             app.pending = None;
+            if matches!(action, crate::Pending::Quit) {
+                // Answered: a Save Part leaves it modified, but Quit goes on.
+                let uid = crate::tabs::active_uid(app);
+                app.tabs.quit_discarded.push(uid);
+            }
             app.run("app.save", json!({}));
             if app.dialogs.save_scope.is_some() || app.dialogs.pack_fonts.is_some() {
                 // The Save All / Save Part or the fonts query is up: go on after it.
@@ -4899,9 +4915,16 @@ fn unsaved_dialog(app: &mut App, ctx: &egui::Context) {
         }
         Some(1) => {
             app.pending = None;
+            if matches!(action, crate::Pending::Quit) {
+                let uid = crate::tabs::active_uid(app);
+                app.tabs.quit_discarded.push(uid);
+            }
             app.do_pending(action);
         }
-        Some(2) => app.pending = None,
+        Some(2) => {
+            app.pending = None;
+            app.tabs.quit_discarded.clear();
+        }
         _ => {}
     }
 }

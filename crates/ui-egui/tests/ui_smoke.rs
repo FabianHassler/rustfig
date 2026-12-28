@@ -118,12 +118,108 @@ fn unsaved_changes_prompt() {
     let mut h = harness(app());
     h.state_mut()
         .run("shape.rectangle", json!({"x": 0, "y": 0, "width": 600, "height": 300}));
-    h.state_mut().run("app.new", json!({}));
+    h.state_mut().run("app.close_figure", json!({}));
     h.run_steps(2);
     h.get_by_label("Save changes?");
     h.get_by_label("Discard").click();
     h.run_steps(2);
     assert!(h.state().engine.doc().objects.is_empty());
+    assert!(h.state().engine.is_blank());
+}
+
+/// V15 step 5: figure tabs, each with its own document, undo and name; the
+/// mode is the window's; Close and Quit ask about unsaved figures.
+#[test]
+fn figure_tabs_keep_their_own_figures() {
+    use rustfig_ui_egui::tabs;
+    let mut h = harness(app());
+    // A blank window: New keeps the one tab.
+    h.state_mut().run("app.new", json!({}));
+    assert_eq!(tabs::count(h.state()), 1);
+    h.state_mut()
+        .run("shape.rectangle", json!({"x": 0, "y": 0, "width": 600, "height": 300}));
+    h.state_mut().run("tool.circle_radius", json!({}));
+    h.run_steps(1);
+    h.get_by_label("New figure").click();
+    h.run_steps(2);
+    assert_eq!(tabs::count(h.state()), 2);
+    assert_eq!(tabs::active(h.state()), 1);
+    assert!(h.state().engine.doc().objects.is_empty());
+    assert_eq!(h.state().engine.tool(), rustfig_engine::ToolKind::CircleRadius);
+    h.state_mut().run("shape.circle", json!({"cx": 0, "cy": 0, "r": 300}));
+    h.state_mut().run("shape.circle", json!({"cx": 900, "cy": 0, "r": 300}));
+    // The first tab shows the first figure; its undo is its own.
+    h.get_by_label("(untitled) (modified)").click();
+    h.run_steps(2);
+    assert_eq!(tabs::active(h.state()), 0);
+    assert_eq!(h.state().engine.doc().objects.len(), 1);
+    h.state_mut().run("edit.undo", json!({}));
+    assert!(h.state().engine.doc().objects.is_empty());
+    h.state_mut().run("app.next_figure", json!({}));
+    assert_eq!(h.state().engine.doc().objects.len(), 2);
+    // Quit asks about each unsaved figure in turn; Cancel stops it.
+    h.state_mut().run("app.quit", json!({}));
+    h.run_steps(2);
+    h.get_by_label("Discard").click();
+    h.run_steps(2);
+    assert!(!h.state().quit_requested(), "the other figure is asked about too");
+    h.get_by_label("Cancel").click();
+    h.run_steps(2);
+    assert!(!h.state().quit_requested());
+    assert_eq!(tabs::count(h.state()), 2);
+    // Close asks; Discard closes the tab.
+    h.state_mut().run("app.figure", json!({"index": 2}));
+    h.state_mut().run("app.close_figure", json!({}));
+    h.run_steps(2);
+    h.get_by_label("Discard").click();
+    h.run_steps(2);
+    assert_eq!(tabs::count(h.state()), 1);
+    assert!(h.state().engine.doc().objects.is_empty());
+    assert!(h.state_mut().run("app.figure", json!({"index": 3})).is_none());
+    for bad in [
+        json!({"index": 0}),
+        json!({"index": -1}),
+        json!({"index": 1e30}),
+        json!({"index": "1"}),
+        json!([]),
+    ] {
+        assert!(h.state_mut().run("app.figure", bad).is_none());
+    }
+    // Only a saved figure moves to a window of its own.
+    assert!(h.state_mut().run("app.figure_to_window", json!({})).is_none());
+}
+
+/// V15 step 5: Open fills a blank figure, opens a tab for a second file and
+/// goes to the tab that already shows a file; a file that fails to open
+/// leaves no tab behind.
+#[test]
+fn open_uses_tabs() {
+    use rustfig_ui_egui::tabs;
+    let dir = std::env::temp_dir().join(format!("rustfig-tabs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("a.fig").to_string_lossy().into_owned();
+    let b = dir.join("b.fig").to_string_lossy().into_owned();
+    let mut e = Engine::new();
+    e.execute("shape.circle", &json!({"cx": 0, "cy": 0, "r": 300})).unwrap();
+    e.execute("file.save", &json!({"path": a})).unwrap();
+    e.execute("file.save", &json!({"path": b})).unwrap();
+    let mut h = harness(app());
+    h.state_mut().run("app.open", json!({"path": a}));
+    h.run_steps(2);
+    assert_eq!(tabs::count(h.state()), 1);
+    h.state_mut().run("app.open", json!({"path": b}));
+    h.run_steps(2);
+    assert_eq!(tabs::count(h.state()), 2);
+    assert_eq!(h.state().engine.path(), Some(b.as_str()));
+    h.state_mut().run("app.open", json!({"path": a}));
+    h.run_steps(2);
+    assert_eq!((tabs::count(h.state()), tabs::active(h.state())), (2, 0));
+    let bad = dir.join("bad.fig");
+    std::fs::write(&bad, "not a figure").unwrap();
+    h.state_mut().run("app.open", json!({"path": bad.to_string_lossy()}));
+    h.run_steps(2);
+    assert_eq!((tabs::count(h.state()), tabs::active(h.state())), (2, 0));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -4836,7 +4932,7 @@ fn window_areas_have_rects() {
     let h = harness(app());
     for label in [
         "Window area: Menus",
-        "Window area: File name",
+        "Window area: Figure tabs",
         "Window area: Message panel",
         "Window area: Mouse and keys",
         "Window area: Status line",

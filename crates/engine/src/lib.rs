@@ -15,6 +15,7 @@ pub mod dirs;
 mod error;
 pub mod export;
 pub mod export_panel;
+pub mod figures;
 pub mod file_panel;
 mod globals;
 pub mod guard;

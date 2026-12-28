@@ -110,6 +110,36 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{\"path\"?: string}",
     },
     UiCommand {
+        id: "app.close_figure",
+        label: "Close",
+        shortcut: "Ctrl+W",
+        params: "{}  — close the current figure's tab (asks first when it has unsaved changes; the last tab becomes a blank figure)",
+    },
+    UiCommand {
+        id: "app.next_figure",
+        label: "Next Figure",
+        shortcut: "Ctrl+PageDown",
+        params: "{}  — the figure in the next tab",
+    },
+    UiCommand {
+        id: "app.previous_figure",
+        label: "Previous Figure",
+        shortcut: "Ctrl+PageUp",
+        params: "{}  — the figure in the tab before",
+    },
+    UiCommand {
+        id: "app.figure_to_window",
+        label: "Move Figure to New Window",
+        shortcut: "",
+        params: "{}  — the current figure leaves its tab for a RustFig window of its own (a tab dragged below the row); saved figures only; native only",
+    },
+    UiCommand {
+        id: "app.figure",
+        label: "Go to Figure",
+        shortcut: "",
+        params: "{\"index\": 1..}  — make the figure in that tab (counted from 1) the current one; ui.state lists the tabs as figures",
+    },
+    UiCommand {
         id: "app.merge",
         label: "Merge…",
         shortcut: "",
@@ -395,6 +425,35 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
     let path = p.get("path").and_then(Value::as_str).map(str::to_string);
     match id {
         "app.new" => app.guard_unsaved(Pending::New),
+        "app.close_figure" => crate::tabs::close(app),
+        "app.next_figure" | "app.previous_figure" => {
+            let n = crate::tabs::count(app);
+            let i = crate::tabs::active(app);
+            let to = if id == "app.next_figure" {
+                (i + 1) % n.max(1)
+            } else {
+                (i + n.max(1) - 1) % n.max(1)
+            };
+            crate::tabs::select(app, to)?;
+        }
+        "app.figure_to_window" => {
+            let Some(path) = app.engine.path().map(str::to_string) else {
+                return Err("Save the figure before moving it to a window of its own".into());
+            };
+            if app.engine.is_modified() || !std::path::Path::new(&path).exists() {
+                return Err("Save the figure before moving it to a window of its own".into());
+            }
+            reload::new_window(Some(&path))?;
+            crate::tabs::close_active(app);
+        }
+        "app.figure" => {
+            let index = p
+                .get("index")
+                .and_then(Value::as_u64)
+                .filter(|&i| i >= 1)
+                .ok_or("index must be a tab number from 1")?;
+            crate::tabs::select(app, usize::try_from(index - 1).unwrap_or(usize::MAX))?;
+        }
         // The browser asks for the file first, the unsaved changes after (web_io).
         "app.open" if path.is_none() && app.file_dialogs.is_web() => {
             app.web_pick(crate::web_io::WebPurpose::Open, "Figures", dialogs::FIGURE_EXTS);
@@ -677,6 +736,7 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                 Cmd("Export...", "app.export"),
                 Cmd("Print...", "app.print"),
                 Sep,
+                Own("app.close_figure"),
                 Own("app.new_window"),
                 Cmd("Exit", "app.quit"),
             ],
@@ -897,6 +957,7 @@ pub const DESKTOP_ONLY: &[&str] = &[
     "app.merge_panel",
     "app.digitize",
     "app.new_window",
+    "app.figure_to_window",
     "app.versions",
     "app.capture",
     "app.quit",
@@ -1842,6 +1903,13 @@ mod tests {
     const MENU_LESS: &[(&str, &str)] = &[
         // A prefix ending in "." covers every command that starts with it.
         ("tool.", "the mode panel's buttons and the mode keys choose tools"),
+        // V15: the figure tabs in the menu row do these by mouse.
+        ("app.next_figure", "the figure tabs and Ctrl+PageDown"),
+        ("app.previous_figure", "the figure tabs and Ctrl+PageUp"),
+        (
+            "app.figure",
+            "the figure tabs (a click, a tab dragged below the row); scripts give the index",
+        ),
         (
             "app.splash",
             "the start screen comes up at start-up with -splash (xfig's splash); scripts can show it",

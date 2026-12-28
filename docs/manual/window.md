@@ -1,13 +1,13 @@
 # The window
 
-RustFig keeps xfig's arrangement of the main window, one strip per job: the menus with the figure's tab at the top, the modes on the left, the canvas in the middle with the mouse-and-keys strip right above it, the side panel on the right, the attributes and the status line at the bottom.
+RustFig keeps xfig's arrangement of the main window, one strip per job: the menus with the figure tabs at the top, the modes on the left, the canvas in the middle with the mouse-and-keys strip right above it, the side panel on the right, the attributes and the status line at the bottom.
 
 ![RustFig's window with its areas numbered](../images/window/window-light.png)
 
 | Area | What it is for |
 |---|---|
 | Menus | File, Edit, View, Figure, Help |
-| Figure tab | the current file; an orange dot while there are unsaved changes; click to rename |
+| Figure tabs | one tab per open figure; an orange dot while a figure has unsaved changes; click the current one to rename it |
 | Mouse and keys | the mode and its key, what each mouse button does right now, the keys that work now |
 | Mode panel | the modes in eight groups: drawing first, then editing |
 | Canvas and rulers | the drawing area; the units box in the rulers' corner |
@@ -17,10 +17,10 @@ RustFig keeps xfig's arrangement of the main window, one strip per job: the menu
 
 Each area is described below.
 
-## Menus and the figure tab
+## Menus and the figure tabs
 
 - **Menus**: File, Edit, View, Figure and Help. The entries of each menu are grouped under small section titles. **Figure** holds what belongs to this figure: its settings (Document settings, User colors, units, styles, portrait or landscape, the bounding box, Renumber depths) and what adds to it (a picture, a screen capture, a typed point, plots). See [Menus](menus.md).
-- **Figure tab**: the current file's name, with the accent line under it; an orange dot says there are unsaved changes. Click it to rename the file.
+- **Figure tabs**: one tab per figure open in the window, each with its own undo, view and file. The current figure's tab has the accent line under it; an orange dot says a figure has unsaved changes. Click the current tab to rename its file, another tab to show that figure (Go to Figure; Next Figure is Ctrl+PageDown, Previous Figure Ctrl+PageUp, ⌘ on macOS). **×** closes a tab (File > Close, Ctrl+W), asking first when it has unsaved changes; the last tab becomes a blank figure. **+** (File > New, Ctrl+N) opens a new figure; File > Open opens the file in a tab of its own, in the current tab while it is still blank, or shows the tab that already holds it. Drag a tab along the row to move it, or below the row to give a saved figure a window of its own (Move Figure to New Window; an unsaved figure stays, save it first). The mode, the attributes for new objects, the cut buffer and the settings belong to the window, so they stay the same from tab to tab; Exit asks about each figure with unsaved changes in turn.
 
 ## Mouse and keys
 

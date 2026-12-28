@@ -39,8 +39,8 @@ pub(crate) const AREAS: &[Area] = &[
         at: "r",
     },
     Area {
-        name: "figure tab",
-        label: "Window area: File name",
+        name: "figure tabs",
+        label: "Window area: Figure tabs",
         at: "r",
     },
     Area {
