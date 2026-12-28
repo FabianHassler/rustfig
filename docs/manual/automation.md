@@ -64,7 +64,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 
 ## Measuring and annotation
 
-- `object.measure_angle`, `object.measure_length`, `object.measure_area` and `object.measure_reset`: every number the measure modes report in the message panel.
+- `object.measure_angle`, `object.measure_length`, `object.measure_area` and `object.measure_reset`: every number the measure modes report in the status line.
 - `object.annotate_angle`: draws the arc or right-angle mark with its label. Parameters: `points` or `id`, `x`, `y`; `mark` arc or right; `radius`; `label`.
 
 ## Files and export

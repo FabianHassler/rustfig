@@ -27,4 +27,4 @@ Key `Shift+D`.
 - Left, “delete point”: click a point of a line or spline.
 - Middle, “delete in region”: mark a region; every point of lines and splines inside is deleted.
 
-If the region holds no point, the message panel says so.
+If the region holds no point, the status line says so.

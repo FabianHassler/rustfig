@@ -1,37 +1,46 @@
 # The window
 
-RustFig keeps xfig's arrangement of the main window.
+RustFig keeps xfig's arrangement of the main window, one strip per job: the menus with the figure's tab at the top, the modes on the left, the canvas in the middle with the mouse-and-keys strip right above it, the depths on the right, the attributes and the status line at the bottom.
 
-![RustFig's window with its areas numbered: 1 menus, 2 file name, 3 message panel, 4 mouse indicator, 5 units box, 6 mode panel, 7 canvas with rulers, 8 indicator panel, 9 depth manager](../images/window/window-light.png)
+![RustFig's window with its areas numbered](../images/window/window-light.png)
 
-| | Area | What it is for |
-|---|---|---|
-| 1 | Menus | File, Edit, View, Tools, Snap, Help |
-| 2 | File name | the current file; click to rename |
-| 3 | Message panel | what to do next, errors, information |
-| 4 | Mouse indicator | what each mouse button does right now |
-| 5 | Units box | inches or centimeters and the scale |
-| 6 | Mode panel | the modes: drawing first, then editing |
-| 7 | Canvas and rulers | the drawing area |
-| 8 | Indicator panel | the attributes of new objects and the current mode |
-| 9 | Depth manager | depths shown or hidden, the Snap Mode box above it |
+| Area | What it is for |
+|---|---|
+| Menus | File, Edit, View, Figure, Help |
+| Figure tab | the current file; an orange dot while there are unsaved changes; click to rename |
+| Mouse and keys | the mode and its key, what each mouse button does right now, the keys that work now |
+| Mode panel | the modes: drawing first, then editing |
+| Canvas and rulers | the drawing area; the units box in the rulers' corner |
+| Indicator panel | the attributes of new objects and the current mode |
+| Depth manager | depths shown or hidden |
+| Status line | the last message, what the next point snaps to, the pointer's position, the zoom |
 
 Each area is described below.
 
-## Top strip
+## Menus and the figure tab
 
-- **Menus**: File, Edit, View, Tools (RustFig's own, after View: finding objects and modes, importing pictures, plots), Snap and Help. The entries of each menu are grouped under small section titles. See [Menus](menus.md).
-- **File name**: the current file; it is marked when there are unsaved changes. Click it to rename the file.
-- **Message panel**: what to do next, errors and information. Click it to see the history of messages (also Help > Message history...).
+- **Menus**: File, Edit, View, Figure and Help. The entries of each menu are grouped under small section titles. **Figure** holds what belongs to this figure: its settings (Document settings, User colors, units, styles, portrait or landscape, the bounding box, Renumber depths) and what adds to it (a picture, a screen capture, a typed point, plots). See [Menus](menus.md).
+- **Figure tab**: the current file's name, with the accent line under it; an orange dot says there are unsaved changes. Click it to rename the file.
+
+## Mouse and keys
+
+The highlighted strip right above the canvas says what the mouse does now, so nobody has to remember it: the mode's icon, name and key, then a small picture of a mouse's three buttons for Left, Middle and Right, the button meant filled, each followed by what it does in the current mode and step. Hold Shift to see the Shift meanings. Pointing at a mode button shows that mode here before you pick it. At the right end are the keys that work now: Shift and what it constrains, Esc to cancel, ⌫ (Backspace) to remove the last point while drawing, F1 for help. Hovering the strip shows the same as text. See [The mouse](mouse.md) for examples.
+
+## Status line
+
+- **Message**: what to do next, errors and information. Click it to see the history of messages (also Help > Message history...).
   - Each message has a level: information, warning (for example the notes after opening a file) or error (red). The window's **Info**, **Warning** and **Error** check boxes choose which levels are listed, **Copy** puts the listed messages on the clipboard one per line (warnings and errors start with their level), **Clear** empties the history and **Dismiss** (or Return) closes the window, as in xfig.
-- **Mouse indicator**: three boxes, one per mouse button, say what each does in the current mode and step. Hold Shift to see the Shift meanings. Hovering shows the same as text. See [The mouse](mouse.md) for examples.
-- **Units box**: shows the units (inches or centimeters, a scale); a left click pans to the origin, a right click opens the Unit/Scale panel (Edit > Set units).
+- **Snap**: what the next point snaps to (None, or the armed object snap, with HOLD while it is held). Click it for the snap choices; see [Snapping and the grid](snap-grid.md).
+- **Position**: the pointer's coordinates in the figure's units.
+- **Zoom**: the zoom in percent; **Fit** fits the figure in the window, **100 %** shows it at its actual size.
+
+The **units box** in the rulers' corner shows the units (inches or centimeters, a scale); a left click pans to the origin, a right click opens the Unit/Scale panel (Figure > Set units).
 
 ## Mode panel (left)
 
 One button per mode: drawing modes first, then editing modes. Hover for the name and key. The same modes are available as keys, see [Keys](keys.md). The mode is highlighted while it is active. On a small screen the panel scrolls vertically (mouse wheel over it); the buttons keep their size.
 
-At the top of the panel, which stays in place while the buttons scroll, is the **Go to mode** field. Type part of a mode's name (upper or lower case; the name and xfig's long text are searched, so `arr` finds Add/remove arrows) and a short list shows the matches with each mode's icon at the left and its key at the right, to learn them. Up and Down move in the list (pointing at a row with the mouse moves there too), Return or a click picks the mode exactly as its button does, Escape clears the field. Ctrl+J (⌘ J on macOS; Tools › Go to mode…) puts the caret in the field from anywhere.
+At the top of the panel, which stays in place while the buttons scroll, is the **Go to mode** field. Type part of a mode's name (upper or lower case; the name and xfig's long text are searched, so `arr` finds Add/remove arrows) and a short list shows the matches with each mode's icon at the left and its key at the right, to learn them. Up and Down move in the list (pointing at a row with the mouse moves there too), Return or a click picks the mode exactly as its button does, Escape clears the field. Ctrl+J (⌘ J on macOS; Edit › Go to mode…) puts the caret in the field from anywhere.
 
 Below it, the **Favorites** strip holds up to eight small mode buttons of your own choice; it is hidden while empty. Right-click a mode button and choose Add to favorites (or Remove from favorites); a click on a favorite selects the mode like the panel button, and the same button shows as active. The favorites are kept in the settings file (`[rustfig] mode_favorites`).
 
@@ -53,7 +62,7 @@ Lists the depths in use with check boxes to show or hide them (View > Show depth
 
 **Renumber…** gives the depths in use new numbers in the same order: the first gets **Start**, each next one **Step** more (0, 10, 20, … by default). Objects that shared a depth keep sharing one, so the drawing looks the same; depths that were off stay off. Edit > Undo takes it back. Saving as Fig 3.2 renumbers a figure with depths past 999 the same way (start 0, the widest step that fits).
 
-Choosing a mode puts xfig's sentence for it, with its key, in the message panel (for example “Rectangular BOX drawing   (b)”). After opening a file the message reads `Current figure "name" (N objects)`. RustFig's own Trim button is the last of the editing buttons, so every xfig button keeps its place in the grid.
+After opening a file the message reads `Current figure "name" (N objects)`. RustFig's own Trim button is the last of the editing buttons, so every xfig button keeps its place in the grid.
 
 ## Dialogs
 

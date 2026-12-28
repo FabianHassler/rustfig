@@ -33,7 +33,10 @@ fn a_magnification_drag_is_one_undo_step() {
     let at = h
         .root()
         .children_recursive()
-        .find(|n| n.accesskit_node().value().is_some_and(|v| v.ends_with(" %")))
+        .find(|n| {
+            n.accesskit_node().role() == egui::accesskit::Role::SpinButton
+                && n.accesskit_node().value().is_some_and(|v| v.ends_with(" %"))
+        })
         .map(|n| {
             let b = n.accesskit_node().raw_bounds().unwrap();
             pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)

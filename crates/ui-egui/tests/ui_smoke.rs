@@ -48,13 +48,15 @@ fn app() -> App {
 #[test]
 fn classic_layout_has_xfig_regions() {
     let h = harness(app());
-    for menu in ["File", "Edit", "View", "Snap", "Help"] {
+    // 1.0's menus (V15): no Snap menu (the status line's snap label).
+    for menu in ["File", "Edit", "View", "Figure", "Help"] {
         h.get_by_label(menu);
     }
+    assert!(h.query_by_label("Snap").is_none() && h.query_by_label("Tools").is_none());
     h.get_by_label("(untitled)");
-    // xfig starts with no mode: an empty mouse indicator and its message.
+    // It starts with no mode: the mouse-and-keys strip says nothing yet.
     h.get_by_label_contains("Left: —; middle: —; right: —");
-    h.get_by_label("READY. Select a mode or load a file");
+    h.get_by_label("Snap Mode: None");
     h.get_by_label("Units: 1in = 1.00in");
     h.get_by_label("Top ruler");
     h.get_by_label("Side ruler");
@@ -526,13 +528,12 @@ fn rulers_pan_and_units_box() {
 #[test]
 fn snap_menu_arms_a_snap_mode() {
     let mut h = harness(app());
-    h.get_by_label("Snap Mode: None");
-    h.get_by_label("Snap").click();
+    // The status line's snap label opens the snap choices (V15).
+    h.get_by_label("Snap Mode: None").click();
     h.run_steps(2);
     h.get_by_label("Endpoint").click();
     h.run_steps(2);
-    h.get_by_label("Snap Mode: Endpoint");
-    h.get_by_label("Snap").click();
+    h.get_by_label("Snap Mode: Endpoint").click();
     h.run_steps(2);
     h.get_by_label("Hold").click();
     h.run_steps(2);
@@ -545,8 +546,7 @@ fn snap_hold_is_visible_and_release_needs_it() {
     assert!(h.query_by_label("Snap Mode: None (held)").is_none());
     h.state_mut().run("snap.hold", json!({}));
     h.run_steps(2);
-    h.get_by_label("Snap Mode: None (held)");
-    h.get_by_label("Snap").click();
+    h.get_by_label("Snap Mode: None (held)").click();
     h.run_steps(2);
     h.get_by_label_contains("Hold");
     h.state_mut().run("snap.release", json!({}));
@@ -619,8 +619,8 @@ fn xfig_keys_without_a_system_key_work_with_xfig_keys_off() {
 #[test]
 fn classic_menus_are_xfigs() {
     let mut h = harness(app());
-    // xfig's menu bar: no Object menu (RustFig has no selection).
-    h.get_by_label("Snap");
+    // No Object menu (RustFig has no selection); 1.0 adds Figure (V15).
+    h.get_by_label("Figure");
     assert!(h.query_by_label("Object").is_none());
     h.get_by_label("File").click();
     h.run_steps(2);
@@ -4840,7 +4840,9 @@ fn window_areas_have_rects() {
         "Window area: Menus",
         "Window area: File name",
         "Window area: Message panel",
-        "Window area: Mouse indicator",
+        "Window area: Mouse and keys",
+        "Window area: Status line",
+        "Window area: Snap",
         "Units: ",
         "Window area: Mode panel",
         "Window area: Canvas and rulers",

@@ -23,7 +23,7 @@ Texts with the TeX flag in a figure, such as `$\lambda/2$` or `$|0\rangle$`, sho
 
 ## Placing
 
-While an object is in hand, the mouse indicator shows:
+While an object is in hand, the mouse-and-keys strip shows:
 
 - Left, “place object”: places a copy at the pointer and stays in library mode, so you can place more. The copy is one compound, selected; each placement is one undo step.
 - Middle, “new object”: opens the library panel again to choose another object.

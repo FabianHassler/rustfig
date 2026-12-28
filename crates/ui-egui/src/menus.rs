@@ -639,10 +639,10 @@ pub enum XfigItem {
     Sep,
 }
 
-/// xfig's menus, word for word and in order; RustFig's extra entries
-/// (`Own`) follow xfig's own, and the Object menu is RustFig's. The Snap
-/// menu is [`snap_menu`] and sits before Help; preferences are under
-/// Edit › Global settings.
+/// The menus: xfig's entries word for word, RustFig's extra entries
+/// (`Own`) after them; 1.0's Figure menu holds the figure's own settings
+/// and what adds to it (V15). The snap choices ([`snap_menu`]) open from
+/// the status line; preferences are under Edit › Global settings.
 pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
     use XfigItem::{Cmd, Header as H, Own, Sep};
     &[
@@ -678,6 +678,9 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                 Cmd("Paste Objects", "edit.paste"),
                 Cmd("Paste Text", "text.paste"),
                 Own("edit.copy_picture_pick"),
+                H("Find"),
+                Own("app.find_objects"),
+                Cmd("Go to mode...", "app.find_mode"),
                 H("Text"),
                 Cmd("Search/Replace...", "app.search"),
                 #[cfg(not(target_arch = "wasm32"))]
@@ -688,26 +691,13 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                 Cmd("Delete All", "edit.delete_all"),
                 H("Settings"),
                 Cmd("Global settings...", "app.global_settings"),
-                Cmd("User colors...", "app.colors"),
-                Cmd("Set units...", "app.unit_panel"),
-                Own("app.document_settings"),
             ],
         ),
         (
             "View",
             &[
                 H("Drawing"),
-                Cmd("Manage Styles...", "app.styles"),
                 Cmd("Redraw", "app.redraw"),
-                Cmd("Portrait/Landscape", "doc.toggle_orientation"),
-                XfigItem::Sub(
-                    "Bounding box",
-                    &[
-                        Own("doc.bounding_box_standard"),
-                        Own("doc.bounding_box_content"),
-                        Own("tool.bounding_box"),
-                    ],
-                ),
                 H("Zoom"),
                 Cmd("Zoom In", "view.zoom_in"),
                 Cmd("Zoom Out", "view.zoom_out"),
@@ -730,16 +720,30 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
             ],
         ),
         (
-            "Tools",
+            "Figure",
             &[
-                H("Find"),
-                Own("app.find_objects"),
-                Cmd("Go to mode...", "app.find_mode"),
-                H("Add to the drawing"),
+                // The figure's own settings, not preferences (V15, the owner
+                // 2026-12-28): from Edit › Settings and View › Drawing.
+                H("This figure"),
+                Own("app.document_settings"),
+                Cmd("User colors...", "app.colors"),
+                Cmd("Set units...", "app.unit_panel"),
+                Cmd("Manage Styles...", "app.styles"),
+                Cmd("Portrait/Landscape", "doc.toggle_orientation"),
+                XfigItem::Sub(
+                    "Bounding box",
+                    &[
+                        Own("doc.bounding_box_standard"),
+                        Own("doc.bounding_box_content"),
+                        Own("tool.bounding_box"),
+                    ],
+                ),
+                Own("depth.renumber"),
+                // From the Tools menu, which went (the owner 2026-12-28).
+                H("Add to the figure"),
                 Own("app.import_picture"),
                 Own("app.capture"),
                 Own("app.keyboard_entry"),
-                H("Plots"),
                 Own("plot.panel"),
                 Own("plot.edit"),
             ],
@@ -788,10 +792,10 @@ pub const XFIG_MENU_LETTERS: &[(&str, char, &str)] = &[
     ("Edit", 's', "Spell Check..."),
     ("Edit", 'd', "edit.delete_all"),
     ("Edit", 'g', "app.global_settings"),
-    ("Edit", 'n', "app.unit_panel"),
-    ("View", 's', "app.styles"),
+    ("Figure", 'n', "app.unit_panel"),
+    ("Figure", 's', "app.styles"),
     ("View", 'r', "app.redraw"),
-    ("View", 't', "doc.toggle_orientation"),
+    ("Figure", 't', "doc.toggle_orientation"),
     ("View", 'i', "view.zoom_in"),
     ("View", 'o', "view.zoom_out"),
     ("View", 'f', "view.zoom_fit"),
@@ -1025,12 +1029,10 @@ fn bar_button(
 
 /// The menu buttons alone, laid out in the current row.
 pub fn menu_buttons(app: &mut App, ui: &mut egui::Ui) {
-    // xfig's menus: File, Edit, View, Snap, Help.
+    // 1.0's menus: File, Edit, View, Figure, Help (V15; the snap choices
+    // moved to the status line's snap label).
     let tk = crate::theme::Tokens::new(ui.visuals().dark_mode, app.button_3d);
     for (name, items) in XFIG_MENUS {
-        if *name == "Help" {
-            bar_button(app, ui, &tk, "Snap", snap_menu);
-        }
         let resp = bar_button(app, ui, &tk, name, |app, ui| xfig_menu(app, ui, name, items));
         if app.open_menu == Some(*name) {
             app.open_menu = None;
@@ -1760,22 +1762,35 @@ mod tests {
     }
 
     #[test]
-    fn tools_menu_follows_view_and_holds_the_moved_entries() {
+    fn the_menus_of_1_0_hold_the_moved_entries() {
         let names: Vec<&str> = XFIG_MENUS.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, ["File", "Edit", "View", "Tools", "Help"]);
-        let tools = XFIG_MENUS.iter().find(|(n, _)| *n == "Tools").map(|(_, i)| *i).unwrap();
-        let mut ids = Vec::new();
-        menu_ids(tools, &mut ids);
+        assert_eq!(names, ["File", "Edit", "View", "Figure", "Help"]);
+        let ids_of = |menu: &str| {
+            let items = XFIG_MENUS.iter().find(|(n, _)| *n == menu).map(|(_, i)| *i).unwrap();
+            let mut ids = Vec::new();
+            menu_ids(items, &mut ids);
+            ids
+        };
+        let (edit, figure, view) = (ids_of("Edit"), ids_of("Figure"), ids_of("View"));
+        for id in ["app.find_objects", "app.find_mode", "app.global_settings"] {
+            assert!(edit.contains(&id), "{id} not in Edit");
+        }
         for id in [
-            "app.find_objects",
-            "app.find_mode",
+            "app.document_settings",
+            "app.colors",
+            "app.unit_panel",
+            "app.styles",
+            "doc.toggle_orientation",
+            "doc.bounding_box_standard",
+            "depth.renumber",
             "app.import_picture",
             "app.capture",
             "app.keyboard_entry",
             "plot.panel",
             "plot.edit",
         ] {
-            assert!(ids.contains(&id), "{id} not in Tools");
+            assert!(figure.contains(&id), "{id} not in Figure");
+            assert!(!view.contains(&id) && !edit.contains(&id), "{id} twice");
         }
         assert_eq!(label_of("app.find_mode").0, "Go to mode…");
         for (_, items) in XFIG_MENUS {

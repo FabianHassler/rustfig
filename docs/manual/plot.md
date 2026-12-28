@@ -6,12 +6,12 @@ A plot is **one compound**: the frame, the ticks with their numbers, an optional
 
 ## Plot
 
-Key `y`. The last button of the Drawing column, beside the library button; the same as the Tools menu's **Plot curve...** (Ctrl+Shift+P, ⇧⌘ P on macOS).
+Key `y`. The last button of the Drawing column, beside the library button; the same as the Figure menu's **Plot curve...** (Ctrl+Shift+P, ⇧⌘ P on macOS).
 
 - Left, “first corner”: click where one corner of the plot's frame goes, as in Box mode. A rubber-band rectangle follows the pointer and the left button now says “final point”: click the opposite corner and the Plot dialog opens for that frame. A single click opens nothing. Nothing is drawn until you press **Draw plot** in the dialog; Cancel leaves the drawing as it was.
 - The right button, “cancel”, drops the frame you have started. The middle button does nothing in this mode.
 
-Tools > **Plot curve...** opens the same dialog without placing a frame: the plot goes to the origin at the default size.
+Figure > **Plot curve...** opens the same dialog without placing a frame: the plot goes to the origin at the default size.
 
 ## The Plot dialog
 
@@ -63,7 +63,7 @@ The line style, thickness, color, depth and the font of the numbers and labels a
 
 Expressions use `+ - * / ^` (also × ÷ and `**`), parentheses, the constants `pi` and `e`, and the functions sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, exp, ln (also log: natural), log10, log2, sqrt, abs, floor, ceil, sign, heaviside (0, 0.5 at 0, 1), the special functions gamma, lgamma (ln |Γ|), erf, erfc and the Bessel functions j0, j1, y0, y1 (ordinary: J, Y) and i0, i1, k0, k1 (modified: I, K), and with two arguments atan2(y, x), min(a, b), max(a, b), pow(a, b) and the Bessel functions of integer order jn(n, x), yn(n, x), in(n, x), kn(n, x) (n is rounded; |n| up to 1000). y, k and their orders are not defined for x < 0 (the curve stops), gamma not at 0 and the negative integers. `-x^2` means -(x^2) and `2^3^2` is 2^(3^2). An expression of up to 500 characters and nested up to 64 deep is accepted; an error names the position.
 
-An empty expression draws only the frame, ticks, numbers and labels; give both ranges then (y has no curve to fit). A curve that lies wholly outside the ranges also leaves just the frame, with a warning in the message panel; wider ranges later show it.
+An empty expression draws only the frame, ticks, numbers and labels; give both ranges then (y has no curve to fit). A curve that lies wholly outside the ranges also leaves just the frame, with a warning in the status line; wider ranges later show it.
 
 Where the function is not defined (division by zero, the root of a negative number) the curve simply stops: there is never a line across a pole such as that of 1/x or tan(x). Where it leaves the y range (or the x range) it is cut at the window: the part outside is dropped and the line ends exactly on the frame's edge, so tan(x) between -3 and 3 shows each branch running up to the top and down from the bottom of the frame.
 
@@ -72,5 +72,5 @@ Where the function is not defined (division by zero, the root of a negative numb
 A plot stays one compound that carries the `rustfig-plot:` comment, and every part RustFig generated (the frame, grid lines, ticks, numbers, labels and the curve) carries a marker comment such as `rustfig-plot-part: curve`.
 
 - **Edit inside**: use Open compound (see [Compounds](compounds.md)) to move, restyle or delete single parts, or to add your own objects (an arrow, a note, a second curve you drew by hand).
-- **Redraw**: while the compound keeps its plot comment, Tools > **Edit plot...** (and Edit mode's left button on the plot) opens the dialog filled with the plot's settings, and **Draw plot** redraws it in its present frame, where you have moved or scaled it. Redraw replaces only the marked parts. Objects you added are kept, with their changes. A generated part you edited keeps its marker, so it is replaced by the redraw as well; to keep such a part, remove its marker comment first (Edit mode, comments) or draw a copy. Undo brings the old plot back.
+- **Redraw**: while the compound keeps its plot comment, Figure > **Edit plot...** (and Edit mode's left button on the plot) opens the dialog filled with the plot's settings, and **Draw plot** redraws it in its present frame, where you have moved or scaled it. Redraw replaces only the marked parts. Objects you added are kept, with their changes. A generated part you edited keeps its marker, so it is replaced by the redraw as well; to keep such a part, remove its marker comment first (Edit mode, comments) or draw a copy. Undo brings the old plot back.
 - **Break**: Break compound (see [Compounds](compounds.md)) turns the plot into an ordinary drawing: the plot comment goes away with the compound and the parts lose their markers. It can no longer be edited as a plot.

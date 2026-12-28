@@ -1,6 +1,6 @@
 # Measuring
 
-The three measure modes (the last three buttons of the editing column) report in the message panel; they change nothing in the drawing, add no undo step and leave the selection as it is. Lengths and areas appear in the drawing's units (inches or centimeters, scaled by the Unit/Scale setting), with one decimal; inches show fractions of 1/64 unless the rulers count in tenths.
+The three measure modes (the last three buttons of the editing column) report in the status line; they change nothing in the drawing, add no undo step and leave the selection as it is. Lengths and areas appear in the drawing's units (inches or centimeters, scaled by the Unit/Scale setting), with one decimal; inches show fractions of 1/64 unless the rulers count in tenths.
 
 ## Measure angle
 
@@ -18,7 +18,7 @@ At a polyline corner the report is “Angle at polyline corner: ...”; at an ar
 
 Key Ctrl+N (the Control key; on Windows and Linux only with xfig's keys on, since Ctrl+N is New there). Measures the length of lines, polygons, boxes, arcs, circles and ellipses.
 
-- Left, “select object”: click the object; the message panel says for example “Length of polygon is 3.0 in”. For a circle it is the circumference, for an ellipse an approximation of the perimeter, for an arc the length along the arc. A rounded box (arcbox) gives its exact perimeter, with the corner radius at most half the shorter side as it is drawn (xfig takes off a whole circumference, which comes out too short).
+- Left, “select object”: click the object; the status line says for example “Length of polygon is 3.0 in”. For a circle it is the circumference, for an ellipse an approximation of the perimeter, for an arc the length along the arc. A rounded box (arcbox) gives its exact perimeter, with the corner radius at most half the shorter side as it is drawn (xfig takes off a whole circumference, which comes out too short).
 - Middle, “select & add”: the same, and the length is added to a running total: “Length of box is 2.0 in, accumulated 5.0 in”.
 - Right, “reset to 0”: sets the running total to 0 (“length reset to 0”).
 

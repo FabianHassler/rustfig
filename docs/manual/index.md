@@ -5,7 +5,7 @@ RustFig is a Rust reimplementation of xfig, the classic vector drawing program f
 ## Start here
 
 - [Getting started](getting-started.md): draw your first figure in a few minutes.
-- [The window](window.md): menus, mode panel, canvas, rulers, indicator panel, message panel.
+- [The window](window.md): menus, mouse-and-keys strip, mode panel, canvas, rulers, indicator panel, status line.
 - [The mouse](mouse.md): xfig uses three mouse buttons; here is how to get them on any computer, and what Shift does.
 - [Keys](keys.md) and [Menus](menus.md): every shortcut and menu entry.
 - [What's new](whats-new.md): what RustFig adds to xfig.

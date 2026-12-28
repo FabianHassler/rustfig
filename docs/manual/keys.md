@@ -12,7 +12,7 @@ The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's wh
 
 ## Mode keys
 
-Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Tools > Find Properties...) and Edit bounding box (View > Bounding box). An ellipse is drawn with the circle keys and the middle button, and an object is opened or closed with `V` and the right button. The modes without a button (X-spline, Closed X-spline, Open/close and the two ellipse modes) are also found by name in Go to mode (Ctrl+J).
+Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An ellipse is drawn with the circle keys and the middle button, and an object is opened or closed with `V` and the right button. The modes without a button (X-spline, Closed X-spline, Open/close and the two ellipse modes) are also found by name in Go to mode (Ctrl+J).
 
 | Mode | Key |
 |---|---|
@@ -189,7 +189,7 @@ Marked *always*: the command has no key of the system's, so xfig's key works whe
 | Ctrl+Y | Manage Styles | always |
 <!-- os: end -->
 
-Meta with F, E, V and H opens the File, Edit, View and Help menus (the Tools menu has no letter); while a menu is open, the underlined letter of an entry picks it (for example `i` for Zoom In in the View menu). In the Help menu `x` opens this manual and `k` the key list. In the View menu `c` opens the character map (its key in the table above works even while typing). 
+Meta with F, E, V and H opens the File, Edit, View and Help menus (the Figure menu has no letter); while a menu is open, the underlined letter of an entry picks it (for example `i` for Zoom In in the View menu). In the Help menu `x` opens this manual and `k` the key list. In the View menu `c` opens the character map (its key in the table above works even while typing). 
 <!-- os: mac -->
 ⌘ J puts the caret in the Go to mode field of the mode panel, in both key schemes (xfig has no key there).
 <!-- os: linux windows -->

@@ -48,7 +48,7 @@ Colors have names. The built-in ones are xfig's 32 standard colors (`black`, `bl
 
 Click PenColor or FillColor for the color menu: the built-in colors, the colors of the drawing and your own colors. Under them are the **recent colors** (the last twelve you used, kept in your settings, not in the drawing) and **More…**.
 
-- **More…** (also Edit > User colors…) opens the Colors window:
+- **More…** (also Figure > User colors…) opens the Colors window:
   - Pick in the hue/saturation square and the hue strip, or type Red, Green, Blue and Hue, Saturation, Value.
   - Type a hex value (`#rrggbb` or `#rgb`) or an X11 color name such as `Dark Orange` (case and blanks do not matter; matching names are offered while you type) into **Hex or name**.
   - **Use as pen color** and **Use as fill color** make the color current: the drawing's color you clicked (while the window shows its value), otherwise the value itself.
@@ -69,7 +69,7 @@ Saved as Fig 3.2, the drawing's colors become xfig's user colors 32 to 543 and t
 
 ## Styles
 
-**View › Manage Styles…** (Ctrl+Y with xfig's keys on) keeps named sets of attributes in families, as xfig's style manager does, so a look you use again and again is one click away.
+**Figure › Manage Styles…** (Ctrl+Y with xfig's keys on) keeps named sets of attributes in families, as xfig's style manager does, so a look you use again and again is one click away.
 
   - The window shows two lists side by side: **Family** and **Style**, each with what is saved; under each list, after a gap, a field for a new name and the buttons (**Add**, **Delete**; for styles also **Set**). Pick a family to see its styles.
   - A style holds the indicator's drawing attributes: depth, line width, style, join, cap, dash length and dot gap, pen and fill color, fill style, box radius, arrows, the text font, size, angle, justification and flags, and the arc type.

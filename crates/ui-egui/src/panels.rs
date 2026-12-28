@@ -282,6 +282,7 @@ fn tool_button(
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
     if resp.hovered() {
         app.context_help.hovered = crate::context_help::mode_topic(t);
+        app.hover_mode_next = Some(t);
     }
     let tip = tip_text(t, crate::platform::Os::current(ui.ctx()) == crate::platform::Os::Mac);
     favorite_menu(app, &resp, t);
@@ -592,67 +593,6 @@ pub fn font_combo(
 /// object count. Pressing a checkbox and dragging over others sets them all
 /// to the new state of the first one.
 pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
-    // xfig's Snap Mode indicator sits above the depth panel (`w_snap.c`); here
-    // it is also a chooser, opening the same modes as the Snap menu.
-    let snap = app.engine.snap_indicator();
-    ui.label(RichText::new("Snap Mode").strong());
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-    crate::bevel::paint(ui.painter(), r, tk, crate::bevel::State::of(&resp, false, open));
-    let armed = snap != "None";
-    let ink = if armed { tk.selection } else { ui.visuals().text_color() };
-    ui.painter().text(
-        r.left_center() + vec2(7.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        snap,
-        egui::FontId::proportional(12.0),
-        ink,
-    );
-    // A drop-down arrow (drawn: the font has no glyph for it).
-    let c = r.right_center() - vec2(10.0, 0.0);
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)],
-        tk.muted,
-        Stroke::NONE,
-    ));
-    let is_held = app.engine.snap_held();
-    let held = if is_held { " (held)" } else { "" };
-    if is_held {
-        // xfig keeps this only in a variable; a tag makes it visible.
-        let font = egui::FontId::proportional(10.0);
-        let galley = ui.painter().layout_no_wrap("HOLD".to_string(), font, tk.icon_active);
-        let tag = egui::Rect::from_center_size(
-            egui::pos2(r.right() - 26.0 - galley.size().x / 2.0, r.center().y),
-            galley.size() + vec2(8.0, 2.0),
-        );
-        ui.painter().rect_filled(tag, 2.0, tk.tool_active_bg);
-        ui.painter()
-            .galley(tag.center() - galley.size() / 2.0, galley, tk.icon_active);
-    }
-    egui::Popup::from_toggle_button_response(&resp)
-        .align(egui::RectAlign::BOTTOM_START)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .show(|ui| {
-            ui.set_min_width(130.0);
-            if ui
-                .add(egui::Button::new("None").selected(!armed))
-                .on_hover_text("Don't snap to objects")
-                .clicked()
-            {
-                app.run("snap.mode", json!({"mode": "none"}));
-                ui.close();
-            }
-            ui.separator();
-            crate::menus::snap_menu(app, ui);
-        });
-    let tip = if is_held {
-        "Snap held: stays on after each point; Snap > Release to stop"
-    } else {
-        "Click to choose what the next point snaps to (as the Snap menu)"
-    };
-    resp.on_hover_text(tip)
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Snap Mode: {snap}{held}")));
-    ui.separator();
     ui.heading("Depths");
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -786,45 +726,10 @@ pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     }
 }
 
-/// The classic xfig top strip: menus and the current file on the first row,
-/// the message panel on the second, the mouse-function indicator and the
-/// units box on the right.
-pub fn classic_top(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
-    let right_w = INDICATOR_SIZE.x + 16.0;
-    ui.horizontal(|ui| {
-        let left_w = (ui.available_width() - right_w - 8.0).max(200.0);
-        ui.allocate_ui_with_layout(vec2(left_w, 48.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                let r = ui.scope(|ui| crate::menus::menu_buttons(app, ui)).response.rect;
-                crate::inject::mark_area(ui.ctx(), "Window area: Menus", r);
-                ui.separator();
-                let r = ui.scope(|ui| current_file(app, ui, tk)).response.rect;
-                crate::inject::mark_area(ui.ctx(), "Window area: File name", r);
-            });
-            let r = ui.scope(|ui| message_panel(app, ui, tk)).response.rect;
-            crate::inject::mark_area(ui.ctx(), "Window area: Message panel", r);
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            ui.add_space(4.0);
-            ui.vertical(|ui| {
-                let r = ui.scope(|ui| mouse_indicator(app, ui, tk)).response.rect;
-                crate::inject::mark_area(ui.ctx(), "Window area: Mouse indicator", r);
-                ui.horizontal(|ui| {
-                    if let Some(c) = app.canvas.cursor {
-                        let d = app.engine.doc();
-                        ui.monospace(format!("{:>7.3} {:>7.3}", d.to_units(c.x), d.to_units(c.y)));
-                    }
-                    ui.label(RichText::new(format!("{:.0}%", app.engine.view.zoom * 100.0)).color(tk.muted));
-                });
-            });
-        });
-    });
-}
-
-/// The file-name box: xfig's is a label (`name_panel`); here a click turns
-/// it into a text field. Enter renames the file (`file.rename`), Escape or
-/// clicking away cancels.
-fn current_file(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
+/// The figure's tab (V15): its file name, an orange dot while unsaved, the
+/// accent line under it; a click turns the name into a text field. Enter
+/// renames the file (`file.rename`), Escape or clicking away cancels.
+pub fn figure_tab(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     let name = app
         .engine
         .path()
@@ -867,28 +772,38 @@ fn current_file(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         }
         return;
     }
-    let text = if app.engine.is_modified() {
+    let modified = app.engine.is_modified();
+    let text = if modified {
         format!("{name} (modified)")
     } else {
         name.clone()
     };
     let galley = ui.painter().layout_no_wrap(
-        text.clone(),
-        egui::TextStyle::Monospace.resolve(ui.style()),
+        name.clone(),
+        egui::TextStyle::Body.resolve(ui.style()),
         ui.visuals().text_color(),
     );
-    let size = galley.size() + vec2(14.0, 4.0);
+    let dot = 10.0;
+    let size = galley.size() + vec2(20.0 + dot, 8.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    // A sunken field, as xfig's name panel, lighter while hovered (a click
-    // edits it).
-    let fill = if resp.hovered() {
-        tk.face_hover
-    } else {
-        ui.visuals().extreme_bg_color
-    };
-    crate::bevel::field(ui.painter(), rect, tk, fill);
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, ui.visuals().text_color());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    let text_pos = rect.left_center() + vec2(8.0, -galley.size().y / 2.0);
+    p.galley(text_pos, galley.clone(), ui.visuals().text_color());
+    if modified {
+        let c = egui::pos2(text_pos.x + galley.size().x + 4.0 + dot / 2.0, rect.center().y);
+        p.circle_filled(c, 3.5, tk.unsaved);
+    }
+    // The active tab's accent line.
+    p.line_segment(
+        [
+            rect.left_bottom() + vec2(2.0, -1.0),
+            rect.right_bottom() + vec2(-2.0, -1.0),
+        ],
+        Stroke::new(2.0_f32, tk.accent),
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text.clone()));
     let clicked = resp.clicked();
     resp.on_hover_text(format!("{full}\nClick to rename the file"));
@@ -896,156 +811,6 @@ fn current_file(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         // An unsaved figure starts with an empty field.
         app.file_edit = Some(if saved_name { name } else { String::new() });
     }
-}
-
-fn message_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
-    let (text, color) = match &app.message {
-        Some(m) => (m.text.clone(), tk.message_color(m.level, ui.visuals().text_color())),
-        // xfig's start-up message until a mode is chosen.
-        None if app.engine.tool() == ToolKind::None => ("READY. Select a mode or load a file".to_string(), tk.muted),
-        None => {
-            let t = app.engine.tool();
-            (
-                t.xfig_message()
-                    .map_or_else(|| format!("{} mode", t.label()), str::to_string),
-                tk.muted,
-            )
-        }
-    };
-    let fill = if tk.bevel {
-        tk.inset_bg
-    } else {
-        ui.visuals().extreme_bg_color
-    };
-    let slot = ui.painter().add(egui::Shape::Noop);
-    let resp = egui::Frame::NONE.inner_margin(vec2(6.0, 2.0)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.add(
-            egui::Label::new(RichText::new(text).color(color))
-                .truncate()
-                .sense(Sense::click()),
-        )
-    });
-    let rect = resp.response.rect;
-    ui.painter().set(slot, egui::Shape::rect_filled(rect, 0.0, fill));
-    if tk.bevel {
-        crate::bevel::field(ui.painter(), rect, tk, Color32::TRANSPARENT);
-    }
-    let resp = resp.inner;
-    if resp.on_hover_text("Click for the message history").clicked() {
-        app.dialogs.messages_open = !app.dialogs.messages_open;
-    }
-}
-
-const INDICATOR_SIZE: egui::Vec2 = vec2(290.0, 46.0);
-
-/// xfig's mouse-function indicator: a small three-button mouse in the
-/// middle, the left button's function left of it, the middle one's above
-/// and the right one's to the right, each button with a tick pointing at its
-/// label. Geometry from xfig's `w_mousefun.c` (xfig license, see
-/// LICENSE-xfig): buttons 4.5 % of the width wide and half the height high,
-/// starting at 45 % of the height; the box is compact and the left and
-/// right labels sit next to the ticks (xfig centers them in the free space).
-pub fn mouse_indicator(app: &App, ui: &mut egui::Ui, tk: &Tokens) {
-    // xfig shows the Shift meanings while Shift is held (S4-7).
-    let os = crate::platform::Os::current(ui.ctx());
-    let (shift, ctrl) = ui.input(|i| (i.modifiers.shift, crate::canvas::ctrl_modifier(os, &i.modifiers)));
-    let mut h = app.engine.mouse_hints_for(shift, ctrl);
-    if let Some((left, middle, right)) = app.hint_shown {
-        h = rustfig_engine::MouseHints {
-            left,
-            middle,
-            right,
-            shift: "",
-        };
-    }
-    let (rect, resp) = ui.allocate_exact_size(INDICATOR_SIZE, Sense::hover());
-    let p = ui.painter_at(rect);
-    crate::bevel::field(&p, rect, tk, if tk.bevel { tk.inset_bg } else { Color32::TRANSPARENT });
-    let text = ui.visuals().text_color();
-    let small = egui::FontId::proportional(10.0);
-    let font = egui::FontId::proportional(12.0);
-    p.text(
-        rect.left_top() + vec2(5.0, 3.0),
-        egui::Align2::LEFT_TOP,
-        "Mouse Buttons",
-        small,
-        tk.muted,
-    );
-    let (w, ht) = (rect.width(), rect.height());
-    let but_w = (w * 0.045).round();
-    let but_h = (ht * 0.5).round();
-    let left_space = ((w - 4.0 * but_w) / 2.0).round();
-    let top = rect.top() + (ht * 0.45).round();
-    let x0 = rect.left() + left_space;
-    let line = egui::Stroke::new(1.0_f32, text);
-    for (k, name) in [(0.0, "left"), (1.5, "middle"), (3.0, "right")] {
-        let r = egui::Rect::from_min_size(egui::pos2(x0 + k * but_w, top), vec2(but_w, but_h));
-        // Located by `cargo xtask movie`, which lights up the pressed button.
-        crate::inject::mark_area(ui.ctx(), &format!("Mouse button: {name}"), r);
-        if tk.bevel {
-            crate::bevel::paint(&p, r, tk, crate::bevel::State::Normal);
-        } else {
-            p.rect_stroke(r, 1.0, line, egui::StrokeKind::Inside);
-        }
-    }
-    let mid_y = top + but_h / 2.0;
-    let tick = 5.0;
-    p.line_segment([egui::pos2(x0, mid_y), egui::pos2(x0 - tick, mid_y)], line);
-    let mid_x = x0 + 2.0 * but_w;
-    p.line_segment([egui::pos2(mid_x, top), egui::pos2(mid_x, top - tick)], line);
-    let right_x = x0 + 4.0 * but_w;
-    p.line_segment([egui::pos2(right_x, mid_y), egui::pos2(right_x + tick, mid_y)], line);
-    // The left label ends at its tick, the right one starts at its tick, the
-    // middle one is centered above its button; all truncated to fit.
-    let gap = 3.0;
-    let label = |s: &str, anchor: egui::Pos2, align: egui::Align2, max_w: f32| {
-        let mut job = egui::text::LayoutJob::simple_singleline(s.to_string(), font.clone(), text);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(max_w.max(10.0));
-        let g = ui.fonts_mut(|f| f.layout_job(job));
-        let pos = align.anchor_size(anchor, g.size()).min;
-        p.galley(pos, g, text);
-    };
-    let side_w = left_space - tick - gap - 4.0;
-    label(
-        h.left,
-        egui::pos2(x0 - tick - gap, mid_y),
-        egui::Align2::RIGHT_CENTER,
-        side_w,
-    );
-    label(
-        h.right,
-        egui::pos2(right_x + tick + gap, mid_y),
-        egui::Align2::LEFT_CENTER,
-        side_w,
-    );
-    label(
-        h.middle,
-        egui::pos2(mid_x, top - tick - 1.0),
-        egui::Align2::CENTER_BOTTOM,
-        w - 2.0 * 80.0,
-    );
-    let summary = format!(
-        "Left: {}; middle: {}; right: {}",
-        if h.left.is_empty() { "—" } else { h.left },
-        if h.middle.is_empty() { "—" } else { h.middle },
-        if h.right.is_empty() { "—" } else { h.right }
-    );
-    let shift_note = if h.shift.is_empty() {
-        String::new()
-    } else {
-        format!("\n{}", h.shift)
-    };
-    let region_note = if [h.left, h.middle, h.right].iter().any(|l| l.contains("region")) {
-        "\nRegion: click two corners for a rectangle, or press and drag a loop (lasso)."
-    } else {
-        ""
-    };
-    let os_note = crate::platform::Os::current(ui.ctx()).mouse_note();
-    let keys = "Escape: cancel what is in progress, then clear the selection, then leave the mode. \
-                Backspace: remove the last point of a line being drawn.";
-    let resp = resp.on_hover_text(format!("{summary}{shift_note}{region_note}\n\n{keys}\n\n{os_note}"));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, summary.clone()));
 }
 
 /// RGB of a color, for UI swatches.

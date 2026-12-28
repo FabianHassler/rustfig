@@ -27,6 +27,11 @@ pub struct Tokens {
     /// Warnings in the message history.
     pub warning: Color32,
     pub muted: Color32,
+    /// The window's one accent color (V15): the active tab's line, the lit
+    /// mouse button, the Edit badge.
+    pub accent: Color32,
+    /// Orange, only for unsaved changes (the tab's dot).
+    pub unsaved: Color32,
     /// The Update mode's mark on an attribute (xfig's red).
     pub update_mark: Color32,
     /// A favorite's filled star.
@@ -60,6 +65,12 @@ impl Tokens {
         }
     }
 
+    /// The mouse-and-keys strip's background: the panel's color with a
+    /// little of the accent, so it stands out without a strong color.
+    pub fn strip_fill(&self, panel: Color32) -> Color32 {
+        panel.lerp_to_gamma(self.accent, 0.12)
+    }
+
     /// The tokens for the current theme and button style (`bevel`: 3D).
     pub fn new(dark: bool, bevel: bool) -> Tokens {
         Tokens {
@@ -90,6 +101,8 @@ impl Tokens {
                 error: Color32::from_rgb(255, 120, 110),
                 warning: Color32::from_rgb(235, 190, 70),
                 muted: Color32::from_gray(150),
+                accent: Color32::from_rgb(80, 150, 240),
+                unsaved: Color32::from_rgb(245, 150, 50),
                 update_mark: Color32::from_rgb(235, 70, 60),
                 favorite: Color32::from_rgb(240, 185, 50),
                 comment_text: Color32::from_rgb(130, 160, 255),
@@ -125,6 +138,8 @@ impl Tokens {
                 error: Color32::from_rgb(190, 30, 20),
                 warning: Color32::from_rgb(170, 105, 0),
                 muted: Color32::from_gray(110),
+                accent: Color32::from_rgb(30, 110, 220),
+                unsaved: Color32::from_rgb(230, 120, 20),
                 update_mark: Color32::from_rgb(220, 30, 30),
                 favorite: Color32::from_rgb(235, 170, 20),
                 comment_text: Color32::from_rgb(0, 0, 200),

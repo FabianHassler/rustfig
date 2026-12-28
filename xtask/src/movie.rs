@@ -39,19 +39,14 @@ pub(crate) const AREAS: &[Area] = &[
         at: "r",
     },
     Area {
-        name: "file name",
+        name: "figure tab",
         label: "Window area: File name",
         at: "r",
     },
     Area {
-        name: "message panel",
-        label: "Window area: Message panel",
-        at: "tr",
-    },
-    Area {
-        name: "mouse indicator",
-        label: "Window area: Mouse indicator",
-        at: "tr",
+        name: "mouse and keys",
+        label: "Window area: Mouse and keys",
+        at: "r",
     },
     Area {
         name: "units box",
@@ -76,6 +71,11 @@ pub(crate) const AREAS: &[Area] = &[
     Area {
         name: "depth manager",
         label: "Window area: Depth manager",
+        at: "tr",
+    },
+    Area {
+        name: "status line",
+        label: "Window area: Status line",
         at: "tr",
     },
 ];
@@ -312,8 +312,8 @@ pub fn run(root: &Path) -> Result<(), String> {
             let full = work.join(format!("full-{key}{}.png", if shift { "-shift" } else { "" }));
             shot(&mut rf, &full)?;
             let state = rf.call("ui.state", "{}")?;
-            let r = rect_of(&state, "Window area: Mouse indicator")
-                .ok_or("ui.state has no rect for the mouse indicator")?;
+            let r = rect_of(&state, "Window area: Mouse and keys")
+                .ok_or("ui.state has no rect for the mouse-and-keys strip")?;
             let (pw, _) = png_size(&full)?;
             let ppp = pw / f64::from(WIN_W);
             // A margin round the frame, but not down into the coordinates row below it.

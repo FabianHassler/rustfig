@@ -1,16 +1,16 @@
 # The mouse
 
-xfig is drawn with three mouse buttons, and almost every mode gives each button a different job (left: the main action, middle: a variation, right: cancel or another variation). RustFig keeps that exactly. The mouse indicator in the top strip always shows what the three buttons do right now: the left button's job at the left, the middle one's above, the right one's at the right.
+xfig is drawn with three mouse buttons, and almost every mode gives each button a different job (left: the main action, middle: a variation, right: cancel or another variation). RustFig keeps that exactly. The mouse-and-keys strip in the top strip always shows what the three buttons do right now: the left button's job at the left, the middle one's above, the right one's at the right.
 
-![The mouse indicator in Polyline mode: left first point, middle freehand, right single point](../images/window/mouse-indicator-polyline-light.png)
+![The mouse-and-keys strip in Polyline mode: left first point, middle freehand, right single point](../images/window/mouse-indicator-polyline-light.png)
 
 It follows the mode and the step you are in. In Move mode the same three buttons move an object, move it only horizontally or vertically, and move a region:
 
-![The mouse indicator in Move mode: left move object, middle horiz/vert move, right move region](../images/window/mouse-indicator-move-light.png)
+![The mouse-and-keys strip in Move mode: left move object, middle horiz/vert move, right move region](../images/window/mouse-indicator-move-light.png)
 
 Hold Shift and it shows the Shift meanings; in Polyline mode Shift+left draws a dimension line:
 
-![The mouse indicator in Polyline mode with Shift held: left dimension line, middle freehand, right single point](../images/window/mouse-indicator-polyline-shift-light.png)
+![The mouse-and-keys strip in Polyline mode with Shift held: left dimension line, middle freehand, right single point](../images/window/mouse-indicator-polyline-shift-light.png)
 
 ## Getting three buttons
 
@@ -46,11 +46,11 @@ The three functions of each mode are listed in the mode's section ([shapes](draw
 
 ## Shift
 
-Holding Shift changes a button's job in some modes. While Shift is held, the mouse indicator shows the Shift meanings (likewise Ctrl, and Ctrl+Shift, show those buttons' meanings):
+Holding Shift changes a button's job in some modes. While Shift is held, the mouse-and-keys strip shows the Shift meanings (likewise Ctrl, and Ctrl+Shift, show those buttons' meanings):
 
 - While drawing a polyline, polygon, spline or arc: Shift+left removes the last point ("del point"). Shift+middle (not for arcs) finishes the object at the last point placed, without adding the clicked point ("finish here", a RustFig addition).
 - Box, Arc-box, Picture: Shift+middle draws a square from its center.
-- Edit attributes: Shift+middle shows the object's comments in the message panel.
+- Edit attributes: Shift+middle shows the object's comments in the status line.
 - Locate object: in every mode that picks an object (Move, Copy, Delete, Edit, Flip, Rotate, Scale, Convert, Align, Break, Glue, Open compound, Join/Split, Chop, Trim, Add/Move/Delete point, Update, Arrow, Open/close, Tangent, the three Measure modes, Find properties), Shift+left click highlights the object under the pointer (its markers turn filled) without acting on it. Shift+left again highlights the next object under the pointer, front to back; after the last one the pointer position itself is marked, and the next Shift+left starts over. A click without Shift then acts on the highlighted object, not on the front-most one. This is how you reach an object hidden under another one. Changing the mode forgets the highlight. Shift+middle and Shift+right do nothing in these modes (xfig locates with every button; RustFig keeps them free for later use), except where xfig gives them their own meaning: in Edit Shift+middle shows the object's comments, and in Rotate and Flip Shift+right sets the center or anchor, like the right button, and in Measure area Shift+right is “reset to +-0”.
 
 ## Ctrl

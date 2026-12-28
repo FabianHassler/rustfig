@@ -65,6 +65,7 @@ pub mod web_autosave;
 #[cfg(target_arch = "wasm32")]
 pub mod web_fetch;
 pub mod web_io;
+pub mod window;
 pub mod xfig_icons;
 
 use rustfig_engine::{Engine, UiRequest};
@@ -207,6 +208,10 @@ pub struct App {
     pub point_entry: point_entry::PointEntry,
     /// The override set during the previous frame, shown in this one.
     pub hint_shown: Option<(&'static str, &'static str, &'static str)>,
+    /// The mode button the pointer rests on (the mouse-and-keys strip
+    /// previews it), as the previous frame found it, and this frame's.
+    pub hover_mode: Option<rustfig_engine::ToolKind>,
+    pub hover_mode_next: Option<rustfig_engine::ToolKind>,
     pub pending: Option<Pending>,
     /// Files the system asked us to open that wait their turn (P3).
     system_open_queue: Vec<std::path::PathBuf>,
@@ -286,6 +291,8 @@ impl App {
             widgets: inject::Registry::default(),
             input_waiters: Vec::new(),
             hint_shown: None,
+            hover_mode: None,
+            hover_mode_next: None,
             unit_panel_open: false,
             styles: styles::StylesWindow::default(),
             charmap: charmap::CharMap::default(),
@@ -800,9 +807,12 @@ impl App {
         let tokens = theme::Tokens::new(ctx.style().visuals.dark_mode, self.button_3d);
         // Panels set the hint override while hovered; show last frame's.
         self.hint_shown = self.hint_override.take();
+        self.hover_mode = self.hover_mode_next.take();
         context_help::frame(self, ctx);
         menus::handle_shortcuts(self, ctx);
-        egui::TopBottomPanel::top("xfig_top").show(ctx, |ui| panels::classic_top(self, ui, &tokens));
+        egui::TopBottomPanel::top("menu_row").show(ctx, |ui| window::top_row(self, ui, &tokens));
+        let status = egui::TopBottomPanel::bottom("status_line").show(ctx, |ui| window::status_line(self, ui, &tokens));
+        inject::mark_area(ctx, "Window area: Status line", status.response.rect);
         let ind =
             egui::TopBottomPanel::bottom("indicator").show(ctx, |ui| attributes::attribute_panel(self, ui, &tokens));
         self.context_help
@@ -824,6 +834,11 @@ impl App {
                 .push((depths.response.rect, context_help::DEPTH_TOPIC));
             inject::mark_area(ctx, "Window area: Depth manager", depths.response.rect);
         }
+        // Between the mode panel and the side panel, right above the canvas,
+        // highlighted (user 2026-12-25: easy to see).
+        egui::TopBottomPanel::top("mouse_strip")
+            .frame(egui::Frame::side_top_panel(&ctx.style()).fill(tokens.strip_fill(ctx.style().visuals.panel_fill)))
+            .show(ctx, |ui| window::mouse_strip(self, ui, &tokens));
         let canvas = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| canvas::show(self, ui, &tokens));

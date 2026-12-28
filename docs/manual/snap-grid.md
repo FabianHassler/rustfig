@@ -9,9 +9,9 @@ Points you click are moved to a nearby position, so lines meet and shapes line u
 
 Pressing the middle button in the move modes (horiz/vert) constrains the move after snapping.
 
-## Object snaps (Snap menu)
+## Object snaps
 
-The Snap menu arms a snap for the next point you click:
+The **Snap** label in the status line says what the next point snaps to; click it to arm a snap for the next point you click (**None** disarms it):
 
 | Snap | Snaps to |
 |---|---|
@@ -24,4 +24,4 @@ The Snap menu arms a snap for the next point you click:
 | Intersection | where two objects cross |
 | Diameter | the opposite end of a circle's diameter |
 
-**Hold** keeps the chosen snap after each point until you pick **Release**. The Snap Mode box above the depth panel says which snap is armed; click it for the same list as the Snap menu.
+**Hold** keeps the chosen snap after each point until you pick **Release**; the Snap label shows HOLD meanwhile.
