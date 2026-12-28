@@ -50,7 +50,7 @@ RustFig starts like xfig: `rustfig [options] [file]`, and every option of xfig's
 - Units and page: `-metric` (or `-centimeters`), `-inches` (or `-imperial`), `-landscape`, `-portrait`, `-paper_size A4`, `-magnification 80`.
 - Start attributes: `-startfontsize`, `-startlinewidth`, `-startfillstyle`, `-startgridmode 0-3`, `-startposnmode 0-4`, `-startpsFont`, `-startlatexFont`, `-latexfonts`, `-specialtext`, `-hiddentext`, `-rigidtext`, the `-startarrow...` options.
 - View: `-zoom 1.5`, `-showpageborder`, `-userscale`, `-userunit`, `-geometry 1000x700+50+50` (window size and position).
-- Export: `-exportLanguage pdf`, `-export_margin` (the border before any is kept), `-correct_font_size`. The Export panel's values are kept per language in the `[rustfig.export.<language>]` tables of the settings file.
+- Export: `-exportLanguage pdf`, `-export_margin` (the margin in points before any is kept), `-correct_font_size`. The export settings are kept per language in the `[rustfig.export_settings.<language>]` tables of the settings file (RustFig 0.9's `[rustfig.export.<language>]` are read once and converted).
 - Libraries: `-library_dir FOLDER` (your library folder or a list file naming several folders, default `~/xfiglib`; [Libraries](libraries.md)), `-icon_view` / `-list_view`, `-library_icon_size N` (40 to 120).
 - Files: `-write_bak` / `-nowrite_bak` (keep the old file as `NAME.bak` when saving; on by default).
 - `-update file.fig ...` rewrites old files in the current Fig format (the original stays as `file.fig.bak`; when that exists already, as `file.fig.bak.1`, `.bak.2`, …; a file that cannot be read is left alone) and quits without opening a window.

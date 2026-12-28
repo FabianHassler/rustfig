@@ -150,16 +150,14 @@ fn panel_setting_is_kept_per_language_and_applies_on_save() {
     let e2 = reopen(&svg).unwrap();
     assert_eq!(fig_text(&e2), fig_text(&e));
 
-    let s = rustfig_engine::export_panel::PanelSettings {
-        embed: true,
-        ..Default::default()
-    };
-    rustfig_engine::export_panel::store(&mut e, "pdf", s);
-    assert!(rustfig_engine::export_panel::settings_for(&e, "pdf").embed);
-    assert!(!rustfig_engine::export_panel::settings_for(&e, "svg").embed);
-    let st = rustfig_engine::export_panel::settings_for(&e, "pdf");
-    assert_eq!(rustfig_engine::export_panel::params(&e, "pdf", &st)["embed"], true);
-    assert!(rustfig_engine::export_panel::params(&e, "tikz", &st)
-        .get("embed")
-        .is_none());
+    use rustfig_engine::export_panel::{named_for, store_named};
+    let mut on = named_for(&e, "pdf");
+    on.insert("embed_figure".into(), json!(true));
+    store_named(&mut e, "pdf", &on).unwrap();
+    assert_eq!(named_for(&e, "pdf")["embed_figure"], true);
+    assert_eq!(named_for(&e, "svg")["embed_figure"], false);
+    let st = named_for(&e, "pdf");
+    let p = rustfig_engine::export::settings::export_params(&e, "pdf", &st).unwrap();
+    assert_eq!(p["embed"], true);
+    assert!(named_for(&e, "tikz").get("embed_figure").is_none());
 }

@@ -17,9 +17,10 @@ fn harness(app: App) -> Harness<'static, App> {
     h
 }
 
-/// The Export panel stays open over File > Open and shows the opened
-/// figure's magnification; before, it kept 250 % and set it on that figure
-/// at the next export.
+/// The Export panel stays open over File > Open and does not carry the
+/// first figure's magnification over (before, it kept 250 % and set it on
+/// the opened figure at the next export; since V26 the panel keeps no
+/// magnification: its scale "figure" is each figure's own).
 #[test]
 fn the_export_panel_follows_an_opened_figure() {
     let dir = std::env::temp_dir().join(format!("rustfig-rv20-{}", std::process::id()));
@@ -34,12 +35,11 @@ fn the_export_panel_follows_an_opened_figure() {
     let mut h = harness(a);
     h.state_mut().run("app.export", json!({}));
     h.run_steps(3);
-    assert_eq!(h.state().dialogs.export.magnification, 250.0);
+    assert_eq!(h.state().dialogs.export.settings["scale"], "figure");
     h.state_mut().run("file.open", json!({"path": other.to_str().unwrap()}));
     h.run_steps(3);
     assert!(h.state().dialogs.export.open);
     assert_eq!(h.state().engine.doc().settings.magnification, 100.0);
-    assert_eq!(h.state().dialogs.export.magnification, 100.0);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

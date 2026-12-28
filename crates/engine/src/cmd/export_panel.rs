@@ -3,10 +3,10 @@
 
 use super::{always, has_objects, opt_bool, opt_str, string, CmdResult, Command};
 use crate::export::languages::language;
-use crate::export_panel::{figure_size, fit_page, merge, rows, settings_for, store, PanelSettings};
+use crate::export_panel::{figure_size, fit_page, named_for, store_named};
 use crate::{Engine, EngineError};
 use rustfig_model::Orientation;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 pub(super) fn commands() -> Vec<Command> {
     vec![
@@ -15,7 +15,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Export panel settings",
             menu: "",
             shortcut: "",
-            params: "{\"format\": language id, \"settings\"?: {border (points; pixels for bitmaps), background (color number, -1 none), grid_minor, grid_major (\"None\" or a spacing like \"1/4\"), preview (0 none, 1 ASCII, 2 color TIFF, 3 monochrome TIFF), pdf_page_mode, overlap, x_offset, y_offset, x_unit, y_unit (0 in, 1 cm, 2 fig units), transparent (color number, -2 none, -3 background), dpi, smoothing (1, 2, 4), quality}, \"reset\"?: bool}  — without settings returns the ones kept for the language; settings are merged into them and kept in the settings file across sessions (not in the drawing); reset: true goes back to xfig's defaults. Returns {format, settings, rows} where rows says which panel rows the language shows. file.export takes \"panel\": true (these settings) or \"panel\": {…} (these, merged into them) and turns them into fig2dev's options",
+            params: "{\"format\": language id, \"settings\"?: {name: value} (the language's export settings, see file.export_formats), \"reset\"?: bool}  — without settings returns the ones kept for the language; settings are laid over them and kept in the settings file across sessions (not in the drawing); reset: true goes back to the defaults. Returns {format, settings} (every setting the language takes). file.export takes \"panel\": true (these settings) or \"panel\": {…} (these, laid over them)",
             mutates: false,
             enabled: always,
             run: settings,
@@ -63,17 +63,22 @@ fn lang_id(p: &Value) -> Result<&'static str, EngineError> {
 fn settings(e: &mut Engine, p: &Value) -> CmdResult {
     let id = lang_id(p)?;
     if opt_bool(p, "reset")?.unwrap_or(false) {
-        store(e, id, PanelSettings::xfig());
+        store_named(e, id, &Map::new())?;
     }
-    if let Some(v) = super::param(p, "settings").filter(|v| !v.is_null()) {
-        let merged = merge(settings_for(e, id), v)?;
-        store(e, id, merged);
+    match super::param(p, "settings") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(m)) => {
+            let mut named = named_for(e, id);
+            named.extend(m.clone());
+            store_named(e, id, &named)?;
+        }
+        Some(_) => {
+            return Err(EngineError::bad_params(
+                "settings must be an object of named export settings",
+            ))
+        }
     }
-    Ok(json!({
-        "format": id,
-        "settings": serde_json::to_value(settings_for(e, id)).map_err(|err| EngineError::bad_params(err.to_string()))?,
-        "rows": serde_json::to_value(rows(id)).map_err(|err| EngineError::bad_params(err.to_string()))?,
-    }))
+    Ok(json!({ "format": id, "settings": named_for(e, id) }))
 }
 
 fn fit(e: &mut Engine, _: &Value) -> CmdResult {

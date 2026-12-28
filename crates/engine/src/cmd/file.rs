@@ -197,7 +197,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Export…",
             menu: "",
             shortcut: "",
-            params: "{\"path\": string, \"part\"?: bool (only the visible part while a compound is open), \"format\"?: language id (see file.export_formats; default from the file name), \"magnification\"?: percent, \"margin\"?: fig units, \"dpi\"?: number, \"background\"?: \"#rrggbb\", \"active_layers_only\"?: bool, \"whole_figure_bounds\"?: bool, \"crop\"?: bool (file.export_data: cover the drawing's content bounds, as View > Bounding box > Fit to drawing, for this export only), \"embed\"?: bool (PDF, SVG, PNG: store the figure's Fig text in the file, so File > Open reads it back; default false), \"typeset_latex\"?: bool (PDF, SVG and the bitmaps: special texts typeset by the installed TeX, as on the canvas; default false), \"options\"?: {key: value} fig2dev's options for the language, by key or letter (see file.export_formats), \"panel\"?: true | {…} the Export panel's settings kept for the language (export.settings) turned into options, \"settings\"?: {name: value} the named export settings of the language (see file.export_formats: page, margin, scale, background, resolution, …; what the request gives itself wins)}  — active_layers_only leaves out depths that are off; whole_figure_bounds then still sizes the page by the whole figure; pdftex writes PATH and PATH_t",
+            params: "{\"path\": string, \"part\"?: bool (only the visible part while a compound is open), \"format\"?: language id (see file.export_formats; default from the file name), \"magnification\"?: percent, \"margin\"?: fig units, \"dpi\"?: number, \"background\"?: \"#rrggbb\", \"active_layers_only\"?: bool, \"whole_figure_bounds\"?: bool, \"crop\"?: bool (file.export_data: cover the drawing's content bounds, as View > Bounding box > Fit to drawing, for this export only), \"embed\"?: bool (PDF, SVG, PNG: store the figure's Fig text in the file, so File > Open reads it back; default false), \"typeset_latex\"?: bool (PDF, SVG and the bitmaps: special texts typeset by the installed TeX, as on the canvas; default false), \"options\"?: {key: value} fig2dev's options for the language, by key or letter (see file.export_formats), \"panel\"?: true | {…} the export settings kept for the language (export.settings), or these laid over them, as settings, \"settings\"?: {name: value} the named export settings of the language (see file.export_formats: page, margin, scale, background, resolution, …; what the request gives itself wins)}  — active_layers_only leaves out depths that are off; whole_figure_bounds then still sizes the page by the whole figure; pdftex writes PATH and PATH_t",
             mutates: false,
             enabled: has_objects,
             run: export_file,
@@ -2334,12 +2334,11 @@ fn has_special_text(doc: &rustfig_model::Document) -> bool {
 /// `p` with the Export panel's settings for its language when it has
 /// `"panel"` ([`crate::export_panel::apply`]).
 fn with_panel(e: &Engine, p: &Value, path: Option<&str>) -> Result<Value, EngineError> {
-    let p = &with_settings(e, p, path)?;
     if super::param(p, "panel").is_none_or(|v| v.is_null() || *v == Value::Bool(false)) {
-        return Ok(p.clone());
+        return with_settings(e, p, path);
     }
     let lang = export_language(p, path)?;
-    crate::export_panel::apply(e, p, lang.id)
+    with_settings(e, &crate::export_panel::apply(e, p, lang.id)?, path)
 }
 
 /// `p` with its named export settings (V26, `"settings": {key: value}`,

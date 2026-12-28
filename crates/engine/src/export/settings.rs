@@ -151,7 +151,7 @@ pub const PAGE_CHOICES: &[&str] = &["figure", "paper"];
 pub const SETTINGS: &[Setting] = &[
     // Page and size.
     s("page", "Page", Kind::Text, Str("figure"), PAGED, Page,
-      "figure (as big as the figure) or a paper size such as A4 or Letter", &['P', 'z']),
+      "figure (as big as the figure), paper (the figure's paper size) or a paper size such as A4 or Letter", &['P', 'z']),
     s("orientation", "Orientation", Choice(&["auto", "portrait", "landscape"]), Str("auto"), PDF, Page,
       "on a paper page: auto follows the figure's setting", &['l', 'p']),
     s("placement", "Placement", Choice(&["figure", "center", "left"]), Str("figure"), PDF, Page,
@@ -164,8 +164,8 @@ pub const SETTINGS: &[Setting] = &[
       "on a paper page: as the figure says, one page, or tiles over several pages", &['M', 'o']),
     s("overlap", "Overlap tiles", Flag, Bool(true), PDF, Page,
       "tiled pages overlap", &['O']),
-    s("scale", "Scale", Scale, Str("100%"), ALL, Page,
-      "a percentage, or a target width or height such as 12cm w or 8cm h", &['m', 'Z']),
+    s("scale", "Scale", Scale, Str("figure"), ALL, Page,
+      "figure (the figure's magnification), a percentage, or a target width or height such as 12cm w or 8cm h", &['m', 'Z']),
     s("margin", "Margin", Length, Str("0"), MARGIN, Page,
       "blank margin around the figure: 0, 5mm, 0.1in, 4pt, 8px", &['b']),
     s("area", "Area", Choice(&["whole", "visible"]), Str("whole"), ALL, Page,
@@ -286,6 +286,40 @@ pub fn kind_json(k: Kind) -> Value {
     }
 }
 
+/// The manual's table of the settings (`docs/manual/export.md`, between
+/// its `settings-table` markers), in table order.
+pub fn manual_table() -> String {
+    let mut out = String::from("| Setting | Flag | Values | Formats | What it does |\n|---|---|---|---|---|\n");
+    for s in SETTINGS {
+        let values = match s.kind {
+            Kind::Flag => "on, off".to_string(),
+            Kind::Choice(c) => c.iter().map(|n| n.replace('_', " ")).collect::<Vec<_>>().join(", "),
+            Kind::Number(lo, hi) => format!("{lo} to {hi}"),
+            Kind::Length => "a length".into(),
+            Kind::LengthPair => "two lengths x,y".into(),
+            Kind::Color => "a color or none".into(),
+            Kind::Text => "text".into(),
+            Kind::Scale => "figure, a percentage, a width or height".into(),
+            Kind::Depths => "+list or -list".into(),
+        };
+        let default = match s.default {
+            Def::Bool(b) => if b { "on" } else { "off" }.to_string(),
+            Def::Num(n) => format!("{n}"),
+            Def::Str("") => "empty".into(),
+            Def::Str(t) => t.replace('_', " "),
+        };
+        out.push_str(&format!(
+            "| {} ({}) | `--{}` | {values}; default {default} | {} | {} |\n",
+            s.label,
+            s.group.name(),
+            s.key.replace('_', "-"),
+            s.formats.join(", "),
+            s.help.replace('|', "\\|"),
+        ));
+    }
+    out
+}
+
 /// A length in inches; `px` is a pixel at `dpi`, a bare number points.
 pub fn parse_length(text: &str, dpi: f64) -> Result<f64, String> {
     let t = text.trim();
@@ -322,7 +356,7 @@ fn text_of(v: &Value) -> Option<String> {
 }
 
 /// Check `v` against the setting's kind; the value normalized.
-fn check(set: &Setting, v: &Value) -> Result<Value, String> {
+pub fn check(set: &Setting, v: &Value) -> Result<Value, String> {
     let key = set.key;
     let text = || text_of(v).ok_or_else(|| format!("{key} takes text"));
     match set.kind {
@@ -423,6 +457,7 @@ pub fn export_params(e: &Engine, lang: &str, values: &Map<String, Value>) -> Res
     // Page.
     let paper = match get("page").as_ref().map(str_of) {
         None | Some("") | Some("figure") => None,
+        Some("paper") => Some(settings.paper),
         Some(name) => Some(
             rustfig_model::PaperSize::from_name(name.trim())
                 .ok_or_else(|| format!("page is figure or a paper size such as A4 or Letter (got {name:?})"))?,
@@ -496,7 +531,11 @@ pub fn export_params(e: &Engine, lang: &str, values: &Map<String, Value>) -> Res
 
     // Scale: a percentage, or -Z for a width or height.
     let mut mag_frac = 1.0;
-    if let Some(t) = get("scale").as_ref().map(str_of) {
+    if let Some(t) = get("scale")
+        .as_ref()
+        .map(str_of)
+        .filter(|t| !t.trim().eq_ignore_ascii_case("figure"))
+    {
         let t = t.trim().to_ascii_lowercase();
         let compact: String = t.chars().filter(|c| !c.is_whitespace()).collect();
         let dim = compact.chars().last().filter(|c| matches!(c, 'w' | 'h'));
@@ -515,7 +554,7 @@ pub fn export_params(e: &Engine, lang: &str, values: &Map<String, Value>) -> Res
                 .ok()
                 .filter(|p: &f64| p.is_finite() && *p > 0.0 && *p <= 100_000.0)
                 .ok_or_else(|| format!("scale is a percentage, or a width or height such as 12cm w (got {t:?})"))?;
-            if scale_pct.is_none() && (pct - 100.0).abs() > 1e-9 {
+            if scale_pct.is_none() {
                 scale_pct = Some(pct);
             }
         }
@@ -757,6 +796,28 @@ mod tests {
             assert_eq!(got, expected, "{lang}");
             assert_eq!(p.get("dpi").is_some(), BITMAPS.contains(&lang), "{lang}");
         }
+    }
+
+    /// The manual's table is the one this table makes.
+    #[test]
+    fn the_manual_lists_every_setting() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/export.md");
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let start = "<!-- settings-table: generated from crates/engine/src/export/settings.rs -->\n";
+        let i = text.find(start).map(|i| i + start.len()).unwrap_or(0);
+        let j = text.find("<!-- /settings-table -->").unwrap_or(0);
+        let table = manual_table();
+        // `RUSTFIG_WRITE_MANUAL=1` writes the table into the manual.
+        if std::env::var_os("RUSTFIG_WRITE_MANUAL").is_some() && i > 0 && j >= i {
+            let new = format!("{}{table}{}", text.get(..i).unwrap_or(""), text.get(j..).unwrap_or(""));
+            std::fs::write(&path, new).unwrap_or_default();
+            return;
+        }
+        assert_eq!(
+            text.get(i..j).unwrap_or(""),
+            table,
+            "docs/manual/export.md: replace the table between the markers with export::settings::manual_table()"
+        );
     }
 
     #[test]

@@ -4804,7 +4804,10 @@ fn export_language_and_options_survive_a_restart() {
     }
     let a = app_with_settings(&path);
     assert_eq!(a.dialogs.export.format, "svg");
-    assert!(rustfig_engine::export_panel::settings_for(&a.engine, "svg").embed);
+    assert_eq!(
+        rustfig_engine::export_panel::named_for(&a.engine, "svg")["embed_figure"],
+        true
+    );
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 

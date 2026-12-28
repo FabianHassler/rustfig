@@ -9,7 +9,8 @@ use crate::panels::{color_combo, font_combo, limit_fill};
 use crate::web_io::{WebInbox, WebPick};
 use crate::{menus, App};
 use rustfig_engine::export::languages::{language, LANGUAGES};
-use rustfig_engine::export_panel::{figure_size, PanelSettings};
+use rustfig_engine::export::settings::{settings_for, Group, Kind, Setting};
+use rustfig_engine::export_panel::figure_size;
 use rustfig_engine::Engine;
 use rustfig_model::{CapStyle, JoinStyle, Justify, LineKind, ObjectId, ObjectKind, PaperSize, PolyKind, SplineKind};
 use serde_json::{json, Value};
@@ -259,13 +260,13 @@ impl std::fmt::Debug for ExportPreview {
 pub struct ExportState {
     pub open: bool,
     pub format: &'static str,
-    /// The figure's magnification shown in the panel (percent); stored in
-    /// the .fig file when the figure is exported.
-    pub magnification: f64,
-    /// The panel's values for the language `loaded`, kept in the settings
-    /// file per language; `stored` is what the file has.
-    pub settings: PanelSettings,
-    pub stored: PanelSettings,
+    /// V26: the named export settings of the language `loaded`
+    /// (`rustfig_engine::export::settings`), kept in the settings file per
+    /// language; `stored` is what the file has.
+    pub settings: serde_json::Map<String, Value>,
+    pub stored: serde_json::Map<String, Value>,
+    /// Text typed into a field that does not read as its setting yet, by key.
+    pub typing: std::collections::BTreeMap<&'static str, String>,
     pub loaded: &'static str,
     /// Keep this export up to date on every save (plan E15).
     pub export_on_save: bool,
@@ -275,10 +276,6 @@ pub struct ExportState {
     /// The box was unchecked while export on save was on: turn it off now
     /// (without exporting), after the window is drawn.
     pub export_on_save_off: bool,
-    /// Leave out depths that are off (xfig's "active layers only").
-    pub active_layers_only: bool,
-    /// With active layers only: size the page by the whole figure.
-    pub whole_figure_bounds: bool,
     pub preview: ExportPreview,
 }
 
@@ -287,15 +284,13 @@ impl Default for ExportState {
         ExportState {
             open: false,
             format: "pdf",
-            magnification: 100.0,
-            settings: PanelSettings::default(),
-            stored: PanelSettings::default(),
+            settings: serde_json::Map::new(),
+            stored: serde_json::Map::new(),
+            typing: std::collections::BTreeMap::new(),
             loaded: "",
             export_on_save: false,
             export_on_save_synced: false,
             export_on_save_off: false,
-            active_layers_only: false,
-            whole_figure_bounds: false,
             preview: ExportPreview::default(),
         }
     }
@@ -3759,10 +3754,7 @@ pub(crate) const GRID_MM: [&str; 8] = ["None", "1", "2", "5", "10", "20", "50", 
 #[derive(Default)]
 struct ExportActions {
     go: bool,
-    fit: bool,
     reset: bool,
-    page: Vec<(&'static str, &'static str)>,
-    paper: Option<PaperSize>,
 }
 
 /// The export dialog's languages: the common modern ones first, the LaTeX
@@ -3812,9 +3804,6 @@ pub(crate) fn text_combo(ui: &mut egui::Ui, id: &str, current: &str, choices: &[
     chosen
 }
 
-/// xfig's offset units (`offset_unit_conv`): inches, cm, fig units.
-const OFFSET_UNITS: [&str; 3] = ["in", "cm", "fig"];
-
 fn export_dialog(app: &mut App, ctx: &egui::Context) {
     if !app.dialogs.export.open {
         app.dialogs.export.export_on_save_synced = false;
@@ -3822,35 +3811,26 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
     }
     if !app.dialogs.export.export_on_save_synced {
         app.dialogs.export.export_on_save = app.engine.doc().export_on_save.is_some();
-        app.dialogs.export.magnification = app.engine.doc().settings.magnification;
         app.dialogs.export.loaded = "";
         app.dialogs.export.export_on_save_synced = true;
     }
     // The language's values, as kept in the settings file.
     if app.dialogs.export.loaded != app.dialogs.export.format {
         let format = app.dialogs.export.format;
-        let s = rustfig_engine::export_panel::settings_for(&app.engine, format);
+        let s = rustfig_engine::export_panel::named_for(&app.engine, format);
         let st = &mut app.dialogs.export;
         st.settings = s.clone();
         st.stored = s;
+        st.typing.clear();
         st.loaded = format;
     }
     let mut open = true;
     let mut act = ExportActions::default();
     let some_hidden = !app.engine.hidden_depths.is_empty();
-    let doc = app.engine.doc().settings.clone();
-    let (units, paper, landscape, center, multiple) = (
-        doc.units,
-        doc.paper,
-        doc.orientation == rustfig_model::Orientation::Landscape,
-        doc.center,
-        doc.multiple_pages,
-    );
-    let (bw, bh, unit) = {
-        let st = &app.dialogs.export;
-        figure_size(&app.engine.doc_bounds(), units, st.magnification)
-    };
-    let rows = rustfig_engine::export_panel::rows(app.dialogs.export.format);
+    let tex = app.engine.latex.program().is_some();
+    let units = app.engine.doc().settings.units;
+    let magnification = export_scale_percent(&app.dialogs.export.settings, app.engine.doc().settings.magnification);
+    let (bw, bh, unit) = figure_size(&app.engine.doc_bounds(), units, magnification);
     let st = &mut app.dialogs.export;
     let doc = app.engine.doc();
     egui::Window::new("Export")
@@ -3893,249 +3873,25 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                             .response
                             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, current));
                         ui.end_row();
-                        ui.label("Magnification");
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::DragValue::new(&mut st.magnification)
-                                    .range(1.0..=10000.0)
-                                    .suffix(" %"),
-                            );
-                            if ui.button("Fit to Page").clicked() {
-                                act.fit = true;
-                            }
-                        });
-                        ui.end_row();
                         ui.label("Figure size");
                         ui.label(format!("{bw:.1}{unit} x {bh:.1}{unit}"));
                         ui.end_row();
-                        // The rows xfig shows for the language (manage_optional).
-                        if rows.quality {
-                            ui.label("Image quality");
-                            ui.add(
-                                egui::DragValue::new(&mut st.settings.quality)
-                                    .range(1..=100)
-                                    .suffix(" %"),
-                            );
-                            ui.end_row();
-                        }
-                        if rows.border {
-                            ui.label(if rows.border_pixels {
-                                "Border (pixels)"
-                            } else {
-                                "Border (points)"
-                            });
-                            ui.add(egui::DragValue::new(&mut st.settings.border).range(0.0..=10000.0));
-                            ui.end_row();
-                        }
-                        if rows.background {
-                            ui.label("Background");
-                            if let Some(c) = crate::panels::color_menu(
-                                ui,
-                                "export_background",
-                                doc,
-                                st.settings.background.as_deref().unwrap_or("none"),
-                                &[("none", "Default")],
-                            ) {
-                                st.settings.background = (c != "none").then_some(c);
+                        // V26: the language's settings from the one table, by group.
+                        let ctx = RowCtx {
+                            doc,
+                            some_hidden,
+                            tex,
+                            format: st.format,
+                        };
+                        let mut group = None;
+                        for s in settings_for(st.format).filter(|s| s.group != Group::More) {
+                            if group != Some(s.group) {
+                                group = Some(s.group);
+                                ui.label(egui::RichText::new(s.group.name()).small().weak());
+                                ui.end_row();
                             }
-                            ui.end_row();
+                            setting_row(ui, s, &mut st.settings, &mut st.typing, &ctx);
                         }
-                        if rows.grid {
-                            ui.label("Grid");
-                            ui.horizontal(|ui| {
-                                let choices: &[&str] = if units == rustfig_model::Units::Metric {
-                                    &GRID_MM
-                                } else {
-                                    &GRID_INCH
-                                };
-                                ui.label("Minor");
-                                if let Some(c) = text_combo(ui, "export_grid_minor", &st.settings.grid_minor, choices) {
-                                    st.settings.grid_minor = c;
-                                }
-                                ui.label("Major");
-                                if let Some(c) = text_combo(ui, "export_grid_major", &st.settings.grid_major, choices) {
-                                    st.settings.grid_major = c;
-                                }
-                                ui.label(if units == rustfig_model::Units::Metric {
-                                    "mm"
-                                } else {
-                                    "in"
-                                });
-                            });
-                            ui.end_row();
-                        }
-                        if rows.embed {
-                            ui.label("Editable");
-                            ui.checkbox(&mut st.settings.embed, "Embed the figure").on_hover_text(
-                                "Store the figure (.fig text, with hidden depths and comments) inside the file, \
-                                 so File > Open can edit it again",
-                            );
-                            ui.end_row();
-                        }
-                        if rows.typeset_latex {
-                            ui.label("LaTeX text");
-                            let tex = app.engine.latex.program().is_some();
-                            ui.add_enabled(
-                                tex,
-                                egui::Checkbox::new(&mut st.settings.typeset_latex, "Typeset with TeX"),
-                            )
-                            .on_hover_text(if tex {
-                                "Texts with the TeX flag are typeset by pdflatex (as on the canvas) and drawn as vectors"
-                            } else {
-                                "No TeX found (pdflatex or lualatex): LaTeX texts are written as text"
-                            });
-                            ui.end_row();
-                        }
-                        if rows.pdf_page_mode {
-                            ui.label("PDF");
-                            ui.checkbox(
-                                &mut st.settings.pdf_page_mode,
-                                "Page mode (the paper size, not the figure's)",
-                            );
-                            ui.end_row();
-                        }
-                        if rows.page {
-                            let page_on = st.format != "pdf" || st.settings.pdf_page_mode;
-                            ui.label("Paper size");
-                            ui.add_enabled_ui(page_on, |ui| {
-                                let combo = egui::ComboBox::from_id_salt("export_paper")
-                                    // All of xfig's 29 sizes at once, as its paper menu.
-                                    .height(crate::theme::PAPER_LIST_HEIGHT)
-                                    .selected_text(paper.name())
-                                    .show_ui(ui, |ui| {
-                                        for p in PaperSize::all() {
-                                            if ui.selectable_label(p == paper, p.name()).clicked() {
-                                                act.paper = Some(p);
-                                            }
-                                        }
-                                    });
-                                combo.response.widget_info(|| {
-                                    egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, paper.name())
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Orientation");
-                            ui.add_enabled_ui(page_on, |ui| {
-                                ui.horizontal(|ui| {
-                                    if ui.radio(landscape, "Landscape").clicked() {
-                                        act.page.push(("orientation", "landscape"));
-                                    }
-                                    if ui.radio(!landscape, "Portrait").clicked() {
-                                        act.page.push(("orientation", "portrait"));
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Justification");
-                            ui.add_enabled_ui(page_on, |ui| {
-                                ui.horizontal(|ui| {
-                                    if ui.radio(center, "Center").clicked() {
-                                        act.page.push(("justify", "center"));
-                                    }
-                                    if ui.radio(!center, "Flush left").clicked() {
-                                        act.page.push(("justify", "flush_left"));
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                        }
-                        if rows.multiple {
-                            let page_on = st.format != "pdf" || st.settings.pdf_page_mode;
-                            ui.label("Pages");
-                            ui.add_enabled_ui(page_on, |ui| {
-                                ui.horizontal(|ui| {
-                                    if ui.radio(!multiple, "Single").clicked() {
-                                        act.page.push(("pages", "single"));
-                                    }
-                                    if ui.radio(multiple, "Multiple").clicked() {
-                                        act.page.push(("pages", "multiple"));
-                                    }
-                                    ui.add_enabled(multiple, egui::Checkbox::new(&mut st.settings.overlap, "Overlap"));
-                                });
-                            });
-                            ui.end_row();
-                            ui.label("Offset");
-                            ui.add_enabled_ui(page_on, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label("X");
-                                    ui.add(egui::DragValue::new(&mut st.settings.x_offset).speed(0.05));
-                                    let cur = OFFSET_UNITS
-                                        .get(usize::from(st.settings.x_unit))
-                                        .copied()
-                                        .unwrap_or("in");
-                                    if let Some(c) = text_combo(ui, "export_x_unit", cur, &OFFSET_UNITS) {
-                                        st.settings.x_unit =
-                                            OFFSET_UNITS.iter().position(|n| *n == c).map_or(0, |i| i as u8);
-                                    }
-                                    ui.label("Y");
-                                    ui.add(egui::DragValue::new(&mut st.settings.y_offset).speed(0.05));
-                                    let cur = OFFSET_UNITS
-                                        .get(usize::from(st.settings.y_unit))
-                                        .copied()
-                                        .unwrap_or("in");
-                                    if let Some(c) = text_combo(ui, "export_y_unit", cur, &OFFSET_UNITS) {
-                                        st.settings.y_unit =
-                                            OFFSET_UNITS.iter().position(|n| *n == c).map_or(0, |i| i as u8);
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                        }
-                        if rows.asy {
-                            // fig2dev's `-S`: how splines are written.
-                            ui.label("Splines");
-                            let cur = st.settings.asy_splines.clone();
-                            if let Some(c) = text_combo(ui, "export_asy_splines", &cur, &rustfig_engine::export_panel::ASY_SPLINES) {
-                                st.settings.asy_splines = c;
-                            }
-                            ui.end_row();
-                        }
-                        if rows.bitmap {
-                            ui.label("Resolution");
-                            ui.add(
-                                egui::DragValue::new(&mut st.settings.dpi)
-                                    .range(10.0..=2400.0)
-                                    .suffix(" dpi"),
-                            );
-                            ui.end_row();
-                            // xfig's smoothing menu (fig2dev's -S).
-                            let choices: [(Option<u32>, &str); 3] = [
-                                (Some(1), "No smoothing"),
-                                (Some(2), "Some smoothing"),
-                                (Some(4), "More smoothing"),
-                            ];
-                            let current = choices
-                                .iter()
-                                .find(|(v, _)| *v == st.settings.smoothing)
-                                .map_or("No smoothing", |(_, t)| *t);
-                            ui.label("Smoothing");
-                            let combo = egui::ComboBox::from_id_salt("export_smoothing")
-                                .selected_text(current)
-                                .show_ui(ui, |ui| {
-                                    for (v, t) in choices {
-                                        ui.selectable_value(&mut st.settings.smoothing, v, t);
-                                    }
-                                });
-                            combo
-                                .response
-                                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, current));
-                            ui.end_row();
-                        }
-                        rl(ui, "Depths");
-                        ui.vertical(|ui| {
-                            ui.add_enabled_ui(some_hidden, |ui| {
-                                ui.checkbox(&mut st.active_layers_only, "active layers only")
-                                    .on_disabled_hover_text("Every depth is on");
-                                ui.add_enabled_ui(st.active_layers_only, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.label("bounds:");
-                                        ui.radio_value(&mut st.whole_figure_bounds, true, "whole figure");
-                                        ui.radio_value(&mut st.whole_figure_bounds, false, "active layers");
-                                    });
-                                });
-                            });
-                        });
-                        ui.end_row();
                         ui.label("On save");
                         ui.vertical(|ui| {
                             let r = ui
@@ -4158,6 +3914,26 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                         });
                         ui.end_row();
                     });
+                if settings_for(st.format).any(|s| s.group == Group::More) {
+                    egui::CollapsingHeader::new("More")
+                        .id_salt(("export_more", st.format))
+                        .show(ui, |ui| {
+                            egui::Grid::new("export_more_grid")
+                                .num_columns(2)
+                                .spacing([8.0, 6.0])
+                                .show(ui, |ui| {
+                                    let ctx = RowCtx {
+                                        doc,
+                                        some_hidden,
+                                        tex,
+                                        format: st.format,
+                                    };
+                                    for s in settings_for(st.format).filter(|s| s.group == Group::More) {
+                                        setting_row(ui, s, &mut st.settings, &mut st.typing, &ctx);
+                                    }
+                                });
+                        });
+                }
                 ui.separator();
                 // The result, made again when an option changes (W10-10).
                 ui.label("Preview");
@@ -4181,8 +3957,8 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
                         act.go = true;
                     }
                     if ui
-                        .button("Reset to xfig defaults")
-                        .on_hover_text("Put this language's options back to xfig's own values")
+                        .button("Reset to defaults")
+                        .on_hover_text("Put this language's settings back to RustFig's defaults")
                         .clicked()
                     {
                         act.reset = true;
@@ -4205,27 +3981,208 @@ fn export_dialog(app: &mut App, ctx: &egui::Context) {
     export_apply(app, ctx, act, open);
 }
 
-/// Do what the panel asked for, keep its values, and refresh the preview.
-fn export_apply(app: &mut App, ctx: &egui::Context, act: ExportActions, open: bool) {
-    if let Some(p) = act.paper {
-        app.run("doc.set_paper", json!({ "paper": p.name() }));
-    }
-    for (k, v) in act.page {
-        app.run("doc.set_page", json!({ k: v }));
-    }
-    if act.fit {
-        if let Some(r) = app.run("export.fit_page", json!({})) {
-            if let Some(m) = r["magnification"].as_f64() {
-                app.dialogs.export.magnification = m;
-            }
+/// What a settings row needs besides its value.
+struct RowCtx<'a> {
+    doc: &'a rustfig_model::Document,
+    some_hidden: bool,
+    tex: bool,
+    format: &'static str,
+}
+
+/// A choice as the panel shows it (`as_written`: "as written").
+fn choice_text(c: &str) -> String {
+    c.replace('_', " ")
+}
+
+/// One setting's row: its label and the widget its kind gives (V26). A
+/// text that does not read as the setting stays in `typing`, shown red,
+/// until it does.
+fn setting_row(
+    ui: &mut egui::Ui,
+    s: &'static Setting,
+    values: &mut serde_json::Map<String, Value>,
+    typing: &mut std::collections::BTreeMap<&'static str, String>,
+    ctx: &RowCtx<'_>,
+) {
+    let cur = values.get(s.key).cloned().unwrap_or_else(|| s.default.to_json());
+    let text = match &cur {
+        Value::String(t) => t.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        _ => String::new(),
+    };
+    let mut chosen: Option<Value> = None;
+    let mut set = |v: Value| chosen = Some(v);
+    // Rows that only matter in some cases are grayed otherwise.
+    let paper_page = values
+        .get("page")
+        .and_then(Value::as_str)
+        .is_some_and(|p| p != "figure");
+    let enabled = match s.key {
+        "orientation" | "placement" | "offset" | "fit" | "pages" => paper_page,
+        "overlap" => paper_page && values.get("pages").and_then(Value::as_str) == Some("tile"),
+        "area" => ctx.some_hidden,
+        "bounds" => ctx.some_hidden && values.get("area").and_then(Value::as_str) == Some("visible"),
+        "latex_text" => ctx.tex,
+        _ => true,
+    };
+    let disabled_why = match s.key {
+        "area" | "bounds" => "Every depth is on",
+        "latex_text" => "No TeX found (pdflatex or lualatex): LaTeX texts are written as text",
+        _ => "Only on a paper page",
+    };
+    match s.kind {
+        Kind::Flag => {
+            ui.label("");
+        }
+        _ => {
+            ui.label(s.label);
         }
     }
+    ui.add_enabled_ui(enabled, |ui| {
+        let r = match s.kind {
+            Kind::Flag => {
+                let mut b = cur.as_bool().unwrap_or(false);
+                let r = ui.checkbox(&mut b, s.label);
+                if r.changed() {
+                    set(json!(b));
+                }
+                r
+            }
+            Kind::Choice(names) => {
+                let shown = choice_text(&text);
+                let combo = egui::ComboBox::from_id_salt(("export_setting", s.key))
+                    .selected_text(&shown)
+                    .show_ui(ui, |ui| {
+                        for n in names {
+                            if ui.selectable_label(*n == text, choice_text(n)).clicked() {
+                                set(json!(n));
+                            }
+                        }
+                    });
+                combo
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, s.label));
+                combo.response
+            }
+            Kind::Number(lo, hi) => {
+                let mut n = cur.as_f64().unwrap_or(lo);
+                let low = lo.min(n);
+                let r = ui.add(egui::DragValue::new(&mut n).range(low..=hi));
+                if r.changed() {
+                    set(json!(n));
+                }
+                r
+            }
+            Kind::Color => {
+                if let Some(c) =
+                    crate::panels::color_menu(ui, &format!("export_{}", s.key), ctx.doc, &text, &[("none", "None")])
+                {
+                    set(json!(c));
+                }
+                ui.label("")
+            }
+            Kind::Text if s.key == "page" => {
+                let fig_paper = ctx.doc.settings.paper.name();
+                let label = |v: &str| match v {
+                    "figure" => "Figure size".to_string(),
+                    "paper" => format!("The figure's paper ({fig_paper})"),
+                    other => other.to_string(),
+                };
+                let combo = egui::ComboBox::from_id_salt(("export_setting", s.key))
+                    .selected_text(label(&text))
+                    // All of xfig's 29 sizes at once, as its paper menu.
+                    .height(crate::theme::PAPER_LIST_HEIGHT)
+                    .show_ui(ui, |ui| {
+                        for v in ["figure", "paper"] {
+                            if ui.selectable_label(text == v, label(v)).clicked() {
+                                set(json!(v));
+                            }
+                        }
+                        for p in PaperSize::all() {
+                            if ui
+                                .selectable_label(text.eq_ignore_ascii_case(p.name()), p.name())
+                                .clicked()
+                            {
+                                set(json!(p.name()));
+                            }
+                        }
+                    });
+                combo
+                    .response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, s.label));
+                combo.response
+            }
+            _ => {
+                let buf = typing.entry(s.key).or_insert_with(|| text.clone());
+                let bad = buf.as_str() != text;
+                let mut edit = egui::TextEdit::singleline(buf).desired_width(160.0);
+                if bad {
+                    edit = edit.text_color(ui.visuals().error_fg_color);
+                }
+                let r = ui.add(edit);
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, s.label));
+                if r.changed() {
+                    let typed = buf.clone();
+                    let mut trial = values.clone();
+                    trial.insert(s.key.to_string(), json!(typed.trim()));
+                    let ok = rustfig_engine::export::settings::check(s, &json!(typed.trim())).is_ok()
+                        && match s.key {
+                            // Checked against the page names and depth lists too.
+                            "page" | "depths" | "scale" | "arrowheads" => {
+                                rustfig_engine::export::settings::export_params(
+                                    &rustfig_engine::Engine::new(),
+                                    ctx.format,
+                                    &trial,
+                                )
+                                .is_ok()
+                            }
+                            _ => true,
+                        };
+                    if ok {
+                        set(json!(typed.trim()));
+                        typing.insert(s.key, typed.trim().to_string());
+                    }
+                }
+                if !r.has_focus() && bad && !r.changed() {
+                    // Leaving a field that does not read: back to the value.
+                    if r.lost_focus() {
+                        typing.insert(s.key, text.clone());
+                    }
+                }
+                r
+            }
+        };
+        r.on_hover_text(s.help).on_disabled_hover_text(disabled_why);
+    });
+    if let Some(v) = chosen {
+        values.insert(s.key.to_string(), v);
+    }
+    ui.end_row();
+}
+
+/// The magnification (percent) the panel's `scale` gives, for the figure
+/// size it shows: the figure's own for "figure" or a width or height.
+fn export_scale_percent(settings: &serde_json::Map<String, Value>, figure: f64) -> f64 {
+    settings
+        .get("scale")
+        .and_then(Value::as_str)
+        .and_then(|t| t.trim().strip_suffix('%').or(Some(t.trim())))
+        .and_then(|t| t.trim().parse::<f64>().ok())
+        .filter(|p| p.is_finite() && *p > 0.0)
+        .unwrap_or(figure)
+}
+
+/// Do what the panel asked for, keep its values, and refresh the preview.
+fn export_apply(app: &mut App, ctx: &egui::Context, act: ExportActions, open: bool) {
     let format = app.dialogs.export.format;
     if act.reset {
         app.run("export.settings", json!({ "format": format, "reset": true }));
-        let s = rustfig_engine::export_panel::settings_for(&app.engine, format);
-        app.dialogs.export.settings = s.clone();
-        app.dialogs.export.stored = s;
+        let s = rustfig_engine::export_panel::named_for(&app.engine, format);
+        let st = &mut app.dialogs.export;
+        st.settings = s.clone();
+        st.stored = s;
+        st.typing.clear();
     }
     if std::mem::take(&mut app.dialogs.export.export_on_save_off) {
         app.run("file.export_on_save", json!({ "off": true }));
@@ -4233,10 +4190,9 @@ fn export_apply(app: &mut App, ctx: &egui::Context, act: ExportActions, open: bo
     }
     // Kept across sessions as soon as it changes.
     if app.dialogs.export.settings != app.dialogs.export.stored && app.dialogs.export.loaded == format {
-        if let Ok(v) = serde_json::to_value(&app.dialogs.export.settings) {
-            app.run("export.settings", json!({ "format": format, "settings": v }));
-        }
-        let s = rustfig_engine::export_panel::settings_for(&app.engine, format);
+        let v = Value::Object(app.dialogs.export.settings.clone());
+        app.run("export.settings", json!({ "format": format, "settings": v }));
+        let s = rustfig_engine::export_panel::named_for(&app.engine, format);
         app.dialogs.export.settings = s.clone();
         app.dialogs.export.stored = s;
     }
@@ -4261,11 +4217,7 @@ fn export_apply(app: &mut App, ctx: &egui::Context, act: ExportActions, open: bo
             app.file_dialogs.save_file(DirKind::Export, &default_name, ext, &[ext])
         };
         if let Some(path) = target {
-            // The magnification is the figure's own setting (in the .fig file).
-            if (st.magnification - app.engine.doc().settings.magnification).abs() > 1e-9 {
-                app.run("doc.set_magnification", json!({ "magnification": st.magnification }));
-            }
-            let p = export_params(app, &st, &path);
+            let p = export_params(&st, &path);
             if web {
                 // The browser: the files are downloads (C2).
                 if crate::web_io::export(app, &p, &path) {
@@ -4290,22 +4242,14 @@ fn export_apply(app: &mut App, ctx: &egui::Context, act: ExportActions, open: bo
     }
 }
 
-/// `file.export` parameters for the export panel's settings: the figure's
-/// own page settings go with it; the rest are fig2dev's options (W10-4).
-fn export_params(app: &App, st: &ExportState, path: &str) -> serde_json::Value {
-    rustfig_engine::export_panel::request(
-        &app.engine,
-        st.format,
-        &st.settings,
-        path,
-        st.magnification,
-        st.active_layers_only,
-        st.whole_figure_bounds,
-    )
+/// `file.export` parameters for the export panel: the path, the language
+/// and its named settings (V26). `rustfig-cli convert` sends the same.
+fn export_params(st: &ExportState, path: &str) -> serde_json::Value {
+    rustfig_engine::export_panel::named_request(st.format, &st.settings, path)
 }
 
-/// A small picture of the export (the PPM bitmap export at a low
-/// resolution), made again only when the figure or an option changes.
+/// A small picture of the export (the PNG export at a low resolution),
+/// made again only when the figure or a setting changes.
 fn export_preview(app: &mut App, ctx: &egui::Context) {
     // Not for huge figures: it would stall the panel.
     if app.engine.doc().leaf_count() > 20_000 {
@@ -4324,14 +4268,7 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
         // Read in place: the panel's state is cloned only when a new
         // picture is made, not every frame.
         let st = &app.dialogs.export;
-        format!(
-            "{}|{}|{}|{}|{:?}",
-            app.engine.revision(),
-            st.format,
-            st.magnification,
-            st.active_layers_only && st.whole_figure_bounds,
-            st.settings
-        )
+        format!("{}|{}|{:?}", app.engine.revision(), st.format, st.settings)
     };
     let pv = &mut app.dialogs.export.preview;
     if pv.key == key {
@@ -4344,23 +4281,23 @@ fn export_preview(app: &mut App, ctx: &egui::Context) {
     pv.key = key;
     let st = app.dialogs.export.clone();
     let units = app.engine.doc().settings.units;
-    let (w, h, unit) = figure_size(&app.engine.doc_bounds(), units, st.magnification);
+    let magnification = export_scale_percent(&st.settings, app.engine.doc().settings.magnification);
+    let (w, h, unit) = figure_size(&app.engine.doc_bounds(), units, magnification);
     let inches = w.max(h) / if unit == "cm" { 2.54 } else { 1.0 };
     let dpi = if inches > 0.0 {
         (240.0 / inches).clamp(5.0, 300.0)
     } else {
         50.0
     };
-    let mut p = json!({
-        "format": "png",
-        "magnification": st.magnification,
-        "active_layers_only": st.active_layers_only && !app.engine.hidden_depths.is_empty(),
-        "whole_figure_bounds": st.whole_figure_bounds,
-    });
-    for (k, v) in rustfig_engine::export_panel::params(&app.engine, "png", &st.settings) {
-        p[k] = v;
-    }
-    p["dpi"] = json!(dpi);
+    // The language's settings that a PNG takes, at the preview's resolution.
+    let mut named: serde_json::Map<String, Value> = st
+        .settings
+        .iter()
+        .filter(|(k, _)| rustfig_engine::export::settings::setting(k).is_some_and(|s| s.applies_to("png")))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    named.insert("resolution".into(), json!(dpi.max(10.0)));
+    let p = json!({ "format": "png", "settings": named });
     let result = app
         .engine
         .execute("file.export_data", &p)
@@ -4400,9 +4337,8 @@ fn preview_image(data: &[u8]) -> Option<egui::ColorImage> {
 /// panel; a figure not saved yet opens the panel instead.
 pub fn export_now(app: &mut App) {
     let mut st = app.dialogs.export.clone();
-    st.magnification = app.engine.doc().settings.magnification;
     if st.loaded != st.format {
-        st.settings = rustfig_engine::export_panel::settings_for(&app.engine, st.format);
+        st.settings = rustfig_engine::export_panel::named_for(&app.engine, st.format);
     }
     let ext = language(st.format).map_or(st.format, |l| l.extension);
     let Some(fig) = app.engine.path().map(str::to_string) else {
@@ -4410,7 +4346,7 @@ pub fn export_now(app: &mut App) {
         return;
     };
     let target = std::path::Path::new(&fig).with_extension(ext);
-    let p = export_params(app, &st, &target.to_string_lossy());
+    let p = export_params(&st, &target.to_string_lossy());
     app.run("file.export", p);
 }
 

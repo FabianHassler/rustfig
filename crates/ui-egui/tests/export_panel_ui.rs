@@ -2,6 +2,7 @@
 //! W10-4, W10-10, W10-11: the Export panel shows the rows xfig shows for
 //! the language, previews the result, keeps its values and resets them.
 
+use egui::accesskit::Role;
 use egui::vec2;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
@@ -39,21 +40,33 @@ fn rows_follow_the_language() {
     let mut h = harness(a);
     h.state_mut().run("app.export", json!({}));
     h.run_steps(3);
+    // V26: the rows are the language's settings from the one table.
     language(&mut h, "pdf");
-    h.get_by_label("Fit to Page");
-    h.get_by_label("Border (points)");
-    h.get_by_label("Paper size");
-    assert_eq!(count(&h, "GIF transparent color"), 0);
-    assert_eq!(count(&h, "EPS/PS preview"), 0);
+    assert!(count(&h, "Page") >= 1);
+    assert!(count(&h, "Margin") >= 1);
+    assert!(count(&h, "Fit") >= 1);
+    assert_eq!(count(&h, "Resolution (dpi)"), 0);
     language(&mut h, "png");
-    assert_eq!(count(&h, "Paper size"), 0);
-    h.get_by_label("Border (pixels)");
-    h.get_by_label("Resolution");
-    assert_eq!(count(&h, "Image quality"), 0);
+    assert_eq!(count(&h, "Page"), 0);
+    assert!(count(&h, "Margin") >= 1);
+    assert!(count(&h, "Resolution (dpi)") >= 1);
+    assert!(count(&h, "Antialias") >= 1);
+    assert_eq!(count(&h, "Quality"), 0);
     language(&mut h, "jpeg");
-    h.get_by_label("Image quality");
+    assert!(count(&h, "Quality") >= 1);
     language(&mut h, "svg");
-    assert_eq!(count(&h, "Border (points)"), 0);
+    assert_eq!(count(&h, "Margin"), 0);
+    assert!(count(&h, "Embed the figure") >= 1);
+    for lang in [
+        "pdf", "png", "svg", "tikz", "pict2e", "asy", "mp", "emf", "dxf", "pdftex",
+    ] {
+        language(&mut h, lang);
+        for s in rustfig_engine::export::settings::settings_for(lang)
+            .filter(|s| s.group != rustfig_engine::export::settings::Group::More)
+        {
+            assert!(count(&h, s.label) >= 1, "{lang}: no row {}", s.label);
+        }
+    }
     h.get_by_label("Figure size");
 }
 
@@ -71,29 +84,37 @@ fn preview_keep_reset_and_fit() {
     language(&mut h, "png");
     assert!(h.state().dialogs.export.preview.texture.is_some(), "no preview");
     // Values are kept per language, in the settings and not the drawing.
-    h.state_mut().dialogs.export.settings.border = 7.0;
+    h.state_mut()
+        .dialogs
+        .export
+        .settings
+        .insert("margin".into(), json!("7pt"));
     h.run_steps(3);
     let kept = h.state_mut().run("export.settings", json!({"format": "png"})).unwrap();
-    assert_eq!(kept["settings"]["border"], 7.0);
+    assert_eq!(kept["settings"]["margin"], "7pt");
     assert!(h
         .state()
         .engine
         .prefs
         .to_toml()
         .unwrap()
-        .contains("[rustfig.export.png]"));
-    // They go back to xfig's with the reset button.
-    h.get_by_label("Reset to xfig defaults").click();
+        .contains("[rustfig.export_settings.png]"));
+    // They go back to the defaults with the reset button.
+    h.get_by_label("Reset to defaults").click();
     h.run_steps(3);
-    assert_eq!(h.state().dialogs.export.settings.border, 0.0);
+    assert_eq!(h.state().dialogs.export.settings["margin"], "0");
     let kept = h.state_mut().run("export.settings", json!({"format": "png"})).unwrap();
-    assert_eq!(kept["settings"]["border"], 0.0);
-    // Fit to Page sets the figure's magnification.
-    h.get_by_label("Fit to Page").click();
+    assert_eq!(kept["settings"]["margin"], "0");
+    // A field takes text: typed into the Margin field, kept once it reads.
+    h.get_by_role_and_label(Role::TextInput, "Margin").click();
+    h.run_steps(1);
+    h.get_by_role_and_label(Role::TextInput, "Margin").type_text("5mm");
     h.run_steps(3);
-    assert!(h.state().dialogs.export.magnification > 150.0);
-    assert_eq!(
-        h.state().dialogs.export.magnification,
-        h.state().engine.doc().settings.magnification
-    );
+    assert_eq!(h.state().dialogs.export.settings["margin"], "05mm");
+    let kept = h.state_mut().run("export.settings", json!({"format": "png"})).unwrap();
+    assert_eq!(kept["settings"]["margin"], "05mm");
+    // A text that does not read is not kept.
+    h.get_by_role_and_label(Role::TextInput, "Margin").type_text("x");
+    h.run_steps(3);
+    assert_eq!(h.state().dialogs.export.settings["margin"], "05mm");
 }

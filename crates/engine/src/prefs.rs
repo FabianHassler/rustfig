@@ -327,6 +327,11 @@ pub struct RustFigPrefs {
     /// sessions; never in the drawing file.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub export: std::collections::BTreeMap<String, crate::export_panel::PanelSettings>,
+    /// V26: the export settings per language id, by name (only those that
+    /// differ from the defaults; `crate::export::settings`). They replace
+    /// `export`, which is read once and converted.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub export_settings: std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>>,
     /// The Print panel's values (B5), kept across sessions.
     #[serde(skip_serializing_if = "is_default_print")]
     pub print: crate::print::PrintSettings,

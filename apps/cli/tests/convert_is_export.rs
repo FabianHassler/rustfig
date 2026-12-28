@@ -63,9 +63,8 @@ fn panel_export(input: &Path, out: &Path, lang: &str, settings: &str) {
     let mut e = Engine::new();
     e.execute("file.open", &json!({ "path": input })).unwrap();
     e.prefs = Prefs::parse(settings).unwrap().0;
-    let s = export_panel::settings_for(&e, lang);
-    let mag = e.doc().settings.magnification;
-    let p = export_panel::request(&e, lang, &s, &out.to_string_lossy(), mag, false, false);
+    let s = export_panel::named_for(&e, lang);
+    let p = export_panel::named_request(lang, &s, &out.to_string_lossy());
     e.execute("file.export", &p).unwrap();
 }
 
@@ -108,14 +107,25 @@ fn convert_writes_what_the_export_panel_writes_with_its_defaults() {
         ] {
             let a = dir.join(format!("panel-{lang}.{ext}"));
             let b = dir.join(format!("convert-{lang}.{ext}"));
-            panel_export(&input, &a, lang, "");
-            rustfig_cli::convert(&[
+            // Bitmaps at a low resolution on both sides: 300 dpi (the
+            // default) makes the debug build slow.
+            let bitmap = matches!(lang, "png" | "jpeg" | "tiff");
+            let saved = if bitmap {
+                format!("[rustfig.export_settings.{lang}]\nresolution = 40.0\n")
+            } else {
+                String::new()
+            };
+            panel_export(&input, &a, lang, &saved);
+            let mut args = vec![
                 input.to_string_lossy().into_owned(),
                 b.to_string_lossy().into_owned(),
                 "--format".into(),
                 lang.into(),
-            ])
-            .unwrap();
+            ];
+            if bitmap {
+                args.extend(["--resolution".into(), "40".into()]);
+            }
+            rustfig_cli::convert(&args).unwrap();
             let (a, b) = (std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
             assert!(
                 masked(&a) == masked(&b),
@@ -123,29 +133,42 @@ fn convert_writes_what_the_export_panel_writes_with_its_defaults() {
             );
         }
     }
-    // Flags set the panel's rows: as the panel with those values saved.
+    // Flags set the settings: as the panel with those values saved.
     let input = fixtures.join("fills.fig");
     let arg = |p: &Path| p.to_string_lossy().into_owned();
     let panel = dir.join("panel-flags.png");
     let flagged = dir.join("flagged.png");
+    let old_flags = dir.join("old-flags.png");
     panel_export(
         &input,
         &panel,
         "png",
-        "[rustfig.export.png]\ndpi = 96.0\nborder = 7.0\nsmoothing = 2\n",
+        "[rustfig.export_settings.png]\nresolution = 40.0\nmargin = \"0.1in\"\nantialias = false\n",
     );
     rustfig_cli::convert(&[
         arg(&input),
         arg(&flagged),
-        "--dpi".into(),
-        "96".into(),
-        "--border".into(),
-        "7".into(),
-        "--smoothing".into(),
-        "some".into(),
+        "--resolution".into(),
+        "40".into(),
+        "--margin".into(),
+        "0.1in".into(),
+        "--no-antialias".into(),
     ])
     .unwrap();
     assert_eq!(std::fs::read(&flagged).unwrap(), std::fs::read(&panel).unwrap());
+    // RustFig 0.9's flags still work for one release.
+    rustfig_cli::convert(&[
+        arg(&input),
+        arg(&old_flags),
+        "--dpi".into(),
+        "40".into(),
+        "--border".into(),
+        "8".into(),
+        "--smoothing".into(),
+        "none".into(),
+    ])
+    .unwrap();
+    assert_eq!(std::fs::read(&old_flags).unwrap(), std::fs::read(&panel).unwrap());
     assert_eq!(
         std::fs::read_to_string(dir.join("settings/settings.toml")).unwrap(),
         SETTINGS
@@ -156,6 +179,8 @@ fn convert_writes_what_the_export_panel_writes_with_its_defaults() {
     // Unknown flags and bad values are errors, not silently ignored.
     assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--dpl".into(), "3".into()]).is_err());
     assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--smoothing".into(), "fancy".into()]).is_err());
+    // A setting the language does not take is an error.
+    assert!(rustfig_cli::convert(&[arg(&input), arg(&saved), "--quality".into(), "50".into()]).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }
 

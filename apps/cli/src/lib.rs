@@ -11,23 +11,15 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 const USAGE: &str = "usage:
-  rustfig-cli convert IN OUT [--format LANG] [--magnification PCT] [--tex PROGRAM] [Export panel flags] [--option KEY=VALUE]...
+  rustfig-cli convert IN OUT [--format LANG] [--tex PROGRAM] [--SETTING VALUE]...
         OUT: .fig or .figz saves (Fig 4; --format fig32 writes Fig 3.2 for xfig);
-        otherwise an export language (fig2dev's -L names),
-        from --format or the file's extension. The output depends only on the
-        file and the flags, never on your settings: the Export panel's defaults
-        (as File > Export with Reset to xfig defaults), the figure's own LaTeX
-        preamble, TeX from the PATH (--tex names a program). Flags set a panel row:
-          --border N (points; pixels for bitmaps)   --background NAME|N|none|#rrggbb
-          --grid MINOR[:MAJOR] (1/4, 10, None)
-          --page-mode | --no-page-mode              --offset X,Y (each in, cm or fig)
-          --overlap | --no-overlap                  --dpi N   --smoothing none|some|more
-          --quality N
-          --embed | --no-embed   --latex | --no-latex (typeset LaTeX texts with TeX)
-          --asy-splines guide|hobby|exact
-        formats LANG lists the flags a language takes. --option passes one of
-        fig2dev's options by name or letter (g=lightblue, N=true, Z=4w);
-        --margin FIGUNITS adds a margin in Fig units
+        otherwise an export language, from --format or the file's extension.
+        The output depends only on the file and the flags, never on your
+        settings: the export settings' defaults (as File > Export with Reset to
+        defaults), the figure's own LaTeX preamble, TeX from the PATH (--tex
+        names a program). Each export setting is a flag: --margin 5mm,
+        --page A4, --background none, --resolution 600, --grayscale, --no-antialias
+  rustfig-cli convert --help [LANG] list the settings (of one language)
   rustfig-cli formats [LANG]        list the export languages, or one language's options
   rustfig-cli info FILE
   rustfig-cli thumbnail IN OUT.png [--size N]   fit the figure into N x N pixels (default 256; the file manager thumbnailer)
@@ -82,31 +74,9 @@ fn open(path: &str) -> Result<Engine, String> {
 
 type JsonMap = serde_json::Map<String, Value>;
 
-/// The Export panel's rows as convert's flags: (flag, takes a value).
-const PANEL_FLAGS: &[(&str, bool)] = &[
-    ("--border", true),
-    ("--background", true),
-    ("--grid", true),
-    ("--page-mode", false),
-    ("--no-page-mode", false),
-    ("--offset", true),
-    ("--overlap", false),
-    ("--no-overlap", false),
-    ("--dpi", true),
-    ("--smoothing", true),
-    ("--quality", true),
-    ("--embed", false),
-    ("--no-embed", false),
-    ("--latex", false),
-    ("--no-latex", false),
-    ("--asy-splines", true),
-];
-
-/// Other flags of convert: (flag, takes a value).
+/// Convert's own flags: (flag, takes a value).
 const CONVERT_FLAGS: &[(&str, bool)] = &[
     ("--format", true),
-    ("--magnification", true),
-    ("--margin", true),
     ("--option", true),
     ("--tex", true),
     // Before F21 it ignored the saved settings, which convert now never reads.
@@ -121,144 +91,154 @@ fn number(flag: &str, v: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("{flag} needs a number, not {v:?}"))
 }
 
-/// A color flag's value as the panel reads it: a color name (one of the
-/// figure's or a built-in one), or xfig's number 0-31.
-fn color_number(flag: &str, v: &str) -> Result<serde_json::Value, String> {
-    let v = v.trim();
-    if let Ok(n) = v.parse::<i64>() {
-        return if (0..=31).contains(&n) {
-            Ok(json!(n))
-        } else {
-            Err(format!("{flag} needs a color name, 0-31, none or #rrggbb, not {v:?}"))
-        };
+/// Whether `v` reads as a flag's value (on/off).
+fn flag_word(v: &str) -> Option<bool> {
+    match v.to_ascii_lowercase().as_str() {
+        "on" | "true" | "yes" => Some(true),
+        "off" | "false" | "no" => Some(false),
+        _ => None,
     }
-    if v.is_empty() || v.len() > 128 {
-        return Err(format!("{flag} needs a color name, 0-31, none or #rrggbb"));
-    }
-    Ok(json!(v))
 }
 
-/// An offset with its unit (`1.5`, `2cm`, `600fig`): the panel's value and
-/// unit (0 in, 1 cm, 2 Fig units).
-fn offset(flag: &str, v: &str) -> Result<(f64, u8), String> {
-    let v = v.trim();
-    for (suffix, unit) in [("in", 0), ("cm", 1), ("fig", 2)] {
-        if let Some(n) = v.strip_suffix(suffix) {
-            return Ok((number(flag, n)?, unit));
-        }
-    }
-    Ok((number(flag, v)?, 0))
-}
-
-/// Convert's flags as the Export panel's settings (`export_panel::merge`
-/// checks them as for `file.export`'s `panel`), plus the values that go
-/// straight into `file.export` (a background or transparent color given as
-/// #rrggbb).
-fn panel_overrides(args: &[String]) -> Result<(JsonMap, JsonMap), String> {
-    let mut s = serde_json::Map::new();
-    let mut direct = serde_json::Map::new();
+/// Convert's flags as named export settings (V26, one `--key` per setting
+/// of `rustfig_engine::export::settings`, `-` or `_` alike; `--no-key` for
+/// a flag), checked by the engine as for `file.export`'s `settings`. The
+/// flags of RustFig 0.9 are read as their settings for one release.
+fn settings_flags(args: &[String], bitmap: bool) -> Result<JsonMap, String> {
+    let mut s = JsonMap::new();
     let mut i = 0;
     while i < args.len() {
         let flag = args.get(i).map(String::as_str).unwrap_or_default();
-        let Some(&(_, takes)) = PANEL_FLAGS.iter().chain(CONVERT_FLAGS).find(|(f, _)| *f == flag) else {
-            return Err(format!("unknown flag {flag:?}\n{USAGE}"));
-        };
-        let v = if takes {
-            i += 1;
-            args.get(i).ok_or_else(|| format!("{flag} needs a value"))?.as_str()
-        } else {
-            ""
-        };
         i += 1;
-        let mut set = |k: &str, val: Value| {
-            s.insert(k.to_string(), val);
-        };
-        match flag {
-            "--border" => set("border", json!(number(flag, v)?)),
-            "--background" if v.eq_ignore_ascii_case("none") => set("background", Value::Null),
-            "--background" if v.starts_with('#') => {
-                direct.insert("background".into(), json!(v));
-            }
-            "--background" => set("background", json!(color_number(flag, v)?)),
-            "--grid" => {
-                let (minor, major) = v.split_once(':').unwrap_or((v, "None"));
-                let none = |g: &str| {
-                    if g.trim().is_empty() {
-                        "None".to_string()
-                    } else {
-                        g.trim().to_string()
-                    }
-                };
-                set("grid_minor", json!(none(minor)));
-                set("grid_major", json!(none(major)));
-            }
-            "--page-mode" | "--no-page-mode" => set("pdf_page_mode", json!(flag == "--page-mode")),
-            "--offset" => {
-                let (x, y) = v
-                    .split_once(',')
-                    .ok_or("--offset needs X,Y (each with in, cm or fig)")?;
-                let ((x, xu), (y, yu)) = (offset(flag, x)?, offset(flag, y)?);
-                set("x_offset", json!(x));
-                set("x_unit", json!(xu));
-                set("y_offset", json!(y));
-                set("y_unit", json!(yu));
-            }
-            "--overlap" | "--no-overlap" => set("overlap", json!(flag == "--overlap")),
-            "--dpi" => set("dpi", json!(number(flag, v)?)),
-            "--smoothing" => {
-                let n = match v.to_ascii_lowercase().as_str() {
-                    "none" | "1" => 1,
-                    "some" | "2" => 2,
-                    "more" | "4" => 4,
-                    _ => return Err(format!("--smoothing needs none, some or more (1, 2, 4), not {v:?}")),
-                };
-                set("smoothing", json!(n));
-            }
-            "--quality" => set("quality", json!(number(flag, v)?.round().clamp(1.0, 100.0) as u32)),
-            "--embed" | "--no-embed" => set("embed", json!(flag == "--embed")),
-            "--latex" | "--no-latex" => set("typeset_latex", json!(flag == "--latex")),
-            "--asy-splines" => {
-                if !rustfig_engine::export_panel::ASY_SPLINES.contains(&v) {
-                    return Err(format!("--asy-splines needs guide, hobby or exact, not {v:?}"));
-                }
-                set("asy_splines", json!(v));
-            }
-            _ => {}
+        if let Some(&(_, takes)) = CONVERT_FLAGS.iter().find(|(f, _)| *f == flag) {
+            i += usize::from(takes);
+            continue;
         }
+        let name = flag
+            .strip_prefix("--")
+            .ok_or_else(|| format!("unknown argument {flag:?}\n{USAGE}"))?;
+        let (neg, name) = match name.strip_prefix("no-") {
+            Some(n) => (true, n),
+            None => (false, name),
+        };
+        let key = name.replace('-', "_");
+        let value = |i: &mut usize| -> Result<String, String> {
+            let v = args.get(*i).ok_or_else(|| format!("{flag} needs a value"))?;
+            *i += 1;
+            Ok(v.clone())
+        };
+        // RustFig 0.9's flags.
+        let (key, v): (&str, Value) = match key.as_str() {
+            "border" => {
+                let n = number(flag, &value(&mut i)?)?;
+                let m = if bitmap {
+                    format!("{}in", n / 80.0)
+                } else {
+                    format!("{n}pt")
+                };
+                ("margin", json!(m))
+            }
+            "dpi" => ("resolution", json!(number(flag, &value(&mut i)?)?)),
+            "smoothing" => {
+                let v = value(&mut i)?;
+                let on = match v.to_ascii_lowercase().as_str() {
+                    "none" | "1" => false,
+                    "some" | "2" | "more" | "4" => true,
+                    _ => return Err(format!("--smoothing needs none, some or more, not {v:?}")),
+                };
+                ("antialias", json!(on))
+            }
+            "page_mode" => ("page", json!(if neg { "figure" } else { "paper" })),
+            "embed" => ("embed_figure", json!(!neg)),
+            "latex" => ("latex_text", json!(if neg { "as_written" } else { "typeset" })),
+            "asy_splines" => ("splines", json!(value(&mut i)?)),
+            "magnification" => ("scale", json!(format!("{}%", number(flag, &value(&mut i)?)?))),
+            _ => {
+                let set = rustfig_engine::export::settings::setting(&key)
+                    .ok_or_else(|| format!("unknown flag {flag:?} (rustfig-cli convert --help lists them)"))?;
+                let v = if set.kind == rustfig_engine::export::settings::Kind::Flag {
+                    // `--grayscale`, `--grayscale off`, `--no-grayscale`.
+                    let given = args.get(i).and_then(|a| flag_word(a));
+                    if given.is_some() {
+                        i += 1;
+                    }
+                    json!(given.unwrap_or(true) != neg)
+                } else if neg {
+                    return Err(format!("{flag}: only on/off settings take --no-"));
+                } else {
+                    json!(value(&mut i)?)
+                };
+                (set.key, v)
+            }
+        };
+        s.insert(key.to_string(), v);
     }
-    Ok((s, direct))
+    Ok(s)
 }
 
-/// The panel flags language `id` takes (its Export panel rows).
-fn panel_flags_for(id: &str) -> Vec<&'static str> {
-    let r = rustfig_engine::export_panel::rows(id);
-    let mut v = Vec::new();
-    let mut add = |on: bool, flags: &[&'static str]| {
-        if on {
-            v.extend_from_slice(flags);
-        }
+/// `rustfig-cli convert --help [LANG]`: the settings by group, all of
+/// them or those of one language.
+pub fn settings_help(lang: Option<&str>) -> Result<String, String> {
+    use rustfig_engine::export::settings::{Kind, SETTINGS};
+    let lang = match lang {
+        Some(l) => Some(
+            rustfig_engine::export::languages::language(l)
+                .map(|l| l.id)
+                .ok_or_else(|| format!("unknown language {l:?}"))?,
+        ),
+        None => None,
     };
-    add(r.border, &["--border"]);
-    add(r.background, &["--background"]);
-    add(r.grid, &["--grid"]);
-    add(r.pdf_page_mode, &["--page-mode"]);
-    add(r.pdf_page_mode, &["--offset"]);
-    add(r.multiple, &["--overlap"]);
-    add(r.bitmap, &["--dpi", "--smoothing"]);
-    add(r.quality, &["--quality"]);
-    add(r.embed, &["--embed"]);
-    add(r.typeset_latex, &["--latex"]);
-    add(r.asy, &["--asy-splines"]);
-    v
+    let mut out = String::new();
+    let mut group = None;
+    for s in SETTINGS.iter().filter(|s| lang.is_none_or(|l| s.applies_to(l))) {
+        if group != Some(s.group) {
+            group = Some(s.group);
+            out.push_str(&format!("{}:\n", s.group.name()));
+        }
+        let arg = match s.kind {
+            Kind::Flag => "[on|off]".to_string(),
+            Kind::Choice(c) => c.join("|"),
+            Kind::Number(lo, hi) => format!("{lo}..{hi}"),
+            Kind::Length => "LENGTH".into(),
+            Kind::LengthPair => "X,Y".into(),
+            Kind::Color => "COLOR".into(),
+            Kind::Text => "TEXT".into(),
+            Kind::Scale => "SCALE".into(),
+            Kind::Depths => "+LIST|-LIST".into(),
+        };
+        let flag = format!("--{} {arg}", s.key.replace('_', "-"));
+        out.push_str(&format!("  {flag:36} {}", s.help));
+        if lang.is_none() {
+            out.push_str(&format!(" [{}]", s.formats.join(" ")));
+        }
+        out.push('\n');
+    }
+    Ok(out)
 }
 
 /// `rustfig-cli convert ARGS…` (public for the tests).
 pub fn convert(args: &[String]) -> Result<(), String> {
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        print!("{}", settings_help(args.get(1).map(String::as_str))?);
+        return Ok(());
+    }
     let (Some(input), Some(output)) = (args.first(), args.get(1)) else {
         return Err(USAGE.into());
     };
     let flags = args.get(2..).unwrap_or_default();
-    let (panel, direct) = panel_overrides(flags)?;
+    let lower = output.to_ascii_lowercase();
+    let format = opt(flags, "--format");
+    let lang = format
+        .as_deref()
+        .and_then(rustfig_engine::export::languages::language)
+        .or_else(|| {
+            let ext = lower.rsplit_once('.').map(|(_, e)| e)?;
+            rustfig_engine::export::languages::LANGUAGES
+                .iter()
+                .find(|l| l.extension == ext || l.aliases.contains(&ext))
+        });
+    let bitmap = lang.is_some_and(|l| matches!(l.id, "png" | "jpeg" | "tiff"));
+    let named = settings_flags(flags, bitmap)?;
     let mut e = open(input)?;
     if let Some(tex) = opt(flags, "--tex") {
         e.execute("view.set_latex_program", &json!({ "program": tex }))
@@ -267,32 +247,18 @@ pub fn convert(args: &[String]) -> Result<(), String> {
             return Err(format!("--tex: {tex}: no such TeX program"));
         }
     }
-    let lower = output.to_ascii_lowercase();
     // A figure (Fig 4, or packed .figz) is saved; `--format fig32` writes
     // Fig 3.2 for xfig through the export.
-    let fig32 = opt(flags, "--format").is_some_and(|f| f.eq_ignore_ascii_case("fig32"));
+    let fig32 = format.as_deref().is_some_and(|f| f.eq_ignore_ascii_case("fig32"));
     if !fig32 && (lower.ends_with(".fig") || lower.ends_with(".xfig") || lower.ends_with(".figz")) {
         e.execute("file.save", &json!({ "path": output }))
             .map_err(|e| e.message)?;
         return Ok(());
     }
-    // What the Export panel sends: the figure's magnification, both layer
-    // choices off (no hidden depths here) and the panel's values for the
-    // language: the defaults with the flags laid over them.
-    let mut p = json!({
-        "path": output,
-        "magnification": e.doc().settings.magnification,
-        "active_layers_only": false,
-        "whole_figure_bounds": false,
-        "panel": Value::Object(panel),
-    });
-    if let Some(m) = opt(flags, "--magnification") {
-        p["magnification"] = json!(number("--magnification", &m)?);
-    }
-    if let Some(m) = opt(flags, "--margin") {
-        p["margin"] = json!(number("--margin", &m)?);
-    }
-    if let Some(f) = opt(flags, "--format") {
+    // What the Export panel sends: the language's named settings, the
+    // defaults with the flags laid over them.
+    let mut p = json!({ "path": output, "settings": Value::Object(named) });
+    if let Some(f) = format {
         p["format"] = json!(f);
     }
     let mut options = serde_json::Map::new();
@@ -311,16 +277,6 @@ pub fn convert(args: &[String]) -> Result<(), String> {
         };
         options.insert(k.to_string(), value);
     }
-    for (k, v) in direct {
-        match (k.as_str(), v) {
-            ("options", Value::Object(o)) => {
-                for (ok, ov) in o {
-                    options.entry(ok).or_insert(ov);
-                }
-            }
-            (_, v) => p[k] = v,
-        }
-    }
     if !options.is_empty() {
         p["options"] = Value::Object(options);
     }
@@ -332,37 +288,17 @@ pub fn convert(args: &[String]) -> Result<(), String> {
 }
 
 fn formats(lang: Option<&str>) -> Result<(), String> {
+    if let Some(lang) = lang {
+        let id = rustfig_engine::export::languages::language(lang)
+            .map(|l| l.id)
+            .ok_or_else(|| format!("unknown language {lang:?}"))?;
+        println!("{id} settings (rustfig-cli convert IN OUT --KEY VALUE):");
+        print!("{}", settings_help(Some(id))?);
+        return Ok(());
+    }
     let mut e = Engine::new();
     let v = e.execute("file.export_formats", &json!({})).map_err(|e| e.message)?;
     let all = v["formats"].as_array().cloned().unwrap_or_default();
-    if let Some(lang) = lang {
-        let f = all
-            .iter()
-            .find(|f| f["id"].as_str().is_some_and(|id| id.eq_ignore_ascii_case(lang)))
-            .ok_or_else(|| format!("unknown language {lang:?}"))?;
-        println!(
-            "{} options (--option KEY=VALUE; KEY may be the fig2dev letter):",
-            f["id"].as_str().unwrap_or_default()
-        );
-        let id = f["id"].as_str().unwrap_or_default();
-        let flags = panel_flags_for(id);
-        if !flags.is_empty() {
-            println!("Export panel flags: {}", flags.join(" "));
-        }
-        for o in f["options"].as_array().into_iter().flatten() {
-            if !option_shown(id, o) {
-                continue;
-            }
-            println!(
-                "  -{} {:18} {:7} {}",
-                o["letter"].as_str().unwrap_or_default(),
-                o["key"].as_str().unwrap_or_default(),
-                o["arg"].as_str().unwrap_or_default(),
-                o["help"].as_str().unwrap_or_default(),
-            );
-        }
-        return Ok(());
-    }
     for f in &all {
         let status = match (f["status"].as_str(), f["task"].as_str()) {
             (Some("available"), _) => "available".to_string(),
@@ -378,23 +314,6 @@ fn formats(lang: Option<&str>) -> Result<(), String> {
         );
     }
     Ok(())
-}
-
-/// Whether `formats LANG` lists option `o` (from `file.export_formats`)
-/// of language `lang`: only options RustFig honors and that do something
-/// for `lang` (fig2dev accepts some and ignores them, like the page
-/// options for EPS).
-fn option_shown(lang: &str, o: &Value) -> bool {
-    if o["available"].as_bool() != Some(true) {
-        return false;
-    }
-    let key = o["key"].as_str().unwrap_or_default();
-    let letter = o["letter"].as_str().unwrap_or_default();
-    match rustfig_engine::export::options::options_for(lang).find(|s| s.key == key && s.letter.to_string() == letter) {
-        Some(s) => s.effective_for(lang),
-        // An option of a ported fig2dev driver, by letter.
-        None => key == letter,
-    }
 }
 
 fn info(args: &[String]) -> Result<(), String> {
@@ -715,39 +634,51 @@ fn bench(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// The keys `formats LANG` lists.
-    fn shown(lang: &str) -> Vec<String> {
-        let mut e = Engine::new();
-        let v = e.execute("file.export_formats", &json!({})).unwrap();
-        let f = v["formats"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|f| f["id"] == lang)
-            .unwrap()
-            .clone();
-        f["options"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|o| option_shown(lang, o))
-            .map(|o| o["key"].as_str().unwrap().to_string())
-            .collect()
+    #[test]
+    fn convert_help_lists_the_settings_of_a_language() {
+        let pdf = settings_help(Some("pdf")).unwrap();
+        assert!(
+            pdf.contains("--margin") && pdf.contains("--page") && pdf.contains("Page and size:"),
+            "{pdf}"
+        );
+        assert!(!pdf.contains("--quality") && !pdf.contains("--resolution"), "{pdf}");
+        let png = settings_help(Some("png")).unwrap();
+        assert!(png.contains("--resolution") && png.contains("--antialias"), "{png}");
+        let all = settings_help(None).unwrap();
+        for s in rustfig_engine::export::settings::SETTINGS {
+            assert!(all.contains(&format!("--{} ", s.key.replace('_', "-"))), "{}", s.key);
+        }
+        assert!(settings_help(Some("nope")).is_err());
     }
 
     #[test]
-    fn formats_lists_only_effective_options() {
-        let pdf = shown("pdf");
-        assert!(pdf.contains(&"border".to_string()), "{pdf:?}");
-        assert!(
-            pdf.contains(&"grid".to_string()) && !shown("svg").contains(&"grid".to_string()),
-            "{pdf:?}"
-        );
-        assert!(!pdf.contains(&"quality".to_string()), "pdf lists quality: {pdf:?}");
-        let png = shown("png");
-        assert!(png.contains(&"smoothing".to_string()), "{png:?}");
-        assert!(!png.contains(&"quality".to_string()), "-q is JPEG only: {png:?}");
-        assert!(shown("jpeg").contains(&"quality".to_string()));
-        assert!(shown("svg").contains(&"paper_size".to_string()), "svg -z is ported");
+    fn flags_become_named_settings() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let s = settings_flags(
+            &a(&["--margin", "5mm", "--grayscale", "--no-antialias", "--format", "png"]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(s["margin"], "5mm");
+        assert_eq!(s["grayscale"], true);
+        assert_eq!(s["antialias"], false);
+        assert!(!s.contains_key("format"));
+        let s = settings_flags(&a(&["--embed-figure", "off", "--latex-text", "as_written"]), false).unwrap();
+        assert_eq!(s["embed_figure"], false);
+        assert_eq!(s["latex_text"], "as_written");
+        // RustFig 0.9's flags.
+        let s = settings_flags(
+            &a(&["--dpi", "96", "--border", "8", "--smoothing", "none", "--page-mode"]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(s["resolution"], 96.0);
+        assert_eq!(s["margin"], "0.1in");
+        assert_eq!(s["antialias"], false);
+        assert_eq!(s["page"], "paper");
+        assert!(settings_flags(&a(&["--wobble", "1"]), false).is_err());
+        assert!(settings_flags(&a(&["--margin"]), false).is_err());
+        assert!(settings_flags(&a(&["--no-margin"]), false).is_err());
+        assert!(settings_flags(&a(&["loose"]), false).is_err());
     }
 }

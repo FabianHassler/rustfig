@@ -222,29 +222,139 @@ pub fn rows(id: &str) -> Rows {
     }
 }
 
-/// The settings kept for `id` (the defaults when none).
-pub fn settings_for(e: &Engine, id: &str) -> PanelSettings {
-    // Without kept values, xfig's `export_margin` resource gives the border.
-    e.prefs
+/// V26: the named export settings of `lang` (every setting it takes, in
+/// table order): the kept ones, else the ones RustFig 0.9's panel kept
+/// for it (converted), else the defaults (the margin from xfig's
+/// `export_margin` resource). A kept value that is no longer
+/// valid gives way to the default.
+pub fn named_for(e: &Engine, lang: &str) -> Map<String, Value> {
+    use crate::export::settings::{check, settings_for};
+    let kept = e
+        .prefs
         .rustfig
-        .export
-        .get(id)
+        .export_settings
+        .get(lang)
         .cloned()
-        .unwrap_or_else(|| PanelSettings {
-            border: e.prefs.int("export_margin").map_or(0.0, |m| m.clamp(0, 10_000) as f64),
-            ..PanelSettings::default()
+        .or_else(|| e.prefs.rustfig.export.get(lang).map(|old| from_panel(old, lang)))
+        .unwrap_or_else(|| {
+            // Without kept values, xfig's `export_margin` resource (points)
+            // gives the margin.
+            let mut m = Map::new();
+            if let Some(b) = e.prefs.int("export_margin").filter(|b| *b > 0) {
+                m.insert("margin".into(), json!(format!("{}pt", b.min(10_000))));
+            }
+            m
+        });
+    settings_for(lang)
+        .map(|s| {
+            let v = kept
+                .get(s.key)
+                .and_then(|v| check(s, v).ok())
+                .unwrap_or_else(|| s.default.to_json());
+            (s.key.to_string(), v)
         })
-        .sanitized()
+        .collect()
 }
 
-/// Keep `s` for `id`; the settings file is written when the engine's
-/// preferences are next saved.
-pub fn store(e: &mut Engine, id: &str, s: PanelSettings) {
-    let s = s.sanitized();
-    if e.prefs.rustfig.export.get(id) != Some(&s) {
-        e.prefs.rustfig.export.insert(id.to_string(), s);
+/// V26: keep `values` (named settings) for `lang` in the settings file,
+/// only those that differ from the defaults; they are checked first.
+pub fn store_named(e: &mut Engine, lang: &str, values: &Map<String, Value>) -> Result<(), EngineError> {
+    use crate::export::settings::{check, setting};
+    crate::export::settings::export_params(e, lang, values).map_err(EngineError::bad_params)?;
+    let mut keep = Map::new();
+    for (k, v) in values {
+        if let Some(s) = setting(k) {
+            let v = check(s, v).map_err(EngineError::bad_params)?;
+            if v != s.default.to_json() {
+                keep.insert(k.clone(), v);
+            }
+        }
+    }
+    let old = e.prefs.rustfig.export.remove(lang).is_some();
+    let changed = match e.prefs.rustfig.export_settings.get(lang) {
+        Some(k) => *k != keep,
+        None => !keep.is_empty(),
+    };
+    if keep.is_empty() {
+        e.prefs.rustfig.export_settings.remove(lang);
+    } else {
+        e.prefs.rustfig.export_settings.insert(lang.to_string(), keep);
+    }
+    if changed || old {
         e.prefs_dirty = true;
     }
+    Ok(())
+}
+
+/// V26: the `file.export` request of the Export panel and `rustfig-cli
+/// convert`: the path, the language and its named settings.
+pub fn named_request(lang: &str, values: &Map<String, Value>, path: &str) -> Value {
+    json!({ "path": path, "format": lang, "settings": values })
+}
+
+/// The named settings RustFig 0.9's Export panel kept for `lang` (V26 step
+/// 6: the old keys are read once and converted).
+pub fn from_panel(old: &PanelSettings, lang: &str) -> Map<String, Value> {
+    let old = old.clone().sanitized();
+    let r = rows(lang);
+    let mut m = Map::new();
+    if r.border && old.border > 0.0 {
+        // Pixels of the bitmaps were 1/80 inch at 100 %.
+        let v = if r.border_pixels {
+            format!("{}in", old.border / 80.0)
+        } else {
+            format!("{}pt", old.border)
+        };
+        m.insert("margin".into(), json!(v));
+    }
+    if let Some(b) = old.background.filter(|_| r.background) {
+        m.insert("background".into(), json!(b));
+    }
+    if r.grid {
+        if let Some(g) = grid_spec(&old.grid_minor, &old.grid_major, Units::Inches) {
+            m.insert("grid".into(), json!(g));
+        }
+    }
+    if r.pdf_page_mode && old.pdf_page_mode {
+        m.insert("page".into(), json!("paper"));
+    }
+    if r.multiple && !old.overlap {
+        m.insert("overlap".into(), json!(false));
+    }
+    if r.page && (old.x_offset != 0.0 || old.y_offset != 0.0) {
+        let len = |v: f64, u: u8| match u {
+            0 => format!("{v}in"),
+            1 => format!("{v}cm"),
+            _ => format!("{}in", v / 1200.0),
+        };
+        m.insert(
+            "offset".into(),
+            json!(format!(
+                "{},{}",
+                len(old.x_offset, old.x_unit),
+                len(old.y_offset, old.y_unit)
+            )),
+        );
+    }
+    if r.bitmap {
+        m.insert("resolution".into(), json!(old.dpi));
+        if old.smoothing == Some(1) {
+            m.insert("antialias".into(), json!(false));
+        }
+    }
+    if r.quality {
+        m.insert("quality".into(), json!(old.quality));
+    }
+    if r.embed && old.embed {
+        m.insert("embed_figure".into(), json!(true));
+    }
+    if r.typeset_latex && !old.typeset_latex {
+        m.insert("latex_text".into(), json!("as_written"));
+    }
+    if r.asy && old.asy_splines != "guide" {
+        m.insert("splines".into(), json!(old.asy_splines));
+    }
+    m
 }
 
 /// xfig's grid spec for fig2dev: `minor:major` with the unit, or `None`.
@@ -355,40 +465,18 @@ pub fn params(e: &Engine, id: &str, s: &PanelSettings) -> Map<String, Value> {
     out
 }
 
-/// The whole `file.export` request of the Export panel: the path, the
-/// language, the magnification, the layer choice and the panel's values
-/// ([`params`]). The panel, File > Export now and `rustfig-cli convert`
-/// all export through it, so they write the same file (F14).
-pub fn request(
-    e: &Engine,
-    id: &str,
-    s: &PanelSettings,
-    path: &str,
-    magnification: f64,
-    active_layers_only: bool,
-    whole_figure_bounds: bool,
-) -> Value {
-    let mut p = json!({
-        "path": path,
-        "format": id,
-        "magnification": magnification,
-        "active_layers_only": active_layers_only && !e.hidden_depths.is_empty(),
-        "whole_figure_bounds": whole_figure_bounds,
-    });
-    if let Some(obj) = p.as_object_mut() {
-        obj.extend(params(e, id, s));
-    }
-    p
-}
-
 /// `p` (a `file.export` parameter object) with the panel's settings added
-/// for `"panel": true` (the stored ones) or `"panel": {…}` (these): what
-/// `p` gives itself wins.
+/// as named settings (V26): `"panel": true` the kept ones, `"panel": {…}`
+/// these laid over them; the request's own `settings` win.
 pub fn apply(e: &Engine, p: &Value, id: &str) -> Result<Value, EngineError> {
-    let s = match crate::cmd::param(p, "panel") {
+    let mut named = match crate::cmd::param(p, "panel") {
         None | Some(Value::Null) | Some(Value::Bool(false)) => return Ok(p.clone()),
-        Some(Value::Bool(true)) => settings_for(e, id),
-        Some(v @ Value::Object(_)) => merge(settings_for(e, id), v)?,
+        Some(Value::Bool(true)) => named_for(e, id),
+        Some(Value::Object(m)) => {
+            let mut n = named_for(e, id);
+            n.extend(m.clone());
+            n
+        }
         Some(_) => return Err(EngineError::bad_params("panel must be true or an object")),
     };
     let mut out = p.clone();
@@ -396,42 +484,11 @@ pub fn apply(e: &Engine, p: &Value, id: &str) -> Result<Value, EngineError> {
         return Ok(p.clone());
     };
     obj.remove("panel");
-    for (k, v) in params(e, id, &s) {
-        match (k.as_str(), obj.get_mut(&k)) {
-            ("options", Some(Value::Object(mine))) => {
-                if let Value::Object(theirs) = v {
-                    for (ok, ov) in theirs {
-                        mine.entry(ok).or_insert(ov);
-                    }
-                }
-            }
-            (_, Some(_)) => {}
-            _ => {
-                obj.insert(k, v);
-            }
-        }
+    if let Some(Value::Object(mine)) = obj.get("settings") {
+        named.extend(mine.clone());
     }
+    obj.insert("settings".into(), Value::Object(named));
     Ok(out)
-}
-
-/// `base` with the fields present in `v` replaced; unknown keys and wrong
-/// types are errors.
-pub fn merge(base: PanelSettings, v: &Value) -> Result<PanelSettings, EngineError> {
-    let Value::Object(m) = v else {
-        return Err(EngineError::bad_params("settings must be an object"));
-    };
-    let mut cur = serde_json::to_value(&base).map_err(|err| EngineError::bad_params(err.to_string()))?;
-    if let Some(cm) = cur.as_object_mut() {
-        for (k, val) in m {
-            if !cm.contains_key(k) && k != "smoothing" {
-                return Err(EngineError::bad_params(format!("unknown export setting {k:?}")));
-            }
-            cm.insert(k.clone(), val.clone());
-        }
-    }
-    serde_json::from_value::<PanelSettings>(cur)
-        .map(PanelSettings::sanitized)
-        .map_err(|err| EngineError::bad_params(format!("export settings: {err}")))
 }
 
 /// The figure's size in the current unit (inches or cm) at `magnification`

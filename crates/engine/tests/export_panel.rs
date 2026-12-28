@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use rustfig_engine::export_panel::{params, rows, PanelSettings};
+use rustfig_engine::export_panel::{from_panel, params, PanelSettings};
 use rustfig_engine::Engine;
 use serde_json::{json, Value};
 
@@ -26,68 +26,89 @@ fn set(e: &mut Engine, format: &str, s: Value) {
 fn settings_are_kept_per_language_and_reset() {
     let mut e = Engine::new();
     let v = e.execute("export.settings", &json!({"format": "pdf"})).unwrap();
-    assert_eq!(v["settings"]["border"], 0.0);
-    assert_eq!(v["rows"]["pdf_page_mode"], true);
-    set(&mut e, "pdf", json!({"border": 10, "pdf_page_mode": true}));
-    set(&mut e, "png", json!({"border": 3, "dpi": 200}));
+    assert_eq!(v["settings"]["margin"], "0");
+    assert_eq!(v["settings"]["page"], "figure");
+    assert!(v["settings"].get("resolution").is_none(), "PDF has no resolution");
+    set(&mut e, "pdf", json!({"margin": "10pt", "page": "paper"}));
+    set(&mut e, "png", json!({"margin": "3px", "resolution": 200}));
     assert_eq!(
-        e.execute("export.settings", &json!({"format": "pdf"})).unwrap()["settings"]["border"],
-        10.0
+        e.execute("export.settings", &json!({"format": "pdf"})).unwrap()["settings"]["margin"],
+        "10pt"
     );
     assert_eq!(
-        e.execute("export.settings", &json!({"format": "png"})).unwrap()["settings"]["dpi"],
+        e.execute("export.settings", &json!({"format": "png"})).unwrap()["settings"]["resolution"],
         200.0
     );
-    // Through the settings file, not the drawing.
+    // Through the settings file, not the drawing; only what differs from the defaults.
     assert!(e.prefs_dirty);
     let toml = e.prefs.to_toml().unwrap();
-    assert!(toml.contains("[rustfig.export.pdf]"), "{toml}");
+    assert!(toml.contains("[rustfig.export_settings.pdf]"), "{toml}");
+    assert!(!toml.contains("antialias"), "{toml}");
     let (back, warnings) = rustfig_engine::prefs::Prefs::parse(&toml).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(back.rustfig.export, e.prefs.rustfig.export);
+    assert_eq!(back.rustfig.export_settings, e.prefs.rustfig.export_settings);
     let fig = rustfig_format::write(e.doc(), rustfig_format::FileFormat::Fig).unwrap();
-    assert!(!fig.contains("border"));
-    // Reset to xfig's defaults.
+    assert!(!fig.contains("margin"));
+    // Reset to the defaults.
     let v = e
         .execute("export.settings", &json!({"format": "png", "reset": true}))
         .unwrap();
-    assert_eq!(v["settings"]["border"], 0.0);
-    assert_eq!(v["settings"]["smoothing"], 1);
+    assert_eq!(v["settings"]["margin"], "0");
+    assert_eq!(v["settings"]["resolution"], 300.0);
+    assert_eq!(v["settings"]["antialias"], true);
     // Bad values are errors and change nothing.
-    assert!(e
-        .execute("export.settings", &json!({"format": "pdf", "settings": {"nope": 1}}))
-        .is_err());
-    assert!(e
-        .execute(
-            "export.settings",
-            &json!({"format": "pdf", "settings": {"border": "x"}})
-        )
-        .is_err());
+    for bad in [
+        json!({"nope": 1}),
+        json!({"margin": "x"}),
+        json!({"page": "Napkin"}),
+        json!({"quality": 50}),
+    ] {
+        assert!(
+            e.execute("export.settings", &json!({"format": "pdf", "settings": bad}))
+                .is_err(),
+            "{bad}"
+        );
+    }
     assert!(e.execute("export.settings", &json!({"format": "nope"})).is_err());
     assert_eq!(
-        e.execute("export.settings", &json!({"format": "pdf"})).unwrap()["settings"]["border"],
-        10.0
+        e.execute("export.settings", &json!({"format": "pdf"})).unwrap()["settings"]["margin"],
+        "10pt"
     );
 }
 
+/// V26 step 6: RustFig 0.9's panel values are read once and converted.
 #[test]
-fn rows_follow_xfigs_manage_optional() {
+fn old_panel_settings_are_converted() {
     let mut e = Engine::new();
-    for (id, row, shown) in [
-        ("jpeg", "quality", true),
-        ("png", "quality", false),
-        ("pdf", "pdf_page_mode", true),
-        ("pdf", "multiple", true),
-        ("svg", "multiple", false),
-        ("svg", "border", false),
-        ("png", "background", true),
-        ("tikz", "grid", false),
-        ("png", "bitmap", true),
-    ] {
-        let v = e.execute("export.settings", &json!({"format": id})).unwrap();
-        assert_eq!(v["rows"][row], shown, "{id} {row}");
-        assert_eq!(rows(id).border, v["rows"]["border"] == true);
-    }
+    let old = PanelSettings {
+        border: 8.0,
+        dpi: 150.0,
+        smoothing: Some(1),
+        typeset_latex: false,
+        background: Some("red".into()),
+        ..PanelSettings::xfig()
+    };
+    e.prefs.rustfig.export.insert("png".into(), old);
+    let v = e.execute("export.settings", &json!({"format": "png"})).unwrap();
+    assert_eq!(v["settings"]["margin"], "0.1in");
+    assert_eq!(v["settings"]["resolution"], 150.0);
+    assert_eq!(v["settings"]["antialias"], false);
+    assert_eq!(v["settings"]["latex_text"], "as_written");
+    assert_eq!(v["settings"]["background"], "red");
+    // Kept under the new key once stored; the old entry goes.
+    set(&mut e, "png", json!({}));
+    assert!(!e.prefs.rustfig.export.contains_key("png"));
+    assert_eq!(e.prefs.rustfig.export_settings["png"]["resolution"], 150.0);
+    let pdf = PanelSettings {
+        pdf_page_mode: true,
+        x_offset: 1.0,
+        y_offset: 2.54,
+        y_unit: 1,
+        ..PanelSettings::xfig()
+    };
+    let m = from_panel(&pdf, "pdf");
+    assert_eq!(m["page"], "paper");
+    assert_eq!(m["offset"], "1in,2.54cm");
 }
 
 #[test]
@@ -99,7 +120,7 @@ fn pdf_page_mode_and_page_settings() {
     };
     let fig = e.execute("file.export_data", &json!({"format": "pdf"})).unwrap();
     let small = String::from_utf8_lossy(&decode(fig["base64"].as_str().unwrap())).to_string();
-    set(&mut e, "pdf", json!({"pdf_page_mode": true}));
+    set(&mut e, "pdf", json!({"page": "paper"}));
     e.execute("doc.set_paper", &json!({"paper": "A4"})).unwrap();
     e.execute("doc.set_page", &json!({"orientation": "portrait"})).unwrap();
     let page = e
@@ -168,19 +189,24 @@ fn parameters_per_language() {
 fn every_language_exports_with_panel_settings() {
     let mut e = drawing();
     e.execute("doc.set_page", &json!({"pages": "multiple"})).unwrap();
+    let wanted = json!({
+        "margin": "2pt", "background": "blue", "grid": "0.25:1in", "page": "paper", "overlap": true,
+        "offset": "1in,1in", "quality": 60, "antialias": false, "resolution": 50
+    });
     for l in rustfig_engine::export::languages::LANGUAGES {
         if !rustfig_engine::export::language_available(l) {
             continue;
         }
-        e.execute(
-            "export.settings",
-            &json!({"format": l.id, "settings": {
-                "border": 2, "background": 7, "grid_minor": "1/4", "grid_major": "1",
-                "pdf_page_mode": true, "overlap": true, "x_offset": 1, "y_offset": 1,
-                "quality": 60, "smoothing": 2, "dpi": 50
-            }}),
-        )
-        .unwrap();
+        // Each language keeps the settings it takes.
+        let mine: serde_json::Map<String, Value> = wanted
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(k, _)| rustfig_engine::export::settings::setting(k).is_some_and(|s| s.applies_to(l.id)))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        e.execute("export.settings", &json!({"format": l.id, "settings": mine}))
+            .unwrap_or_else(|err| panic!("{}: {}", l.id, err.message));
         let r = e.execute("file.export_data", &json!({"format": l.id, "panel": true}));
         // The shape language needs special comments; the rest must work.
         let shape = r
@@ -315,7 +341,8 @@ fn panel_options_reach_the_export() {
         (img.width(), img.height())
     };
     let plain = size(&mut e, json!({"format": "png", "dpi": 80}));
-    set(&mut e, "png", json!({"border": 10, "dpi": 80}));
+    // 1/8 inch: 10 pixels at 80 dpi.
+    set(&mut e, "png", json!({"margin": "0.125in", "resolution": 80}));
     let bordered = size(&mut e, json!({"format": "png", "panel": true}));
     assert_eq!(
         (bordered.0, bordered.1),

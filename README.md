@@ -162,10 +162,10 @@ defaults, whatever your own settings are:
 
 ```sh
 rustfig-cli convert drawing.fig drawing.pdf               # the format from the extension
-rustfig-cli convert drawing.fig drawing.png --dpi 300     # a panel row as a flag
+rustfig-cli convert drawing.fig drawing.png --resolution 600 --margin 2mm   # export settings as flags
 rustfig-cli convert drawing.fig drawing.pdf --format pdftex   # graphics and its LaTeX part (drawing.pdf_t)
-rustfig-cli convert drawing.fig drawing.tikz --no-latex
-rustfig-cli formats pdf                                   # the flags a format takes
+rustfig-cli convert drawing.fig drawing.tikz --text-style document
+rustfig-cli convert --help pdf                            # the settings a format takes
 ```
 
 Formats: PDF, SVG, PNG, JPEG, TIFF, pdftex (PDF and its LaTeX part), pict2e,
