@@ -204,10 +204,19 @@ fn saving_and_exporting_see_the_whole_figure() {
     let data =
         |e: &mut Engine, fmt: &str| e.execute("file.save_data", &json!({"format": fmt})).unwrap()["data"].clone();
     let fig = data(&mut e, "fig");
-    let svg = e.execute("file.export_data", &json!({"format": "svg"})).unwrap();
+    // The SVG without its creation date (two exports may fall in different seconds).
+    let svg = |e: &mut Engine| {
+        let v = e.execute("file.export_data", &json!({"format": "svg"})).unwrap();
+        let text = v["data"].as_str().unwrap_or_default().to_string();
+        text.lines()
+            .filter(|l| !l.contains("CreationDate"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let before = svg(&mut e);
     e.execute("compound.open", &json!({"id": comp.0})).unwrap();
     assert_eq!(data(&mut e, "fig"), fig);
-    assert_eq!(e.execute("file.export_data", &json!({"format": "svg"})).unwrap(), svg);
+    assert_eq!(svg(&mut e), before);
     // Reading the saved file gives the closed figure.
     let mut e2 = engine();
     e2.execute("file.open_data", &json!({"data": fig})).unwrap();
