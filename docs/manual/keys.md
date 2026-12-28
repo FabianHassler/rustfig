@@ -98,6 +98,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | ⌘ P | Print |
 | ⌘ K | Enter point |
 | ⌘ J | Go to mode |
+| \\ | Fold or unfold the side panel |
 | ⇧⌘ L | Redraw |
 | ⇧⌘ M | Character map |
 | ⇧⌘ K | Command search |
@@ -115,6 +116,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | Ctrl+P | Print |
 | Ctrl+K | Enter point |
 | Ctrl+J | Go to mode |
+| \\ | Fold or unfold the side panel |
 | Ctrl+Shift+L | Redraw |
 | Ctrl+Shift+M | Character map |
 | Ctrl+Shift+K | Command search |

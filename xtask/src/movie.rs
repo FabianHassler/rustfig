@@ -69,8 +69,8 @@ pub(crate) const AREAS: &[Area] = &[
         at: "tr",
     },
     Area {
-        name: "depth manager",
-        label: "Window area: Depth manager",
+        name: "side panel",
+        label: "Window area: Side panel",
         at: "tr",
     },
     Area {

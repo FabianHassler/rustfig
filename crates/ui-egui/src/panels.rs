@@ -672,7 +672,7 @@ pub fn font_combo(
 /// object count. Pressing a checkbox and dragging over others sets them all
 /// to the new state of the first one.
 pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
-    ui.heading("Depths");
+    // The side panel's tab names it.
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for (label, cmd, tip) in [

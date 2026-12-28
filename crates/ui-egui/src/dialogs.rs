@@ -4580,56 +4580,13 @@ fn settings_dialog(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let mut open = true;
-    let s = app.engine.doc().settings.clone();
-    let preamble = app.engine.doc().latex_preamble.clone();
     let mut cmds: Vec<(&str, Value)> = Vec::new();
     egui::Window::new("Page setup")
         .open(&mut open)
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
-            crate::dialog_body(ui, |ui| {
-                egui::Grid::new("settings_grid")
-                    .num_columns(2)
-                    .spacing([8.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label("Paper");
-                        egui::ComboBox::from_id_salt("paper")
-                            // All of xfig's 29 sizes at once, as its paper menu.
-                            .height(crate::theme::PAPER_LIST_HEIGHT)
-                            .selected_text(s.paper.name())
-                            .show_ui(ui, |ui| {
-                                for p in PaperSize::all() {
-                                    if ui.selectable_label(p == s.paper, p.name()).clicked() {
-                                        cmds.push(("doc.set_paper", json!({"paper": p.name()})));
-                                    }
-                                }
-                            });
-                        ui.end_row();
-                        ui.label("Orientation");
-                        if ui.button(format!("{:?} (toggle)", s.orientation)).clicked() {
-                            cmds.push(("doc.toggle_orientation", json!({})));
-                        }
-                        ui.end_row();
-                        ui.label("Magnification");
-                        // While a drag lasts the value is a draft; its end is one
-                        // command (one undo step, as the print dialog's field).
-                        let draft = egui::Id::new("page_setup_magnification");
-                        let mut m = ui.data(|d| d.get_temp::<f64>(draft)).unwrap_or(s.magnification);
-                        let r = ui.add(egui::DragValue::new(&mut m).range(1.0..=10000.0).suffix(" %"));
-                        if r.dragged() {
-                            ui.data_mut(|d| d.insert_temp(draft, m));
-                        } else if r.changed() || r.drag_stopped() {
-                            ui.data_mut(|d| d.remove_temp::<f64>(draft));
-                            if (m - s.magnification).abs() > 1e-9 {
-                                cmds.push(("doc.set_magnification", json!({"magnification": m})));
-                            }
-                        }
-                        ui.end_row();
-                    });
-                ui.separator();
-                figure_preamble_editor(&preamble, ui, &mut cmds);
-            })
+            crate::dialog_body(ui, |ui| page_setup_body(app, ui, &mut cmds))
         });
     for (c, p) in cmds {
         app.run(c, p);
@@ -4638,6 +4595,53 @@ fn settings_dialog(app: &mut App, ctx: &egui::Context) {
     if !open {
         keep_figure_preamble_draft(app, ctx);
     }
+}
+
+/// Page setup's fields (paper, orientation, magnification, the figure's
+/// preamble): in the Page setup dialog and the side panel's Figure tab.
+pub(crate) fn page_setup_body(app: &App, ui: &mut egui::Ui, cmds: &mut Vec<(&str, Value)>) {
+    let s = app.engine.doc().settings.clone();
+    let preamble = app.engine.doc().latex_preamble.clone();
+    egui::Grid::new("settings_grid")
+        .num_columns(2)
+        .spacing([8.0, 6.0])
+        .show(ui, |ui| {
+            ui.label("Paper");
+            egui::ComboBox::from_id_salt("paper")
+                // All of xfig's 29 sizes at once, as its paper menu.
+                .height(crate::theme::PAPER_LIST_HEIGHT)
+                .selected_text(s.paper.name())
+                .show_ui(ui, |ui| {
+                    for p in PaperSize::all() {
+                        if ui.selectable_label(p == s.paper, p.name()).clicked() {
+                            cmds.push(("doc.set_paper", json!({"paper": p.name()})));
+                        }
+                    }
+                });
+            ui.end_row();
+            ui.label("Orientation");
+            if ui.button(format!("{:?} (toggle)", s.orientation)).clicked() {
+                cmds.push(("doc.toggle_orientation", json!({})));
+            }
+            ui.end_row();
+            ui.label("Magnification");
+            // While a drag lasts the value is a draft; its end is one
+            // command (one undo step, as the print dialog's field).
+            let draft = egui::Id::new("page_setup_magnification");
+            let mut m = ui.data(|d| d.get_temp::<f64>(draft)).unwrap_or(s.magnification);
+            let r = ui.add(egui::DragValue::new(&mut m).range(1.0..=10000.0).suffix(" %"));
+            if r.dragged() {
+                ui.data_mut(|d| d.insert_temp(draft, m));
+            } else if r.changed() || r.drag_stopped() {
+                ui.data_mut(|d| d.remove_temp::<f64>(draft));
+                if (m - s.magnification).abs() > 1e-9 {
+                    cmds.push(("doc.set_magnification", json!({"magnification": m})));
+                }
+            }
+            ui.end_row();
+        });
+    ui.separator();
+    figure_preamble_editor(&preamble, ui, cmds);
 }
 
 /// Where Page setup keeps the preamble being typed.

@@ -60,7 +60,7 @@ fn classic_layout_has_xfig_regions() {
     h.get_by_label("Units: 1in = 1.00in");
     h.get_by_label("Top ruler");
     h.get_by_label("Side ruler");
-    h.get_by_label("Depths");
+    h.get_by_label("Side panel: Depths");
 }
 
 #[test]
@@ -3396,7 +3396,7 @@ fn library_panel_places_an_object() {
     h.get_by_label("Library").click();
     h.run_steps(3);
     assert!(h.state().library.open);
-    h.get_by_label("Select an object or library");
+    h.get_by_label("Load a Library");
     h.state_mut().library.load("Computers");
     h.run_steps(4);
     h.get_by_label("Library object floppy_lg").scroll_to_me();
@@ -4845,7 +4845,7 @@ fn window_areas_have_rects() {
         "Window area: Mode panel",
         "Window area: Canvas and rulers",
         "Window area: Indicator panel",
-        "Window area: Depth manager",
+        "Window area: Side panel",
         "Mouse button: left",
         "Mouse button: middle",
         "Mouse button: right",

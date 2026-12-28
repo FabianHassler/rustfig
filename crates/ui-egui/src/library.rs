@@ -538,12 +538,13 @@ fn hit_cell(
     resp
 }
 
-/// Show the window when it is open.
-pub fn show(app: &mut App, ctx: &egui::Context) {
+/// The library in the side panel's Library tab (V15; it was xfig's window
+/// "Select an object or library").
+pub fn show(app: &mut App, ui: &mut egui::Ui) {
     if !app.library.open {
         return;
     }
-    let mut open = true;
+    let ctx = ui.ctx().clone();
     let (f, h) = (
         app.engine.prefs.rustfig.library_favorite_libraries.clone(),
         app.engine.prefs.rustfig.library_hidden.clone(),
@@ -607,231 +608,253 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let hidden_libs = app.engine.prefs.rustfig.library_hidden.clone();
     let mut set_hidden: Option<(String, bool)> = None;
     let mut open_hidden = false;
-    egui::Window::new("Select an object or library")
-        .open(&mut open)
-        .default_size(vec2(440.0, 560.0))
-        .collapsible(false)
-        .show(ctx, |ui| {
-            ui.vertical_centered(|ui| ui.strong("Load a Library"));
-            let p = &mut app.library;
-            ui.horizontal(|ui| {
-                ui.label("Library:");
-                let text = match &p.current {
-                    Some(c) => c.clone(),
-                    None if p.libs.is_empty() => "No libraries".to_string(),
-                    None => "None Loaded".to_string(),
-                };
-                let combo = egui::ComboBox::from_id_salt("library_choice").selected_text(text).width(270.0).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-                let r = combo.show_ui(ui, |ui| {
-                    // Favorite libraries first (a favorite no longer found is skipped), then the rest.
-                    // Hidden libraries are left out (a name that no longer exists is ignored).
-                    let is_fav = |n: &str| fav_libs.iter().any(|f| f == n);
-                    let is_hidden = |n: &str| hidden_libs.iter().any(|f| f == n);
-                    let any_fav = p.libs.iter().any(|l| is_fav(&l.name) && !is_hidden(&l.name));
-                    if any_fav {
-                        ui.weak("Favorites");
-                    }
-                    for pass in [true, false] {
-                        if !pass && any_fav {
-                            ui.separator();
-                        }
-                        for l in p.libs.iter().filter(|l| is_fav(&l.name) == pass && !is_hidden(&l.name)) {
-                            let sel = p.current.as_deref() == Some(l.name.as_str());
-                            let label = if l.user { format!("{} (yours)", l.name) } else { l.name.clone() };
-                            let r = ui.selectable_label(sel, label);
-                            if r.clicked() {
-                                load = Some(l.name.clone());
-                                ui.close();
-                            }
-                            // Right-click: a small menu for this library right below it
-                            // (a context-menu pop-up would close the chooser).
-                            if r.secondary_clicked() {
-                                p.menu_for = if p.menu_for.as_deref() == Some(l.name.as_str()) {
-                                    None
-                                } else {
-                                    Some(l.name.clone())
-                                };
-                            }
-                            if p.menu_for.as_deref() == Some(l.name.as_str()) {
-                                ui.indent("library_entry_menu", |ui| {
-                                    if ui.button("Hide library").clicked() {
-                                        set_hidden = Some((l.name.clone(), true));
-                                        p.menu_for = None;
-                                    }
-                                    let t = if is_fav(&l.name) { "Remove from favorites" } else { "Add to favorites" };
-                                    if ui.button(t).clicked() {
-                                        toggle_fav_lib = Some(l.name.clone());
-                                        p.menu_for = None;
-                                    }
-                                });
-                            }
-                        }
-                    }
-                    let n = p.libs.iter().filter(|l| is_hidden(&l.name)).count();
-                    if n > 0 {
+    let mut body = |ui: &mut egui::Ui| {
+        ui.vertical_centered(|ui| ui.strong("Load a Library"));
+        let p = &mut app.library;
+        ui.horizontal(|ui| {
+            ui.label("Library:");
+            let text = match &p.current {
+                Some(c) => c.clone(),
+                None if p.libs.is_empty() => "No libraries".to_string(),
+                None => "None Loaded".to_string(),
+            };
+            let combo = egui::ComboBox::from_id_salt("library_choice")
+                .selected_text(text)
+                .width(270.0)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+            let r = combo.show_ui(ui, |ui| {
+                // Favorite libraries first (a favorite no longer found is skipped), then the rest.
+                // Hidden libraries are left out (a name that no longer exists is ignored).
+                let is_fav = |n: &str| fav_libs.iter().any(|f| f == n);
+                let is_hidden = |n: &str| hidden_libs.iter().any(|f| f == n);
+                let any_fav = p.libs.iter().any(|l| is_fav(&l.name) && !is_hidden(&l.name));
+                if any_fav {
+                    ui.weak("Favorites");
+                }
+                for pass in [true, false] {
+                    if !pass && any_fav {
                         ui.separator();
-                        let r = ui.add(egui::Button::new(egui::RichText::new(format!("{n} hidden libraries\u{2026}")).weak()).frame(false));
+                    }
+                    for l in p.libs.iter().filter(|l| is_fav(&l.name) == pass && !is_hidden(&l.name)) {
+                        let sel = p.current.as_deref() == Some(l.name.as_str());
+                        let label = if l.user {
+                            format!("{} (yours)", l.name)
+                        } else {
+                            l.name.clone()
+                        };
+                        let r = ui.selectable_label(sel, label);
                         if r.clicked() {
-                            open_hidden = true;
+                            load = Some(l.name.clone());
                             ui.close();
                         }
+                        // Right-click: a small menu for this library right below it
+                        // (a context-menu pop-up would close the chooser).
+                        if r.secondary_clicked() {
+                            p.menu_for = if p.menu_for.as_deref() == Some(l.name.as_str()) {
+                                None
+                            } else {
+                                Some(l.name.clone())
+                            };
+                        }
+                        if p.menu_for.as_deref() == Some(l.name.as_str()) {
+                            ui.indent("library_entry_menu", |ui| {
+                                if ui.button("Hide library").clicked() {
+                                    set_hidden = Some((l.name.clone(), true));
+                                    p.menu_for = None;
+                                }
+                                let t = if is_fav(&l.name) {
+                                    "Remove from favorites"
+                                } else {
+                                    "Add to favorites"
+                                };
+                                if ui.button(t).clicked() {
+                                    toggle_fav_lib = Some(l.name.clone());
+                                    p.menu_for = None;
+                                }
+                            });
+                        }
+                    }
+                }
+                let n = p.libs.iter().filter(|l| is_hidden(&l.name)).count();
+                if n > 0 {
+                    ui.separator();
+                    let r = ui.add(
+                        egui::Button::new(egui::RichText::new(format!("{n} hidden libraries\u{2026}")).weak())
+                            .frame(false),
+                    );
+                    if r.clicked() {
+                        open_hidden = true;
+                        ui.close();
+                    }
+                }
+            });
+            r.response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Library"));
+            let cur = p.current.clone();
+            let fav = cur.as_ref().is_some_and(|c| fav_libs.iter().any(|f| f == c));
+            let tip = if fav {
+                "Remove library from favorites"
+            } else {
+                "Add library to favorites"
+            };
+            let r = star_button(ui, fav, cur.is_some(), tip).on_hover_text(tip);
+            if r.clicked() {
+                toggle_fav_lib = cur;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Source:");
+            if cfg!(target_arch = "wasm32") {
+                ui.label(source_text(true, &p.source));
+                return;
+            }
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut p.source)
+                    .hint_text("folder, or a list file naming several folders")
+                    .desired_width(260.0),
+            );
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Library source"));
+            if ui.button("Use").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                use_source = true;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Status:");
+            let status = match &p.current {
+                Some(_) => format!("{} library objects in library", p.objects.len()),
+                None if p.libs.is_empty() => "No libraries found: set the preference library_dir".to_string(),
+                None => String::new(),
+            };
+            ui.label(status);
+        });
+        ui.horizontal(|ui| {
+            ui.label("Selected object:");
+            let name = p.selected.and_then(|i| p.objects.get(i)).cloned().unwrap_or_default();
+            ui.strong(name.clone());
+            let cur = p.current.clone().filter(|_| !name.is_empty());
+            let fav = cur
+                .as_ref()
+                .is_some_and(|c| favorites.iter().any(|f| &f.library == c && f.name == name));
+            let r = star_button(
+                ui,
+                fav,
+                cur.is_some(),
+                if fav {
+                    "Remove from favorites"
+                } else {
+                    "Add to favorites"
+                },
+            )
+            .on_hover_text(if fav {
+                "Remove from favorites"
+            } else {
+                "Add to favorites"
+            });
+            if r.clicked() {
+                if let Some(c) = cur {
+                    toggle_fav = Some((c, name));
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("View:");
+            egui::ComboBox::from_id_salt("library_view")
+                .selected_text(if icon_view { "Icon View" } else { "List View" })
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(icon_view, "Icon View").clicked() {
+                        set_view = Some(true);
+                    }
+                    if ui.selectable_label(!icon_view, "List View").clicked() {
+                        set_view = Some(false);
                     }
                 });
-                r.response
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, "Library"));
-                let cur = p.current.clone();
-                let fav = cur.as_ref().is_some_and(|c| fav_libs.iter().any(|f| f == c));
-                let tip = if fav { "Remove library from favorites" } else { "Add library to favorites" };
-                let r = star_button(ui, fav, cur.is_some(), tip).on_hover_text(tip);
-                if r.clicked() {
-                    toggle_fav_lib = cur;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Source:");
-                if cfg!(target_arch = "wasm32") {
-                    ui.label(source_text(true, &p.source));
-                    return;
-                }
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut p.source)
-                        .hint_text("folder, or a list file naming several folders")
-                        .desired_width(260.0),
-                );
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Library source"));
-                if ui.button("Use").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                    use_source = true;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Status:");
-                let status = match &p.current {
-                    Some(_) => format!("{} library objects in library", p.objects.len()),
-                    None if p.libs.is_empty() => {
-                        "No libraries found: set the preference library_dir".to_string()
-                    }
-                    None => String::new(),
-                };
-                ui.label(status);
-            });
-            ui.horizontal(|ui| {
-                ui.label("Selected object:");
-                let name = p.selected.and_then(|i| p.objects.get(i)).cloned().unwrap_or_default();
-                ui.strong(name.clone());
-                let cur = p.current.clone().filter(|_| !name.is_empty());
-                let fav = cur
-                    .as_ref()
-                    .is_some_and(|c| favorites.iter().any(|f| &f.library == c && f.name == name));
-                let r = star_button(
-                    ui,
-                    fav,
-                    cur.is_some(),
-                    if fav { "Remove from favorites" } else { "Add to favorites" },
-                )
-                .on_hover_text(if fav { "Remove from favorites" } else { "Add to favorites" });
-                if r.clicked() {
-                    if let Some(c) = cur {
-                        toggle_fav = Some((c, name));
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("View:");
-                egui::ComboBox::from_id_salt("library_view")
-                    .selected_text(if icon_view { "Icon View" } else { "List View" })
+            if icon_view {
+                ui.label("Icon size:");
+                egui::ComboBox::from_id_salt("library_icon_size")
+                    .selected_text(size.to_string())
+                    .width(50.0)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(icon_view, "Icon View").clicked() {
-                            set_view = Some(true);
-                        }
-                        if ui.selectable_label(!icon_view, "List View").clicked() {
-                            set_view = Some(false);
+                        for s in ICON_SIZES {
+                            if ui.selectable_label(s == size, s.to_string()).clicked() {
+                                set_size = Some(s);
+                            }
                         }
                     });
-                if icon_view {
-                    ui.label("Icon size:");
-                    egui::ComboBox::from_id_salt("library_icon_size")
-                        .selected_text(size.to_string())
-                        .width(50.0)
-                        .show_ui(ui, |ui| {
-                            for s in ICON_SIZES {
-                                if ui.selectable_label(s == size, s.to_string()).clicked() {
-                                    set_size = Some(s);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Search:");
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut p.query)
+                    .hint_text("name or comment, in all libraries")
+                    .desired_width(220.0),
+            );
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search libraries"));
+            if !p.query.is_empty() && ui.button("Clear").clicked() {
+                p.query.clear();
+            }
+        });
+        ui.separator();
+        let searching = !p.query.trim().is_empty();
+        let lib = p.lib().cloned();
+        let n = p.objects.len();
+        let budget = std::cell::Cell::new(PER_FRAME);
+        let pending = std::cell::Cell::new(false);
+        for (title, items) in [("Favorites", &favorites), ("Recent", &recent)] {
+            if items.is_empty() {
+                continue;
+            }
+            let (c, d) = strip(ui, p, title, items, icon_view, &budget, &pending);
+            if let Some(r) = c {
+                pick_hit = Some((r.library, r.name));
+            }
+            if let Some(r) = d {
+                pick_hit = Some((r.library, r.name));
+                select = true;
+            }
+        }
+        let area = 240.0_f32;
+        if searching {
+            egui::ScrollArea::vertical()
+                .id_salt("library_search_results")
+                .max_height(area)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if p.hits.is_empty() {
+                        ui.label("No figure found.");
+                    }
+                    if icon_view {
+                        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                        let hits = p.hits.clone();
+                        ui.horizontal_wrapped(|ui| {
+                            for h in &hits {
+                                let (l, n, _) = h;
+                                let resp = hit_cell(ui, p, h, size, &budget, &pending);
+                                let sel = p.current.as_deref() == Some(l.as_str())
+                                    && p.selected.and_then(|i| p.objects.get(i)) == Some(n);
+                                let label = format!("Search result {n} in {l}");
+                                resp.widget_info(|| {
+                                    egui::WidgetInfo::selected(egui::WidgetType::Button, true, sel, label.clone())
+                                });
+                                if resp.clone().on_hover_text(format!("{n} ({l})")).clicked() {
+                                    pick_hit = Some((l.clone(), n.clone()));
+                                }
+                                if resp.double_clicked() {
+                                    pick_hit = Some((l.clone(), n.clone()));
+                                    select = true;
                                 }
                             }
                         });
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Search:");
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut p.query)
-                        .hint_text("name or comment, in all libraries")
-                        .desired_width(220.0),
-                );
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search libraries"));
-                if !p.query.is_empty() && ui.button("Clear").clicked() {
-                    p.query.clear();
-                }
-            });
-            ui.separator();
-            let searching = !p.query.trim().is_empty();
-            let lib = p.lib().cloned();
-            let n = p.objects.len();
-            let budget = std::cell::Cell::new(PER_FRAME);
-            let pending = std::cell::Cell::new(false);
-            for (title, items) in [("Favorites", &favorites), ("Recent", &recent)] {
-                if items.is_empty() {
-                    continue;
-                }
-                let (c, d) = strip(ui, p, title, items, icon_view, &budget, &pending);
-                if let Some(r) = c {
-                    pick_hit = Some((r.library, r.name));
-                }
-                if let Some(r) = d {
-                    pick_hit = Some((r.library, r.name));
-                    select = true;
-                }
-            }
-            let area = 240.0_f32;
-            if searching {
-                egui::ScrollArea::vertical()
-                    .id_salt("library_search_results")
-                    .max_height(area)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        if p.hits.is_empty() {
-                            ui.label("No figure found.");
-                        }
-                        if icon_view {
-                            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                            let hits = p.hits.clone();
-                            ui.horizontal_wrapped(|ui| {
-                                for h in &hits {
-                                    let (l, n, _) = h;
-                                    let resp = hit_cell(ui, p, h, size, &budget, &pending);
-                                    let sel = p.current.as_deref() == Some(l.as_str())
-                                        && p.selected.and_then(|i| p.objects.get(i)) == Some(n);
-                                    let label = format!("Search result {n} in {l}");
-                                    resp.widget_info(|| {
-                                        egui::WidgetInfo::selected(egui::WidgetType::Button, true, sel, label.clone())
-                                    });
-                                    if resp.clone().on_hover_text(format!("{n} ({l})")).clicked() {
-                                        pick_hit = Some((l.clone(), n.clone()));
-                                    }
-                                    if resp.double_clicked() {
-                                        pick_hit = Some((l.clone(), n.clone()));
-                                        select = true;
-                                    }
-                                }
-                            });
-                        } else {
+                    } else {
                         for (l, n, by_comment) in &p.hits {
                             let sel = p.current.as_deref() == Some(l.as_str())
                                 && p.selected.and_then(|i| p.objects.get(i)) == Some(n);
                             let text = format!("{n}   ({l}{})", if *by_comment { ", comment" } else { "" });
                             let r = ui.selectable_label(sel, text);
                             let label = format!("Search result {n} in {l}");
-                            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, sel, label.clone()));
+                            r.widget_info(|| {
+                                egui::WidgetInfo::selected(egui::WidgetType::Button, true, sel, label.clone())
+                            });
                             if r.clicked() {
                                 pick_hit = Some((l.clone(), n.clone()));
                             }
@@ -840,170 +863,185 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                 select = true;
                             }
                         }
-                        }
-                        if p.truncated {
-                            ui.weak("More figures match: type more of the name.");
-                        }
-                    });
-            } else if let Some(lib) = lib {
-                let px = size as usize;
-                if p.thumb_px != size {
-                    p.thumb_px = size;
-                    p.thumbs.clear();
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("library_objects")
-                    .max_height(area)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        if icon_view {
-                            ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
-                            ui.horizontal_wrapped(|ui| {
-                                for i in 0..n {
-                                    let Some(name) = p.objects.get(i).cloned() else { continue };
-                                    let side = size as f32 + 6.0;
-                                    let (rect, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
-                                    let selected = p.selected == Some(i);
-                                    if ui.is_rect_visible(rect) {
-                                        let key = (lib.name.clone(), name.clone(), size);
-                                        if !p.thumbs.contains_key(&key) {
-                                            if p.stopped {
-                                                // Stop was pressed: leave it blank.
-                                            } else if budget.get() > 0 {
-                                                budget.set(budget.get() - 1);
-                                                match thumbnail(ui.ctx(), &lib, &name, px, &format!("lib-{name}")) {
-                                                    Some(t) => {
-                                                        p.thumbs.insert(key.clone(), t);
-                                                    }
-                                                    // Still being fetched (the browser).
-                                                    None => pending.set(true),
-                                                }
-                                            } else {
-                                                pending.set(true);
-                                            }
-                                        }
-                                        ui.painter().rect_filled(rect, 2.0, Color32::WHITE);
-                                        if let Some(Some(tex)) = p.thumbs.get(&key) {
-                                            let img = egui::Rect::from_min_size(rect.min + vec2(3.0, 3.0), vec2(size as f32, size as f32));
-                                            ui.painter().image(
-                                                tex.id(),
-                                                img,
-                                                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                                Color32::WHITE,
-                                            );
-                                        }
-                                        let stroke = if selected {
-                                            egui::Stroke::new(2.0_f32, Color32::BLACK)
-                                        } else {
-                                            egui::Stroke::new(1.0_f32, Color32::from_gray(190))
-                                        };
-                                        ui.painter().rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
-                                    }
-                                    let label = format!("Library object {name}");
-                                    resp.widget_info(|| {
-                                        egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label.clone())
-                                    });
-                                    if resp.clone().on_hover_text(name.clone()).clicked() {
-                                        pick = Some(i);
-                                    }
-                                    if resp.double_clicked() {
-                                        pick = Some(i);
-                                        select = true;
-                                    }
-                                }
-                            });
-                        } else {
+                    }
+                    if p.truncated {
+                        ui.weak("More figures match: type more of the name.");
+                    }
+                });
+        } else if let Some(lib) = lib {
+            let px = size as usize;
+            if p.thumb_px != size {
+                p.thumb_px = size;
+                p.thumbs.clear();
+            }
+            egui::ScrollArea::vertical()
+                .id_salt("library_objects")
+                .max_height(area)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if icon_view {
+                        ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+                        ui.horizontal_wrapped(|ui| {
                             for i in 0..n {
-                                let Some(name) = p.objects.get(i).cloned() else { continue };
-                                let r = ui.selectable_label(p.selected == Some(i), &name);
-                                if r.clicked() {
+                                let Some(name) = p.objects.get(i).cloned() else {
+                                    continue;
+                                };
+                                let side = size as f32 + 6.0;
+                                let (rect, resp) = ui.allocate_exact_size(vec2(side, side), Sense::click());
+                                let selected = p.selected == Some(i);
+                                if ui.is_rect_visible(rect) {
+                                    let key = (lib.name.clone(), name.clone(), size);
+                                    if !p.thumbs.contains_key(&key) {
+                                        if p.stopped {
+                                            // Stop was pressed: leave it blank.
+                                        } else if budget.get() > 0 {
+                                            budget.set(budget.get() - 1);
+                                            match thumbnail(ui.ctx(), &lib, &name, px, &format!("lib-{name}")) {
+                                                Some(t) => {
+                                                    p.thumbs.insert(key.clone(), t);
+                                                }
+                                                // Still being fetched (the browser).
+                                                None => pending.set(true),
+                                            }
+                                        } else {
+                                            pending.set(true);
+                                        }
+                                    }
+                                    ui.painter().rect_filled(rect, 2.0, Color32::WHITE);
+                                    if let Some(Some(tex)) = p.thumbs.get(&key) {
+                                        let img = egui::Rect::from_min_size(
+                                            rect.min + vec2(3.0, 3.0),
+                                            vec2(size as f32, size as f32),
+                                        );
+                                        ui.painter().image(
+                                            tex.id(),
+                                            img,
+                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                            Color32::WHITE,
+                                        );
+                                    }
+                                    let stroke = if selected {
+                                        egui::Stroke::new(2.0_f32, Color32::BLACK)
+                                    } else {
+                                        egui::Stroke::new(1.0_f32, Color32::from_gray(190))
+                                    };
+                                    ui.painter().rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
+                                }
+                                let label = format!("Library object {name}");
+                                resp.widget_info(|| {
+                                    egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label.clone())
+                                });
+                                if resp.clone().on_hover_text(name.clone()).clicked() {
                                     pick = Some(i);
                                 }
-                                if r.double_clicked() {
+                                if resp.double_clicked() {
                                     pick = Some(i);
                                     select = true;
                                 }
                             }
-                        }
-                    });
-                if pending.get() {
-                    ui.ctx().request_repaint();
-                }
-            } else {
-                ui.allocate_space(vec2(1.0, area));
-            }
-            let scanning = p.scanning();
-            if scanning || pending.get() || p.stopped {
-                ui.horizontal(|ui| {
-                    if scanning || pending.get() {
-                        ui.spinner();
-                        ui.label(if scanning { "Scanning libraries..." } else { "Loading icons..." });
-                        if ui.button("Stop").clicked() {
-                            stop = true;
-                        }
+                        });
                     } else {
-                        ui.label("Stopped: icons not drawn yet.");
-                        if ui.button("Resume").clicked() {
-                            resume = true;
-                        }
-                    }
-                });
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                // The preview of the picked object (xfig: List View's preview canvas).
-                let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW as f32 * 0.6, PREVIEW as f32 * 0.6), Sense::hover());
-                ui.painter().rect_filled(rect, 2.0, Color32::WHITE);
-                ui.painter()
-                    .rect_stroke(rect, 2.0, egui::Stroke::new(1.0_f32, Color32::from_gray(150)), egui::StrokeKind::Inside);
-                if let (Some(i), Some(lib)) = (p.selected, p.lib().cloned()) {
-                    if let Some(name) = p.objects.get(i).cloned() {
-                        let key = (lib.name.clone(), name.clone());
-                        if p.preview.as_ref().map(|(k, _)| k) != Some(&key) {
-                            if let Some(t) = thumbnail(ui.ctx(), &lib, &name, PREVIEW, "lib-preview") {
-                                // The browser reads the comments once the figure is in.
-                                #[cfg(target_arch = "wasm32")]
-                                {
-                                    p.comments = library::object_comments(&lib.path, &name).join("\n");
-                                }
-                                p.preview = Some((key, t));
-                            } else {
-                                ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                        for i in 0..n {
+                            let Some(name) = p.objects.get(i).cloned() else {
+                                continue;
+                            };
+                            let r = ui.selectable_label(p.selected == Some(i), &name);
+                            if r.clicked() {
+                                pick = Some(i);
+                            }
+                            if r.double_clicked() {
+                                pick = Some(i);
+                                select = true;
                             }
                         }
-                        if let Some((_, Some(tex))) = &p.preview {
-                            ui.painter().image(
-                                tex.id(),
-                                rect,
-                                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                Color32::WHITE,
-                            );
-                        }
+                    }
+                });
+            if pending.get() {
+                ui.ctx().request_repaint();
+            }
+        } else {
+            ui.allocate_space(vec2(1.0, area));
+        }
+        let scanning = p.scanning();
+        if scanning || pending.get() || p.stopped {
+            ui.horizontal(|ui| {
+                if scanning || pending.get() {
+                    ui.spinner();
+                    ui.label(if scanning {
+                        "Scanning libraries..."
+                    } else {
+                        "Loading icons..."
+                    });
+                    if ui.button("Stop").clicked() {
+                        stop = true;
+                    }
+                } else {
+                    ui.label("Stopped: icons not drawn yet.");
+                    if ui.button("Resume").clicked() {
+                        resume = true;
                     }
                 }
-                ui.vertical(|ui| {
-                    ui.strong("Object comments:");
-                    let mut c = p.comments.clone();
-                    ui.add(
-                        egui::TextEdit::multiline(&mut c)
-                            .desired_rows(4)
-                            .desired_width(f32::INFINITY)
-                            .interactive(false),
-                    )
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, false, "Object comments"));
-                });
             });
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button("Cancel").clicked() {
-                    cancel = true;
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            // The preview of the picked object (xfig: List View's preview canvas).
+            let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW as f32 * 0.6, PREVIEW as f32 * 0.6), Sense::hover());
+            ui.painter().rect_filled(rect, 2.0, Color32::WHITE);
+            ui.painter().rect_stroke(
+                rect,
+                2.0,
+                egui::Stroke::new(1.0_f32, Color32::from_gray(150)),
+                egui::StrokeKind::Inside,
+            );
+            if let (Some(i), Some(lib)) = (p.selected, p.lib().cloned()) {
+                if let Some(name) = p.objects.get(i).cloned() {
+                    let key = (lib.name.clone(), name.clone());
+                    if p.preview.as_ref().map(|(k, _)| k) != Some(&key) {
+                        if let Some(t) = thumbnail(ui.ctx(), &lib, &name, PREVIEW, "lib-preview") {
+                            // The browser reads the comments once the figure is in.
+                            #[cfg(target_arch = "wasm32")]
+                            {
+                                p.comments = library::object_comments(&lib.path, &name).join("\n");
+                            }
+                            p.preview = Some((key, t));
+                        } else {
+                            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                        }
+                    }
+                    if let Some((_, Some(tex))) = &p.preview {
+                        ui.painter().image(
+                            tex.id(),
+                            rect,
+                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                    }
                 }
-                let can = p.selected.is_some();
-                if ui.add_enabled(can, egui::Button::new("Select object")).clicked() {
-                    select = true;
-                }
+            }
+            ui.vertical(|ui| {
+                ui.strong("Object comments:");
+                let mut c = p.comments.clone();
+                ui.add(
+                    egui::TextEdit::multiline(&mut c)
+                        .desired_rows(4)
+                        .desired_width(f32::INFINITY)
+                        .interactive(false),
+                )
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, false, "Object comments"));
             });
-            ui.collapsing("Copy to library", |ui| {
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button("Cancel").clicked() {
+                cancel = true;
+            }
+            let can = p.selected.is_some();
+            if ui.add_enabled(can, egui::Button::new("Select object")).clicked() {
+                select = true;
+            }
+        });
+        ui.collapsing("Copy to library", |ui| {
                 ui.label("Saves the selected objects (else the whole figure) as a library figure in your library folder (preference library_dir).");
                 ui.horizontal(|ui| {
                     // A field for a new figure: emptied after a save, the figure is picked in the list.
@@ -1027,7 +1065,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.label(p.message.clone());
                 }
             });
-        });
+    };
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| body(ui));
     if let Some(v) = set_view {
         app.run("prefs.set", json!({"resource": "icon_view", "value": v}));
     }
@@ -1043,7 +1084,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             .open(&mut o)
             .collapsible(false)
             .resizable(false)
-            .show(ctx, |ui| {
+            .show(&ctx, |ui| {
                 let names: Vec<String> = app
                     .library
                     .libs
@@ -1149,7 +1190,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
         }
     }
-    if cancel || !open {
+    if cancel {
         app.library.open = false;
     }
 }

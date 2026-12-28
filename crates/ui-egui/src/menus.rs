@@ -218,6 +218,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{}",
     },
     UiCommand {
+        id: "app.toggle_side_panel",
+        label: "Fold or unfold the side panel",
+        shortcut: "\\",
+        params: "{}",
+    },
+    UiCommand {
         id: "app.apply_immediately",
         label: "Apply changes immediately",
         shortcut: "",
@@ -537,7 +543,14 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         "app.toggle_xfig_keys" => {
             app.xfig_keys = p.get("on").and_then(Value::as_bool).unwrap_or(!app.xfig_keys);
         }
-        "app.toggle_depths" => app.show_depths = !app.show_depths,
+        "app.toggle_depths" => {
+            if app.show_depths && app.side.tab == crate::side_panel::SideTab::Depths {
+                crate::side_panel::toggle(app);
+            } else {
+                crate::side_panel::open_tab(app, crate::side_panel::SideTab::Depths);
+            }
+        }
+        "app.toggle_side_panel" => crate::side_panel::toggle(app),
         "app.toggle_balloons" => app.show_balloons = !app.show_balloons,
         "app.digitize" => app.digitize.open = true,
         "app.toggle_autorefresh" => {
@@ -972,7 +985,7 @@ fn checked(app: &App, id: &str) -> Option<bool> {
         "doc.bounding_box_standard" => Some(app.engine.doc().bounding_box.is_none()),
         "tool.bounding_box" => Some(app.engine.tool() == rustfig_engine::ToolKind::BoundingBox),
         "view.toggle_latex_preview" => Some(app.engine.prefs.rustfig.latex_preview.unwrap_or(true)),
-        "app.toggle_depths" => Some(app.show_depths),
+        "app.toggle_depths" => Some(app.show_depths && app.side.tab == crate::side_panel::SideTab::Depths),
         "app.toggle_balloons" => Some(app.show_balloons),
         "app.toggle_autorefresh" => Some(app.reload.on),
         "view.toggle_grid" => Some(app.engine.indicator.grid.is_some()),
@@ -1694,6 +1707,19 @@ pub fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
             ran.push(id);
         }
     }
+    // `\` folds the side panel also where the layout types it with Option
+    // (German macOS: Option+Shift+7): that key press is not the Backslash key
+    // but comes in the same frame as the typed `\`.
+    let typed_backslash = ctx.input(|i| {
+        i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t == "\\"))
+            && i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.alt))
+    });
+    if typed_backslash && !ran.contains(&"app.toggle_side_panel") {
+        app.run("app.toggle_side_panel", json!({}));
+        ran.push("app.toggle_side_panel");
+    }
     // The platform's paste key (Cmd+V on macOS, Ctrl+V elsewhere) reaches
     // egui as a clipboard event, not as a key press.
     let clip: Vec<&'static str> = ctx.input(|i| {
@@ -1918,6 +1944,10 @@ mod tests {
         ("object.measure_area", "the Measure area tool"),
         ("object.measure_reset", "the measure tools' right button"),
         ("object.cut_all", "scripting API (cut the selection against itself)"),
+        (
+            "app.toggle_side_panel",
+            "the \\ key and the side panel's fold button",
+        ),
         ("object.update_region", "the Update tool's right button"),
         ("object.reverse_arrows", "the Arrow tool's right button"),
         ("object.break_all", "the Break tool's right button"),

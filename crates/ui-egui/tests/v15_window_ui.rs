@@ -158,3 +158,96 @@ fn the_mode_panel_shows_eight_groups() {
     assert!(top(ToolKind::Move) < top(ToolKind::Edit));
     assert!(h.query_by_label("Drawing").is_none());
 }
+
+/// Step 4: the side panel's tabs, folding to the rail with `\` and back, a
+/// rail icon unfolding at its tab.
+#[test]
+fn the_side_panel_has_three_tabs_and_folds_to_a_rail() {
+    use rustfig_ui_egui::side_panel::SideTab;
+    let mut h = harness(app(), 1600.0);
+    for t in ["Figure", "Depths", "Library"] {
+        h.get_by_label(&format!("Side panel: {t}"));
+    }
+    assert_eq!(h.state().side.tab, SideTab::Depths);
+    h.get_by_label("Side panel: Figure").click();
+    h.run_steps(3);
+    assert_eq!(h.state().side.tab, SideTab::Figure);
+    h.get_by_label("Figure LaTeX preamble");
+    let wide = h.get_by_label_contains("Window area: Side panel").rect().width();
+    // `\` folds it to the rail.
+    h.key_press(egui::Key::Backslash);
+    h.run_steps(3);
+    assert!(!h.state().show_depths);
+    let rail = h.get_by_label_contains("Window area: Side panel").rect().width();
+    assert!(rail < 50.0 && rail < wide, "rail {rail}, panel {wide}");
+    assert!(h.query_by_label("Figure LaTeX preamble").is_none());
+    // A rail icon unfolds the panel at its tab.
+    h.get_by_label("Side panel: Depths").click();
+    h.run_steps(3);
+    assert!(h.state().show_depths);
+    assert_eq!(h.state().side.tab, SideTab::Depths);
+    // The fold button folds it too.
+    h.get_by_label("Fold the side panel").click();
+    h.run_steps(3);
+    assert!(!h.state().show_depths);
+}
+
+/// Step 4: the library opens the Library tab (unfolding the panel) and
+/// closing it goes back to the tab and fold before.
+#[test]
+fn the_library_opens_its_tab_and_goes_back() {
+    use rustfig_ui_egui::side_panel::SideTab;
+    let mut h = harness(app(), 1600.0);
+    h.state_mut().run("app.toggle_side_panel", json!({}));
+    h.run_steps(2);
+    assert!(!h.state().show_depths);
+    h.state_mut().run("library.panel", json!({}));
+    h.run_steps(3);
+    assert!(h.state().library.open);
+    assert!(h.state().show_depths);
+    assert_eq!(h.state().side.tab, SideTab::Library);
+    h.get_by_label("Load a Library");
+    // The scan of the libraries ends first (its end shows the library).
+    for _ in 0..500 {
+        if !h.state().library.scanning() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    h.run_steps(2);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(!h.state().library.open);
+    assert!(!h.state().show_depths, "folded again");
+    assert_eq!(h.state().side.tab, SideTab::Depths);
+}
+
+/// `\` typed with Option (German macOS layout: Option+Shift+7) folds the
+/// side panel too, once.
+#[test]
+fn a_backslash_typed_with_option_folds_the_side_panel() {
+    let mut h = harness(app(), 1600.0);
+    assert!(h.state().show_depths);
+    let alt_shift = egui::Modifiers {
+        alt: true,
+        shift: true,
+        ..Default::default()
+    };
+    h.input_mut().events.extend([
+        egui::Event::Key {
+            key: egui::Key::Num7,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: alt_shift,
+        },
+        egui::Event::Text("\\".into()),
+    ]);
+    h.run_steps(2);
+    assert!(!h.state().show_depths);
+    // A `\` typed alone (no key with Option) is not the key.
+    h.event(egui::Event::Text("\\".into()));
+    h.run_steps(2);
+    assert!(!h.state().show_depths);
+}

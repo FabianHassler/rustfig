@@ -46,6 +46,7 @@ pub mod reload;
 pub mod rulers;
 pub mod screen_pick;
 pub mod settings;
+pub mod side_panel;
 
 /// Listen for the system's "open this file" requests (Finder double-click, `open -a`); call
 /// before the event loop starts (P3). A no-op except on macOS.
@@ -106,7 +107,11 @@ pub struct App {
     pub message: Option<Message>,
     /// Message history, oldest first.
     pub messages: Vec<Message>,
+    /// The side panel unfolded (V15; the setting kept xfig's name for the
+    /// depth manager, which is one of its tabs).
     pub show_depths: bool,
+    /// The side panel's tab.
+    pub side: side_panel::SideState,
     /// xfig's "Show info balloons" (Meta-Y): tooltips on or off.
     pub show_balloons: bool,
     /// The start screen while it is up (xfig's splash; `-nosplash`).
@@ -264,6 +269,7 @@ impl App {
             message: None,
             messages: Vec::new(),
             show_depths: true,
+            side: side_panel::SideState::default(),
             show_balloons: true,
             splash: None,
             theme_request: None,
@@ -841,15 +847,11 @@ impl App {
             .frame(egui::Frame::side_top_panel(&ctx.style()).inner_margin(panels::MODE_PANEL_MARGIN))
             .show(ctx, |ui| panels::mode_panel(self, ui, &tokens));
         inject::mark_area(ctx, "Window area: Mode panel", modes.response.rect);
-        if self.show_depths {
-            let depths = egui::SidePanel::right("depths")
-                .default_width(140.0)
-                .show(ctx, |ui| panels::depth_panel(self, ui, &tokens));
-            self.context_help
-                .zones
-                .push((depths.response.rect, context_help::DEPTH_TOPIC));
-            inject::mark_area(ctx, "Window area: Depth manager", depths.response.rect);
+        let side = side_panel::show(self, ctx, &tokens);
+        if self.show_depths && self.side.tab == side_panel::SideTab::Depths {
+            self.context_help.zones.push((side, context_help::DEPTH_TOPIC));
         }
+        inject::mark_area(ctx, "Window area: Side panel", side);
         // Between the mode panel and the side panel, right above the canvas,
         // highlighted (user 2026-12-25: easy to see).
         egui::TopBottomPanel::top("mouse_strip")
@@ -868,7 +870,6 @@ impl App {
         plot_dialog::show(self, ctx);
         charmap::show(self, ctx);
         file_panel::show(self, ctx);
-        library::show(self, ctx);
         keys_sheet::show(self, ctx);
         command_search::show(self, ctx);
         find_dialog::dialog(self, ctx);

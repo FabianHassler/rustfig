@@ -1,6 +1,6 @@
 # The window
 
-RustFig keeps xfig's arrangement of the main window, one strip per job: the menus with the figure's tab at the top, the modes on the left, the canvas in the middle with the mouse-and-keys strip right above it, the depths on the right, the attributes and the status line at the bottom.
+RustFig keeps xfig's arrangement of the main window, one strip per job: the menus with the figure's tab at the top, the modes on the left, the canvas in the middle with the mouse-and-keys strip right above it, the side panel on the right, the attributes and the status line at the bottom.
 
 ![RustFig's window with its areas numbered](../images/window/window-light.png)
 
@@ -12,7 +12,7 @@ RustFig keeps xfig's arrangement of the main window, one strip per job: the menu
 | Mode panel | the modes in eight groups: drawing first, then editing |
 | Canvas and rulers | the drawing area; the units box in the rulers' corner |
 | Bar | what its values apply to, the attributes of new objects and the current mode's own fields |
-| Depth manager | depths shown or hidden |
+| Side panel | the figure's settings, the depths, the library; folds to a rail of icons |
 | Status line | the last message, what the next point snaps to, the pointer's position, the zoom |
 
 Each area is described below.
@@ -56,13 +56,21 @@ The drawing area with the page (page borders can be shown or hidden, View menu) 
 
 What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view, then line style, arrows, font and so on in a strip that slides when the window is narrow, then the mode's own fields. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
 
-## Depth manager (right, optional)
+## Side panel (right)
 
-Lists the depths in use with check boxes to show or hide them (View > Show depth manager).
+Three tabs at its top: **Figure**, **Depths** and **Library**. The panel icon at the right of the tabs, or the `\` key, folds the panel to a narrow rail with one icon per tab; a click on an icon unfolds the panel at that tab, the top icon unfolds it as it was. Each tab keeps its own width (drag the panel's left edge).
+
+- **Figure**: the figure's paper, orientation, magnification and LaTeX preamble (as Figure › Page setup), its units, and buttons for Set units, User colors and Manage Styles.
+- **Depths**: the depths in use, see below. View › Show depth manager shows this tab, or folds the panel when it is already showing.
+- **Library**: the library, see [Libraries](libraries.md). The library button and `Shift+L` open this tab; once an object is selected (or on Cancel) the panel goes back to the tab it showed before.
+
+### Depths
+
+Lists the depths in use with check boxes to show or hide them.
 
 **Renumber…** gives the depths in use new numbers in the same order: the first gets **Start**, each next one **Step** more (0, 10, 20, … by default). Objects that shared a depth keep sharing one, so the drawing looks the same; depths that were off stay off. Edit > Undo takes it back. Saving as Fig 3.2 renumbers a figure with depths past 999 the same way (start 0, the widest step that fits).
 
-After opening a file the message reads `Current figure "name" (N objects)`. RustFig's own Trim button is the last of the editing buttons, so every xfig button keeps its place in the grid.
+After opening a file the message reads `Current figure "name" (N objects)`.
 
 ## Dialogs
 
