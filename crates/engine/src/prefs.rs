@@ -126,6 +126,8 @@ pub const RESOURCES: &[Resource] = &[
     r("autorefresh", Bool, "false", "-autorefresh", Applied),
     r("axislines", Str, "pink", "-axislines", Planned("E9")),
     r("balloon_delay", Int, "500", "-balloon_delay", Applied),
+    // V15: the bar at the bottom of the window (default) or on top.
+    r("bar_position", Str, "bottom", "", Applied),
     r("but_per_row", Int, "2", "-but_per_row", Planned("E9")),
     r("browser", Str, SYSTEM_OPEN, "-browser", Planned("D11")),
     r("canvasbackground", Str, "white", "-cbg", Planned("E9")),

@@ -1,12 +1,16 @@
-# The indicator panel
+# The bar (indicator panel)
 
-The bottom strip holds the attributes that new objects get and that the current mode needs. As in xfig, which buttons appear depends on the mode: a drawing mode shows what that shape has; editing modes such as Update show all of them. Every button works with the mouse like xfig's: the left button opens a menu of choices, the middle button steps to the previous value and the right button to the next (the three words "Menu", "Dec/Prev" and "Inc/Next" under the strip remind you).
+The bar at the bottom of the window (on top if you choose so in Global settings › Window › Attribute bar) holds the attributes that new objects get and that the current mode needs. It starts with what its values apply to: **New objects**, or, while an object is open in the edit panel, that object (for example **Editing Box #12**, on the accent color). As in xfig, which fields appear depends on the mode: a drawing mode shows what that shape has; editing modes such as Update show all of them.
+
+**PenColor**, **FillColor**, **Line Width** and **Depth** come first and always stay in view. The other attributes follow in a strip that slides when the window is too narrow for all of them: **‹** and **›** at its ends (or the mouse wheel over the bar) move it a whole field at a time, and a dot on **›** says that a field out of view is not at its default (hover **›** to see which). The mode's own fields (Num Sides, Box Curve, Arc Type, Rotn Angle, the copy counts, the align fields, Angle Geom, Smart Links and the like) come last, on a tinted background, and never slide away.
+
+Every field works with the mouse like xfig's buttons: the left button opens a menu of choices, the middle button steps to the previous value and the right button to the next (the mouse-and-keys strip shows "Menu", "Dec/Prev" and "Inc/Next" while the pointer is on a field).
 
 Buttons that exist (labels as in xfig):
 
 | Button | What it sets |
 |---|---|
-| Zoom | the zoom factor |
+| Zoom (in the status line) | the zoom factor: click the percentage for the Zoom panel (a typed zoom, Integer zoom); middle and right button zoom out and in |
 | Grid Mode | grid style and spacing ([Snap and grid](snap-grid.md)) |
 | Point Posn | how points snap while drawing ([Snap and grid](snap-grid.md)) |
 | Depth | the depth (stacking order): lower is in front; 0 or more, without an upper limit (a Fig 3.2 file holds 0 to 999: saving spreads deeper depths over that range in the same order) |

@@ -11,7 +11,7 @@ RustFig keeps xfig's arrangement of the main window, one strip per job: the menu
 | Mouse and keys | the mode and its key, what each mouse button does right now, the keys that work now |
 | Mode panel | the modes: drawing first, then editing |
 | Canvas and rulers | the drawing area; the units box in the rulers' corner |
-| Indicator panel | the attributes of new objects and the current mode |
+| Bar | what its values apply to, the attributes of new objects and the current mode's own fields |
 | Depth manager | depths shown or hidden |
 | Status line | the last message, what the next point snaps to, the pointer's position, the zoom |
 
@@ -52,9 +52,9 @@ Help › About RustFig shows a card with RustFig's name, version, copyright, lic
 
 The drawing area with the page (page borders can be shown or hidden, View menu) and optional grid. Rulers at the top and left show the position; the scale follows the zoom. Scroll or use the rulers' arrows to pan; Z and Shift+Z zoom (see [Zoom and view](view.md)).
 
-## Indicator panel (bottom)
+## The bar (bottom, or on top)
 
-Buttons for the attributes that new objects get and that the current mode needs: line width, line style, colors, fill, arrows, font and so on. Which buttons show depends on the mode, as in xfig. See [The indicator panel](attributes.md).
+What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view, then line style, arrows, font and so on in a strip that slides when the window is narrow, then the mode's own fields. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
 
 ## Depth manager (right, optional)
 

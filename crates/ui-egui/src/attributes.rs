@@ -329,21 +329,171 @@ pub fn shows_update_boxes(t: ToolKind) -> bool {
     matches!(t, ToolKind::Update | ToolKind::Find)
 }
 
-/// The attribute panel: one row of buttons, wrapping when the window is narrow.
+/// The pinned fields (V15): always in view, in this order, where the mode
+/// has them.
+const PINNED: [Attr; 4] = [Attr::PenColor, Attr::FillColor, Attr::LineWidth, Attr::Depth];
+
+/// The fields that belong to the mode rather than to new objects' looks:
+/// tinted, at the bar's end, never slid out of view.
+fn mode_own(a: Attr) -> bool {
+    matches!(
+        a,
+        Attr::RotnAngle
+            | Attr::NumSides
+            | Attr::NumCopies
+            | Attr::NumXCopies
+            | Attr::NumYCopies
+            | Attr::VAlign
+            | Attr::HAlign
+            | Attr::AngleGeom
+            | Attr::ArcType
+            | Attr::SmartLinks
+            | Attr::TangentLength
+            | Attr::BoxRadius
+            | Attr::DimLine
+            | Attr::TextStep
+    )
+}
+
+/// The bar's fields for `tool`: the pinned ones, the sliding ones and the
+/// mode's own (V15). Zoom is in the status line.
+pub fn bar_fields(tool: ToolKind) -> (Vec<Attr>, Vec<Attr>, Vec<Attr>) {
+    let all: Vec<Attr> = attributes_for(tool).into_iter().filter(|a| *a != Attr::Zoom).collect();
+    let pinned: Vec<Attr> = PINNED.iter().copied().filter(|a| all.contains(a)).collect();
+    let own: Vec<Attr> = all.iter().copied().filter(|a| mode_own(*a)).collect();
+    let sliding = all
+        .into_iter()
+        .filter(|a| !pinned.contains(a) && !own.contains(a))
+        .collect();
+    (pinned, sliding, own)
+}
+
+/// What the bar's values apply to: "New objects", or the object open in
+/// the edit panel ("Editing Box #12").
+fn bar_label(app: &App) -> (String, bool) {
+    match &app.dialogs.edit {
+        Some(st) => {
+            let mut kind = st.kind.clone();
+            if let Some(c) = kind.get(..1) {
+                kind = c.to_uppercase() + kind.get(1..).unwrap_or("");
+            }
+            (format!("Editing {kind} #{}", st.id.0), true)
+        }
+        None => ("New objects".to_string(), false),
+    }
+}
+
+/// The bar (V15; the indicator panel of xfig, rearranged): what its values
+/// apply to, then pen, fill, width and depth pinned, then the other
+/// attributes in a strip that slides a field at a time (‹ ›, or the wheel
+/// over the bar; a dot on › while a field out of view is not at its
+/// default), then the mode's own fields, tinted.
 pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
-    let attrs = attributes_for(app.engine.tool());
+    let tool = app.engine.tool();
+    let (pinned, sliding, own) = bar_fields(tool);
     let mut hovered = false;
+    let update_mode = shows_update_boxes(tool);
     ui.add_space(2.0);
-    let update_mode = shows_update_boxes(app.engine.tool());
-    ui.horizontal_wrapped(|ui| {
+    let bar = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        let (label, editing) = bar_label(app);
+        let galley = ui.painter().layout_no_wrap(
+            label.clone(),
+            egui::TextStyle::Button.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
+        let (r, resp) = ui.allocate_exact_size(vec2(galley.size().x + 16.0, BUTTON_HEIGHT), Sense::hover());
+        if editing {
+            ui.painter().rect_filled(r.shrink(2.0), 4.0, tk.accent);
+            ui.painter()
+                .galley(r.center() - galley.size() / 2.0, galley, Color32::WHITE);
+        } else {
+            ui.painter()
+                .galley(r.center() - galley.size() / 2.0, galley, ui.visuals().text_color());
+        }
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, label.clone()));
         if update_mode {
             update_control(app, ui, tk);
         }
-        for a in attrs {
-            hovered |= button(app, ui, tk, a);
+        for a in &pinned {
+            hovered |= button(app, ui, tk, *a);
         }
+        // The mode's own fields and the arrows keep their room; the strip
+        // gets the rest.
+        let arrows_w = 2.0 * 18.0 + 8.0;
+        let own_w: f32 = own.iter().map(|a| a.width() + 2.0).sum();
+        let room = (ui.available_width() - own_w - arrows_w).max(0.0);
+        app.bar_offset = app.bar_offset.min(sliding.len().saturating_sub(1));
+        let mut shown = 0;
+        let mut used = 0.0;
+        for a in sliding.iter().skip(app.bar_offset) {
+            if used + a.width() + 2.0 > room && shown > 0 {
+                break;
+            }
+            used += a.width() + 2.0;
+            shown += 1;
+        }
+        let first = app.bar_offset;
+        let end = first + shown;
+        let back = first > 0;
+        let more = end < sliding.len();
+        if back || more {
+            let resp = slide_button(ui, tk, "‹", back);
+            if resp.on_hover_text("Slide the bar back").clicked() {
+                app.bar_offset = app.bar_offset.saturating_sub(1);
+            }
+        }
+        for a in sliding.get(first..end).unwrap_or(&[]) {
+            hovered |= button(app, ui, tk, *a);
+        }
+        if back || more {
+            let hidden: Vec<String> = sliding
+                .iter()
+                .enumerate()
+                .filter(|(i, a)| (*i < first || *i >= end) && !at_default(app, **a))
+                .map(|(_, a)| a.name())
+                .collect();
+            let resp = slide_button(ui, tk, "›", more);
+            if !hidden.is_empty() {
+                let c = resp.rect.right_top() + vec2(-4.0, 5.0);
+                ui.painter().circle_filled(c, 3.0, tk.accent);
+            }
+            let tip = if hidden.is_empty() {
+                "Slide the bar on (or turn the wheel over it)".to_string()
+            } else {
+                format!("Slide the bar on. Out of view and changed: {}", hidden.join(", "))
+            };
+            if resp.on_hover_text(tip).clicked() && more {
+                app.bar_offset += 1;
+            }
+        }
+        // The mode's own fields, tinted.
+        for a in &own {
+            let r = ui.available_rect_before_wrap();
+            let tint = egui::Rect::from_min_size(r.min, vec2(a.width(), BUTTON_HEIGHT));
+            ui.painter()
+                .rect_filled(tint.expand(1.0), 3.0, tk.accent.gamma_multiply(0.18));
+            hovered |= button(app, ui, tk, *a);
+        }
+        (more, back)
     });
+    // The wheel over the bar slides it, a field per notch.
+    let (more, back) = bar.inner;
+    if bar.response.hovered() || ui.rect_contains_pointer(bar.response.rect) {
+        let dy = ui.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x);
+        app.bar_wheel += dy;
+        if app.bar_wheel <= -30.0 {
+            app.bar_wheel = 0.0;
+            if more {
+                app.bar_offset += 1;
+            }
+        } else if app.bar_wheel >= 30.0 {
+            app.bar_wheel = 0.0;
+            if back {
+                app.bar_offset = app.bar_offset.saturating_sub(1);
+            }
+        }
+    }
     if update_mode {
         // W10-38: the update boxes as a sentence.
         let text = app.engine.indicator.update_summary();
@@ -354,6 +504,46 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
     crate::dimline_panel::show(app, ui.ctx());
     crate::point_entry::show(app, ui.ctx());
     app.hint_override = hovered.then_some(BUTTON_HINTS);
+}
+
+/// The zoom in the status line (V15; xfig's Zoom button): the percentage;
+/// a click opens the Zoom pop-up (a typed zoom, Integer zoom), the middle
+/// and right buttons and the wheel zoom out and in.
+pub fn zoom_field(app: &mut App, ui: &mut Ui, tk: &Tokens) {
+    let text = format!("{:.0} %", app.engine.view.zoom * 100.0);
+    let resp = ui.add(egui::Button::new(egui::RichText::new(text).color(tk.muted)).frame(false));
+    if resp.secondary_clicked() {
+        step(app, Attr::Zoom, 1);
+    } else if resp.middle_clicked() {
+        step(app, Attr::Zoom, -1);
+    }
+    egui::Popup::from_toggle_button_response(&resp)
+        .align(egui::RectAlign::TOP_END)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| choice_panel(app, ui, tk, Attr::Zoom));
+    let summary = format!("Zoom: {}", value_text(app, Attr::Zoom));
+    resp.on_hover_text("Click: type a zoom · middle button: zoom out · right button: zoom in")
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, summary.clone()));
+}
+
+/// ‹ or › at the ends of the sliding strip.
+fn slide_button(ui: &mut Ui, tk: &Tokens, text: &str, enabled: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(18.0, BUTTON_HEIGHT), Sense::click());
+    let color = if enabled { ui.visuals().text_color() } else { tk.muted };
+    if enabled && resp.hovered() {
+        ui.painter()
+            .rect_filled(r, 3.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(18.0),
+        color,
+    );
+    let label = if text == "‹" { "Slide back" } else { "Slide on" };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    resp
 }
 
 /// xfig's "Update Control" box, shown in Update and Find mode: a caption and
@@ -691,7 +881,16 @@ fn cycle<T: PartialEq + Copy>(list: &[T], cur: T, dir: i32) -> Option<T> {
 
 /// The value as text (tooltips, accessibility, numeric buttons).
 fn value_text(app: &App, a: Attr) -> String {
-    let ind = &app.engine.indicator;
+    value_text_of(&app.engine.indicator, app, a)
+}
+
+/// Whether a field shows its default value (a new figure's): the bar's ›
+/// marks fields out of view that are not.
+fn at_default(app: &App, a: Attr) -> bool {
+    value_text_of(&Indicator::default(), app, a) == value_text(app, a)
+}
+
+fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
     let u = grid_unit(app);
     match a {
         Attr::Zoom => format!("{:.2}", app.engine.view.zoom),

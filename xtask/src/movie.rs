@@ -64,7 +64,7 @@ pub(crate) const AREAS: &[Area] = &[
         at: "br",
     },
     Area {
-        name: "indicator panel",
+        name: "bar",
         label: "Window area: Indicator panel",
         at: "tr",
     },

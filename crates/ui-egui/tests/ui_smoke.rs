@@ -372,13 +372,14 @@ fn attribute_panel_shows_the_modes_attributes() {
     select(&mut h, ToolKind::Polyline);
     h.get_by_label("Line Width: 1");
     h.get_by_label("Arrow Mode: none");
+    // The zoom is in the status line (V15).
     h.get_by_label_contains("Zoom: ");
     assert!(h.query_by_label_contains("Text Size").is_none());
     select(&mut h, ToolKind::Text);
     h.get_by_label("Text Size: 12.00");
     h.get_by_label("Text Step: 1.0");
     assert!(h.query_by_label_contains("Line Style").is_none());
-    // Delete has only Zoom and Grid Mode, as in xfig.
+    // Delete has only Grid Mode, as in xfig (Zoom is in the status line).
     select(&mut h, ToolKind::Delete);
     assert!(h.query_by_label_contains("Point Posn").is_none());
     h.get_by_label_contains("Grid Mode: ");

@@ -1702,6 +1702,8 @@ struct GlobalDraft {
     suggest_pack_kb: i64,
     /// `pack_fonts`: `ask`, `always` or `never` (V5).
     pack_fonts: String,
+    /// `bar_position`: `bottom` or `top` (V15).
+    bar_position: String,
     /// `system_fonts`: 0, 1 or 2 ([`rustfig_engine::system_fonts_level`]).
     system_fonts: i64,
     image_editor: String,
@@ -1740,6 +1742,7 @@ impl GlobalDraft {
         self.save_versions = num("save_versions");
         self.suggest_pack_kb = num("suggest_pack_kb");
         self.pack_fonts = text("pack_fonts");
+        self.bar_position = text("bar_position");
         self.system_fonts = num("system_fonts");
         self.image_editor = text("image_editor");
         self.spell = text("spellcheckcommand");
@@ -1776,6 +1779,7 @@ impl GlobalDraft {
             save_versions: int("save_versions", 5),
             suggest_pack_kb: int("suggest_pack_kb", 1000),
             pack_fonts: text("pack_fonts", "ask"),
+            bar_position: text("bar_position", "bottom"),
             system_fonts: int("system_fonts", 0),
             image_editor: text("image_editor", rustfig_engine::prefs::SYSTEM_OPEN),
             spell: text("spellcheckcommand", "aspell list < %f"),
@@ -1825,6 +1829,11 @@ impl GlobalTab {
 /// Every row of the first four tabs: its tab, its label and the extra words
 /// the filter also looks at (xfig's resource names and options, synonyms).
 const GLOBAL_ROWS: &[(GlobalTab, &str, &str)] = &[
+    (
+        GlobalTab::Window,
+        "Attribute bar",
+        "bar_position bottom top attributes indicator",
+    ),
     (GlobalTab::Window, "Autorefresh figure", "autorefresh -autorefresh"),
     (
         GlobalTab::Window,
@@ -2001,6 +2010,22 @@ fn global_tab_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, tab: G
     let show = |label: &str| row_shown(filter, label);
     match tab {
         GlobalTab::Window => {
+            if show("Attribute bar") {
+                ui.horizontal(|ui| {
+                    ui.label("Attribute bar");
+                    for (v, l) in [("bottom", "Bottom"), ("top", "Top")] {
+                        let on = d.bar_position.eq_ignore_ascii_case(v)
+                            || (v == "bottom" && !d.bar_position.eq_ignore_ascii_case("top"));
+                        if ui
+                            .radio(on, l)
+                            .on_hover_text("Where the bar with the attributes sits: below the canvas or above it")
+                            .clicked()
+                        {
+                            d.bar_position = v.to_string();
+                        }
+                    }
+                });
+            }
             for (label, slot) in [
                 ("Autorefresh figure", &mut d.autorefresh),
                 ("Track mouse in rulers", &mut d.track_mouse),
@@ -2503,6 +2528,7 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
         ("image_editor", &was.image_editor, &now.image_editor),
         ("spellcheckcommand", &was.spell, &now.spell),
         ("pack_fonts", &was.pack_fonts, &now.pack_fonts),
+        ("bar_position", &was.bar_position, &now.bar_position),
     ];
     for (name, a, b) in texts {
         if a != b {

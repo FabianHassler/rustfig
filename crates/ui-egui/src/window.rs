@@ -185,14 +185,13 @@ pub fn status_line(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             .rect;
         crate::inject::mark_area(ui.ctx(), "Window area: Message panel", r);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let zoom = app.engine.view.zoom * 100.0;
             if ui.small_button("100 %").on_hover_text("Actual size").clicked() {
                 app.run("view.zoom_actual", json!({}));
             }
             if ui.small_button("Fit").on_hover_text("Zoom to fit the figure").clicked() {
                 app.run("view.zoom_fit", json!({}));
             }
-            ui.label(RichText::new(format!("{zoom:.0} %")).color(tk.muted));
+            crate::attributes::zoom_field(app, ui, tk);
             ui.separator();
             if let Some(c) = app.canvas.cursor {
                 let d = app.engine.doc();

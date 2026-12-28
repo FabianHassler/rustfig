@@ -212,6 +212,10 @@ pub struct App {
     /// previews it), as the previous frame found it, and this frame's.
     pub hover_mode: Option<rustfig_engine::ToolKind>,
     pub hover_mode_next: Option<rustfig_engine::ToolKind>,
+    /// The first sliding field the bar shows, and the wheel turned over it
+    /// since its last step (V15).
+    pub bar_offset: usize,
+    pub bar_wheel: f32,
     pub pending: Option<Pending>,
     /// Files the system asked us to open that wait their turn (P3).
     system_open_queue: Vec<std::path::PathBuf>,
@@ -293,6 +297,8 @@ impl App {
             hint_shown: None,
             hover_mode: None,
             hover_mode_next: None,
+            bar_offset: 0,
+            bar_wheel: 0.0,
             unit_panel_open: false,
             styles: styles::StylesWindow::default(),
             charmap: charmap::CharMap::default(),
@@ -813,8 +819,18 @@ impl App {
         egui::TopBottomPanel::top("menu_row").show(ctx, |ui| window::top_row(self, ui, &tokens));
         let status = egui::TopBottomPanel::bottom("status_line").show(ctx, |ui| window::status_line(self, ui, &tokens));
         inject::mark_area(ctx, "Window area: Status line", status.response.rect);
-        let ind =
-            egui::TopBottomPanel::bottom("indicator").show(ctx, |ui| attributes::attribute_panel(self, ui, &tokens));
+        // The bar: at the bottom (default) or on top (setting `bar_position`).
+        let bar = if self
+            .engine
+            .prefs
+            .str("bar_position")
+            .is_some_and(|p| p.eq_ignore_ascii_case("top"))
+        {
+            egui::TopBottomPanel::top("indicator")
+        } else {
+            egui::TopBottomPanel::bottom("indicator")
+        };
+        let ind = bar.show(ctx, |ui| attributes::attribute_panel(self, ui, &tokens));
         self.context_help
             .zones
             .push((ind.response.rect, context_help::INDICATOR_TOPIC));
