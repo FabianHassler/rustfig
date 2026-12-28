@@ -93,18 +93,19 @@ fn depth_button_opens_a_popup_that_sets() {
     assert!(h.query_by_label("Depth value").is_none());
 }
 
-/// Trim sits beside Chop (user, 2026-11-12; it was last, W22-12), so the two
-/// Rotate buttons share a row.
+/// Trim sits beside Chop (user, 2026-11-12) and the two Rotate buttons share
+/// a row; since V15 they do so in the Construct and Transform groups.
 #[test]
 fn trim_button_sits_beside_chop() {
-    let order = rustfig_ui_egui::panels::editing_tools();
-    assert_eq!(order.first(), Some(&ToolKind::Glue));
-    assert_eq!(order.get(4), Some(&ToolKind::Chop));
-    assert_eq!(order.get(5), Some(&ToolKind::Trim));
-    assert_eq!(order.get(6), Some(&ToolKind::Scale));
-    let row = |t| order.iter().position(|x| *x == t).map(|i| i / 2);
-    assert_eq!(row(ToolKind::RotateCw), row(ToolKind::RotateCcw));
-    assert_eq!(order.last(), Some(&ToolKind::AreaMeasure));
+    use rustfig_ui_egui::panels::{editing_tools, group_of};
+    let order = editing_tools();
+    assert_eq!(order.first(), Some(&ToolKind::Move));
+    assert_eq!(group_of(ToolKind::Chop), Some("Construct"));
+    assert_eq!(group_of(ToolKind::Trim), Some("Construct"));
+    let at = |t| order.iter().position(|x| *x == t);
+    assert_eq!(at(ToolKind::Trim), at(ToolKind::Chop).map(|i| i + 1));
+    assert_eq!(group_of(ToolKind::RotateCw), Some("Transform"));
+    assert_eq!(at(ToolKind::RotateCcw), at(ToolKind::RotateCw).map(|i| i + 1));
 }
 
 /// W22-14: after opening a file the message names the file, not its path.

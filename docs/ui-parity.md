@@ -91,7 +91,7 @@ The window-by-window comparison with the real xfig (what each window offers and 
 | Font menus (`w_fontpanel.c`): Text Font pop-up and the edit panel's font menu | ✅ font chooser (E11): PostScript/LaTeX switch, every name in its own font, search, size field, sample preview, current font marked | — |
 | Theme and scale | ✅ Global settings: Theme System/Light/Dark, UI scale 75 to 200 %, kept in the preferences; the paper stays white (E9) | — |
 | 3D (bevelled) buttons, Global setting "Button style: 3D / Flat" | ✅ raised light/dark edges and soft shading, sunken when pressed or selected; mode, depth, snap, attribute and top-strip buttons; `app.button_style`, saved in the preferences (W11) | — |
-| Mode panel never clipped | ✅ two columns and every row fit at the default window size; buttons shrink to 26 pt before the panel scrolls (W11) | — |
+| Mode panel never clipped | 🟡 since V15 the eight groups (34-pt buttons, today's 42 buttons) scroll at the default window size; the 36 modes of 1.0 need fewer rows (W11 fitted xfig's two panels) | V15–V17 |
 | Snap Mode box | ✅ a chooser (None and the Snap menu's modes), HOLD tag while held, Hold checked and Release enabled only when held (additions, W11) | — |
 | File-name box | ✅ click to type; Enter renames the file (`file.rename`), asks before replacing; unsaved figure: sets the name for Save (addition, W11) | — |
 | Mouse Buttons box | ✅ compact, labels next to the buttons; no keyboard label (decided 2026-10-21) | — |
@@ -160,6 +160,7 @@ The window-by-window comparison with the real xfig (what each window offers and 
 | 2026-10-15 | W9 planned: vector icons. |
 | 2026-10-15 | W9: attribute pictures as vectors; arrow types 10–14. |
 | 2026-10-15 | W9 done: mode icons traced; application icon. |
+| 2026-12-28 | V15 step 3: the mode panel in eight groups; it scrolls at the default size until the 36 modes of 1.0. |
 | 2026-10-21 | W11: 3D buttons and button style setting, mode panel fits, snap chooser and hold mark, editable file-name box, compact Mouse Buttons box, rulers follow the button events. |
 | 2026-10-14 | Mode panel: xfig's icons and order; modes not yet available shown grayed. |
 | 2026-10-14 | Main menus cloned from xfig. |

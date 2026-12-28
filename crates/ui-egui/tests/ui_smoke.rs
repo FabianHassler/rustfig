@@ -61,8 +61,6 @@ fn classic_layout_has_xfig_regions() {
     h.get_by_label("Top ruler");
     h.get_by_label("Side ruler");
     h.get_by_label("Depths");
-    h.get_by_label("Drawing");
-    h.get_by_label("Editing");
 }
 
 #[test]
@@ -1181,16 +1179,15 @@ fn plot_mode_button_opens_dialog_and_draw_adds_a_compound() {
     h.get_by_label("Plot").click();
     h.run_steps(3);
     assert_eq!(h.state().engine.tool(), ToolKind::Plot);
-    // Beside the library button, both of normal size.
+    // In the Insert group below Picture and the library button (V15), both of normal size.
     let lib = h.get_by_label("Library").rect();
     let plot = h
         .query_all_by_label("Plot")
         .map(|n| n.rect())
         .find(|r| (r.width() - lib.width()).abs() < 1.0)
         .expect("a Plot button the size of the library button");
-    assert!((lib.center().y - plot.center().y).abs() < 1.0, "same row");
+    assert!(plot.center().y > lib.center().y, "the row below");
     assert!((lib.width() - plot.width()).abs() < 1.0, "same size");
-    assert!(plot.center().x > lib.center().x);
     for (ty, x, y) in [("press", 600, 600), ("move", 3000, 2400)] {
         h.state_mut().run("tool.event", json!({"type": ty, "x": x, "y": y}));
     }

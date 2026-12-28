@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! V15: the 1.0 window's strips, headless (egui_kittest): the bar's label,
 //! its sliding strip and its place, the mouse-and-keys strip, the status
-//! line.
+//! line, the grouped mode panel.
 
 use egui::vec2;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -115,4 +115,46 @@ fn the_status_line_zoom_opens_the_zoom_panel() {
     h.get_by_label("Integer zoom");
     h.get_by_label("Fit");
     h.get_by_label("100 %");
+}
+
+/// Step 3: the mode panel's eight groups, each mode once, the drawing groups
+/// above the line and 34-point square buttons; the group name in the tooltip.
+#[test]
+fn the_mode_panel_shows_eight_groups() {
+    use rustfig_ui_egui::panels::{editing_tools, group_of, panel_tools};
+    let all = panel_tools();
+    let mut seen = std::collections::HashSet::new();
+    let mut groups = Vec::new();
+    for t in &all {
+        assert!(seen.insert(*t), "{t:?} twice");
+        let g = group_of(*t).expect("every button in a group");
+        if groups.last() != Some(&g) {
+            assert!(!groups.contains(&g), "{g} split");
+            groups.push(g);
+        }
+    }
+    assert_eq!(
+        groups,
+        [
+            "Shapes",
+            "Lines",
+            "Annotate",
+            "Insert",
+            "Transform",
+            "Object",
+            "Arrange",
+            "Construct"
+        ]
+    );
+    assert_eq!(editing_tools().first(), Some(&ToolKind::Move));
+    assert!(!editing_tools().contains(&ToolKind::Text));
+    let h = harness(app(), 1600.0);
+    let b = h.get_by_label("Box").rect();
+    assert_eq!((b.width(), b.height()), (34.0, 34.0));
+    // Groups follow one another downwards, Move below the drawing groups.
+    let top = |t: ToolKind| h.get_by_label(t.label()).rect().top();
+    assert!(top(ToolKind::CircleRadius) < top(ToolKind::Polyline));
+    assert!(top(ToolKind::Plot) < top(ToolKind::Move));
+    assert!(top(ToolKind::Move) < top(ToolKind::Edit));
+    assert!(h.query_by_label("Drawing").is_none());
 }

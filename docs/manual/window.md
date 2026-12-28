@@ -9,7 +9,7 @@ RustFig keeps xfig's arrangement of the main window, one strip per job: the menu
 | Menus | File, Edit, View, Figure, Help |
 | Figure tab | the current file; an orange dot while there are unsaved changes; click to rename |
 | Mouse and keys | the mode and its key, what each mouse button does right now, the keys that work now |
-| Mode panel | the modes: drawing first, then editing |
+| Mode panel | the modes in eight groups: drawing first, then editing |
 | Canvas and rulers | the drawing area; the units box in the rulers' corner |
 | Bar | what its values apply to, the attributes of new objects and the current mode's own fields |
 | Depth manager | depths shown or hidden |
@@ -38,7 +38,7 @@ The **units box** in the rulers' corner shows the units (inches or centimeters, 
 
 ## Mode panel (left)
 
-One button per mode: drawing modes first, then editing modes. Hover for the name and key. The same modes are available as keys, see [Keys](keys.md). The mode is highlighted while it is active. On a small screen the panel scrolls vertically (mouse wheel over it); the buttons keep their size.
+One button per mode, in eight groups of two columns, separated by a little space: **Shapes** (circles and ellipses, arcs, regular polygons, boxes), **Lines** (polylines, polygons, splines), **Annotate** (text, measuring), **Insert** (pictures, the library, plots); a line, then **Transform** (move, copy, rotate, flip, scale), **Object** (edit, update, points, convert, arrows, delete), **Arrange** (align, join/split, compounds) and **Construct** (chop, trim, tangent). The groups above the line make objects, those below change them. Hover for the name, key and group. The same modes are available as keys, see [Keys](keys.md). The mode is highlighted while it is active. On a small screen the panel scrolls vertically (mouse wheel over it); the buttons keep their size.
 
 At the top of the panel, which stays in place while the buttons scroll, is the **Go to mode** field. Type part of a mode's name (upper or lower case; the name and xfig's long text are searched, so `arr` finds Add/remove arrows) and a short list shows the matches with each mode's icon at the left and its key at the right, to learn them. Up and Down move in the list (pointing at a row with the mouse moves there too), Return or a click picks the mode exactly as its button does, Escape clears the field. Ctrl+J (⌘ J on macOS; Edit › Go to mode…) puts the caret in the field from anywhere.
 
