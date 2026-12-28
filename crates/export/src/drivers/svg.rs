@@ -500,10 +500,15 @@ fn svg_dash(out: &mut Out, style: i32, val: f64) {
 /// holds more than `SVG_LINEWIDTH` characters, the tag included (`chars` is
 /// what `fputs` returned there).
 fn point_list<'a>(out: &mut Out, tag: &str, pts: impl Iterator<Item = &'a Point>) {
+    use std::fmt::Write as _;
     out.puts(tag);
     let mut chars = tag.len();
+    // One buffer for every point (a format! each was most of the export of
+    // a figure of many small lines).
+    let mut s = String::with_capacity(24);
     for p in pts {
-        let s = format!(" {},{}", p.x, p.y);
+        s.clear();
+        let _ = write!(s, " {},{}", p.x, p.y);
         chars += s.len();
         out.puts(&s);
         if chars > SVG_LINEWIDTH {

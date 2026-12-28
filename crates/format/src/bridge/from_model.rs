@@ -69,6 +69,11 @@ fn q(v: f64, prec: usize) -> f64 {
     if !v.is_finite() {
         return 0.0;
     }
+    // A whole number prints and reads back as itself (the common case:
+    // a solid line's 0, arrowhead sizes).
+    if v.fract() == 0.0 && v.abs() < 1e15 {
+        return v + 0.0;
+    }
     // `+ 0.0` turns "-0.000" into 0, as the writer prints it.
     format!("{v:.prec$}").parse::<f64>().unwrap_or(0.0) + 0.0
 }

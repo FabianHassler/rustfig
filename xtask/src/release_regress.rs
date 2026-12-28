@@ -574,6 +574,7 @@ pub fn step4(root: &Path, prev: &Path, cur: &Path, tag: &str) -> (bool, String) 
     h.push_str("<table><tr><th>figure</th><th>measurement</th><th>");
     let _ = write!(h, "{}</th><th>now</th></tr>", esc(tag));
     let mut slower = 0;
+    let mut ratios: Vec<(f64, String)> = Vec::new();
     for f in &figs {
         let (a, b) = (bench_best(prev, f), bench_best(cur, f));
         let name = f
@@ -582,6 +583,9 @@ pub fn step4(root: &Path, prev: &Path, cur: &Path, tag: &str) -> (bool, String) 
             .unwrap_or_default();
         for (k, now) in &b {
             let Some(old) = a.get(k) else { continue };
+            if *old >= RATIO_MIN_MS {
+                ratios.push((now / old, format!("{name}: {k}")));
+            }
             if *now > old * 1.10 + 2.0 {
                 slower += 1;
                 let _ = write!(
@@ -603,10 +607,58 @@ pub fn step4(root: &Path, prev: &Path, cur: &Path, tag: &str) -> (bool, String) 
         figs.len(),
         esc(tag)
     );
+    if let Some(s) = ratio_summary(&ratios) {
+        let _ = write!(
+            h,
+            "<p>Time now ÷ {tag}, over {} measurements of at least {RATIO_MIN_MS} ms in {tag}: median {:.2}; fastest {:.2} ({}), slowest {:.2} ({}).</p>",
+            s.count,
+            s.median,
+            s.fastest.0,
+            esc(&s.fastest.1),
+            s.slowest.0,
+            esc(&s.slowest.1),
+            tag = esc(tag)
+        );
+        println!(
+            "release-check: step 4: now/{tag} median {:.2} over {} measurements (fastest {:.2} {}, slowest {:.2} {})",
+            s.median, s.count, s.fastest.0, s.fastest.1, s.slowest.0, s.slowest.1
+        );
+    }
     if figs.is_empty() {
         ok = false;
     }
     (ok, h)
+}
+
+/// Measurements shorter than this in the previous tag are left out of the
+/// ratios: timer noise is most of them.
+const RATIO_MIN_MS: f64 = 1.0;
+
+struct RatioSummary {
+    count: usize,
+    median: f64,
+    fastest: (f64, String),
+    slowest: (f64, String),
+}
+
+/// The median, smallest and largest of the time ratios (now ÷ before).
+fn ratio_summary(ratios: &[(f64, String)]) -> Option<RatioSummary> {
+    let mut v: Vec<&(f64, String)> = ratios.iter().filter(|(r, _)| r.is_finite()).collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (first, last) = (v.first()?, v.last()?);
+    let n = v.len();
+    let mid = |i: usize| v.get(i).map_or(f64::NAN, |r| r.0);
+    let median = if n % 2 == 1 {
+        mid(n / 2)
+    } else {
+        (mid(n / 2 - 1) + mid(n / 2)) / 2.0
+    };
+    Some(RatioSummary {
+        count: n,
+        median,
+        fastest: (*first).clone(),
+        slowest: (*last).clone(),
+    })
 }
 
 #[cfg(test)]
@@ -620,6 +672,18 @@ mod tests {
         assert_eq!(m.get("scene build"), Some(&3.5));
         assert_eq!(m.get("hit test (per click)"), Some(&2.9));
         assert!(!m.contains_key("measurement"));
+    }
+
+    #[test]
+    fn ratios_summed_up() {
+        let r = |v: f64, n: &str| (v, n.to_string());
+        assert!(ratio_summary(&[]).is_none());
+        let s = ratio_summary(&[r(1.2, "b"), r(0.5, "a"), r(f64::NAN, "x"), r(0.9, "c")]).unwrap();
+        assert_eq!((s.count, s.median), (3, 0.9));
+        assert_eq!(s.fastest, r(0.5, "a"));
+        assert_eq!(s.slowest, r(1.2, "b"));
+        let s = ratio_summary(&[r(1.0, "a"), r(2.0, "b")]).unwrap();
+        assert!((s.median - 1.5).abs() < 1e-12);
     }
 
     #[test]
