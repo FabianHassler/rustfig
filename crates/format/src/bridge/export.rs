@@ -129,7 +129,36 @@ fn compound<O: AsRef<rustfig_model::Object>>(
 
 /// The reader's checks and repairs of one converted object, noting what it
 /// uses in `ctx` as the reader does (before it repairs).
-fn fix(obj: FigObject, ctx: &mut Ctx) -> Option<FigObject> {
+fn fix(mut obj: FigObject, ctx: &mut Ctx) -> Option<FigObject> {
+    // V10: Fig 4 depths go past fig2dev's 999 (up to `MAX_DEPTH`); the
+    // reader's checks see 999 and the object keeps its own depth.
+    let deep = depth_mut(&mut obj).and_then(|d| {
+        let own = *d;
+        (999 < own && own <= rustfig_model::MAX_DEPTH).then(|| {
+            *d = 999;
+            own
+        })
+    });
+    let mut out = fix_checked(obj, ctx)?;
+    if let (Some(own), Some(d)) = (deep, depth_mut(&mut out)) {
+        *d = own;
+    }
+    Some(out)
+}
+
+/// The depth of an object that has one (not a compound).
+fn depth_mut(obj: &mut FigObject) -> Option<&mut i32> {
+    match obj {
+        FigObject::Arc(a) => Some(&mut a.depth),
+        FigObject::Ellipse(e) => Some(&mut e.depth),
+        FigObject::Line(l) => Some(&mut l.depth),
+        FigObject::Spline(s) => Some(&mut s.depth),
+        FigObject::Text(t) => Some(&mut t.depth),
+        FigObject::Compound(_) => None,
+    }
+}
+
+fn fix_checked(obj: FigObject, ctx: &mut Ctx) -> Option<FigObject> {
     Some(match obj {
         FigObject::Arc(mut a) => {
             if rd::arc_invalid(&a) || rd::repair_arc(&mut a).is_err() {

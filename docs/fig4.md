@@ -19,7 +19,7 @@ Status: **accepted by the owner 2026-12-25** (task V2 in [`plan.md`](plan.md), d
 |---|---|---|
 | Length, coordinate | integer in **Fig units**, 1200 per inch | y grows downwards; metric figures use the same unit (1 mm = 47.244… Fig units). |
 | Typed length | `(mm)12.5`, `(cm)8.6`, `(in)1`, `(pt)10` | accepted on reading everywhere a length is; converted and rounded to Fig units (half away from zero). Written only where the user entered a length in units: the figure size, margin, document size, style values. |
-| Line width | number in 1/80 inch, at most one decimal (`1`, `1.5`) | xfig's unit; 0 = hairline as in xfig. |
+| Line width | number in 1/80 inch, at most one decimal (`1`, `1.5`) | xfig's unit; 0 = hairline as in xfig. Drawn as fig2dev draws whole widths (1 at half its width, 2 and more one unit thinner); between 1 and 2 at half the width, so a wider tenth never draws thinner. |
 | Angle | degrees, counter-clockwise, up to two decimals | |
 | Percent | integer 0–100 | level (0–200, section 6), opacity |
 | Depth | integer ≥ 0, default 50 | smaller is in front; equal depths draw in file order (later on top, as xfig). |

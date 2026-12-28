@@ -208,7 +208,9 @@ fn num(v: f64, prec: usize) -> String {
 /// `THICKNESS(T)` of fig2dev: the drawn width of a line of thickness `t`
 /// (both in Fig units).
 fn drawn_thickness(t: f64, thick_scale: f64) -> f64 {
-    if t <= thick_scale {
+    // V10: up to twice THICK_SCALE halved (fig2dev: up to once), the same
+    // for whole widths and never thinner for a wider tenth (1.3 under 1).
+    if t <= 2.0 * thick_scale {
         0.5 * t
     } else {
         t - thick_scale

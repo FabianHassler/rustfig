@@ -124,7 +124,8 @@ impl Default for Mp {
         Mp {
             split: false,
             fig_number: 0,
-            last_depth: 1001,
+            // Above every depth (Fig 4 goes past 999).
+            last_depth: i32::MAX,
             latexmode: true,
             prologues: None,
             options: String::new(),

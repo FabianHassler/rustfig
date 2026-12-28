@@ -92,6 +92,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-28 | V10: exports from the new model match v0.9.0 on the corpus sample; depths past 999 and tenth line widths export as drawn (a 1.3 line no longer draws thinner than a 1). V8 closed (done with V25). |
 | 2026-12-28 | V26 done: the Export panel, `rustfig-cli convert` (`--margin 5mm`, `--page A4`, `--help pdf`), MCP and the manual all from the one table of named export settings; 0.9's panel values converted; bitmaps at 300 dpi by default. |
 | 2026-12-27 | V26 step 1: one table of named export settings (page, margin, scale, background, resolution, text style, …); `file.export` takes `settings`, `file.export_formats` lists them. |
 | 2026-12-27 | V5 done: the browser's Save As asks for the name and offers Packed (.figz), a download with the drawing and its pictures. |

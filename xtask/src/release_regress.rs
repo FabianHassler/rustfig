@@ -87,10 +87,14 @@ pub fn sample(root: &Path) -> Vec<String> {
 }
 
 fn convert(bin: &Path, fig: &Path, out: &Path) -> Result<Vec<u8>, String> {
-    let o = Command::new(bin)
-        .arg("convert")
-        .arg(fig)
-        .arg(out)
+    let mut cmd = Command::new(bin);
+    cmd.arg("convert").arg(fig).arg(out);
+    // Bitmaps at one resolution on both builds: the default went from 150
+    // to 300 dpi in 1.0 (V26). `--dpi` is the flag of 0.9, kept by 1.0.
+    if out.extension().is_some_and(|e| e == "png") {
+        cmd.args(["--dpi", "80"]);
+    }
+    let o = cmd
         .env("FIG2DEV_BUILTIN_FONTS", "1")
         .env("SOURCE_DATE_EPOCH", "0")
         .stdin(Stdio::null())

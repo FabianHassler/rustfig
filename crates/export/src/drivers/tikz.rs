@@ -344,7 +344,9 @@ fn colorname(c: i32) -> String {
 
 /// `THICKNESS(T)` for an int `T`.
 fn thickness_i(t: i32, ts: f32) -> f64 {
-    if (t as f32) <= ts {
+    // V10: up to twice THICK_SCALE halved (fig2dev: up to once), the same
+    // for whole widths and never thinner for a wider tenth (1.3 under 1).
+    if (t as f32) <= 2.0 * ts {
         0.5 * f64::from(t)
     } else {
         f64::from(t as f32 - ts)
@@ -353,7 +355,9 @@ fn thickness_i(t: i32, ts: f32) -> f64 {
 
 /// `THICKNESS(T)` for a double `T`.
 fn thickness_d(t: f64, ts: f32) -> f64 {
-    if t <= f64::from(ts) {
+    // V10: up to twice THICK_SCALE halved (fig2dev: up to once), the same
+    // for whole widths and never thinner for a wider tenth (1.3 under 1).
+    if t <= 2.0 * f64::from(ts) {
         0.5 * t
     } else {
         t - f64::from(ts)

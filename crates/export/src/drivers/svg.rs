@@ -313,7 +313,9 @@ fn degrees(angle: f64) -> f64 {
 fn linewidth_adj(ctx: &Ctx, linewidth: i32) -> f64 {
     let ts = f64::from(ctx.thick_scale);
     let lw = f64::from(linewidth);
-    if lw <= ts {
+    // V10: up to twice THICK_SCALE halved (fig2dev: up to once), the same
+    // for whole widths and never thinner for a wider tenth (1.3 under 1).
+    if lw <= 2.0 * ts {
         lw / 2.0
     } else {
         lw - ts

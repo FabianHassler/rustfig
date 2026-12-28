@@ -305,7 +305,9 @@ fn get_xsplinepoints(s: f64) -> ([(f64, f64); 8], Vec<Control>) {
 /// `THICKNESS(T)` of an integer thickness: half of it up to
 /// `THICK_SCALE` (integer division), else less `THICK_SCALE`; a float.
 fn thickness_i(t: i32, ts: f32) -> f64 {
-    if t as f32 <= ts {
+    // V10: up to twice THICK_SCALE halved (fig2dev: up to once), the same
+    // for whole widths and never thinner for a wider tenth (1.3 under 1).
+    if t as f32 <= 2.0 * ts {
         f64::from((t / 2) as f32)
     } else {
         f64::from(t as f32 - ts)
@@ -314,7 +316,9 @@ fn thickness_i(t: i32, ts: f32) -> f64 {
 
 /// `THICKNESS(T)` of a double.
 fn thickness_d(t: f64, ts: f32) -> f64 {
-    if t <= f64::from(ts) {
+    // V10: up to twice THICK_SCALE halved (fig2dev: up to once), the same
+    // for whole widths and never thinner for a wider tenth (1.3 under 1).
+    if t <= 2.0 * f64::from(ts) {
         t / 2.0
     } else {
         t - f64::from(ts)

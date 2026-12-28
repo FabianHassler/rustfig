@@ -28,13 +28,15 @@ pub const FIG_PER_POINT: f64 = FIG_PER_INCH / 72.0;
 pub const FIG_PER_THICKNESS: f64 = FIG_PER_INCH / 80.0;
 
 /// Drawn stroke width in Fig units for a line thickness in 1/80 inch:
-/// thickness 1 is drawn 1/160 inch wide, thicker lines one unit thinner than
-/// their nominal width, (t − 1)/80 inch.
+/// up to 2 it is drawn half as wide (thickness 1: 1/160 inch), thicker lines
+/// one unit thinner than their nominal width, (t − 1)/80 inch.
 // Ported from fig2dev dev/genps.c and dev/gensvg.c `linewidth_adj` (xfig license, see LICENSE-xfig).
 pub fn stroke_width(thickness: f64) -> f64 {
     if !thickness.is_finite() || thickness <= 0.0 {
         0.0
-    } else if thickness <= 1.0 {
+    } else if thickness <= 2.0 {
+        // V10: up to 2 halved (fig2dev: up to 1), the same for whole
+        // widths and never thinner for a wider tenth (1.3 under 1).
         thickness * FIG_PER_THICKNESS / 2.0
     } else {
         (thickness - 1.0) * FIG_PER_THICKNESS
