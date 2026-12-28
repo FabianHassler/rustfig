@@ -36,13 +36,33 @@ fn esc(s: &str) -> String {
 /// The previous tag's `rustfig-cli`, built once.
 pub fn previous_build(root: &Path, tag: &str, mut cargo: Command) -> Result<PathBuf, String> {
     let base = root.join("target/release-check/prev").join(tag);
-    let src = base.join("src");
     let target = base.join("target");
     let bin = target.join("release/rustfig-cli");
     if bin.is_file() {
         return Ok(bin);
     }
     println!("release-check: building rustfig-cli of {tag} (once)");
+    let src = previous_source(root, tag)?;
+    let st = cargo
+        .args(["build", "--release", "--locked", "-p", "rustfig-cli"])
+        .env("CARGO_TARGET_DIR", &target)
+        .current_dir(&src)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !st.success() || !bin.is_file() {
+        return Err(format!("building rustfig-cli of {tag} failed"));
+    }
+    Ok(bin)
+}
+
+/// The previous tag's sources (`git archive`), unpacked once into `prev/<tag>/src`.
+fn previous_source(root: &Path, tag: &str) -> Result<PathBuf, String> {
+    let base = root.join("target/release-check/prev").join(tag);
+    let src = base.join("src");
+    let done = base.join("src.done");
+    if done.is_file() && src.join("Cargo.toml").is_file() {
+        return Ok(src);
+    }
     let _ = std::fs::remove_dir_all(&src);
     std::fs::create_dir_all(&src).map_err(|e| format!("{}: {e}", src.display()))?;
     let archive = Command::new("git")
@@ -61,17 +81,104 @@ pub fn previous_build(root: &Path, tag: &str, mut cargo: Command) -> Result<Path
     if !st.success() {
         return Err(format!("git archive {tag} | tar -x failed"));
     }
+    std::fs::write(&done, tag).map_err(|e| format!("{}: {e}", done.display()))?;
+    Ok(src)
+}
+
+/// The program of step 13 that draws figures as the previous tag's canvas drew them, built once
+/// against that tag's sources (its own workspace beside them, the tag's `Cargo.lock`):
+/// `prev-canvas W H` reads lines `FIGURE<TAB>OUT.png` and writes each figure's
+/// `thumbnail::canvas_rgba` (zoom 1, pixels per point 1) as an RGB PNG, or `OUT.err` with the
+/// error.
+pub fn previous_canvas(root: &Path, tag: &str, mut cargo: Command) -> Result<PathBuf, String> {
+    let base = root.join("target/release-check/prev").join(tag);
+    let dir = base.join("canvas");
+    let target = base.join("target");
+    let bin = target.join("release/prev-canvas");
+    // The program's source is part of the key: a change here rebuilds it.
+    let stamp = dir.join("built");
+    let key = format!(
+        "{:016x}",
+        super::fnv(super::fnv(super::FNV, CANVAS_TOML.as_bytes()), CANVAS_MAIN.as_bytes())
+    );
+    if bin.is_file() && std::fs::read_to_string(&stamp).is_ok_and(|s| s == key) {
+        return Ok(bin);
+    }
+    let src = previous_source(root, tag)?;
+    println!("release-check: building the canvas drawing of {tag} (once)");
+    std::fs::create_dir_all(dir.join("src")).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let w = |p: PathBuf, s: &[u8]| std::fs::write(&p, s).map_err(|e| format!("{}: {e}", p.display()));
+    w(dir.join("Cargo.toml"), CANVAS_TOML.as_bytes())?;
+    w(dir.join("src/main.rs"), CANVAS_MAIN.as_bytes())?;
+    if !dir.join("Cargo.lock").is_file() {
+        let lock = std::fs::read(src.join("Cargo.lock")).map_err(|e| format!("{tag}'s Cargo.lock: {e}"))?;
+        w(dir.join("Cargo.lock"), &lock)?;
+    }
     let st = cargo
-        .args(["build", "--release", "--locked", "-p", "rustfig-cli"])
+        .args(["build", "--release"])
         .env("CARGO_TARGET_DIR", &target)
-        .current_dir(&src)
+        .current_dir(&dir)
         .status()
         .map_err(|e| e.to_string())?;
     if !st.success() || !bin.is_file() {
-        return Err(format!("building rustfig-cli of {tag} failed"));
+        return Err(format!("building the canvas drawing of {tag} failed"));
     }
+    w(stamp, key.as_bytes())?;
     Ok(bin)
 }
+
+const CANVAS_TOML: &str = r#"[package]
+name = "prev-canvas"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+rustfig-engine = { path = "../src/crates/engine" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+"#;
+
+const CANVAS_MAIN: &str = r#"//! Written by `cargo xtask release-check` (step 13): the canvas drawing of this tag.
+use std::io::BufRead;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let num = |i: usize| a.get(i).and_then(|v| v.parse::<u32>().ok());
+    let (Some(w), Some(h)) = (num(1), num(2)) else {
+        eprintln!("usage: prev-canvas W H < lines FIGURE<TAB>OUT.png");
+        std::process::exit(2);
+    };
+    let jobs: Vec<(String, String)> = std::io::stdin()
+        .lock()
+        .lines()
+        .map_while(Result::ok)
+        .filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), b.to_string())))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                while let Some((fig, out)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let r = rustfig_engine::thumbnail::canvas_rgba(std::path::Path::new(fig), w, h, 1.0).and_then(|rgba| {
+                        let rgb: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+                        let img = image::RgbImage::from_raw(w, h, rgb).ok_or("image size")?;
+                        let tmp = format!("{out}.part");
+                        img.save_with_format(&tmp, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+                        std::fs::rename(&tmp, out).map_err(|e| e.to_string())
+                    });
+                    if let Err(e) = r {
+                        let _ = std::fs::write(format!("{out}.err"), e);
+                    }
+                }
+            });
+        }
+    });
+}
+"#;
 
 // ---------------------------------------------------------------- step 2
 

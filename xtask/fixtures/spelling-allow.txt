@@ -1,6 +1,7 @@
 acos
 acousto
 arcbox
+arg
 ascii
 asin
 asy
@@ -16,13 +17,20 @@ cryostat
 dialogs
 dichroic
 dimline
+dir
+dirs
+drv
+dxf
 eepic
 electro
+encodings
 eps
 erf
 erfc
 fabianhassler
+figz
 fontsize
+ghostscript
 github
 graphicx
 gzip
@@ -33,6 +41,7 @@ html
 https
 interp
 isolator
+jpeg
 json
 ket
 lang
@@ -47,6 +56,7 @@ nosplash
 params
 pdf
 pdflatex
+pdftex
 photodiode
 png
 polarizers
@@ -56,6 +66,7 @@ pos
 posn
 ppp
 pspdf
+relink
 repositions
 rescales
 rgb
@@ -71,12 +82,16 @@ stdin
 stdout
 substring
 svg
+svgz
 tanh
 tex
+textyl
 thumbnailer
+tikz
 tmax
 tmin
 tmp
+tpic
 trackpad
 undoable
 unmarks
@@ -86,6 +101,7 @@ viewport
 whats
 whitespace
 winget
+winnt
 xfig
 xid
 xmin

@@ -7,6 +7,7 @@ color.names attributes.md
 compound.close compounds.md
 compound.close_all compounds.md
 depth.hide_all window.md
+depth.renumber window.md
 depth.set_display window.md
 depth.set_visible window.md
 depth.toggle_all window.md
@@ -15,6 +16,7 @@ doc.set_magnification export.md
 doc.set_page preferences.md
 doc.set_paper preferences.md
 file.discard_recovery files.md
+file.fonts_to_pack files.md
 file.recover files.md
 file.recoverable files.md
 file.rename files.md

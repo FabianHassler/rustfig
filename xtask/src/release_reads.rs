@@ -10,8 +10,8 @@
 //! The release build saves the fixture as Fig 3.2 (`rustfig-cli convert --format fig32`, V6; built-in font metrics so that the
 //! file is the same on every machine), plain and as `.fig.gz` (RustFig's own gzip). Then, for
 //! each of the two:
-//! 1. xfig 3.2.9a opens it headless (step 13's server) without an error window, and its canvas
-//!    scores within step 13's [`CUTOFF`] against RustFig's canvas of the same file. Expected and
+//! 1. xfig 3.2.9a opens it headless (`release_xfig.rs`) without an error window, and its canvas
+//!    scores within [`CUTOFF`] against RustFig's canvas of the same file. Expected and
 //!    not visible on either canvas: xfig ignores the bounding box, the preamble and export on
 //!    save, and both show LaTeX texts as their source.
 //! 2. xfig saves it (Alt+S, as its File menu), and the release build reads xfig's file and saves
@@ -150,7 +150,10 @@ pub fn step(root: &Path, out: &Path, r_bin: &Path) -> Result<(bool, String), Str
     }
     for t in ["Xvfb", "xdotool", "xwd"] {
         if !crate::xfig_compare::have(t, &["/opt/homebrew/bin", "/opt/X11/bin"]) {
-            return Ok((false, format!("<p class=bad>{t} is missing (step 13's setup).</p>")));
+            return Ok((
+                false,
+                format!("<p class=bad>{t} is missing (xfig's headless setup).</p>"),
+            ));
         }
     }
     let work = out.join("xfig-reads");

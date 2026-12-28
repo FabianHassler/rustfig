@@ -8,8 +8,8 @@
 //! `release_app.rs`), steps 6, 7 and 9 (help and manual size, spelling, documentation: R4, in
 //! `release_docs.rs`; the previous tag is the argument, else the newest tag), step 8 (MCP,
 //! `release_mcp.rs`), step 10 (the site and the web app in headless Chrome, `release_site.rs`),
-//! step 11 (xfig reads what RustFig writes, R3, in `release_reads.rs`) and step 13 (RustFig's
-//! canvas against xfig's, R1, in `release_xfig.rs`; its cutoff and accept list still to be set).
+//! step 11 (xfig reads what RustFig writes, R3, in `release_reads.rs`) and step 13 (the canvas
+//! against the previous tag's on the corpus, V11, in `release_canvas.rs`).
 //! Step 12 is retired: it compared the Rust fig2dev command line with C fig2dev 3.2.9a, and
 //! RustFig 1.0 retired that command line (the 0.9 branch keeps the comparison).
 
@@ -19,6 +19,8 @@ use std::process::Command;
 
 #[path = "release_app.rs"]
 mod app;
+#[path = "release_canvas.rs"]
+mod canvas;
 #[path = "release_docs.rs"]
 mod docs;
 #[path = "release_mcp.rs"]
@@ -49,7 +51,10 @@ const STEPS: &[(u32, &str)] = &[
         12,
         "retired in 1.0 (fig2dev's command line and the C comparison; the 0.9 line keeps it)",
     ),
-    (13, "RustFig shows what xfig shows, differences explained"),
+    (
+        13,
+        "the canvas draws the corpus as the previous tag did, changes explained",
+    ),
 ];
 
 struct Section {
@@ -97,7 +102,11 @@ pub fn run(root: &Path, cargo: Command) -> Result<(), String> {
                 true,
                 "<p>Retired in RustFig 1.0 with fig2dev's command line; the 0.9 branch keeps the comparison with C fig2dev.</p>".to_string(),
             ),
-            13 => xfig::step(root, &out, cargo_like(&cargo))?,
+            13 => {
+                let tag = docs::previous_tag(root)?;
+                let prev = regress::previous_canvas(root, &tag, cargo_like(&cargo))?;
+                canvas::step(root, &out, &prev, &tag, cargo_like(&cargo))?
+            }
             _ => (false, "<p>Not written yet (plan P10).</p>".to_string()),
         };
         println!("release-check: step {n}: {}", if passed { "passed" } else { "FAILED" });

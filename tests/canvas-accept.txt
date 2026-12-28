@@ -1,0 +1,4 @@
+# Release-check step 13 (V11): figures whose canvas scores higher than the
+# cutoff against the previous tag's canvas, with the causes from
+# docs/xfig-compare.md › "Canvas changes since 0.9". FIGURE CAUSES [note];
+# a trailing * makes FIGURE a prefix. Entries that match nothing are stale.

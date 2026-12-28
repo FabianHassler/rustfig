@@ -6,7 +6,8 @@
 //!   and draws something;
 //! - one object of each kind drawn by its command (`shape.*`), and a box drawn with the mouse in
 //!   Box mode; undo takes it all away, redo brings it back;
-//! - saved as `.fig` and `.fig.gz` and opened again: the same figure;
+//! - saved as Fig 4 `.fig`, `.fig.gz` and packed `.figz` and opened again: the same figure;
+//!   exported as Fig 3.2 (`fig32`), a Fig 3.2 file that opens with every object;
 //! - exported in every language of the export panel this build writes, with and without
 //!   Typeset with TeX (where TeX is installed); RustFig's own PDF, SVG and PNG open again with
 //!   the figure in them, LaTeX texts as LaTeX texts;
@@ -50,6 +51,19 @@ fn objects(rf: &mut Rf) -> usize {
         .ok()
         .and_then(|v| v.get("objects").and_then(Value::as_array).map(Vec::len))
         .unwrap_or(0)
+}
+
+/// Fig 4 text with every `file="…"` value left out.
+fn without_files(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(" file=\"") {
+        out.push_str(rest.get(..i).unwrap_or(""));
+        let after = rest.get(i + 7..).unwrap_or("");
+        rest = after.find('"').and_then(|j| after.get(j + 1..)).unwrap_or("");
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The figure as Fig text, without the comment lines that name the file.
@@ -279,18 +293,45 @@ pub fn step(root: &Path, out: &Path, app: &Path) -> Result<(bool, String), Strin
         "{drawn} objects drawn by command, one with the mouse; undo and redo of all"
     ));
 
-    // Save and open again.
-    for name in ["saved.fig", "saved.fig.gz"] {
+    // Save in the native format (Fig 4: plain, gzipped, packed) and open again.
+    for name in ["saved.fig", "saved.fig.gz", "saved.figz"] {
         let p = work.join(name);
         if r.result(run(&mut rf, "file.save", json!({"path": p}))).is_some() {
+            let head = std::fs::read(&p).unwrap_or_default();
+            let magic: &[u8] = match name {
+                "saved.fig" => b"#FIG 4.",
+                "saved.figz" => b"PK\x03\x04",
+                _ => b"\x1f\x8b",
+            };
+            r.check(head.starts_with(magic), format!("{name}: not a Fig 4 file of its kind"));
             r.result(run(&mut rf, "file.new", json!({})));
             if r.result(run(&mut rf, "file.open", json!({"path": p}))).is_some() {
-                r.check(
-                    fig_text(&mut rf) == full,
-                    format!("{name} opened again: not the same figure"),
-                );
+                // Packing moves the picture under `pictures/` (fig4.md §11): its file name differs.
+                let same = if name.ends_with(".figz") {
+                    without_files(&fig_text(&mut rf)) == without_files(&full)
+                } else {
+                    fig_text(&mut rf) == full
+                };
+                r.check(same, format!("{name} opened again: not the same figure"));
             }
         }
+    }
+    // Save as Fig 3.2 (the xfig export): a Fig 3.2 file that opens with every object.
+    let p32 = work.join("saved-fig32.fig");
+    if r.result(run(&mut rf, "file.export", json!({"path": p32, "format": "fig32"})))
+        .is_some()
+    {
+        let head = std::fs::read(&p32).unwrap_or_default();
+        r.check(head.starts_with(b"#FIG 3.2"), "Save as Fig 3.2: not a Fig 3.2 file");
+        r.result(run(&mut rf, "file.new", json!({})));
+        if r.result(run(&mut rf, "file.open", json!({"path": p32}))).is_some() {
+            let n = objects(&mut rf);
+            r.check(
+                n == drawn + boxes,
+                format!("Save as Fig 3.2 opened again: {n} objects, not {}", drawn + boxes),
+            );
+        }
+        r.result(run(&mut rf, "file.open", json!({"path": work.join("saved.fig")})));
     }
 
     // Exports, and RustFig's own PDF, SVG and PNG opened again.
@@ -487,4 +528,18 @@ pub fn step(root: &Path, out: &Path, app: &Path) -> Result<(bool, String), Strin
     }
     h.push_str("</p>");
     Ok((ok, h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_values_are_left_out() {
+        assert_eq!(
+            without_files("picture 0 0 1 1 file=\"a/b.png\" flipped\nbox 1\n"),
+            "picture 0 0 1 1 flipped\nbox 1\n"
+        );
+        assert_eq!(without_files("x file=\"open"), "x");
+    }
 }

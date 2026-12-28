@@ -3,14 +3,14 @@
 //!
 //! - The protocol: `initialize`, `tools/list` (the four tools), `rustfig_commands` with and
 //!   without a filter (every engine command listed).
-//! - Every command through `rustfig_execute`, each in a fresh server with the R3 fixture open and
+//! - Every command through `rustfig_execute`, each in a fresh server with the R3 fixture (as Fig 4) open and
 //!   everything selected, its parameters built from its own parameter documentation (one value
 //!   of the documented type per documented key) plus a key no command takes. The server must
 //!   answer and go on answering; a command that succeeds must name the made-up key as ignored
 //!   (a misspelled parameter never does nothing without a word). Errors about the made-up values
 //!   are fine. Left out: the commands that print or use the clipboard ([`SIDE_EFFECTS`]).
-//! - `rustfig_document` round trip: the Fig text and the RustFig JSON of the fixture, opened
-//!   again, give the same text.
+//! - `rustfig_document` round trip (before the commands): the R3 fixture (Fig 3.2) comes back as
+//!   Fig 4 text, which opened again gives the same text.
 //! - `rustfig_render`: a drawing of only a LaTeX text, cropped, with and without TeX, is an image
 //!   of the text's size, not a sliver; an undefined macro comes back as a warning naming it (with
 //!   TeX installed); a plot with `latex_numbers` writes its negative numbers as `$-…$`.
@@ -391,6 +391,45 @@ pub fn step(root: &Path, out: &Path, cur: &Path, prev: &Path, tag: &str) -> Resu
         plot_list.len()
     ));
 
+    // rustfig_document round trip: the Fig 3.2 fixture comes back as Fig 4, which opens
+    // again as the same figure; the commands below run on that Fig 4 file.
+    let dir = work.join("document");
+    let _ = std::fs::create_dir_all(&dir);
+    let fig = dir.join("fixture.fig");
+    std::fs::copy(&fixture, &fig).map_err(|e| e.to_string())?;
+    let mut c = Client::start(cur, &dir)?;
+    c.call("initialize", json!({}))?;
+    open_fixture(&mut c, &fig)?;
+    {
+        let (format, ext) = ("fig", "fig");
+        let (_, _, raw) = c.tool("rustfig_document", json!({"format": format}))?;
+        let text = raw
+            .pointer("/content/0/text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let file = dir.join(format!("again.{ext}"));
+        std::fs::write(&file, &text).map_err(|e| e.to_string())?;
+        let mut c2 = Client::start(cur, &dir)?;
+        c2.call("initialize", json!({}))?;
+        let (r, err) = c2.exec("file.open", json!({"path": file}))?;
+        let (_, _, raw2) = c2.tool("rustfig_document", json!({"format": format}))?;
+        let again = raw2.pointer("/content/0/text").and_then(Value::as_str).unwrap_or("");
+        if !text.starts_with("#FIG 4.") {
+            bad.push(format!(
+                "rustfig_document {format}: not Fig 4 ({:?})",
+                text.lines().next().unwrap_or("")
+            ));
+        }
+        if err || again != text || text.is_empty() {
+            bad.push(format!(
+                "rustfig_document {format}: not the same after opening it again ({r})"
+            ));
+        }
+    }
+    let fixture4 = dir.join("again.fig");
+    notes.push("rustfig_document: the Fig 3.2 fixture as Fig 4, opened again unchanged".into());
+
     // Every command.
     let mut ran = 0;
     let mut errors = 0;
@@ -402,7 +441,7 @@ pub fn step(root: &Path, out: &Path, cur: &Path, prev: &Path, tag: &str) -> Resu
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         let fig = dir.join("fixture.fig");
-        std::fs::copy(&fixture, &fig).map_err(|e| e.to_string())?;
+        std::fs::copy(&fixture4, &fig).map_err(|e| e.to_string())?;
         let mut c = Client::start(cur, &dir)?;
         if let Err(e) = c.call("initialize", json!({})).and_then(|_| open_fixture(&mut c, &fig)) {
             bad.push(format!("{}: setup: {e}", cmd.id));
@@ -435,37 +474,6 @@ pub fn step(root: &Path, out: &Path, cur: &Path, prev: &Path, tag: &str) -> Resu
         SIDE_EFFECTS.len(),
         SIDE_EFFECTS.join(", ")
     ));
-
-    // rustfig_document round trip.
-    let dir = work.join("document");
-    let _ = std::fs::create_dir_all(&dir);
-    let fig = dir.join("fixture.fig");
-    std::fs::copy(&fixture, &fig).map_err(|e| e.to_string())?;
-    let mut c = Client::start(cur, &dir)?;
-    c.call("initialize", json!({}))?;
-    open_fixture(&mut c, &fig)?;
-    {
-        let (format, ext) = ("fig", "fig");
-        let (_, _, raw) = c.tool("rustfig_document", json!({"format": format}))?;
-        let text = raw
-            .pointer("/content/0/text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let file = dir.join(format!("again.{ext}"));
-        std::fs::write(&file, &text).map_err(|e| e.to_string())?;
-        let mut c2 = Client::start(cur, &dir)?;
-        c2.call("initialize", json!({}))?;
-        let (r, err) = c2.exec("file.open", json!({"path": file}))?;
-        let (_, _, raw2) = c2.tool("rustfig_document", json!({"format": format}))?;
-        let again = raw2.pointer("/content/0/text").and_then(Value::as_str).unwrap_or("");
-        if err || again != text || text.is_empty() {
-            bad.push(format!(
-                "rustfig_document {format}: not the same after opening it again ({r})"
-            ));
-        }
-    }
-    notes.push("rustfig_document: Fig and RustFig JSON round trip".into());
 
     // rustfig_render.
     let tex = have_tex();

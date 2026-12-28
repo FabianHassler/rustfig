@@ -92,6 +92,8 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
+| 2026-12-28 | Speed against v0.9.0 on a 250,000-object figure (release-check step 4): opening Fig 4 85 → 43 ms (v0.9.0 opened Fig 3.2 in 61 ms; the text parsed and read in pieces on several threads), editing one object 17 → 3 ms (9.5 in v0.9.0; finding objects no longer hashes the whole figure), the canvas scene 60 → 23 ms (the color table made once per scene, not per run of objects); ids and colors hashed with a cheap hasher. |
+| 2026-12-28 | V11: the release check for 1.0. Step 13 compares the canvas with RustFig 0.9's on all 2,674 corpus figures (all identical) instead of xfig's; steps 5 and 8 save and open Fig 4 and packed figures and Save as Fig 3.2. |
 | 2026-12-28 | V10: exports from the new model match v0.9.0 on the corpus sample; depths past 999 and tenth line widths export as drawn (a 1.3 line no longer draws thinner than a 1). V8 closed (done with V25). |
 | 2026-12-28 | V26 done: the Export panel, `rustfig-cli convert` (`--margin 5mm`, `--page A4`, `--help pdf`), MCP and the manual all from the one table of named export settings; 0.9's panel values converted; bitmaps at 300 dpi by default. |
 | 2026-12-27 | V26 step 1: one table of named export settings (page, margin, scale, background, resolution, text style, …); `file.export` takes `settings`, `file.export_formats` lists them. |

@@ -99,7 +99,7 @@ fn over_white(data: &[u8]) -> Vec<u8> {
 /// the top-left pixel (the app's default view puts it 40 pixels in), `w` x `h` pixels, opaque
 /// RGBA over white: what the app's canvas draws, without the page, grid or markers, and LaTeX
 /// texts as their source (no typesetter). Fonts follow the process's built-in-fonts setting.
-/// Release-check step 13 compares it with xfig's canvas.
+/// Release-check step 13 compares it with the previous release's canvas.
 pub fn canvas_rgba(input: &Path, w: u32, h: u32, ppp: f64) -> Result<Vec<u8>, String> {
     if !(1..=MAX_SIZE).contains(&w) || !(1..=MAX_SIZE).contains(&h) {
         return Err(format!("size must be 1 to {MAX_SIZE}"));
