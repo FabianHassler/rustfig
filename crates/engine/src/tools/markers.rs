@@ -226,7 +226,7 @@ impl Engine {
         if mask == ObjMask::NONE || (self.tool_busy() && !picking) {
             return (out, tagged);
         }
-        let selected: std::collections::HashSet<_> = self.selection().iter().copied().collect();
+        let selected: rustfig_model::IdHashSet = self.selection().iter().copied().collect();
         let view = self.view.visible();
         let cull = !view.is_empty() && self.view.size.0 > 0.0 && self.view.size.1 > 0.0;
         let mut marked = 0usize;

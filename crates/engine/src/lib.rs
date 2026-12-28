@@ -349,7 +349,7 @@ impl Engine {
     /// search for a few (one pass each), a set for many (selecting everything
     /// stays linear; building the set costs a pass over the whole drawing).
     fn id_lookup(&self, n: usize) -> impl Fn(&ObjectId) -> bool + '_ {
-        let set: Option<HashSet<ObjectId>> = (n > 16).then(|| self.doc.objects.iter().map(|o| o.id).collect());
+        let set: Option<rustfig_model::IdHashSet> = (n > 16).then(|| self.doc.objects.iter().map(|o| o.id).collect());
         move |id| match &set {
             Some(s) => s.contains(id),
             None => self.doc.get(*id).is_some(),
@@ -646,7 +646,7 @@ impl Engine {
 
     /// [`Engine::target_ids`] as a set, for membership tests in a pass
     /// over the document.
-    pub fn target_set(&self, params: &Value) -> Result<HashSet<ObjectId>, EngineError> {
+    pub fn target_set(&self, params: &Value) -> Result<rustfig_model::IdHashSet, EngineError> {
         Ok(self.target_ids(params)?.into_iter().collect())
     }
 
@@ -1162,7 +1162,7 @@ impl Engine {
 
     /// Bounding box of the selection.
     pub fn selection_bbox(&self) -> Rect {
-        let sel: std::collections::HashSet<ObjectId> = self.selection.iter().copied().collect();
+        let sel: rustfig_model::IdHashSet = self.selection.iter().copied().collect();
         self.fig_bounds()
             .iter()
             .filter(|(o, ..)| sel.contains(&o.id))

@@ -275,6 +275,11 @@ pub fn parse_color_in(colors: &[FigureColor], text: &str) -> Option<Color> {
         let known = (id.0 as usize) < BUILTIN_COLOR_COUNT || colors.iter().any(|f| f.id == id);
         return known.then_some(Color::Named(id));
     }
+    // A value: no name starts with `#` (see `valid_color_name`), so the
+    // names are not searched (a figure's every object has colors).
+    if t.starts_with('#') {
+        return crate::x_color(t).map(Color::Value);
+    }
     colors
         .iter()
         .find(|f| f.name == t)

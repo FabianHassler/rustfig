@@ -148,7 +148,7 @@ pub fn from_model(doc: &Document) -> Figure {
     let colors = FigColorTable::new(doc);
     let mut ctx = context_with(doc, &colors);
     let mut objects = compound_of(&doc.objects, &ctx, &colors, 0);
-    objects.comments = whole_figure_comments(doc);
+    objects.comments = whole_figure_comments(doc, &colors);
     note_usage(&mut ctx, &objects);
     Figure { ctx, objects }
 }
@@ -193,18 +193,18 @@ fn repair_lines(c: &mut Compound) {
 
 /// The figure's comment lines as the saved file has them: the user's, then
 /// the LaTeX preamble's (`crate::fig_write::latex_preamble_comments`).
-pub(super) fn whole_figure_comments_text(doc: &Document) -> Vec<String> {
+pub(super) fn whole_figure_comments_text(doc: &Document, colors: &FigColorTable) -> Vec<String> {
     let mut lines: Vec<String> = crate::fig_write::bounding_box_comment(doc).into_iter().collect();
     lines.extend(doc.comments.iter().cloned());
     lines.extend(crate::fig_write::latex_preamble_comments(doc));
     // The figure colors' names, as the writer puts them after the preamble.
-    lines.extend(FigColorTable::new(doc).name_comments());
+    lines.extend(colors.name_comments());
     lines
 }
 
 /// [`whole_figure_comments_text`] for fig2dev.
-pub(super) fn whole_figure_comments(doc: &Document) -> Vec<f::Comment> {
-    comments(&whole_figure_comments_text(doc))
+pub(super) fn whole_figure_comments(doc: &Document, colors: &FigColorTable) -> Vec<f::Comment> {
+    comments(&whole_figure_comments_text(doc, colors))
 }
 
 pub(super) fn comments(lines: &[String]) -> Vec<f::Comment> {

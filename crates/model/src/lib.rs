@@ -321,7 +321,17 @@ impl Document {
     /// (unknown ids are skipped): one pass, where `get` per id would be
     /// quadratic for a large selection.
     pub fn get_many(&self, ids: &[ObjectId]) -> Vec<&Object> {
-        let by_id: std::collections::HashMap<ObjectId, &Object> = self.objects.iter().map(|o| (o.id, &**o)).collect();
+        let wanted = IdSet::new(ids);
+        let mut by_id: IdHashMap<&Object> = IdHashMap::with_capacity_and_hasher(wanted.len(), BuildIdHasher::default());
+        for o in &self.objects {
+            if wanted.contains(o.id) {
+                by_id.insert(o.id, &**o);
+                // A large figure is not walked to its end for a few objects.
+                if by_id.len() == wanted.len() {
+                    break;
+                }
+            }
+        }
         ids.iter().filter_map(|id| by_id.get(id).copied()).collect()
     }
 
@@ -487,7 +497,7 @@ impl Document {
         &mut self,
         start: i32,
         step: i32,
-        only: Option<&std::collections::HashSet<ObjectId>>,
+        only: Option<&IdHashSet>,
     ) -> std::collections::BTreeMap<i32, i32> {
         let chosen = |o: &Object| only.is_none_or(|ids| ids.contains(&o.id));
         let mut used = Vec::new();
@@ -512,8 +522,15 @@ impl Document {
 
     /// Distinct depths used by leaf objects, ascending.
     pub fn depths(&self) -> Vec<i32> {
-        let mut v = Vec::new();
-        self.for_each_leaf(&mut |o| v.push(o.depth()));
+        // Objects come in runs of one depth: a repeat of the last is not kept,
+        // so a large figure sorts a handful of depths, not every object's.
+        let mut v: Vec<i32> = Vec::new();
+        self.for_each_leaf(&mut |o| {
+            let d = o.depth();
+            if v.last() != Some(&d) {
+                v.push(d);
+            }
+        });
         v.sort_unstable();
         v.dedup();
         v
@@ -609,6 +626,92 @@ pub fn depth_renumbering(used: &[i32], start: i32, step: i32) -> std::collection
         })
         .collect()
 }
+
+/// A set of object ids to test every object of a figure against: a few ids
+/// are compared one by one (hashing each of hundreds of thousands of objects
+/// cost milliseconds per command), many go into a hash set.
+pub struct IdSet {
+    few: Vec<ObjectId>,
+    many: Option<IdHashSet>,
+}
+
+impl IdSet {
+    /// Up to this many distinct ids are compared one by one.
+    const FEW: usize = 16;
+
+    pub fn new(ids: &[ObjectId]) -> IdSet {
+        let mut few: Vec<ObjectId> = ids.to_vec();
+        few.sort_unstable_by_key(|i| i.0);
+        few.dedup();
+        if few.len() <= Self::FEW {
+            IdSet { few, many: None }
+        } else {
+            IdSet {
+                many: Some(few.drain(..).collect()),
+                few,
+            }
+        }
+    }
+
+    pub fn contains(&self, id: ObjectId) -> bool {
+        match &self.many {
+            Some(set) => set.contains(&id),
+            None => self.few.contains(&id),
+        }
+    }
+
+    /// The number of distinct ids.
+    pub fn len(&self) -> usize {
+        self.many.as_ref().map_or(self.few.len(), IdHashSet::len)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// A hasher for object ids and colors, the small keys a figure has many of:
+/// one multiply per word instead of SipHash, which made commands on large
+/// figures cost milliseconds of hashing. Ids are given out by the document,
+/// never read from input; colors come from files, but a figure has at most
+/// 2^24 values, so input steering the hash costs no more than that.
+#[derive(Default, Clone, Copy)]
+pub struct IdHasher(u64);
+
+impl std::hash::Hasher for IdHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(u64::from(b));
+        }
+    }
+
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_u32(&mut self, n: u32) {
+        self.write_u64(u64::from(n));
+    }
+
+    fn write_u8(&mut self, n: u8) {
+        self.write_u64(u64::from(n));
+    }
+
+    fn write_usize(&mut self, n: usize) {
+        self.write_u64(n as u64);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// [`IdHasher`] for hash sets and maps.
+pub type BuildIdHasher = std::hash::BuildHasherDefault<IdHasher>;
+/// A set of object ids hashed with [`IdHasher`].
+pub type IdHashSet = std::collections::HashSet<ObjectId, BuildIdHasher>;
+/// A map from object ids hashed with [`IdHasher`].
+pub type IdHashMap<V> = std::collections::HashMap<ObjectId, V, BuildIdHasher>;
 
 #[cfg(test)]
 mod tests {

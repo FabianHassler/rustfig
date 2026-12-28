@@ -44,7 +44,7 @@ pub struct UserColorNumber {
 /// The numbers of a document's colors.
 #[derive(Debug, Clone, Default)]
 pub struct FigColorTable {
-    map: HashMap<Color, i32>,
+    map: HashMap<Color, i32, rustfig_model::BuildIdHasher>,
     /// The user colors, by number.
     pub user: Vec<UserColorNumber>,
     /// How many colors took the nearest numbered one (past 512).
@@ -72,32 +72,26 @@ impl FigColorTable {
                 t.merged += 1;
             }
         }
-        // Then the plain values and built-in grays, in file order.
-        let mut values = Vec::new();
+        // Then the plain values and built-in grays, in file order: each the first time it
+        // appears (no list of every object's colors: a figure may have hundreds of thousands).
         fn walk<O: AsRef<Object>>(objs: &[O], f: &mut dyn FnMut(Color)) {
             for o in objs {
                 let o = o.as_ref();
-                for c in o.colors() {
-                    f(c);
-                }
-                if let ObjectKind::Compound(c) = &o.kind {
-                    walk(&c.objects, f);
+                match &o.kind {
+                    ObjectKind::Text(x) => f(x.color),
+                    ObjectKind::Compound(c) => walk(&c.objects, f),
+                    _ => {
+                        if let Some(s) = o.style() {
+                            f(s.pen_color);
+                            f(s.fill_color);
+                        }
+                    }
                 }
             }
         }
-        walk(&doc.objects, &mut |c| {
-            if c.standard_number().is_none() && c.figure_id().is_none() {
-                values.push(c);
-            }
-        });
-        if let Transparent::Color(c) = doc.settings.transparent_color {
-            if c.standard_number().is_none() && c.figure_id().is_none() {
-                values.push(c);
-            }
-        }
-        for c in values {
-            if t.map.contains_key(&c) {
-                continue;
+        let mut add = |c: Color| {
+            if c.standard_number().is_some() || c.figure_id().is_some() || t.map.contains_key(&c) {
+                return;
             }
             let (rgb, origin) = match c {
                 Color::Value(rgb) => (rgb, Origin::Value),
@@ -108,7 +102,7 @@ impl FigColorTable {
                         rustfig_model::builtin_color_name(i),
                     ) {
                         (Some(rgb), Some(name)) => (rgb, Origin::Builtin(name)),
-                        _ => continue,
+                        _ => return,
                     }
                 }
             };
@@ -127,6 +121,10 @@ impl FigColorTable {
                 t.map.insert(c, n);
                 t.merged += 1;
             }
+        };
+        walk(&doc.objects, &mut add);
+        if let Transparent::Color(c) = doc.settings.transparent_color {
+            add(c);
         }
         t
     }

@@ -44,12 +44,13 @@ pub fn read_fig4(src: &[u8]) -> Result<(Document, Vec<String>), FormatError> {
             "This figure uses Fig 4.{minor}; this RustFig reads Fig 4.{KNOWN_MINOR}. What it does not know is kept unchanged."
         ));
     }
-    let nodes = kdl::parse(body).map_err(|e| FormatError::at(kdl::line_of(body, e.offset) + 1, e.message))?;
+    let nodes = kdl::parse_large(body).map_err(|e| FormatError::at(kdl::line_of(body, e.offset) + 1, e.message))?;
     let mut r = Reader {
         body,
         doc: Document::default(),
         warnings,
         count: 0,
+        names: std::collections::HashMap::new(),
     };
     r.doc.settings.units = Units::Metric;
     let mut rest: &[Node] = &nodes;
@@ -59,11 +60,7 @@ pub fn read_fig4(src: &[u8]) -> Result<(Document, Vec<String>), FormatError> {
             rest = tail;
         }
     }
-    for n in rest {
-        if let Some(o) = r.object_or_keep(n, true)? {
-            r.doc.objects.push(std::sync::Arc::new(o));
-        }
-    }
+    r.objects(rest)?;
     r.doc.assign_ids();
     Ok((r.doc, r.warnings))
 }
@@ -89,11 +86,17 @@ fn header_minor(h: &str) -> Result<u32, FormatError> {
     }
 }
 
+/// Figures with at least this many top-level nodes are read on several threads.
+const PARALLEL_MIN_OBJECTS: usize = 20_000;
+
 struct Reader<'s> {
     body: &'s str,
     doc: Document,
     warnings: Vec<String>,
     count: usize,
+    /// The figure colors by name (the first of a name), so that an object's
+    /// color is not looked for in the list (a figure has many objects).
+    names: std::collections::HashMap<String, Color>,
 }
 
 /// A problem with one object: it is kept unread.
@@ -301,6 +304,9 @@ impl Reader<'_> {
     }
 
     fn color(&self, s: &str) -> Result<Color, Bad> {
+        if let Some(&c) = self.names.get(s.trim()) {
+            return Ok(c);
+        }
         parse_color_in(&self.doc.colors, s).ok_or_else(|| format!("unknown color {s:?}"))
     }
 
@@ -341,8 +347,10 @@ impl Reader<'_> {
                         if self.doc.colors.len() >= rustfig_model::MAX_FIGURE_COLORS {
                             return Err(FormatError::at(line(), "too many colors"));
                         }
+                        let id = ColorId(FIRST_FIGURE_COLOR_ID + k as u32);
+                        self.names.entry((*name).to_string()).or_insert(Color::Named(id));
                         self.doc.colors.push(FigureColor {
-                            id: ColorId(FIRST_FIGURE_COLOR_ID + k as u32),
+                            id,
                             name: (*name).to_string(),
                             rgb,
                         });
@@ -396,6 +404,72 @@ impl Reader<'_> {
 
     /// An object, or `None` when the node is kept unread (with a warning
     /// where it should have been readable).
+    /// The top-level objects, in runs on several threads for a large figure
+    /// (native builds): each run has a reader of its own with the figure's
+    /// colors; the runs join in order (the positions of kept unknown nodes
+    /// moved, warnings in the file's order, the object cap over all).
+    fn objects(&mut self, nodes: &[Node]) -> Result<(), FormatError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let threads = std::thread::available_parallelism()
+                .map_or(1, std::num::NonZero::get)
+                .min(16);
+            if threads >= 2 && nodes.len() >= PARALLEL_MIN_OBJECTS {
+                let run = nodes.len().div_ceil(threads * 2);
+                let (body, colors, names) = (self.body, &self.doc.colors, &self.names);
+                let parts: Vec<Result<Reader, FormatError>> = std::thread::scope(|sc| {
+                    let handles: Vec<_> = nodes
+                        .chunks(run)
+                        .map(|part| {
+                            sc.spawn(move || {
+                                let mut r = Reader {
+                                    body,
+                                    doc: Document {
+                                        colors: colors.clone(),
+                                        ..Document::default()
+                                    },
+                                    warnings: Vec::new(),
+                                    count: 0,
+                                    names: names.clone(),
+                                };
+                                r.objects_here(part)?;
+                                Ok(r)
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().unwrap_or_else(|_| Err(FormatError::new("reading failed"))))
+                        .collect()
+                });
+                for part in parts {
+                    let part = part?;
+                    self.count += part.count;
+                    if self.count > MAX_OBJECTS {
+                        return Err(FormatError::new(format!("more than {MAX_OBJECTS} objects")));
+                    }
+                    let base = self.doc.objects.len();
+                    self.doc
+                        .unknown_nodes
+                        .extend(part.doc.unknown_nodes.into_iter().map(|(at, raw)| (at + base, raw)));
+                    self.doc.objects.extend(part.doc.objects);
+                    self.warnings.extend(part.warnings);
+                }
+                return Ok(());
+            }
+        }
+        self.objects_here(nodes)
+    }
+
+    fn objects_here(&mut self, nodes: &[Node]) -> Result<(), FormatError> {
+        for n in nodes {
+            if let Some(o) = self.object_or_keep(n, true)? {
+                self.doc.objects.push(std::sync::Arc::new(o));
+            }
+        }
+        Ok(())
+    }
+
     fn object_or_keep(&mut self, n: &Node, top: bool) -> Result<Option<Object>, FormatError> {
         self.count += 1;
         if self.count > MAX_OBJECTS {
@@ -875,3 +949,52 @@ fn json_of(n: &Node) -> serde_json::Map<String, serde_json::Value> {
 
 #[allow(dead_code)]
 fn _uses(_: Rgb, _: Extras) {}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    /// The runs on several threads read what one reader reads: objects,
+    /// kept unknown nodes at their places, warnings in the file's order.
+    #[test]
+    fn threads_read_what_one_reader_reads() {
+        let mut body = String::from("figure units=inches {\n  colors {\n    color mine \"#123456\"\n  }\n}\n");
+        for i in 0..(PARALLEL_MIN_OBJECTS + 5000) {
+            match i % 997 {
+                0 => body.push_str("hologram 1 2 shiny=#true\n"),
+                1 => body.push_str("polyline pen=mine\n"),
+                2 => body.push_str("compound {\n  polyline 0 0 5 5\n  ellipse 10 10 3 2\n}\n"),
+                _ => body.push_str(&format!("polyline {i} 0 {} 7 pen=mine depth={}\n", i + 9, i % 70)),
+            }
+        }
+        let nodes = kdl::parse(&body).unwrap();
+        let read = |threads: bool| {
+            let mut r = Reader {
+                body: &body,
+                doc: Document::default(),
+                warnings: Vec::new(),
+                count: 0,
+                names: std::collections::HashMap::new(),
+            };
+            let (first, rest) = nodes.split_first().unwrap();
+            r.figure(first).unwrap();
+            if threads {
+                r.objects(rest).unwrap();
+            } else {
+                r.objects_here(rest).unwrap();
+            }
+            (r.doc.objects, r.doc.unknown_nodes, r.warnings, r.count)
+        };
+        let (a, b) = (read(true), read(false));
+        assert!(
+            b.1.len() > 10 && b.2.len() > 10,
+            "unknown nodes and warnings to compare"
+        );
+        assert_eq!(a.0.len(), b.0.len());
+        assert!(a.0.iter().zip(&b.0).all(|(x, y)| x == y), "the same objects");
+        assert_eq!(a.1, b.1);
+        assert_eq!(a.2, b.2);
+        assert_eq!(a.3, b.3);
+    }
+}

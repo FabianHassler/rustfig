@@ -66,6 +66,101 @@ pub fn parse(src: &str) -> Result<Vec<Node<'_>>, KdlError> {
     p.nodes(false)
 }
 
+/// Texts at least this long are parsed in pieces on several threads.
+pub const PIECES_MIN_BYTES: usize = 1 << 20;
+
+/// [`parse`], on several threads for a large text (native builds): the text
+/// is cut where a line starts with a letter, the start of a top-level node
+/// unless the cut falls inside a string, a comment, a children block or a
+/// node continued over the line break. Each of those leaves the piece before
+/// the cut unfinished, which [`parse`] refuses (a continuation `\` or a
+/// slashdash `/-` ending the line is never cut after), so a cut in the wrong
+/// place only costs a second parse of the whole text in one piece. Same
+/// result as [`parse`], offsets included.
+pub fn parse_large(src: &str) -> Result<Vec<Node<'_>>, KdlError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if src.len() >= PIECES_MIN_BYTES {
+        let threads = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZero::get)
+            .min(16);
+        if threads >= 2 {
+            if let Some(nodes) = parse_in_pieces(src, threads * 2) {
+                return Ok(nodes);
+            }
+        }
+    }
+    parse(src)
+}
+
+/// The byte offsets where pieces start (0 first): about `pieces` of them,
+/// each after a newline followed by an ASCII letter, never after a line
+/// ending in `\` or `/-`.
+pub fn cut_points(src: &str, pieces: usize) -> Vec<usize> {
+    let b = src.as_bytes();
+    let mut cuts = vec![0];
+    let step = src.len() / pieces.max(1);
+    if step == 0 {
+        return cuts;
+    }
+    let mut from = step;
+    while from < b.len() {
+        let Some(nl) = b.get(from..).and_then(|r| r.iter().position(|&c| c == b'\n')) else {
+            break;
+        };
+        let at = from + nl + 1;
+        let line = b.get(cuts.last().copied().unwrap_or(0)..from + nl).unwrap_or(&[]);
+        let line = line.rsplit(|&c| c == b'\n').next().unwrap_or(&[]);
+        let end = line.trim_ascii_end();
+        let joined = end.ends_with(b"\\") || end.ends_with(b"/-");
+        if !joined && b.get(at).is_some_and(u8::is_ascii_alphabetic) {
+            cuts.push(at);
+            from = at + step;
+        } else {
+            from = at;
+        }
+    }
+    cuts
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn parse_in_pieces(src: &str, pieces: usize) -> Option<Vec<Node<'_>>> {
+    fn shift(nodes: &mut [Node<'_>], by: usize) {
+        for n in nodes {
+            n.offset += by;
+            if let Some(c) = &mut n.children {
+                shift(c, by);
+            }
+        }
+    }
+    let cuts = cut_points(src, pieces);
+    if cuts.len() < 2 {
+        return None;
+    }
+    let spans: Vec<(usize, usize)> = cuts
+        .iter()
+        .zip(cuts.iter().skip(1).chain(std::iter::once(&src.len())))
+        .map(|(&a, &b)| (a, b))
+        .collect();
+    let results: Vec<Option<Vec<Node<'_>>>> = std::thread::scope(|sc| {
+        let handles: Vec<_> = spans
+            .iter()
+            .map(|&(a, b)| {
+                sc.spawn(move || {
+                    let mut nodes = parse(src.get(a..b)?).ok()?;
+                    shift(&mut nodes, a);
+                    Some(nodes)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
+    });
+    let mut out = Vec::new();
+    for r in results {
+        out.extend(r?);
+    }
+    Some(out)
+}
+
 /// The 1-based line of a byte offset.
 pub fn line_of(src: &str, offset: usize) -> usize {
     let end = offset.min(src.len());
@@ -911,6 +1006,46 @@ fn unescape(s: &str, multi: bool) -> Option<String> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    /// What a cut in the wrong place leaves before it is refused, so the
+    /// pieces fall back to one parse ([`parse_large`]).
+    #[test]
+    fn an_unfinished_piece_is_an_error() {
+        for piece in [
+            "a {\n",
+            "a \"x\n",
+            "a \"\"\"\nx\n",
+            "/* x\n",
+            "a #\"x\n",
+            "a /-\n",
+            "/-\n",
+        ] {
+            assert!(parse(piece).is_err(), "{piece:?} parsed");
+        }
+    }
+
+    #[test]
+    fn pieces_give_the_same_nodes() {
+        let mut src = String::new();
+        for i in 0..20_000 {
+            src.push_str(&format!(
+                "polyline {i} {} pen=red {{\n  comment \"line\\nnext\"\n}}\n",
+                i * 2
+            ));
+            if i % 1000 == 0 {
+                src.push_str("text 0 0 \"\"\"\nmulti\nline\n\"\"\"\n/* a\nb */\nbox 1 \\\n  2\n");
+            }
+        }
+        assert!(src.len() >= PIECES_MIN_BYTES);
+        let one = parse(&src).unwrap();
+        let cuts = cut_points(&src, 32);
+        assert!(cuts.len() > 8, "{}", cuts.len());
+        assert_eq!(parse_in_pieces(&src, 32).unwrap(), one);
+        assert_eq!(parse_large(&src).unwrap(), one);
+        // A text that cannot be cut (one long block) still parses.
+        let block = format!("figure {{\n{}}}\n", "  x 1\n".repeat(300_000));
+        assert_eq!(parse_large(&block).unwrap(), parse(&block).unwrap());
+    }
 
     fn one(s: &str) -> Node<'_> {
         let mut v = parse(s).unwrap();

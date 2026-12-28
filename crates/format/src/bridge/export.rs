@@ -34,10 +34,13 @@ use std::cell::Cell;
 /// `None`: use the text path (see the module doc); `ctx` is then
 /// unspecified.
 pub fn export_objects(doc: &Document, ctx: &mut Ctx) -> Option<Compound> {
-    if ctx.input_encoding.is_some() || !comments_ok(&whole_figure_comments_text(doc)) {
+    if ctx.input_encoding.is_some() {
         return None;
     }
     let colors = FigColorTable::new(doc);
+    if !comments_ok(&whole_figure_comments_text(doc, &colors)) {
+        return None;
+    }
     let header = context_with(doc, &colors);
     // What the reader takes from the header unless an option said so.
     ctx.user_colors = header.user_colors.clone();
@@ -83,7 +86,7 @@ pub fn export_objects(doc: &Document, ctx: &mut Ctx) -> Option<Compound> {
     if odd.get() || ctx.messages.len() != before {
         return None;
     }
-    objects.comments = whole_figure_comments(doc);
+    objects.comments = whole_figure_comments(doc, &colors);
     Some(objects)
 }
 

@@ -237,7 +237,7 @@ fn shown_doc(doc: &Document, hide: &[ObjectId]) -> Document {
     if hide.is_empty() {
         return doc.clone();
     }
-    let hide: std::collections::HashSet<ObjectId> = hide.iter().copied().collect();
+    let hide: rustfig_model::IdHashSet = hide.iter().copied().collect();
     Document {
         settings: doc.settings.clone(),
         comments: Vec::new(),
@@ -301,12 +301,12 @@ fn changed_region(
     w: usize,
     h: usize,
 ) -> Option<(usize, usize, usize, usize)> {
-    use std::collections::HashMap;
     use std::sync::Arc;
     if old.settings != new.settings || old.colors != new.colors {
         return None;
     }
-    let mut before: HashMap<ObjectId, &Arc<rustfig_model::Object>> = old.objects.iter().map(|o| (o.id, o)).collect();
+    let mut before: rustfig_model::IdHashMap<&Arc<rustfig_model::Object>> =
+        old.objects.iter().map(|o| (o.id, o)).collect();
     let (mut gone, mut came) = (Vec::new(), Vec::new());
     let mut kept_new = Vec::new();
     for o in &new.objects {
@@ -327,7 +327,7 @@ fn changed_region(
         return None;
     }
     // Objects of equal depth draw in file order: unchanged ones must keep it.
-    let kept: std::collections::HashSet<ObjectId> = kept_new.iter().copied().collect();
+    let kept: rustfig_model::IdHashSet = kept_new.iter().copied().collect();
     if !old
         .objects
         .iter()

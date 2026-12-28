@@ -203,7 +203,7 @@ fn group(e: &mut Engine, p: &Value) -> CmdResult {
         return Err(EngineError::bad_params("select at least two objects to group"));
     }
     // One pass with a set: `ids.contains` on a Vec made this quadratic.
-    let set: std::collections::HashSet<_> = ids.iter().copied().collect();
+    let set: rustfig_model::IdHashSet = ids.iter().copied().collect();
     let doc = e.doc_mut();
     let first = doc.objects.iter().position(|o| set.contains(&o.id)).unwrap_or(0);
     let mut members = Vec::new();

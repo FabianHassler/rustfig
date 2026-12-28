@@ -135,7 +135,7 @@ pub(crate) fn apply(e: &mut Engine, p: &Value, t: Affine, scale_text: bool) -> C
     if opt_bool(p, "copy")?.unwrap_or(false) {
         // In the figure's order, once each (not the ids parameter's): copies
         // at one depth stack as the originals do.
-        let wanted: std::collections::HashSet<_> = ids.iter().copied().collect();
+        let wanted: rustfig_model::IdHashSet = ids.iter().copied().collect();
         let copies: Vec<_> = e
             .doc()
             .objects
@@ -153,10 +153,15 @@ pub(crate) fn apply(e: &mut Engine, p: &Value, t: Affine, scale_text: bool) -> C
         e.set_selection(new_ids.clone());
         return Ok(json!({"count": new_ids.len(), "ids": super::ids_value(&new_ids)}));
     }
-    let set: std::collections::HashSet<_> = ids.iter().copied().collect();
+    let set = rustfig_model::IdSet::new(&ids);
+    let mut left = set.len();
     for o in e.doc_mut().objects.iter_mut() {
-        if set.contains(&o.id) {
+        if left == 0 {
+            break;
+        }
+        if set.contains(o.id) {
             Arc::make_mut(o).transform(&t, scale_text);
+            left -= 1;
         }
     }
     crate::links::adjust(e, mode, &links, &follow);
@@ -195,7 +200,7 @@ pub(super) fn reappend(e: &mut Engine, p: &Value) {
 
 /// Move the objects to the end of the list, keeping their order.
 pub(super) fn move_to_end(e: &mut Engine, ids: &[rustfig_model::ObjectId]) {
-    let ids: std::collections::HashSet<_> = ids.iter().copied().collect();
+    let ids: rustfig_model::IdHashSet = ids.iter().copied().collect();
     let objs = &mut e.doc_mut().objects;
     let (moved, mut rest): (Vec<_>, Vec<_>) = std::mem::take(objs).into_iter().partition(|o| ids.contains(&o.id));
     rest.extend(moved);

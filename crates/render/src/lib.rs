@@ -277,6 +277,11 @@ pub fn build_scene(doc: &Document, opts: &SceneOptions) -> Scene {
 
 fn scene_prims(doc: &Document, opts: &SceneOptions) -> Vec<Prim> {
     let leaves = sorted_leaves(doc, opts);
+    // fig2dev's builder draws the shapes (DD4): the figure's colors and context, made once
+    // per scene (made per run of leaves, a large figure walked all its objects 64 times).
+    let colors = rustfig_format::fig_colors::FigColorTable::new(doc);
+    let ctx = rustfig_format::bridge::context_with(doc, &colors);
+    let figure = (&ctx, &colors);
     #[cfg(not(target_arch = "wasm32"))]
     {
         // A large drawing flattens its objects on several threads, in runs
@@ -293,7 +298,7 @@ fn scene_prims(doc: &Document, opts: &SceneOptions) -> Vec<Prim> {
                     sc.spawn(|| loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(part) = runs.get(i) else { break };
-                        let prims = leaf_prims(doc, part, opts);
+                        let prims = leaf_prims(doc, part, opts, figure);
                         if let Ok(mut d) = done.lock() {
                             d.push((i, prims));
                         }
@@ -312,7 +317,7 @@ fn scene_prims(doc: &Document, opts: &SceneOptions) -> Vec<Prim> {
             }
         }
     }
-    leaf_prims(doc, &leaves, opts)
+    leaf_prims(doc, &leaves, opts, figure)
 }
 
 /// The leaves to draw in drawing order, each with whether it is gray.
@@ -332,15 +337,20 @@ fn sorted_leaves<'a>(doc: &'a Document, opts: &SceneOptions) -> Vec<(&'a Object,
 }
 
 /// The primitives of `leaves` in order, gray where marked.
-fn leaf_prims(doc: &Document, leaves: &[(&Object, bool)], opts: &SceneOptions) -> Vec<Prim> {
+/// `figure`: the figure's context and colors ([`scene_prims`] makes them once).
+fn leaf_prims(
+    doc: &Document,
+    leaves: &[(&Object, bool)],
+    opts: &SceneOptions,
+    figure: (&rustfig_export::Ctx, &rustfig_format::fig_colors::FigColorTable),
+) -> Vec<Prim> {
     let mut prims = Vec::with_capacity(leaves.len());
-    // fig2dev's builder draws the shapes (DD4): the figure's context, once per run of leaves.
-    let colors = rustfig_format::fig_colors::FigColorTable::new(doc);
-    let mut ctx = rustfig_format::bridge::context_with(doc, &colors);
+    let (ctx, colors) = figure;
+    let mut ctx = ctx.clone();
     let mut builder = Builder::new(&ctx, TextOptions::default());
     for &(o, gray) in leaves {
         let first = prims.len();
-        object_prims(doc, o, opts, (&mut ctx, &colors), &mut builder, &mut prims);
+        object_prims(doc, o, opts, (&mut ctx, colors), &mut builder, &mut prims);
         if gray {
             if let Some(new) = prims.get_mut(first..) {
                 new.iter_mut().for_each(Prim::gray_out);
@@ -609,7 +619,9 @@ mod tests {
             ..SceneOptions::default()
         };
         let parallel = build_scene(&doc, &opts);
-        let one = leaf_prims(&doc, &sorted_leaves(&doc, &opts), &opts);
+        let colors = rustfig_format::fig_colors::FigColorTable::new(&doc);
+        let ctx = rustfig_format::bridge::context_with(&doc, &colors);
+        let one = leaf_prims(&doc, &sorted_leaves(&doc, &opts), &opts, (&ctx, &colors));
         assert_eq!(parallel.prims.len(), one.len());
         assert!(parallel.prims == one, "the parallel scene differs from one thread's");
     }
