@@ -494,9 +494,11 @@ fn measure_doc(doc: &Document, report: &mut Report, scale_budget: f64) -> Result
         }
     });
     report.add("undo (one step)", ms / ids.len().max(1) as f64, 5.0 * scale_budget);
-    let (text, ms) = time(|| rustfig_format::write_fig(doc));
+    // What Save and Open do since 1.0 (V6): the native Fig 4 text (the
+    // previous tag's bench times its own Save, Fig 3.2).
+    let (text, ms) = time(|| rustfig_format::fig4::write_fig4(doc));
     report.add("save .fig", ms, 800.0 * scale_budget);
-    let (parsed, ms) = time(|| rustfig_format::read_fig(text.as_bytes()));
+    let (parsed, ms) = time(|| rustfig_format::fig4::read_fig4(text.as_bytes()));
     parsed.map_err(|e| e.to_string())?;
     report.add("open .fig", ms, 1200.0 * scale_budget);
     // As `file.export` exports: Fig text through fig2dev's reader and driver.

@@ -33,7 +33,9 @@ pub struct Entry<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value<'a> {
     Str(Cow<'a, str>),
-    Int(i128),
+    /// An integer. One outside the `i64` range is read as a [`Value::Float`]
+    /// (KDL lets a reader limit integers; a figure writes none that large).
+    Int(i64),
     Float(f64),
     Bool(bool),
     Null,
@@ -188,6 +190,18 @@ fn check_code_points(src: &str) -> Result<(), KdlError> {
     let b = src.as_bytes();
     let mut i = start;
     while let Some(&c) = b.get(i) {
+        // Skip the run of plain ASCII (printable, tab and line breaks) in
+        // one vectorized scan: nearly all of a figure.
+        if (0x20..0x7F).contains(&c) || (0x09..=0x0D).contains(&c) {
+            i += b
+                .get(i..)
+                .and_then(|r| {
+                    r.iter()
+                        .position(|&c| !((0x20..0x7F).contains(&c) || (0x09..=0x0D).contains(&c)))
+                })
+                .unwrap_or(b.len() - i);
+            continue;
+        }
         if c < 0x80 {
             if c != b'\t' && c != b'\n' && c != b'\r' && c != 0x0B && c != 0x0C && (c < 0x20 || c == 0x7F) {
                 return err(i, "a control character is not allowed here");
@@ -450,6 +464,9 @@ impl<'a> Parser<'a> {
         };
         let mut children_seen = false;
         loop {
+            if !children_seen {
+                self.int_run(&mut node.entries);
+            }
             let spaced = self.node_space()?;
             // Slashdash: skip the next entry or children block.
             if self.starts("/-") {
@@ -509,6 +526,49 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Arguments that are one space and a plain decimal integer (a
+    /// figure's coordinates, the bulk of a large file), read without the
+    /// general entry path. Stops, consuming nothing more, before anything
+    /// else: what follows is read as [`Self::entry`] reads it, with the same
+    /// values and errors.
+    fn int_run(&mut self, out: &mut Vec<Entry<'a>>) {
+        while self.s.get(self.i) == Some(&b' ') {
+            let mut j = self.i + 1;
+            let neg = self.s.get(j) == Some(&b'-');
+            if neg {
+                j += 1;
+            }
+            let d0 = j;
+            let mut v: i64 = 0;
+            while let Some(&c) = self.s.get(j) {
+                // 18 digits always fit in an i64.
+                if !c.is_ascii_digit() || j - d0 >= 18 {
+                    break;
+                }
+                v = v * 10 + i64::from(c - b'0');
+                j += 1;
+            }
+            if j == d0 {
+                return;
+            }
+            // Ends the value, and no `=`, comment or continuation follows.
+            let ends = match (self.s.get(j), self.s.get(j + 1)) {
+                (None | Some(b'\n' | b'\r' | b';' | b'}'), _) => true,
+                (Some(b' '), Some(&c)) => c < 0x80 && !matches!(c, b' ' | b'\t' | b'=' | b'\\' | b'/'),
+                _ => false,
+            };
+            if !ends {
+                return;
+            }
+            out.push(Entry {
+                name: None,
+                ty: None,
+                value: Value::Int(if neg { -v } else { v }),
+            });
+            self.i = j;
+        }
+    }
+
     /// `node-space*`: true if any space was crossed.
     fn node_space(&mut self) -> Result<bool, KdlError> {
         self.plain_node_space()
@@ -556,6 +616,21 @@ impl<'a> Parser<'a> {
         }
         let start = self.i;
         let first = self.value()?;
+        // No `=` can follow: the end of the line or node, or one space and
+        // then a character that starts no `=`, comment, continuation or
+        // further space (the common case, between coordinates).
+        let plain = match (self.peek(), self.peek_at(1)) {
+            (None | Some(b'\n' | b'\r' | b';' | b'}'), _) => true,
+            (Some(b' '), Some(c)) => c < 0x80 && !matches!(c, b' ' | b'\t' | b'=' | b'\\' | b'/'),
+            _ => false,
+        };
+        if plain {
+            return Ok(Entry {
+                name: None,
+                ty: None,
+                value: first,
+            });
+        }
         // A property: a string, then `=`.
         let save = self.i;
         self.node_space()?;
@@ -825,7 +900,7 @@ fn number(w: &str) -> Option<Value<'static>> {
             .enumerate()
             .all(|(k, c)| c.is_ascii_digit() || (k == 0 && c == b'-' && w.len() > 1))
     {
-        return w.parse::<i64>().ok().map(|v| Value::Int(i128::from(v)));
+        return w.parse::<i64>().ok().map(Value::Int);
     }
     let (neg, body) = match w.as_bytes().first()? {
         b'-' => (true, w.get(1..)?),
@@ -848,8 +923,16 @@ fn number(w: &str) -> Option<Value<'static>> {
             return None;
         }
         let clean: String = digits.chars().filter(|&c| c != '_').collect();
-        let v = i128::from_str_radix(&clean, r).ok()?;
-        return Some(Value::Int(if neg { v.checked_neg()? } else { v }));
+        let signed = if neg { format!("-{clean}") } else { clean };
+        if let Ok(v) = i64::from_str_radix(&signed, r) {
+            return Some(Value::Int(v));
+        }
+        // Beyond i64: a float.
+        let v = digits
+            .chars()
+            .filter_map(|c| c.to_digit(r))
+            .fold(0.0, |a, d| a * f64::from(r) + f64::from(d));
+        return Some(Value::Float(if neg { -v } else { v }));
     }
     // decimal: integer ('.' integer)? exponent?; integer: digit (digit | _)*
     let b = body.as_bytes();
@@ -891,7 +974,11 @@ fn number(w: &str) -> Option<Value<'static>> {
     if float {
         clean.parse::<f64>().ok().map(Value::Float)
     } else {
-        clean.parse::<i128>().ok().map(Value::Int)
+        // Beyond i64: a float.
+        match clean.parse::<i64>() {
+            Ok(v) => Some(Value::Int(v)),
+            Err(_) => clean.parse::<f64>().ok().map(Value::Float),
+        }
     }
 }
 
@@ -1051,6 +1138,41 @@ mod tests {
         let mut v = parse(s).unwrap();
         assert_eq!(v.len(), 1, "{v:?}");
         v.remove(0)
+    }
+
+    /// The integer run stops before what only the general path reads:
+    /// properties, comments, continuations, other numbers.
+    #[test]
+    fn integer_runs() {
+        let n = one("p 1 -2 30 /* c */ 4 \\\n 5 x=6 7_0 0x1F 1.5 8;");
+        let v: Vec<_> = n.entries.iter().map(|e| (e.name.as_deref(), e.value.clone())).collect();
+        assert_eq!(
+            v,
+            [
+                (None, Value::Int(1)),
+                (None, Value::Int(-2)),
+                (None, Value::Int(30)),
+                (None, Value::Int(4)),
+                (None, Value::Int(5)),
+                (Some("x"), Value::Int(6)),
+                (None, Value::Int(70)),
+                (None, Value::Int(31)),
+                (None, Value::Float(1.5)),
+                (None, Value::Int(8)),
+            ]
+        );
+        assert!(parse("p 1 =2\n").is_err());
+        assert!(parse("p 1- 2\n").is_err());
+        // Integers beyond i64 are floats; i64's ends stay integers.
+        let n = one("p 9223372036854775807 -9223372036854775808 9223372036854775808 0x10000000000000000 1234567890123456789012\n");
+        assert_eq!(n.entries[0].value, Value::Int(i64::MAX));
+        assert_eq!(n.entries[1].value, Value::Int(i64::MIN));
+        assert_eq!(n.entries[2].value, Value::Float(2f64.powi(63)));
+        assert_eq!(n.entries[3].value, Value::Float(2f64.powi(64)));
+        assert_eq!(
+            n.entries[4].value,
+            Value::Float("1234567890123456789012".parse().unwrap())
+        );
     }
 
     #[test]

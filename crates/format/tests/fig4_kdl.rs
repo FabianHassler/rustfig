@@ -22,7 +22,7 @@ fn reference(src: &str) -> Option<Vec<Node<'static>>> {
                         ty: e.ty().map(|t| t.value().to_string().into()),
                         value: match e.value() {
                             kdl::KdlValue::String(s) => Value::Str(s.clone().into()),
-                            kdl::KdlValue::Integer(i) => Value::Int(*i),
+                            kdl::KdlValue::Integer(i) => i64::try_from(*i).map_or(Value::Float(*i as f64), Value::Int),
                             kdl::KdlValue::Float(f) => Value::Float(*f),
                             kdl::KdlValue::Bool(b) => Value::Bool(*b),
                             kdl::KdlValue::Null => Value::Null,

@@ -87,6 +87,7 @@ fn header_minor(h: &str) -> Result<u32, FormatError> {
 }
 
 /// Figures with at least this many top-level nodes are read on several threads.
+#[cfg(not(target_arch = "wasm32"))]
 const PARALLEL_MIN_OBJECTS: usize = 20_000;
 
 struct Reader<'s> {
@@ -919,7 +920,7 @@ fn json_of(n: &Node) -> serde_json::Map<String, serde_json::Value> {
     let scalar = |v: &Value| -> J {
         match v {
             Value::Str(s) => J::String(s.to_string()),
-            Value::Int(i) => i64::try_from(*i).map(J::from).unwrap_or(J::Null),
+            Value::Int(i) => J::from(*i),
             Value::Float(f) => serde_json::Number::from_f64(*f).map(J::Number).unwrap_or(J::Null),
             Value::Bool(b) => J::Bool(*b),
             Value::Null => J::Null,

@@ -129,10 +129,16 @@ pub(super) fn num(v: f64, decimals: usize) -> String {
 
 /// A coordinate or length in Fig units: a whole number.
 fn coord(v: f64) -> String {
-    if !v.is_finite() {
-        return "0".into();
+    coord_i64(v).to_string()
+}
+
+/// [`coord`] as a number.
+fn coord_i64(v: f64) -> i64 {
+    if v.is_finite() {
+        v.round().clamp(-1e15, 1e15) as i64
+    } else {
+        0
     }
-    format!("{}", v.round().clamp(-1e15, 1e15) as i64)
 }
 
 fn color(doc: &Document, c: Color) -> String {
@@ -289,11 +295,21 @@ fn object_node(doc: &Document, o: &Object) -> N {
     n
 }
 
+/// The coordinates as one argument text (`x1 y1 x2 y2 …`): written as
+/// separate arguments, without a string for each number (a map's coastline
+/// has hundreds of thousands).
 fn points(n: &mut N, pts: &[rustfig_geom::Point]) {
-    for p in pts {
-        n.args.push(Val::Raw(coord(p.x)));
-        n.args.push(Val::Raw(coord(p.y)));
+    if pts.is_empty() {
+        return;
     }
+    let mut s = String::with_capacity(pts.len() * 12);
+    for (k, p) in pts.iter().enumerate() {
+        if k > 0 {
+            s.push(' ');
+        }
+        let _ = write!(s, "{} {}", coord_i64(p.x), coord_i64(p.y));
+    }
+    n.args.push(Val::Raw(s));
 }
 
 /// The common properties of section 4 and the fill of section 6.

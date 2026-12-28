@@ -90,6 +90,11 @@ pub fn store_picture(name: &str, bytes: Vec<u8>) -> Result<(), String> {
 }
 
 /// The bytes stored under the file name of `file`.
+/// Whether any picture is stored in memory (the browser's).
+pub fn has_stored_pictures() -> bool {
+    picture_store().lock().is_ok_and(|s| !s.is_empty())
+}
+
 pub fn stored_picture(file: &str) -> Option<Arc<Vec<u8>>> {
     let key = store_key(file);
     let s = picture_store().lock().ok()?;

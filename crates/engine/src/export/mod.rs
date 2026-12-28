@@ -125,6 +125,10 @@ pub fn export_via_text(
 /// gave (`picture.store`) where no file on disk has the name.
 fn held_pictures(doc: &Document, dir: Option<&Path>) -> HashMap<String, Arc<Vec<u8>>> {
     let mut out = HashMap::new();
+    // Nothing held: the figure's pictures are not looked for (a walk over every object).
+    if doc.packed_pictures.is_empty() && !crate::import::has_stored_pictures() {
+        return out;
+    }
     for name in rustfig_format::figz::picture_names(doc) {
         if let Some(b) = doc.packed_picture(name) {
             out.insert(name.to_string(), Arc::clone(b));
