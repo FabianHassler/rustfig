@@ -24,7 +24,7 @@ Each area is described below.
 
 ## Mouse and keys
 
-The highlighted strip right above the canvas says what the mouse does now, so nobody has to remember it: the mode's icon, name and key, then a small picture of a mouse's three buttons for Left, Middle and Right, the button meant filled, each followed by what it does in the current mode and step. Hold Shift to see the Shift meanings. Pointing at a mode button shows that mode here before you pick it. At the right end are the keys that work now: Shift and what it constrains, Esc to cancel, ⌫ (Backspace) to remove the last point while drawing, F1 for help. Hovering the strip shows the same as text. See [The mouse](mouse.md) for examples.
+The highlighted strip right above the canvas says what the mouse does now, so nobody has to remember it: the mode's icon, name and key, then three cells for Left, Middle and Right, each with a small picture of a mouse (the button meant filled) and what that button does in the current mode and step. The cells always sit in the same place, close together, so one glance takes in all three; a button with nothing to do shows a quiet "—". When a button's meaning changes (after the first click of a line, say), its cell lights up briefly. Hold Shift to see the Shift meanings. Pointing at a mode button shows that mode here before you pick it. At the right end are the keys that work now: Shift and what it constrains, Esc to cancel, ⌫ (Backspace) to remove the last point while drawing, F1 for help. Hovering the strip shows the same as text. See [The mouse](mouse.md) for examples.
 
 ## Status line
 

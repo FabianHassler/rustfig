@@ -218,6 +218,8 @@ pub struct App {
     pub point_entry: point_entry::PointEntry,
     /// The override set during the previous frame, shown in this one.
     pub hint_shown: Option<(&'static str, &'static str, &'static str)>,
+    /// The mouse-and-keys strip's memory (which hint just changed).
+    pub strip: window::StripState,
     /// The mode button the pointer rests on (the mouse-and-keys strip
     /// previews it), as the previous frame found it, and this frame's.
     pub hover_mode: Option<rustfig_engine::ToolKind>,
@@ -307,6 +309,7 @@ impl App {
             widgets: inject::Registry::default(),
             input_waiters: Vec::new(),
             hint_shown: None,
+            strip: window::StripState::default(),
             hover_mode: None,
             hover_mode_next: None,
             bar_offset: 0,
