@@ -75,12 +75,11 @@ const GROUPS: [(&str, &[Slot]); 8] = [
     (
         "Transform",
         &[
-            // Copy is Move's middle button (V16).
+            // Copy is Move's middle button; Rotate's angle sign and Flip's
+            // axis choose what xfig had two modes for (V16).
             Slot::Tool(ToolKind::Move, &xfig_icons::MOVE),
-            Slot::Tool(ToolKind::RotateCw, &xfig_icons::ROTCW),
             Slot::Tool(ToolKind::RotateCcw, &xfig_icons::ROTCCW),
             Slot::Tool(ToolKind::FlipV, &xfig_icons::FLIP_Y),
-            Slot::Tool(ToolKind::FlipH, &xfig_icons::FLIP_X),
             Slot::Tool(ToolKind::Scale, &xfig_icons::SCALE),
         ],
     ),

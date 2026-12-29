@@ -34,8 +34,8 @@ File > Saved versions… (W10-14, 2026-10-23, an extra beyond xfig's `.bak`): wi
 | Delete | `tool.delete` | ✅ |
 | Update | `tool.update` | ✅ |
 | Edit | `tool.edit` + edit dialog: live (every change shows at once; Done is one undo step, Cancel undoes all), compound rows (corners, size, depth range, Collapse Depths, texts), point table (insert, delete, add, paste, X-spline shape factors), pictorial menus for line style, cap, join and arrow type, no tints for black/white fills | ✅ |
-| Flip up/down, left/right | `tool.flip_vertical`, `tool.flip_horizontal` | ✅ |
-| Rotate | `tool.rotate_ccw`, `tool.rotate_cw` | ✅ |
+| Flip up/down, left/right | `tool.flip` (Flip Axis; `tool.flip_vertical`, `tool.flip_horizontal` choose it with the axis) | ✅ |
+| Rotate | `tool.rotate` (signed Rotn Angle; `tool.rotate_ccw`, `tool.rotate_cw` choose it with the sign) | ✅ |
 | Convert | `tool.convert` | ✅ |
 | Open/close | `tool.open_close` | ✅ |
 | Add/remove arrows | `tool.arrow` | ✅ |

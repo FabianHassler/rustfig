@@ -44,9 +44,8 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Delete point | Shift+D |
 | Delete | D |
 | Update attributes | U |
-| Flip up/down | F |
-| Flip left/right | Shift+F |
-| Rotate counter-clockwise | Shift+R |
+| Flip | F |
+| Rotate | Shift+R |
 | Convert line ↔ spline | V |
 | Add/remove arrows | Shift+A |
 | Add tangent/normal to curve | N |
@@ -54,7 +53,7 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 xfig puts nine more modes on the Control key:
 
 <!-- os: mac -->
-They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle button copies.
+They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle button copies; Rotate clockwise chooses Rotate with a negative angle.
 
 | Mode | Key |
 |---|---|
@@ -68,7 +67,7 @@ They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle but
 | Measure length | ⌃ N |
 | Measure area | ⌃ M |
 <!-- os: linux windows -->
-Those whose Ctrl key the system does not use always work; the others work while xfig's keys are on (otherwise the key keeps the system's meaning). Copy chooses Move, whose middle button copies.
+Those whose Ctrl key the system does not use always work; the others work while xfig's keys are on (otherwise the key keeps the system's meaning). Copy chooses Move, whose middle button copies; Rotate clockwise chooses Rotate with a negative angle.
 
 | Mode | Key | Works |
 |---|---|---|

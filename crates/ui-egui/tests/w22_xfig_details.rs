@@ -104,8 +104,8 @@ fn trim_button_sits_beside_chop() {
     assert_eq!(group_of(ToolKind::Trim), Some("Construct"));
     let at = |t| order.iter().position(|x| *x == t);
     assert_eq!(at(ToolKind::Trim), at(ToolKind::Chop).map(|i| i + 1));
-    assert_eq!(group_of(ToolKind::RotateCw), Some("Transform"));
-    assert_eq!(at(ToolKind::RotateCcw), at(ToolKind::RotateCw).map(|i| i + 1));
+    assert_eq!(group_of(ToolKind::RotateCcw), Some("Transform"));
+    assert_eq!(at(ToolKind::FlipV), at(ToolKind::RotateCcw).map(|i| i + 1));
 }
 
 /// W22-14: after opening a file the message names the file, not its path.

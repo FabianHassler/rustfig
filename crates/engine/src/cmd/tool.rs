@@ -34,6 +34,51 @@ pub(super) fn commands() -> Vec<Command> {
         enabled: always,
         run: run_for(ToolKind::Copy),
     });
+    // xfig's Rotate and Flip modes, two each, are one each since V16; their
+    // ids choose the merged mode with the direction or axis set.
+    for (id, label, params, run) in [
+        (
+            "tool.rotate_cw",
+            "Rotate clockwise (Rotate mode)",
+            "{}  — chooses Rotate mode with a negative (clockwise) angle",
+            run_for(ToolKind::RotateCw),
+        ),
+        (
+            "tool.rotate_ccw",
+            "Rotate counter-clockwise (Rotate mode)",
+            "{}  — chooses Rotate mode with a positive (counter-clockwise) angle",
+            (|e: &mut Engine, _: &Value| {
+                e.indicator.rotate_angle = e.indicator.rotate_angle.abs();
+                set(e, ToolKind::RotateCcw)
+            }) as fn(&mut Engine, &Value) -> CmdResult,
+        ),
+        (
+            "tool.flip_horizontal",
+            "Flip left/right (Flip mode)",
+            "{}  — chooses Flip mode flipping left/right",
+            run_for(ToolKind::FlipH),
+        ),
+        (
+            "tool.flip_vertical",
+            "Flip up/down (Flip mode)",
+            "{}  — chooses Flip mode flipping up/down",
+            |e: &mut Engine, _: &Value| {
+                e.indicator.flip_left_right = false;
+                set(e, ToolKind::FlipV)
+            },
+        ),
+    ] {
+        v.push(Command {
+            id,
+            label,
+            menu: "",
+            shortcut: "",
+            params,
+            mutates: false,
+            enabled: always,
+            run,
+        });
+    }
     v.push(Command {
         id: "tool.escape",
         label: "Escape",

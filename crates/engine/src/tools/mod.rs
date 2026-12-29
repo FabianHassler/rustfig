@@ -140,8 +140,11 @@ impl ToolKind {
         )
     }
 
-    /// The modes (Copy is not one since V16: `tool.copy` chooses Move).
-    pub const ALL: [ToolKind; 47] = [
+    /// The modes. Since V16 Copy, Rotate clockwise and Flip left/right are
+    /// not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
+    /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
+    /// vertical axis.
+    pub const ALL: [ToolKind; 45] = [
         ToolKind::CircleRadius,
         ToolKind::CircleDiameter,
         ToolKind::EllipseRadii,
@@ -176,9 +179,7 @@ impl ToolKind {
         ToolKind::Update,
         ToolKind::Edit,
         ToolKind::FlipV,
-        ToolKind::FlipH,
         ToolKind::RotateCcw,
-        ToolKind::RotateCw,
         ToolKind::Convert,
         ToolKind::OpenClose,
         ToolKind::Arrow,
@@ -228,9 +229,9 @@ impl ToolKind {
             ToolKind::Delete => "tool.delete",
             ToolKind::Update => "tool.update",
             ToolKind::Edit => "tool.edit",
-            ToolKind::FlipV => "tool.flip_vertical",
+            ToolKind::FlipV => "tool.flip",
             ToolKind::FlipH => "tool.flip_horizontal",
-            ToolKind::RotateCcw => "tool.rotate_ccw",
+            ToolKind::RotateCcw => "tool.rotate",
             ToolKind::RotateCw => "tool.rotate_cw",
             ToolKind::Convert => "tool.convert",
             ToolKind::OpenClose => "tool.open_close",
@@ -246,8 +247,14 @@ impl ToolKind {
     }
 
     pub fn from_id(id: &str) -> Option<ToolKind> {
-        if id == "tool.copy" {
-            return Some(ToolKind::Copy);
+        // The modes merged in V16 keep their ids for scripts.
+        match id {
+            "tool.copy" => return Some(ToolKind::Copy),
+            "tool.rotate_cw" => return Some(ToolKind::RotateCw),
+            "tool.rotate_ccw" => return Some(ToolKind::RotateCcw),
+            "tool.flip_horizontal" => return Some(ToolKind::FlipH),
+            "tool.flip_vertical" => return Some(ToolKind::FlipV),
+            _ => {}
         }
         ToolKind::ALL.iter().copied().find(|t| t.id() == id)
     }
@@ -289,9 +296,9 @@ impl ToolKind {
             ToolKind::Delete => "Delete",
             ToolKind::Update => "Update attributes",
             ToolKind::Edit => "Edit attributes",
-            ToolKind::FlipV => "Flip up/down",
+            ToolKind::FlipV => "Flip",
             ToolKind::FlipH => "Flip left/right",
-            ToolKind::RotateCcw => "Rotate counter-clockwise",
+            ToolKind::RotateCcw => "Rotate",
             ToolKind::RotateCw => "Rotate clockwise",
             ToolKind::Convert => "Convert line ↔ spline",
             ToolKind::OpenClose => "Open/close",
@@ -354,7 +361,6 @@ impl ToolKind {
             ToolKind::Delete => "D",
             ToolKind::Update => "U",
             ToolKind::FlipV => "F",
-            ToolKind::FlipH => "Shift+F",
             ToolKind::RotateCcw => "Shift+R",
             ToolKind::Convert => "V",
             ToolKind::Arrow => "Shift+A",
@@ -899,8 +905,20 @@ fn arc_from_center(c: Point, pts: &[Point]) -> Option<[Point; 3]> {
 impl Engine {
     /// Switch tools, abandoning any work in progress.
     pub fn set_tool(&mut self, kind: ToolKind) {
-        // 1.0 (V16): Copy is Move's middle button.
-        let kind = if kind == ToolKind::Copy { ToolKind::Move } else { kind };
+        // 1.0 (V16): Copy is Move's middle button; clockwise is Rotate with
+        // a negative angle; left/right is Flip about a vertical axis.
+        let kind = match kind {
+            ToolKind::Copy => ToolKind::Move,
+            ToolKind::RotateCw => {
+                self.indicator.rotate_angle = -self.indicator.rotate_angle.abs();
+                ToolKind::RotateCcw
+            }
+            ToolKind::FlipH => {
+                self.indicator.flip_left_right = true;
+                ToolKind::FlipV
+            }
+            k => k,
+        };
         if let Err(e) = self.finish_text() {
             self.set_status(e.message);
         }
@@ -3377,10 +3395,10 @@ impl Engine {
             }
             (ToolKind::FlipV | ToolKind::FlipH, Button::Left | Button::Middle) => {
                 // About the clicked point, like xfig; middle flips a copy.
-                let cmd = if tool == ToolKind::FlipV {
-                    "transform.flip_vertical"
-                } else {
+                let cmd = if self.indicator.flip_left_right {
                     "transform.flip_horizontal"
+                } else {
+                    "transform.flip_vertical"
                 };
                 // The anchor, when set, is the axis instead of the click.
                 let at = self.set_point.unwrap_or(pos);
@@ -3391,10 +3409,8 @@ impl Engine {
                 )?;
             }
             (ToolKind::RotateCcw | ToolKind::RotateCw, Button::Left | Button::Middle) => {
-                let mut a = self.indicator.rotate_angle;
-                if tool == ToolKind::RotateCw {
-                    a = -a;
-                }
+                // Positive counter-clockwise, negative clockwise (V16).
+                let a = self.indicator.rotate_angle;
                 self.set_selection(vec![id]);
                 let mut params = json!({ "ids": ids, "angle": a, "copy": copy, "reappend": true });
                 if copy {

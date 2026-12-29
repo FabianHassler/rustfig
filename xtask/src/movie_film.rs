@@ -538,8 +538,8 @@ pub fn film(root: &Path, bin: &Path, port: u16, work: &Path, out: &Path) -> Resu
     d.press("Box")?;
     d.click_at(P, Btn::Left)?;
     d.click_at(P2, Btn::Left)?;
-    d.say("Rotate counter-clockwise: the right button sets the center");
-    d.press("Rotate counter-clockwise")?;
+    d.say("Rotate: the right button sets the center");
+    d.press("Rotate")?;
     d.click_at(P, Btn::Right)?;
     d.say("The left button turns the box by the measured angle, onto the slope");
     d.click_at(TOP, Btn::Left)?;

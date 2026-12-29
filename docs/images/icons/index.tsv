@@ -18,10 +18,8 @@ select-move	Move	move.svg
 select-move	Delete	delete.svg
 transform	Scale	scale.svg
 transform	Align	align.svg
-transform	Flip up/down	flip-y.svg
-transform	Flip left/right	flip-x.svg
-transform	Rotate counter-clockwise	rotCCW.svg
-transform	Rotate clockwise	rotCW.svg
+transform	Flip	flip-y.svg
+transform	Rotate	rotCCW.svg
 points	Move point	movept.svg
 points	Add point	addpt.svg
 points	Delete point	deletept.svg

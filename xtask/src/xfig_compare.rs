@@ -2998,7 +2998,23 @@ fn drive(env: &Env, sc: &Scenario, rf: &mut Rf, dir: &Path, img: &Path) -> Resul
                 sleep_ms(150);
                 xdo(d, &["click", "1"]);
                 sleep_ms(300);
-                rf.click_label(label)?;
+                // xfig's Copy, Flip and Rotate modes are merged into Move,
+                // Flip and Rotate in 1.0 (V16): their ids choose the merged
+                // mode set up the same way.
+                let merged = match *label {
+                    "Copy" => Some("tool.copy"),
+                    "Flip up/down" => Some("tool.flip_vertical"),
+                    "Flip left/right" => Some("tool.flip_horizontal"),
+                    "Rotate clockwise" => Some("tool.rotate_cw"),
+                    "Rotate counter-clockwise" => Some("tool.rotate_ccw"),
+                    _ => None,
+                };
+                match merged {
+                    Some(id) => {
+                        rf.call("ui.run", &format!(r#"{{"command":{},"params":{{}}}}"#, json_str(id)))?;
+                    }
+                    None => rf.click_label(label)?,
+                }
             }
             Step::Click(x, y, b) => {
                 let (x, y) = (&snap(*x), &snap(*y));

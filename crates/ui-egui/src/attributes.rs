@@ -32,6 +32,7 @@ pub enum Attr {
     FillColor,
     FillStyle,
     ArcType,
+    FlipAxis,
     SmartLinks,
     LineWidth,
     LineStyle,
@@ -52,7 +53,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 33] = [
+    pub const ORDER: [Attr; 34] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -69,6 +70,7 @@ impl Attr {
         Attr::FillColor,
         Attr::FillStyle,
         Attr::ArcType,
+        Attr::FlipAxis,
         Attr::SmartLinks,
         Attr::LineWidth,
         Attr::LineStyle,
@@ -108,6 +110,7 @@ impl Attr {
             Attr::FillColor => ("FillColor", ""),
             Attr::FillStyle => ("Fill", "Style"),
             Attr::ArcType => ("Arc", "Type"),
+            Attr::FlipAxis => ("Flip", "Axis"),
             Attr::SmartLinks => ("Smart", "Links"),
             Attr::LineWidth => ("Line", "Width"),
             Attr::LineStyle => ("Line", "Style"),
@@ -198,6 +201,7 @@ impl Attr {
             | Attr::AngleGeom
             | Attr::FillStyle
             | Attr::ArcType
+            | Attr::FlipAxis
             | Attr::SmartLinks
             | Attr::LineStyle
             | Attr::JoinStyle
@@ -278,7 +282,8 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::Text => &[MIN2, &[TextStep], TEXT0],
         ToolKind::Glue => &[MIN2],
         // D14: smart links follow every geometric operation, so the button is here too.
-        ToolKind::Scale | ToolKind::FlipV | ToolKind::FlipH => &[MIN2, &[SmartLinks]],
+        ToolKind::Scale => &[MIN2, &[SmartLinks]],
+        ToolKind::FlipV | ToolKind::FlipH => &[MIN2, &[FlipAxis, SmartLinks]],
         ToolKind::MovePoint => &[MIN2, GEOM, &[SmartLinks]],
         ToolKind::AddPoint => &[MIN2, GEOM],
         ToolKind::Move | ToolKind::Copy => &[MIN2, &[SmartLinks]],
@@ -345,6 +350,7 @@ fn mode_own(a: Attr) -> bool {
             | Attr::HAlign
             | Attr::AngleGeom
             | Attr::ArcType
+            | Attr::FlipAxis
             | Attr::SmartLinks
             | Attr::TangentLength
             | Attr::BoxRadius
@@ -912,6 +918,7 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
             f => format!("pattern {f}"),
         },
         Attr::ArcType => if ind.pie_arc { "pie wedge" } else { "open" }.into(),
+        Attr::FlipAxis => if ind.flip_left_right { "left/right" } else { "up/down" }.into(),
         Attr::AngleGeom => ind.angle_geom.label().into(),
         Attr::SmartLinks => link_name(ind.linkmode).into(),
         Attr::LineWidth => ind.thickness.to_string(),
@@ -1052,6 +1059,7 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             set(app, json!({"area_fill": step_fill(ind.area_fill, plain, dir)}));
         }
         Attr::ArcType => set(app, json!({"pie_arc": !ind.pie_arc})),
+        Attr::FlipAxis => set(app, json!({"flip_left_right": !ind.flip_left_right})),
         Attr::AngleGeom => {
             if let Some(m) = cycle(&AngleGeom::ALL, ind.angle_geom, dir) {
                 set(app, json!({ "angle_geom": m }));
@@ -1375,6 +1383,11 @@ fn align_icon(v: &str, horizontal: bool) -> &'static Xbm {
 }
 
 /// The picture of arc type `pie`.
+/// Flip mode's axis: xfig's two Flip mode icons.
+fn flip_pic(left_right: bool) -> Pic {
+    Pic::traced(if left_right { &xi::FLIP_X } else { &xi::FLIP_Y })
+}
+
 fn arc_pic(pie: bool) -> Pic {
     let b = if pie { &xi::PIE_WEDGE_ARC } else { &xi::OPEN_ARC };
     Pic::of(b, VIcon::Arc { pie })
@@ -1410,6 +1423,7 @@ fn value_icon(app: &App, a: Attr) -> Option<Pic> {
         Attr::HAlign => Pic::traced(align_icon(&ind.align_h, true)),
         Attr::VAlign => Pic::traced(align_icon(&ind.align_v, false)),
         Attr::ArcType => arc_pic(ind.pie_arc),
+        Attr::FlipAxis => flip_pic(ind.flip_left_right),
         Attr::LineStyle => Pic::of(line_icon(ind.line), VIcon::Line(ind.line)),
         Attr::JoinStyle => Pic::of(join_icon(ind.join), VIcon::Join(ind.join)),
         Attr::AngleGeom => Pic::traced(geom_icon(ind.angle_geom)),
@@ -2025,6 +2039,15 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 set(app, json!({ "area_fill": f }));
             } else if let Some(f) = hovered(ui.ctx(), "fill") {
                 find_preview(app, json!({ "area_fill": f }));
+            }
+        }
+        Attr::FlipAxis => {
+            let items = [
+                (!ind.flip_left_right, "up/down".to_string(), flip_pic(false)),
+                (ind.flip_left_right, "left/right".to_string(), flip_pic(true)),
+            ];
+            if let Some(i) = icon_choices(ui, "flip_axis", &items, 2) {
+                set(app, json!({ "flip_left_right": i == 1 }));
             }
         }
         Attr::ArcType => {

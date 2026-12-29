@@ -20,38 +20,22 @@ The seven choices (each of the two indicators): **none**; **start**, **center**,
 - Middle, “align canvas”: every object in the figure is aligned to the page (the paper size, turned for landscape) by the indicator's Vert Align and Horiz Align. Distribute and abut do not apply to the canvas.
 - Right, “align to first”: click the object that stays, then click each object to align to it.
 
-## Flip up/down
+## Flip
 
-Key `F`. Mirrors an object about a horizontal line through the clicked point.
+Key `F`. Mirrors an object about a line through the clicked point: a horizontal line (up/down) or a vertical one (left/right), as the indicator's Flip Axis says. xfig had a mode for each axis; the commands `tool.flip_vertical` and `tool.flip_horizontal` choose Flip with that axis.
 
 - Left, “flip”: flips the object. As in xfig, the points are mirrored in place (the first point stays the first, a box is not renumbered from its top left corner) and the changed object is put last in the file, so it draws on top of the others of its depth. Rotating works the same way.
 - Middle, “copy & flip”: leaves the original and adds the flipped copy.
 - Right, “set anchor”: marks a point; flips then mirror about the anchor instead of the clicked point. Right again, “unset anchor”, removes it. Choosing a mode also removes it.
 
-## Flip left/right
+## Rotate
 
-Key `Shift+F`. As above but mirrors about a vertical line.
-
-- Left, “flip”.
-- Middle, “copy & flip”.
-- Right, “set anchor” / “unset anchor”, as above.
-
-## Rotate counter-clockwise
-
-Key `Shift+R`. Rotates the clicked object by the indicator's Rotn Angle (set in the indicator panel).
+Key `Shift+R`. Rotates the clicked object by the indicator's Rotn Angle: a positive angle turns counter-clockwise, a negative one clockwise (xfig had a mode for each way; its Ctrl+R, rotate clockwise, chooses Rotate with the angle made negative).
 
 - Left, “rotate object”.
-- Middle, “copy & rotate”: rotates a copy. The indicator's Num Copies (`num_copies`, 1 to 99) makes that many copies, the first turned by the angle, the second by twice the angle and so on, all about the same center. The Num Copies button appears in the rotate modes (xfig's `I_ROTATE`): click it for a number field, right button increases, middle button decreases.
+- Middle, “copy & rotate”: rotates a copy. The indicator's Num Copies (`num_copies`, 1 to 99) makes that many copies, the first turned by the angle, the second by twice the angle and so on, all about the same center. The Num Copies button appears in Rotate mode (xfig's `I_ROTATE`): click it for a number field, right button increases, middle button decreases.
 - Right, “set center”: marks the point to rotate about; right again, “unset center”, removes it. Without a center the object turns about the point you clicked, as in xfig.
-- Shift+left locates an object ([Mouse](mouse.md)); Shift+right sets the center like the right button, as in xfig. To turn the other way use Rotate clockwise.
-
-## Rotate clockwise
-
-Key Ctrl+R with the Control key itself (xfig's; ⌃ R on a Mac). As above, the other way.
-
-- Left, “rotate object”.
-- Middle, “copy & rotate” (Num Copies as above).
-- Right, “set center” / “unset center”.
+- Shift+left locates an object ([Mouse](mouse.md)); Shift+right sets the center like the right button, as in xfig.
 
 
 ## Array copies
