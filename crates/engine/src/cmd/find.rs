@@ -201,6 +201,32 @@ fn kind_name(o: &Object) -> &'static str {
     }
 }
 
+/// Whether `b` looks like `a` (Update's right button, V16): the same kind
+/// of object with the same line, fill and pen; texts with the same font,
+/// size and color. Depth does not count; a group is alike only itself.
+pub(crate) fn alike(a: &Object, b: &Object) -> bool {
+    if a.id == b.id {
+        return true;
+    }
+    if kind_name(a) != kind_name(b) {
+        return false;
+    }
+    match (&a.kind, &b.kind) {
+        (ObjectKind::Compound(_), _) => false,
+        (ObjectKind::Text(x), ObjectKind::Text(y)) => {
+            x.font == y.font && x.size == y.size && x.color == y.color && x.flags == y.flags
+        }
+        _ => match (a.style(), b.style()) {
+            (Some(s), Some(t)) => {
+                let mut t = *t;
+                t.depth = s.depth;
+                *s == t
+            }
+            _ => false,
+        },
+    }
+}
+
 fn fill_class(s: &Style) -> &'static str {
     match s.area_fill {
         i32::MIN..=-1 => "none",

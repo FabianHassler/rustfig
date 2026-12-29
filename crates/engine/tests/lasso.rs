@@ -1,7 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Lasso in every region selection (plan W15): pressing the middle or right
 //! button and dragging draws a freehand lasso; a click, move, click keeps
-//! xfig's rectangle.
+//! xfig's rectangle. Since V16 a left drag on empty canvas is a rectangle
+//! (Group's tagging, Delete, Update); the lassos are Move's middle (copy)
+//! and Points' right (delete points).
 
 use rustfig_engine::geom::Point;
 use rustfig_engine::model::ObjectKind;
@@ -73,6 +75,16 @@ const SQUARE: [(f64, f64); 5] = [
     (-200.0, 900.0),
 ];
 
+/// How many objects Move's middle lasso took (they follow the pointer).
+fn copied_by_lasso(e: &mut Engine, path: &[(f64, f64)]) -> usize {
+    e.set_tool(ToolKind::Move);
+    lasso(e, Button::Middle, path);
+    let ov = e.overlay();
+    let n = ov.preview.len() + ov.shifted.0.len();
+    e.escape().unwrap();
+    n
+}
+
 /// Boxes 0 and 1 inside the lasso, 2 sticking out of it, 3 far away.
 fn scene() -> Engine {
     let mut e = engine();
@@ -92,71 +104,73 @@ fn thickness(e: &Engine, i: usize) -> i32 {
 }
 
 #[test]
-fn glue_tag_region_by_lasso_equals_rectangle() {
+fn glue_tag_region_by_drag_equals_two_clicks() {
     let mut a = scene();
     a.set_tool(ToolKind::Glue);
-    lasso(&mut a, Button::Middle, &SQUARE);
+    lasso(
+        &mut a,
+        Button::Left,
+        &[(-200.0, -200.0), (1000.0, 300.0), (2500.0, 1000.0)],
+    );
     let mut b = scene();
     b.set_tool(ToolKind::Glue);
-    click(&mut b, -200.0, -200.0, Button::Middle);
-    click(&mut b, 2500.0, 1000.0, Button::Middle);
+    click(&mut b, -200.0, -200.0, Button::Left);
+    click(&mut b, 2500.0, 1000.0, Button::Left);
     assert_eq!(a.selection().len(), 2);
     assert_eq!(a.selection(), b.selection());
     assert!(!a.tool_busy());
 }
 
 #[test]
-fn glue_lasso_shows_overlay_and_hints() {
-    let mut e = scene();
-    e.set_tool(ToolKind::Glue);
-    assert_eq!(e.mouse_hints().middle, "tag region");
-    ev(
-        &mut e,
-        ToolEvent::Press {
-            pos: Point::new(-200.0, -200.0),
-            button: Button::Middle,
-            shift: false,
-        },
-    );
-    for q in &SQUARE[1..4] {
+fn lasso_shows_overlay_and_hints_and_a_left_drag_a_rectangle() {
+    for (tool, button) in [(ToolKind::Move, Button::Middle), (ToolKind::Glue, Button::Left)] {
+        let mut e = scene();
+        e.set_tool(tool);
         ev(
             &mut e,
-            ToolEvent::Move {
-                pos: Point::new(q.0, q.1),
+            ToolEvent::Press {
+                pos: Point::new(-200.0, -200.0),
+                button,
+                shift: false,
             },
         );
+        for q in &SQUARE[1..4] {
+            ev(
+                &mut e,
+                ToolEvent::Move {
+                    pos: Point::new(q.0, q.1),
+                },
+            );
+        }
+        let ov = e.overlay();
+        assert_eq!(ov.guides.len(), 1);
+        if button == Button::Middle {
+            assert!(ov.guides[0].len() >= 5, "the freehand path is drawn");
+            assert_eq!(e.mouse_hints().middle, "release: close lasso");
+        } else {
+            assert_eq!(e.mouse_hints().left, "final corner");
+        }
     }
-    let ov = e.overlay();
-    assert_eq!(ov.guides.len(), 1);
-    assert!(ov.guides[0].len() >= 5, "the freehand path is drawn");
-    assert_eq!(e.mouse_hints().middle, "release: close lasso");
 }
 
 #[test]
 fn objects_partly_inside_are_not_taken() {
     let mut e = scene();
-    e.set_tool(ToolKind::Glue);
-    // A triangle covering box 0 and the corner of box 1 only.
-    lasso(
+    // Covering box 0 and the corner of box 1 only.
+    let n = copied_by_lasso(
         &mut e,
-        Button::Middle,
         &[(-200.0, -200.0), (1700.0, -200.0), (1700.0, 800.0), (-200.0, 800.0)],
     );
-    assert_eq!(e.selection().len(), 1);
+    assert_eq!(n, 1);
 }
 
 #[test]
 fn non_rectangular_lasso_takes_what_is_inside() {
     let mut e = scene();
-    e.set_tool(ToolKind::Glue);
     // A triangle: box 0 (0..1000, 0..500) fits, box 1 (1500..2000) does not.
-    lasso(
-        &mut e,
-        Button::Middle,
-        &[(-100.0, -100.0), (2000.0, -100.0), (-100.0, 2000.0)],
-    );
-    assert_eq!(e.selection().len(), 1);
-    assert_eq!(e.selection()[0], e.doc().objects[0].id);
+    let n = copied_by_lasso(&mut e, &[(-100.0, -100.0), (2000.0, -100.0), (-100.0, 2000.0)]);
+    assert_eq!(n, 1);
+    assert_eq!(copied_by_lasso(&mut e, &SQUARE), 2);
 }
 
 #[test]
@@ -178,12 +192,11 @@ fn delete_region_by_drag() {
 }
 
 #[test]
-fn update_region_by_lasso() {
+fn update_region_by_drag() {
     let mut e = scene();
     e.execute("indicator.set", &json!({"thickness": 6})).unwrap();
     e.set_tool(ToolKind::Update);
-    assert_eq!(e.mouse_hints().right, "update region");
-    lasso(&mut e, Button::Right, &SQUARE);
+    lasso(&mut e, Button::Left, &[(-200.0, -200.0), (2500.0, 1000.0)]);
     assert_eq!((thickness(&e, 0), thickness(&e, 1)), (6, 6));
     assert_ne!(thickness(&e, 2), 6);
     assert_ne!(thickness(&e, 3), 6);
@@ -236,8 +249,10 @@ fn only_active_depths_are_taken() {
         .unwrap();
     e.execute("depth.set_visible", &json!({"depth": 70, "visible": false}))
         .unwrap();
+    assert_eq!(copied_by_lasso(&mut e, &SQUARE), 1);
     e.set_tool(ToolKind::Glue);
-    lasso(&mut e, Button::Middle, &SQUARE);
+    click(&mut e, -200.0, -200.0, Button::Left);
+    click(&mut e, 2500.0, 1000.0, Button::Left);
     assert_eq!(e.selection().len(), 1);
     assert!(e.selection().iter().all(|s| s.0 != id));
 }
@@ -246,16 +261,16 @@ fn only_active_depths_are_taken() {
 fn click_move_click_keeps_the_rectangle() {
     let mut e = scene();
     e.set_tool(ToolKind::Glue);
-    click(&mut e, -200.0, -200.0, Button::Middle);
+    click(&mut e, -200.0, -200.0, Button::Left);
     assert!(e.tool_busy());
-    assert_eq!(e.mouse_hints().middle, "final corner");
+    assert_eq!(e.mouse_hints().left, "final corner");
     ev(
         &mut e,
         ToolEvent::Move {
             pos: Point::new(1000.0, 1000.0),
         },
     );
-    click(&mut e, 2500.0, 1000.0, Button::Middle);
+    click(&mut e, 2500.0, 1000.0, Button::Left);
     assert_eq!(e.selection().len(), 2);
 }
 

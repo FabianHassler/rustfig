@@ -2,23 +2,14 @@
 
 A compound groups objects so that they act as one: move, copy, rotate and scale treat it as a single object. Compounds can contain compounds.
 
-## Glue into compound
+## Group
 
-Key `G`. Collects objects into a compound.
+Key `G`. Collects objects into a compound and takes compounds apart; xfig's Glue and Break modes are its buttons since 1.0.
 
-- Left, “tag object”: click an object to tag it (it shows as selected); click it again to untag. Dragging on empty canvas tags everything inside the rectangle.
-- Middle, “tag region”: click two corners or draw a loop; everything inside is tagged.
-- Right, “compound tagged”: with two or more objects tagged, makes the compound (the hint shows from the start, as in xfig). While a region is being marked, cancels.
+- Left, “tag/untag”: click an object to tag it (it shows as selected); click it again to untag. On empty canvas the left button marks a rectangle (two clicks or a drag), and everything inside is tagged.
+- Middle, “group tagged”: with two or more objects tagged, makes the compound. While a region is being marked, the right button cancels.
+- Right, “break group”: click a compound; its parts become separate objects and stay tagged, so a middle click groups them again. A compound inside it stays whole: break it with another right click.
 - Shift+left, “locate object”: picks an object under another one; the next left click tags the located object ([Mouse](mouse.md)).
-
-
-## Break compound
-
-Key `Shift+G`. Takes a compound apart.
-
-- Left, “break compound”: click a compound; its parts become separate objects.
-- Middle, “break and tag”: the same, and the parts stay tagged (selected) for a following Glue.
-- Right, “break all levels”: breaks the compound and every compound inside it.
 
 ## Open compound
 

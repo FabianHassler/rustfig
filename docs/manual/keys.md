@@ -27,8 +27,7 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Arc | R |
 | Text | T |
 | Plot | Y |
-| Glue into compound | G |
-| Break compound | Shift+G |
+| Group | G |
 | Open compound | O |
 | Join/split lines and splines | J |
 | Chop | X |

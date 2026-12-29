@@ -170,7 +170,7 @@ fn text_edit_and_break_re_append() {
     e.execute("object.group", &json!({"ids": ids})).unwrap();
     rect(&mut e, 9000, 0, 100, 100);
     e.set_tool(ToolKind::Break);
-    click(&mut e, 0.0, 2050.0, Button::Left);
+    click(&mut e, 0.0, 2050.0, Button::Right);
     let objs = &e.doc().objects;
     let k = objs.len();
     // The two freed boxes now follow the rectangle drawn after the group.

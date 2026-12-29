@@ -16,8 +16,7 @@ transform	Align	align.svg
 transform	Flip	flip-y.svg
 transform	Rotate	rotCCW.svg
 points	Points	movept.svg
-compounds	Glue into compound	glue.svg
-compounds	Break compound	break.svg
+compounds	Group	glue.svg
 compounds	Open compound	open-comp.svg
 join-split	Join/split lines and splines	join-split.svg
 chop	Chop	chop.svg

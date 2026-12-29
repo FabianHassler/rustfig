@@ -440,16 +440,16 @@ fn the_mode_joins_with_two_clicks_and_cancels_with_the_right_button() {
     line(&mut e, &[(0.0, 0.0), (1000.0, 0.0)]);
     line(&mut e, &[(3000.0, 0.0), (4000.0, 0.0)]);
     e.set_tool(ToolKind::JoinSplit);
-    assert_eq!(hints(&e), ["Join Lines/Splines", "Split Line/Spline", ""]);
+    assert_eq!(hints(&e), ["join or split", "join with a segment", ""]);
     // Markers on lines, splines and boxes (the whole `M_POLYLINE`).
     assert_eq!(e.overlay().markers.len(), 4);
-    // A click away from an end point does nothing.
-    press(&mut e, 500.0, 0.0, Button::Left);
+    // A click away from the lines does nothing.
+    press(&mut e, 500.0, 2000.0, Button::Left);
     assert!(!e.tool_busy());
     // The first end point: marker, new hints, only lines marked.
     press(&mut e, 1000.0, 0.0, Button::Left);
     assert!(e.tool_busy());
-    assert_eq!(hints(&e), ["Choose next Line", "", "cancel"]);
+    assert_eq!(hints(&e), ["next line end", "", "cancel"]);
     assert_eq!(e.overlay().join_marker, Some(p(1000.0, 0.0)));
     assert_eq!(e.overlay().markers.len(), 4);
     // Cancel.
@@ -467,11 +467,19 @@ fn the_mode_joins_with_two_clicks_and_cancels_with_the_right_button() {
     press(&mut e, 3000.0, 0.0, Button::Left);
     assert!(!e.tool_busy());
     assert_eq!(e.doc().objects.len(), 1);
-    assert_eq!(poly(&e, 0).points.len(), 4);
+    // Left: the two ends meet halfway (V16).
+    assert_eq!(poly(&e, 0).points, [p(0.0, 0.0), p(2000.0, 0.0), p(4000.0, 0.0)]);
     // The mode continues; one undo step.
     assert_eq!(e.tool(), ToolKind::JoinSplit);
     assert!(e.undo());
     assert_eq!(snapshot(&e), before);
+    // Middle: a segment joins the ends; finished with the middle button.
+    press(&mut e, 1000.0, 0.0, Button::Middle);
+    assert_eq!(hints(&e), ["", "next line end", "cancel"]);
+    press(&mut e, 3000.0, 0.0, Button::Left);
+    assert!(e.tool_busy());
+    press(&mut e, 3000.0, 0.0, Button::Middle);
+    assert_eq!(poly(&e, 0).points.len(), 4);
 }
 
 #[test]
@@ -479,9 +487,18 @@ fn the_mode_closes_a_line_by_both_ends_and_joins_splines() {
     let mut e = engine();
     line(&mut e, &[(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0)]);
     e.set_tool(ToolKind::JoinSplit);
-    press(&mut e, 0.0, 0.0, Button::Left);
-    press(&mut e, 1000.0, 1000.0, Button::Left);
+    press(&mut e, 0.0, 0.0, Button::Middle);
+    press(&mut e, 1000.0, 1000.0, Button::Middle);
     assert_eq!(poly(&e, 0).kind, PolyKind::Polygon);
+    assert_eq!(poly(&e, 0).points.len(), 3);
+    // Left: a line whose ends lie on each other closes with one corner there.
+    let mut e = engine();
+    line(&mut e, &[(0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 20.0)]);
+    e.set_tool(ToolKind::JoinSplit);
+    press(&mut e, 0.0, 0.0, Button::Left);
+    press(&mut e, 0.0, 20.0, Button::Left);
+    assert_eq!(poly(&e, 0).kind, PolyKind::Polygon);
+    assert_eq!(poly(&e, 0).points, [p(0.0, 10.0), p(1000.0, 0.0), p(1000.0, 1000.0)]);
     // Splines: the second step only takes splines.
     let mut e = engine();
     spline(&mut e, &[(0.0, 0.0), (500.0, 500.0), (1000.0, 0.0)], "approximated");
@@ -492,12 +509,12 @@ fn the_mode_closes_a_line_by_both_ends_and_joins_splines() {
         "approximated",
     );
     e.set_tool(ToolKind::JoinSplit);
-    press(&mut e, 1000.0, 0.0, Button::Left);
-    assert_eq!(hints(&e)[0], "Choose next Spline");
+    press(&mut e, 1000.0, 0.0, Button::Middle);
+    assert_eq!(hints(&e)[1], "next spline end");
     // The line's end is not a candidate.
-    press(&mut e, 2000.0, 0.0, Button::Left);
+    press(&mut e, 2000.0, 0.0, Button::Middle);
     assert_eq!(e.doc().objects.len(), 3);
-    press(&mut e, 2000.0, 2000.0, Button::Left);
+    press(&mut e, 2000.0, 2000.0, Button::Middle);
     assert_eq!(e.doc().objects.len(), 2);
     let s = e
         .doc()
@@ -512,22 +529,30 @@ fn the_mode_closes_a_line_by_both_ends_and_joins_splines() {
 }
 
 #[test]
-fn the_middle_button_splits_and_a_failure_changes_nothing() {
+fn the_left_button_splits_between_the_ends() {
     let mut e = engine();
     line(&mut e, &[(0.0, 0.0), (1000.0, 0.0), (2000.0, 0.0)]);
     e.set_tool(ToolKind::JoinSplit);
     let before = snapshot(&e);
-    // On the first point: cannot.
-    press(&mut e, 0.0, 0.0, Button::Middle);
-    assert_eq!(snapshot(&e), before);
-    assert!(e.status().contains("end point"), "{}", e.status());
     // Away from the object: nothing.
-    press(&mut e, 5000.0, 5000.0, Button::Middle);
+    press(&mut e, 5000.0, 5000.0, Button::Left);
     assert_eq!(snapshot(&e), before);
+    // The middle button splits nothing.
     press(&mut e, 1000.0, 0.0, Button::Middle);
+    assert_eq!(snapshot(&e), before);
+    press(&mut e, 1000.0, 0.0, Button::Left);
     assert_eq!(e.doc().objects.len(), 2);
     assert!(e.undo());
     assert_eq!(snapshot(&e), before);
+    // Too few points for the ends to meet: refused, the figure unchanged.
+    let mut e = engine();
+    line(&mut e, &[(0.0, 0.0), (1000.0, 0.0), (0.0, 30.0)]);
+    e.set_tool(ToolKind::JoinSplit);
+    let before = snapshot(&e);
+    press(&mut e, 0.0, 0.0, Button::Left);
+    press(&mut e, 0.0, 30.0, Button::Left);
+    assert_eq!(snapshot(&e), before);
+    assert!(e.status().contains("too few"), "{}", e.status());
 }
 
 #[test]

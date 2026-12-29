@@ -14,7 +14,7 @@ mod doc;
 mod edit;
 mod export_panel;
 pub(crate) mod file;
-mod find;
+pub(crate) mod find;
 mod indicator;
 mod joinsplit;
 mod library;

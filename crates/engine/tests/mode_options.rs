@@ -102,14 +102,15 @@ fn dimension_line_rejects_equal_points_and_uses_unit_scale() {
 }
 
 #[test]
-fn align_to_canvas_with_the_middle_button() {
+fn align_a_single_object_to_the_page() {
     let mut e = Engine::new();
     let a = rect(&mut e, 600.0, 600.0, 1200.0, 600.0);
     e.execute("indicator.set", &json!({"align_h": "left", "align_v": "top"}))
         .unwrap();
+    // V16: the left button aligns a single object to the page.
     e.set_tool(ToolKind::Align);
-    assert_eq!(e.mouse_hints().middle, "align canvas");
-    press(&mut e, 10000.0, 10000.0, Button::Middle, false);
+    assert_eq!(e.mouse_hints().left, "align");
+    press(&mut e, 600.0, 600.0, Button::Left, false);
     let (x0, y0, ..) = bbox(&e, a);
     assert!(x0.abs() < 1e-6 && y0.abs() < 1e-6, "{x0} {y0}");
     // Centered on the page (Letter, landscape: 11 x 8.5 inches).

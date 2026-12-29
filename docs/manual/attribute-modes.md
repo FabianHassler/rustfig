@@ -7,8 +7,9 @@ These modes change objects that already exist.
 Key `U`. Gives an object the current attributes of the [indicator panel](attributes.md) (colors, width, style, fill, arrows and so on). Which attributes are applied is set by the Update Control box shown in this mode: all, none or toggled flags, and individual ones. Under the buttons the line "Update will change: pen color, line width, …" lists the attributes whose flags are on, so you can read what a click will do without checking every button.
 
 - Left, “update object”: click an object.
-- Middle, “update settings”: the reverse: the clicked object's attributes become the indicator's current ones.
-- Right, “update region”: update every object completely inside a region.
+- Middle, “take its attributes”: the reverse: the clicked object's attributes become the indicator's current ones (xfig's update settings).
+- Right, “update all alike”: updates the clicked object and every object that looks like it: the same kind with the same line, fill and pen (depth does not count); for texts the same font, size and color.
+- On empty canvas the left button marks a region (two clicks or a drag): every object completely inside is updated.
 
 
 ## Edit attributes

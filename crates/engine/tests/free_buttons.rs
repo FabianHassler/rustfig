@@ -90,17 +90,16 @@ fn update_region_updates_what_is_inside() {
     rect(&mut e, 5000, 5000, 500, 500);
     e.execute("indicator.set", &json!({"thickness": 6})).unwrap();
     e.set_tool(ToolKind::Update);
-    assert_eq!(hints(&e)[2], "update region");
+    assert_eq!(hints(&e)[2], "update all alike");
     let before = snapshot(&e);
-    press(&mut e, -200.0, -200.0, Button::Right, false);
-    assert_eq!(hints(&e), ["", "", "final corner"]);
+    press(&mut e, -200.0, -200.0, Button::Left, false);
+    assert_eq!(hints(&e)[0], "final corner");
     let ov = e.overlay();
     assert_eq!(ov.guides.len(), 1, "a rubber band is drawn");
-    // Dragging draws a lasso (W15): here along a rectangle.
+    // A left drag marks a rectangle (V16).
     mv(&mut e, 2500.0, -200.0);
     mv(&mut e, 2500.0, 1000.0);
-    mv(&mut e, -200.0, 1000.0);
-    release(&mut e, -200.0, 900.0, Button::Right);
+    release(&mut e, 2500.0, 1000.0, Button::Left);
     assert_eq!((thickness(&e, 0), thickness(&e, 1)), (6, 6));
     assert_ne!(thickness(&e, 2), 6, "outside objects are untouched");
     assert!(!e.tool_busy());
@@ -121,9 +120,9 @@ fn update_region_by_two_clicks_and_hidden_depths() {
     e.execute("depth.set_visible", &json!({"depth": 70, "visible": false}))
         .unwrap();
     e.set_tool(ToolKind::Update);
-    click(&mut e, -200.0, -200.0, Button::Right);
+    click(&mut e, -200.0, -200.0, Button::Left);
     assert!(e.tool_busy());
-    click(&mut e, 2500.0, 1000.0, Button::Right);
+    click(&mut e, 2500.0, 1000.0, Button::Left);
     assert!(!e.tool_busy());
     assert_eq!(thickness(&e, 1), 7);
 }
@@ -136,7 +135,7 @@ fn left_and_middle_unchanged_in_update() {
     e.set_tool(ToolKind::Update);
     click(&mut e, 0.0, 0.0, Button::Left);
     assert_eq!(thickness(&e, 0), 5);
-    assert_eq!(hints(&e)[..2], ["update object", "update settings"]);
+    assert_eq!(hints(&e)[..2], ["update object", "take its attributes"]);
 }
 
 #[test]
@@ -291,7 +290,7 @@ fn arrow_right_reverses() {
 }
 
 #[test]
-fn break_right_breaks_all_levels() {
+fn group_right_breaks_one_level_and_tags_the_parts() {
     let mut e = engine();
     rect(&mut e, 0, 0, 500, 500);
     rect(&mut e, 1000, 0, 500, 500);
@@ -301,20 +300,19 @@ fn break_right_breaks_all_levels() {
     e.execute("edit.select_all", &json!({})).unwrap();
     e.execute("object.group", &json!({})).unwrap();
     assert_eq!(e.doc().objects.len(), 1);
+    // tool.break chooses Group (V16).
     e.set_tool(ToolKind::Break);
-    assert_eq!(hints(&e)[2], "break all levels");
+    assert_eq!(e.tool(), ToolKind::Glue);
+    assert_eq!(hints(&e)[2], "break group");
     let before = snapshot(&e);
     click(&mut e, 0.0, 0.0, Button::Right);
-    assert_eq!(e.doc().objects.len(), 3);
-    assert!(e
-        .doc()
-        .objects
-        .iter()
-        .all(|o| !matches!(o.kind, ObjectKind::Compound(_))));
-    one_undo_step(&mut e, &before);
-    // Left breaks one level only.
-    click(&mut e, 0.0, 0.0, Button::Left);
     assert_eq!(e.doc().objects.len(), 2);
+    assert_eq!(e.selection().len(), 2, "the parts are tagged");
+    one_undo_step(&mut e, &before);
+    // Middle groups the tagged objects again.
+    click(&mut e, 0.0, 0.0, Button::Right);
+    click(&mut e, 0.0, 0.0, Button::Middle);
+    assert_eq!(e.doc().objects.len(), 1);
 }
 
 #[test]
@@ -326,7 +324,7 @@ fn align_right_aligns_to_the_first_object() {
     e.execute("indicator.set", &json!({"align_h": "left", "align_v": "top"}))
         .unwrap();
     e.set_tool(ToolKind::Align);
-    assert_eq!(hints(&e)[2], "align to first");
+    assert_eq!(hints(&e)[2], "align to this");
     let before = snapshot(&e);
     click(&mut e, 0.0, 0.0, Button::Right);
     assert_eq!(hints(&e), ["cancel", "", "align to first"]);

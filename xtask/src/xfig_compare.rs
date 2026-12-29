@@ -3011,6 +3011,8 @@ fn drive(env: &Env, sc: &Scenario, rf: &mut Rf, dir: &Path, img: &Path) -> Resul
                     // ones in 1.0: scenarios finishing them with the middle
                     // button make open shapes in RustFig.
                     "Polygon" => Some("tool.polygon"),
+                    "Glue into compound" => Some("tool.glue"),
+                    "Break compound" => Some("tool.break"),
                     "Move point" => Some("tool.move_point"),
                     "Add point" => Some("tool.add_point"),
                     "Delete point" => Some("tool.delete_point"),

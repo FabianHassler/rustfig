@@ -25,7 +25,7 @@ impl ToolKind {
             ToolKind::Arc => "ARC drawing: specify three points on the arc   (r)",
             ToolKind::Picture => "Picture Object   (Ctrl-p)",
             ToolKind::Text => "TEXT input from keyboard   (t)",
-            ToolKind::Glue => "GLUE objects into COMPOUND object   (g)",
+            ToolKind::Glue => "GROUP: tag objects, group them, break a group   (g)",
             ToolKind::Break => "BREAK COMPOUND object   (Shift-g)",
             ToolKind::OpenCompound => "OPEN COMPOUND object   (o)",
             ToolKind::JoinSplit => "Join or Split lines/splines   (j)",

@@ -31,7 +31,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Join Lines/Splines",
             menu: "",
             shortcut: "",
-            params: "{\"id\", \"end\": first|last, \"other\"?: id (default: the same object), \"other_end\": first|last}  — join two open polylines or two open splines at the chosen end points; the same object with both ends closes it (polygon, closed spline)",
+            params: "{\"id\", \"end\": first|last, \"other\"?: id (default: the same object), \"other_end\": first|last, \"bridge\"?: bool (default true)}  — join two open polylines or two open splines at the chosen end points; the same object with both ends closes it (polygon, closed spline); with bridge false the two end points become one, halfway between them (Join/Split's left button), else a segment joins them",
             mutates: true,
             enabled: |_| true,
             run: join,
@@ -267,6 +267,7 @@ fn join(e: &mut Engine, p: &Value) -> CmdResult {
     };
     let first2 = end_param(p, "other_end")?;
     let same = id1 == id2;
+    let bridge = super::opt_bool(p, "bridge")?.unwrap_or(true);
     let o1 = e
         .doc()
         .get(id1)
@@ -293,6 +294,14 @@ fn join(e: &mut Engine, p: &Value) -> CmdResult {
         }
         _ => return Err(bad("join two lines or two splines")),
     };
+    let mut kind = kind;
+    if !bridge {
+        // The ends meet: where the first object ends (or, closing one
+        // object, the last point) the two points become one.
+        let n1 = o1.points().map_or(0, <[_]>::len);
+        let at = if same { None } else { Some(n1) };
+        merge_ends(&mut kind, at)?;
+    }
     let doc = e.doc_mut();
     doc.objects.retain(|o| o.id != id1 && o.id != id2);
     let mut new = Object::new(kind);
@@ -302,6 +311,45 @@ fn join(e: &mut Engine, p: &Value) -> CmdResult {
     doc.objects.push(Arc::new(new));
     e.set_selection(vec![id]);
     Ok(json!({"id": id.0}))
+}
+
+/// Joins the points at `at - 1` and `at` into one halfway between them, or,
+/// with `at` None (a closed object), the last point into the first.
+fn merge_ends(kind: &mut ObjectKind, at: Option<usize>) -> Result<(), EngineError> {
+    let (points, shapes, min) = match kind {
+        ObjectKind::Polyline(l) => {
+            let min = if l.kind == PolyKind::Polygon { 3 } else { 2 };
+            (&mut l.points, None, min)
+        }
+        ObjectKind::Spline(s) => {
+            let min = if s.closed { 3 } else { 2 };
+            (&mut s.points, Some(&mut s.shapes), min)
+        }
+        _ => return Ok(()),
+    };
+    let n = points.len();
+    let (keep, gone) = match at {
+        Some(i) if i >= 1 && i < n => (i - 1, i),
+        Some(_) => return Ok(()),
+        None if n >= 2 => (0, n - 1),
+        None => return Ok(()),
+    };
+    if n <= min {
+        return Err(bad("too few points to let the ends meet; use the middle button"));
+    }
+    let (Some(a), Some(b)) = (points.get(keep).copied(), points.get(gone).copied()) else {
+        return Ok(());
+    };
+    if let Some(p) = points.get_mut(keep) {
+        *p = Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    }
+    points.remove(gone);
+    if let Some(shapes) = shapes {
+        if gone < shapes.len() {
+            shapes.remove(gone);
+        }
+    }
+    Ok(())
 }
 
 /// What a cut produces.

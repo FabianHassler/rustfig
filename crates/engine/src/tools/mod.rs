@@ -145,7 +145,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 36] = [
+    pub const ALL: [ToolKind; 35] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -159,7 +159,6 @@ impl ToolKind {
         ToolKind::Picture,
         ToolKind::Text,
         ToolKind::Glue,
-        ToolKind::Break,
         ToolKind::OpenCompound,
         ToolKind::JoinSplit,
         ToolKind::Chop,
@@ -205,7 +204,7 @@ impl ToolKind {
             ToolKind::Arc => "tool.arc",
             ToolKind::Picture => "tool.picture",
             ToolKind::Text => "tool.text",
-            ToolKind::Glue => "tool.glue",
+            ToolKind::Glue => "tool.group",
             ToolKind::Break => "tool.break",
             ToolKind::OpenCompound => "tool.open_compound",
             ToolKind::JoinSplit => "tool.join_split",
@@ -272,6 +271,8 @@ impl ToolKind {
             // opens and closes.
             ToolKind::AddPoint | ToolKind::DeletePoint => ToolKind::MovePoint,
             ToolKind::OpenClose => ToolKind::Convert,
+            // Group tags, glues and breaks.
+            ToolKind::Break => ToolKind::Glue,
             t => t,
         }
     }
@@ -287,6 +288,8 @@ impl ToolKind {
             "tool.polygon" => return Some(ToolKind::Polygon),
             "tool.circle_radius" => return Some(ToolKind::CircleRadius),
             "tool.add_point" => return Some(ToolKind::AddPoint),
+            "tool.glue" => return Some(ToolKind::Glue),
+            "tool.break" => return Some(ToolKind::Break),
             "tool.move_point" => return Some(ToolKind::MovePoint),
             "tool.delete_point" => return Some(ToolKind::DeletePoint),
             "tool.open_close" => return Some(ToolKind::OpenClose),
@@ -322,7 +325,7 @@ impl ToolKind {
             ToolKind::Arc => "Arc",
             ToolKind::Picture => "Picture",
             ToolKind::Text => "Text",
-            ToolKind::Glue => "Glue into compound",
+            ToolKind::Glue => "Group",
             ToolKind::Break => "Break compound",
             ToolKind::OpenCompound => "Open compound",
             ToolKind::JoinSplit => "Join/split lines and splines",
@@ -720,7 +723,14 @@ pub(crate) enum ToolState {
     Angle { pts: Vec<Point>, cursor: Point },
     /// Join/Split: the first end point was picked (`join_lines`,
     /// `join_splines`); the next click picks the second.
-    Join { id: ObjectId, first: bool, spline: bool },
+    /// `bridge`: the middle button started it; the ends are joined by a
+    /// segment instead of meeting.
+    Join {
+        id: ObjectId,
+        first: bool,
+        spline: bool,
+        bridge: bool,
+    },
     /// Chop: the axe (cutting) objects selected so far.
     /// The axe objects collected so far and the pointer (for the log
     /// object highlighted under it).
@@ -3367,48 +3377,60 @@ impl Engine {
 
     // ---- glue (tag objects, then glue them into a compound) ------------
 
+    /// Group (V16): left tags or untags (on empty canvas a region),
+    /// middle groups the tagged objects, right breaks the group clicked and
+    /// leaves its parts tagged.
     fn glue_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         if let ToolEvent::Press { pos, button, .. } = ev {
             let tol = self.pick_tol();
+            if let ToolState::RubberBand { purpose, button: b, .. } = self.tool_state.clone() {
+                if button == b {
+                    return self.region_click(pos, purpose, b);
+                }
+                if button == Button::Right {
+                    self.tool_state = ToolState::Idle;
+                }
+                return Ok(());
+            }
+            if self.tool_busy() {
+                if button == Button::Right {
+                    self.tool_state = ToolState::Idle;
+                }
+                return Ok(());
+            }
             match button {
-                Button::Right => {
-                    if self.tool_busy() {
-                        self.tool_state = ToolState::Idle;
-                    } else if self.selection().len() >= 2 {
+                Button::Middle => {
+                    if self.selection().len() >= 2 {
                         let ids = crate::cmd::ids_value(self.selection());
                         self.execute("object.group", &json!({ "ids": ids }))?;
+                    } else {
+                        self.set_status("Tag two or more objects with the left button first.");
                     }
                 }
-                Button::Middle => self.region_click(pos, Band::Tag, Button::Middle)?,
-                Button::Left => {
-                    if self.tool_busy() {
-                        return Ok(());
+                Button::Right => {
+                    let Some(id) = self.pick(pos, tol) else { return Ok(()) };
+                    if matches!(self.doc().get(id).map(|o| &o.kind), Some(ObjectKind::Compound(_))) {
+                        self.set_selection(vec![id]);
+                        self.execute("object.ungroup", &json!({ "ids": [id.0], "reappend": true }))?;
+                    } else {
+                        self.set_status("Not a group: nothing to break.");
                     }
-                    match self.pick(pos, tol) {
-                        Some(id) => {
-                            // Tag or untag.
-                            let mut sel = self.selection().to_vec();
-                            match sel.iter().position(|s| *s == id) {
-                                Some(i) => {
-                                    sel.remove(i);
-                                }
-                                None => sel.push(id),
+                }
+                Button::Left => match self.pick(pos, tol) {
+                    Some(id) => {
+                        // Tag or untag.
+                        let mut sel = self.selection().to_vec();
+                        match sel.iter().position(|s| *s == id) {
+                            Some(i) => {
+                                sel.remove(i);
                             }
-                            self.set_selection(sel);
+                            None => sel.push(id),
                         }
-                        None => {
-                            self.tool_state = ToolState::RubberBand {
-                                start: pos,
-                                cursor: pos,
-                                purpose: Band::Tag,
-                                click: false,
-                                button: Button::Left,
-                                held: false,
-                                lasso: Vec::new(),
-                            };
-                        }
+                        self.set_selection(sel);
                     }
-                }
+                    // Empty canvas: a rectangle, by two clicks or a drag.
+                    None => return self.region_click(pos, Band::Tag, Button::Left),
+                },
             }
             return Ok(());
         }
@@ -3548,16 +3570,14 @@ impl Engine {
                 _ => {}
             }
             match (tool, button) {
-                (ToolKind::Update, Button::Right) => return self.region_click(pos, Band::UpdateRegion, button),
+                // A click on empty canvas: a region (V16).
+                (ToolKind::Update, Button::Left) if self.pick(pos, tol).is_none() => {
+                    return self.region_click(pos, Band::UpdateRegion, button)
+                }
                 (ToolKind::DeletePoint, Button::Middle) => return self.region_click(pos, Band::DeletePoints, button),
                 (t, Button::Right) if t.uses_set_point() => {
                     // xfig's set_unset_center / set_unset_anchor.
                     self.set_point = if self.set_point.is_some() { None } else { Some(pos) };
-                    return Ok(());
-                }
-                (ToolKind::Align, Button::Middle) => {
-                    // xfig's init_align_canvas: everything to the page.
-                    self.execute("arrange.align_canvas", &json!({}))?;
                     return Ok(());
                 }
                 (ToolKind::Align, Button::Right) => {
@@ -3620,18 +3640,6 @@ impl Engine {
         let is_compound = matches!(self.doc().get(id).map(|o| &o.kind), Some(ObjectKind::Compound(_)));
         let copy = button == Button::Middle;
         match (tool, button) {
-            (ToolKind::Break, Button::Left | Button::Middle) if is_compound => {
-                self.set_selection(vec![id]);
-                self.execute("object.ungroup", &json!({ "ids": ids, "reappend": true }))?;
-                // Middle: "break and tag" keeps the parts tagged (selected).
-                if button == Button::Left {
-                    self.set_selection(Vec::new());
-                }
-            }
-            (ToolKind::Break, Button::Right) if is_compound => {
-                self.set_selection(vec![id]);
-                self.execute("object.break_all", &json!({ "ids": ids, "reappend": true }))?;
-            }
             (ToolKind::Arrow, Button::Right) => {
                 let has = matches!(
                     self.doc().get(id).and_then(Object::arrows),
@@ -3644,17 +3652,61 @@ impl Engine {
                     self.set_status("The object has no arrow to reverse");
                 }
             }
-            (ToolKind::Align, Button::Left) if is_compound => {
-                // Align the members of a compound with each other.
+            (ToolKind::Align, Button::Left | Button::Middle) if is_compound => {
+                // Align the members of a compound with each other; the
+                // middle button spaces them evenly along the bar's axes.
+                let mut params = json!({});
+                if button == Button::Middle {
+                    let along = |a: &str| {
+                        if matches!(a, "none" | "") {
+                            "none"
+                        } else {
+                            "distribute_edges"
+                        }
+                    };
+                    let (h, v) = (along(&self.indicator.align_h), along(&self.indicator.align_v));
+                    let h = if h == "none" && v == "none" {
+                        "distribute_edges"
+                    } else {
+                        h
+                    };
+                    params = json!({ "h": h, "v": v });
+                }
                 self.set_selection(vec![id]);
                 self.execute("object.ungroup", &json!({ "ids": ids }))?;
                 let freed = crate::cmd::ids_value(self.selection());
-                self.execute("arrange.align", &json!({ "ids": freed }))?;
+                params["ids"] = freed.clone();
+                self.execute("arrange.align", &params)?;
                 self.execute("object.group", &json!({ "ids": freed }))?;
+            }
+            (ToolKind::Align, Button::Left) => {
+                // A single object: to the page (xfig's align canvas).
+                self.set_selection(vec![id]);
+                self.execute("arrange.align_canvas", &json!({ "ids": ids }))?;
+            }
+            (ToolKind::Align, Button::Middle) => {
+                self.set_status("Distribute: click a group; its members are spaced evenly.");
             }
             (ToolKind::Update, Button::Left) => {
                 self.set_selection(vec![id]);
                 self.execute("object.update", &json!({ "ids": ids, "reappend": true }))?;
+            }
+            (ToolKind::Update, Button::Right) => {
+                // Every object that looks like the one clicked.
+                let alike: Vec<u64> = match self.doc().get(id) {
+                    Some(o) => {
+                        let o = o.clone();
+                        self.doc()
+                            .objects
+                            .iter()
+                            .filter(|x| crate::cmd::find::alike(&o, x))
+                            .map(|x| x.id.0)
+                            .collect()
+                    }
+                    None => Vec::new(),
+                };
+                self.set_selection(vec![id]);
+                self.execute("object.update", &json!({ "ids": alike, "reappend": true }))?;
             }
             (ToolKind::Update, Button::Middle) if !is_compound => {
                 // xfig's "update settings": the object's attributes become
@@ -3967,15 +4019,14 @@ impl Engine {
                 )
             }
             ToolState::AlignTo { .. } => h("cancel", "", "align to first"),
-            ToolState::Join { spline, .. } => h(
-                if *spline {
-                    "Choose next Spline"
+            ToolState::Join { spline, bridge, .. } => {
+                let next = if *spline { "next spline end" } else { "next line end" };
+                if *bridge {
+                    h("", next, "cancel")
                 } else {
-                    "Choose next Line"
-                },
-                "",
-                "cancel",
-            ),
+                    h(next, "", "cancel")
+                }
+            }
             ToolState::Chop { .. } => h("Select axe object", "Select log object", "Clear axe list"),
             ToolState::Angle { pts, .. } if pts.len() < 2 => h("angle tip", "", "cancel"),
             ToolState::Angle { .. } => h("final point", "save angle", "cancel"),
@@ -3996,6 +4047,11 @@ impl Engine {
                 button: Button::Right,
                 ..
             } => h("", "", "final corner"),
+            ToolState::RubberBand {
+                click: true,
+                button: Button::Left,
+                ..
+            } => h("final corner", "", "cancel"),
             ToolState::RubberBand { click: true, .. } => h("", "final corner", "cancel"),
             ToolState::RubberBand { .. } => h("drag region", "", "cancel"),
             ToolState::PointDrag {
@@ -4019,8 +4075,6 @@ impl Engine {
             }
             ToolState::Scale { button, .. } => on(*button, "new posn", "cancel"),
             ToolState::Idle => {
-                // xfig shows "compound tagged" from the start.
-                let glue = "compound tagged";
                 let (l, m, r) = match tool {
                     ToolKind::Polyline => ("first point (drag: a line)", "", ""),
                     t if t.spline_kind().is_some() => ("first point (drag: freehand)", "", ""),
@@ -4033,22 +4087,21 @@ impl Engine {
                     ToolKind::Plot => ("first corner", "", ""),
                     ToolKind::RegularPolygon => ("by one side", "center, corner", "center, edge middle"),
                     ToolKind::Text => ("position cursor", "", ""),
-                    ToolKind::Glue => ("tag object", "tag region", glue),
-                    ToolKind::Break => ("break compound", "break and tag", ""),
+                    ToolKind::Glue => ("tag/untag", "group tagged", "break group"),
                     ToolKind::OpenCompound => ("open compound", "open, keep visible", ""),
-                    ToolKind::JoinSplit => ("Join Lines/Splines", "Split Line/Spline", ""),
+                    ToolKind::JoinSplit => ("join or split", "join with a segment", ""),
                     ToolKind::Chop => ("Select axe object", "Select log object", "Clear axe list"),
                     ToolKind::Trim => ("trim piece", "split at point", "extend nearest end"),
                     ToolKind::Scale if self.set_point.is_some() => ("scale", "copy & scale", "clear anchor"),
                     ToolKind::Scale => ("scale", "copy & scale", "set anchor"),
-                    ToolKind::Align => ("align compound", "align canvas", ""),
+                    ToolKind::Align => ("align", "distribute evenly", "align to this"),
                     ToolKind::Move | ToolKind::Copy if self.set_point.is_some() => ("move", "copy", "clear base point"),
                     ToolKind::Move | ToolKind::Copy => ("move", "copy", "set base point"),
                     ToolKind::MovePoint => ("move point", "add point", "delete point"),
                     ToolKind::AddPoint => ("break/add here", "", ""),
                     ToolKind::DeletePoint => ("delete point", "", ""),
                     ToolKind::Delete => ("delete", "cut", "copy"),
-                    ToolKind::Update => ("update object", "update settings", ""),
+                    ToolKind::Update => ("update object", "take its attributes", "update all alike"),
                     ToolKind::Find => ("add/remove object", "", ""),
                     ToolKind::BoundingBox => ("drag side/corner/box", "", ""),
                     ToolKind::Edit => ("edit object", "edit Main comment", "edit point"),
@@ -4070,10 +4123,7 @@ impl Engine {
                 };
                 // The functions on buttons xfig leaves free (W13, W14).
                 let (m, r) = match tool {
-                    ToolKind::Update => (m, "update region"),
                     ToolKind::AddPoint => ("add at end", r),
-                    ToolKind::Break => (m, "break all levels"),
-                    ToolKind::Align => (m, "align to first"),
                     ToolKind::Text if self.clipboard_text().is_some() => ("paste as text", r),
                     _ => (m, r),
                 };
@@ -4262,7 +4312,13 @@ impl Engine {
                     }
                 }
             }
-            ToolState::RubberBand { held: true, lasso, .. } if lasso.len() >= 2 => {
+            // A left drag is a rectangle (V16); the other buttons draw a lasso.
+            ToolState::RubberBand {
+                held: true,
+                lasso,
+                button,
+                ..
+            } if lasso.len() >= 2 && *button != Button::Left => {
                 let mut c = lasso.clone();
                 if let Some(f) = c.first().copied() {
                     c.push(f);

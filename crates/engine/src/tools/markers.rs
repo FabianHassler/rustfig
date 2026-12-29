@@ -118,7 +118,8 @@ pub fn mode_mask(tool: ToolKind, rotate_angle: f64) -> ObjMask {
     use ToolKind as T;
     match tool {
         T::Text => ObjMask::TEXT_NORMAL,
-        T::Glue | T::Move | T::Copy | T::Delete | T::Update | T::Edit | T::Find => ObjMask::ALL,
+        // Align (V16) also aligns a single object to the page.
+        T::Glue | T::Move | T::Copy | T::Delete | T::Update | T::Edit | T::Find | T::Align => ObjMask::ALL,
         T::RotateCw | T::RotateCcw => {
             let a = rotate_angle.abs();
             if a == 90.0 || a == 180.0 {
@@ -127,7 +128,7 @@ pub fn mode_mask(tool: ToolKind, rotate_angle: f64) -> ObjMask {
                 ObjMask::ROTATE_ANGLE
             }
         }
-        T::Break | T::Align | T::OpenCompound => ObjMask::COMPOUND,
+        T::Break | T::OpenCompound => ObjMask::COMPOUND,
         T::JoinSplit => ObjMask::POLYLINE.union(ObjMask::SPLINE),
         // xfig's mask is polylines, arcs and ellipses; RustFig's Chop also
         // takes splines and compounds (plan D15).
@@ -386,7 +387,6 @@ mod tests {
             (T::Delete, ALL.to_vec()),
             (T::Update, ALL.to_vec()),
             (T::Edit, ALL.to_vec()),
-            (T::Break, vec!["compound"]),
             (T::OpenCompound, vec!["compound"]),
             (
                 T::JoinSplit,
@@ -415,7 +415,7 @@ mod tests {
                     "compound",
                 ],
             ),
-            (T::Align, vec!["compound"]),
+            (T::Align, ALL.to_vec()),
             (T::Scale, no_text.clone()),
             (T::MovePoint, no_text.clone()),
             (T::FlipV, no_text.clone()),

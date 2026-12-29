@@ -42,7 +42,7 @@ The three functions of each mode are listed in the mode's section ([shapes](draw
 
 - Drawing point by point (Polyline, the splines): left adds the next point (a press-drag draws one line or freehand), middle finishes open, right finishes closed. Other drawing modes: left starts the shape, middle is a variation (from the center); Escape cancels.
 - Editing: left acts on the object clicked, middle often acts on a copy or restricts a move to horizontal or vertical, right is a variation or region action.
-- Regions: every region action ("tag region", Delete's and Move's regions, "update region", the points region in Points) takes either a rectangle or a lasso. Click two corners for a rectangle, or press and drag to draw a free-hand loop (the lasso); everything inside is used.
+- Regions: a click on empty canvas marks a region: with the left button (Group's tagging, Delete, Update) a rectangle, by two corners or a drag; with the middle or right button (Move's copy region, the points region in Points) two corners make a rectangle, and pressing and dragging draws a free-hand loop (the lasso). Everything inside is used.
 
 ## Shift
 
@@ -51,7 +51,7 @@ Holding Shift changes a button's job in some modes. While Shift is held, the mou
 - While drawing a polyline or spline, Shift keeps the new point at 45 degree steps from the last one (“add point at 45°”, “finish open at 45°”, “finish closed at 45°”). While drawing an arc, Shift+left removes the last point ("del point"); Backspace does that everywhere.
 - Box, Rounded box, Picture: Shift makes a square (left: corner to corner, middle: from the center).
 - Edit attributes: Shift+middle shows the object's comments in the status line.
-- Locate object: in every mode that picks an object (Move, Delete, Edit, Flip, Rotate, Scale, Convert, Align, Break, Glue, Open compound, Join/Split, Chop, Trim, Points, Update, Arrow, Tangent, the three Measure modes, Find properties), Shift+left click highlights the object under the pointer (its markers turn filled) without acting on it. Shift+left again highlights the next object under the pointer, front to back; after the last one the pointer position itself is marked, and the next Shift+left starts over. A click without Shift then acts on the highlighted object, not on the front-most one. This is how you reach an object hidden under another one. Changing the mode forgets the highlight. Shift+middle and Shift+right do nothing in these modes (xfig locates with every button; RustFig keeps them free for later use), except where xfig gives them their own meaning: in Edit Shift+middle shows the object's comments, and in Rotate and Flip Shift+right sets the center or anchor, like the right button, and in Measure area Shift+right is “reset to +-0”.
+- Locate object: in every mode that picks an object (Move, Delete, Edit, Flip, Rotate, Scale, Convert, Align, Group, Open compound, Join/Split, Chop, Trim, Points, Update, Arrow, Tangent, the three Measure modes, Find properties), Shift+left click highlights the object under the pointer (its markers turn filled) without acting on it. Shift+left again highlights the next object under the pointer, front to back; after the last one the pointer position itself is marked, and the next Shift+left starts over. A click without Shift then acts on the highlighted object, not on the front-most one. This is how you reach an object hidden under another one. Changing the mode forgets the highlight. Shift+middle and Shift+right do nothing in these modes (xfig locates with every button; RustFig keeps them free for later use), except where xfig gives them their own meaning: in Edit Shift+middle shows the object's comments, and in Rotate and Flip Shift+right sets the center or anchor, like the right button, and in Measure area Shift+right is “reset to +-0”.
 
 ## Ctrl
 
@@ -61,7 +61,7 @@ The three buttons never share a job within one set of keys: where xfig gives two
 
 ## Markers and tags
 
-In the editing modes small hollow squares (markers) sit on every object the mode can act on, so you see what to click. Markers stay while a mode waits for its next click (Join's second end, Chop's log, Align's object). Tagged objects show filled markers: objects you tagged with Glue or selected with Select, and the parts of a compound broken with "break and tag". Only Select, Glue and Break tag objects; the other modes act on the object you click and leave the tags as they are, so drawing or editing never tags anything by itself.
+In the editing modes small hollow squares (markers) sit on every object the mode can act on, so you see what to click. Markers stay while a mode waits for its next click (Join's second end, Chop's log, Align's object). Tagged objects show filled markers: objects you tagged with Group or selected with Select, and the parts of a compound broken with Group's right button. Only Select and Group tag objects; the other modes act on the object you click and leave the tags as they are, so drawing or editing never tags anything by itself.
 
 ## Clicking and dragging
 

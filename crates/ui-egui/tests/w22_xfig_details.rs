@@ -34,7 +34,7 @@ fn mode_selection_shows_xfigs_sentence() {
         (ToolKind::Box, "Rectangular BOX drawing   (b)"),
         (ToolKind::Polyline, "POLYLINE drawing   (l)"),
         (ToolKind::Move, "MOVE objects   (m)"),
-        (ToolKind::Glue, "GLUE objects into COMPOUND object   (g)"),
+        (ToolKind::Glue, "GROUP: tag objects, group them, break a group   (g)"),
         (
             ToolKind::CircleRadius,
             "CIRCLE drawing: diameter, center and radius, or 3 points   (c)",
@@ -66,12 +66,13 @@ fn every_mode_with_a_sentence_shows_it() {
     }
 }
 
-/// W22-9: Glue's right button reads "compound tagged" from the start.
+/// W22-9, V16: Group's middle button groups the tagged objects, shown from
+/// the start.
 #[test]
 fn glue_hint_from_the_start() {
     let mut e = Engine::new();
     e.set_tool(ToolKind::Glue);
-    assert_eq!(e.mouse_hints().right, "compound tagged");
+    assert_eq!(e.mouse_hints().middle, "group tagged");
 }
 
 /// The Depth button opens the live number pop-up (preset chips, no Set).

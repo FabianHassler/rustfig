@@ -101,6 +101,18 @@ pub(super) fn commands() -> Vec<Command> {
             run_for(ToolKind::OpenClose),
         ),
         (
+            "tool.glue",
+            "Glue into compound (Group mode)",
+            "{}  — chooses Group mode, whose middle button groups the tagged objects",
+            run_for(ToolKind::Glue),
+        ),
+        (
+            "tool.break",
+            "Break compound (Group mode)",
+            "{}  — chooses Group mode, whose right button breaks a group",
+            run_for(ToolKind::Break),
+        ),
+        (
             "tool.polygon",
             "Polygon (Polyline mode)",
             "{}  — chooses Polyline mode, whose right button finishes a polygon",

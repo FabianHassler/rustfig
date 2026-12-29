@@ -16,9 +16,9 @@ Key `A`. Aligns the parts of a compound with each other, or one object with anot
 
 The seven choices (each of the two indicators): **none**; **start**, **center**, **end** (left, center, right or top, center, bottom: the edges or centers line up with those of the whole group); **distribute centers** (the centers of the objects are evenly spaced, the outer two stay); **distribute edges** (equal gaps between the objects, the outer two stay); **abut** (the objects are put edge to edge, starting from the first). Horizontal and vertical are independent.
 
-- Left, “align compound”: click a compound; its members are aligned with each other.
-- Middle, “align canvas”: every object in the figure is aligned to the page (the paper size, turned for landscape) by the indicator's Vert Align and Horiz Align. Distribute and abut do not apply to the canvas.
-- Right, “align to first”: click the object that stays, then click each object to align to it.
+- Left, “align”: click a compound; its members are aligned with each other. Click any other object and it is aligned to the page (the paper size, turned for landscape; xfig's align canvas); distribute and abut do not apply to the page.
+- Middle, “distribute evenly”: click a compound; its members get equal gaps along the axes whose Align is not none (horizontally when both are none).
+- Right, “align to this”: click the object that stays, then click each object to align to it with the right button; the left button ends it.
 
 ## Flip
 

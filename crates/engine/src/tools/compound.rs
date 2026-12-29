@@ -76,51 +76,63 @@ impl Engine {
         best.map(|(_, h)| h)
     }
 
-    /// Join/Split. Left picks an end point (`init_join`) and then the end
-    /// point of the second line or spline (`join_line2`, `join_spline2`);
-    /// middle splits at the pointer (`init_split`); right cancels a join.
+    /// Join/Split (V16). Left on an end point starts a join (`init_join`)
+    /// and the end point of the second line or spline finishes it
+    /// (`join_line2`, `join_spline2`): the two ends meet halfway. Left
+    /// elsewhere on a line or spline splits it there (`init_split`). Middle
+    /// on an end point joins with a segment between the ends. A join is
+    /// finished with the button that started it; right cancels.
     pub(super) fn join_split_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         let ToolEvent::Press { pos, button, .. } = ev else {
             return Ok(());
         };
         let tol = self.pick_tol();
-        if let ToolState::Join { id, first, spline } = self.tool_state {
-            match button {
-                Button::Left => {
-                    let Some(hit) = self.end_point_at(pos, tol, Some(spline)) else {
-                        return Ok(());
-                    };
-                    // The same point twice does nothing; both ends of one
-                    // object close it.
-                    if hit.id == id && hit.first == first {
-                        return Ok(());
-                    }
-                    let end = |f: bool| if f { "first" } else { "last" };
-                    let mut params = json!({"id": id.0, "end": end(first), "other_end": end(hit.first)});
-                    if hit.id != id {
-                        params["other"] = json!(hit.id.0);
-                    }
-                    self.tool_state = ToolState::Idle;
-                    if let Err(e) = self.execute("object.join", &params) {
-                        self.set_status(e.message);
-                    }
-                }
-                Button::Right => self.tool_state = ToolState::Idle,
-                Button::Middle => {}
+        if let ToolState::Join {
+            id,
+            first,
+            spline,
+            bridge,
+        } = self.tool_state
+        {
+            if button == Button::Right {
+                self.tool_state = ToolState::Idle;
+                return Ok(());
+            }
+            if (button == Button::Middle) != bridge {
+                return Ok(());
+            }
+            let Some(hit) = self.end_point_at(pos, tol, Some(spline)) else {
+                return Ok(());
+            };
+            // The same point twice does nothing; both ends of one object
+            // close it.
+            if hit.id == id && hit.first == first {
+                return Ok(());
+            }
+            let end = |f: bool| if f { "first" } else { "last" };
+            let mut params = json!({"id": id.0, "end": end(first), "other_end": end(hit.first), "bridge": bridge});
+            if hit.id != id {
+                params["other"] = json!(hit.id.0);
+            }
+            self.tool_state = ToolState::Idle;
+            if let Err(e) = self.execute("object.join", &params) {
+                self.set_status(e.message);
             }
             return Ok(());
         }
-        let split = button == Button::Middle;
-        if button == Button::Left {
-            let Some(hit) = self.end_point_at(pos, tol, None) else {
-                return Ok(());
-            };
+        if button == Button::Right {
+            return Ok(());
+        }
+        if let Some(hit) = self.end_point_at(pos, tol, None) {
             self.tool_state = ToolState::Join {
                 id: hit.id,
                 first: hit.first,
                 spline: hit.spline,
+                bridge: button == Button::Middle,
             };
-        } else if split {
+            return Ok(());
+        }
+        if button == Button::Left {
             let mask = ObjMask::POLYLINE.union(ObjMask::SPLINE);
             let Some(id) = self.hit_test_where(pos, tol, &|o: &Object| mask.admits(o)) else {
                 return Ok(());
