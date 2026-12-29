@@ -15,6 +15,6 @@ The button is shown in the modes where it applies: Polyline, Polygon, the spline
 
 How it works: the point you click, and the rubber band you see while moving, are placed in the nearest allowed direction from the previous point. When you move or add the end point of an open line, the constraint is taken from its neighboring point. Points in the middle of a line, and points of closed shapes, are not constrained when moved.
 
-xfig has no Shift key for 45 degree lines (Shift+left removes the last point while drawing), so there is none here: use Mount-hattan.
+Shift keeps the next point of a line or spline at a multiple of 45 degrees from the last one (since 1.0; xfig's Shift+left removed the last point, now Backspace's job); Angle Geom constrains every point without a key.
 
 Angle Geom works together with the grid and Point Posn ([Snap and grid](snap-grid.md)).

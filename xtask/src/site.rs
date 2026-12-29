@@ -894,11 +894,11 @@ mod tests {
     fn mode_headings_get_their_icon() {
         let b = heading_icons(
             "draw-shapes",
-            "<h2>Polygon</h2><p>x</p><h3>Other</h3><h2 id=\"b\">Box</h2>",
+            "<h2>Polyline</h2><p>x</p><h3>Other</h3><h2 id=\"b\">Box</h2>",
         );
         assert_eq!(
             b,
-            "<h2><img class=\"mode-icon\" src=\"../images/icons/polygon.svg\" alt=\"\">Polygon</h2><p>x</p><h3>Other</h3>\
+            "<h2><img class=\"mode-icon\" src=\"../images/icons/line.svg\" alt=\"\">Polyline</h2><p>x</p><h3>Other</h3>\
              <h2 id=\"b\"><img class=\"mode-icon\" src=\"../images/icons/box.svg\" alt=\"\">Box</h2>"
         );
         // Every file the index names is there.

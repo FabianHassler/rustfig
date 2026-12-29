@@ -226,6 +226,11 @@ fn lengths_in_the_message_panel_and_on_the_canvas() {
     let mut e = Engine::new();
     e.set_tool(ToolKind::Polyline);
     press(&mut e, 0.0, 0.0, Button::Left, false);
+    e.tool_event(ToolEvent::Release {
+        pos: rustfig_engine::geom::Point::new(0.0, 0.0),
+        button: Button::Left,
+    })
+    .unwrap();
     e.tool_event(ToolEvent::Move {
         pos: rustfig_engine::geom::Point::new(1200.0, 0.0),
     })

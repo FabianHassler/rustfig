@@ -275,23 +275,25 @@ fn freehand_resolution_sets_the_point_spacing() {
         let mut e = Engine::new();
         pref(&mut e, "freehand_resolution", json!(res));
         e.execute("indicator.set", &json!({"snap": "any"})).unwrap();
-        e.set_tool(ToolKind::Polyline);
-        let press = |e: &mut Engine, x: f64, button| {
-            e.tool_event(ToolEvent::Press {
-                pos: Point::new(x, 0.0),
-                button,
-                shift: false,
-            })
-            .unwrap();
-        };
-        press(&mut e, 0.0, Button::Middle);
+        // A left press-drag in Smooth spline is freehand (V16).
+        e.set_tool(ToolKind::SplineApprox);
+        e.tool_event(ToolEvent::Press {
+            pos: Point::ZERO,
+            button: Button::Left,
+            shift: false,
+        })
+        .unwrap();
         for i in 1..=100 {
             e.tool_event(ToolEvent::Move {
                 pos: Point::new(f64::from(i) * 10.0, 0.0),
             })
             .unwrap();
         }
-        press(&mut e, 1010.0, Button::Middle);
+        e.tool_event(ToolEvent::Release {
+            pos: Point::new(1010.0, 0.0),
+            button: Button::Left,
+        })
+        .unwrap();
         e.doc().objects[0].points().unwrap().len()
     };
     let fine = count(10);

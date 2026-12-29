@@ -10,7 +10,7 @@ Modes are chosen in the mode panel on the left, you draw on the canvas, the attr
 
 ![A movie of drawing a block on an inclined plane: the slope as a polygon, the angle measured and drawn, a box rotated onto the slope, force arrows, LaTeX labels, a copy undone, Save and Export to PDF](../images/movie/inclined-plane.mp4)
 
-The movie (about a minute and a half, captions switchable) starts with a tour of the window, then draws a block on an inclined plane with the mouse: the slope in Polygon mode, the angle in Measure angle mode (the middle button keeps it as the rotation angle, Shift+middle draws it), the block as a box rotated onto the slope, the forces as lines with arrows, LaTeX labels, a copy taken back with Undo, then Save and File › Export to PDF. A ring marks each click, and the pressed button lights up in the mouse-and-keys strip.
+The movie (about a minute and a half, captions switchable) starts with a tour of the window, then draws a block on an inclined plane with the mouse: the slope in Polyline mode (the right button closes it), the angle in Measure angle mode (the middle button keeps it as the rotation angle, Shift+middle draws it), the block as a box rotated onto the slope, the forces as lines with arrows, LaTeX labels, a copy taken back with Undo, then Save and File › Export to PDF. A ring marks each click, and the pressed button lights up in the mouse-and-keys strip.
 
 <!-- os: mac -->
 On a trackpad, Option+click is the middle button and Cmd+click or a two-finger click the right one.

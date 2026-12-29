@@ -43,12 +43,11 @@ const GROUPS: [(&str, &[Slot]); 8] = [
     (
         "Lines",
         &[
+            // Rule 2 (V16): the right button finishes each closed, so the
+            // polygon and closed spline modes are gone.
             Slot::Tool(ToolKind::Polyline, &xfig_icons::LINE),
-            Slot::Tool(ToolKind::Polygon, &xfig_icons::POLYGON),
             Slot::Tool(ToolKind::SplineApprox, &xfig_icons::SPL),
-            Slot::Tool(ToolKind::SplineApproxClosed, &xfig_icons::C_SPL),
             Slot::Tool(ToolKind::SplineInterp, &xfig_icons::INTSPL),
-            Slot::Tool(ToolKind::SplineInterpClosed, &xfig_icons::C_INTSPL),
         ],
     ),
     (

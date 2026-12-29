@@ -71,7 +71,6 @@ fn every_tool_button_selects_its_tool() {
     let menu_only = [
         ToolKind::OpenClose,
         ToolKind::XSpline,
-        ToolKind::XSplineClosed,
         ToolKind::EllipseRadii,
         ToolKind::EllipseDiameter,
     ];
@@ -270,13 +269,13 @@ fn click_button(
 }
 
 #[test]
-fn polyline_with_xfig_buttons() {
+fn polyline_buttons() {
     let mut h = harness(app());
     h.get_by_label("Polyline").click();
     h.run_steps(2);
     let none = egui::Modifiers::NONE;
     click_button(&mut h, pos2(400.0, 300.0), egui::PointerButton::Primary, none);
-    h.get_by_label_contains("middle: final point");
+    h.get_by_label_contains("middle: finish open");
     click_button(&mut h, pos2(500.0, 300.0), egui::PointerButton::Primary, none);
     click_button(&mut h, pos2(500.0, 400.0), egui::PointerButton::Middle, none);
     let doc = h.state().engine.doc();
@@ -291,10 +290,11 @@ fn polyline_with_xfig_buttons() {
         egui::Modifiers::ALT,
     );
     assert_eq!(h.state().engine.doc().objects.len(), 2);
-    // The right button cancels.
+    // The right button finishes a polygon (V16).
     click_button(&mut h, pos2(400.0, 600.0), egui::PointerButton::Primary, none);
-    click_button(&mut h, pos2(500.0, 600.0), egui::PointerButton::Secondary, none);
-    assert_eq!(h.state().engine.doc().objects.len(), 2);
+    click_button(&mut h, pos2(500.0, 600.0), egui::PointerButton::Primary, none);
+    click_button(&mut h, pos2(500.0, 700.0), egui::PointerButton::Secondary, none);
+    assert_eq!(h.state().engine.doc().objects.len(), 3);
     assert!(!h.state().engine.tool_busy());
 }
 

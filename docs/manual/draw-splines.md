@@ -1,57 +1,37 @@
 # Splines
 
-A spline is a smooth curve through or near a series of control points. Fig files have three kinds, each open or closed; all six modes work the same way and differ in the curve they make.
+A spline is a smooth curve through or near a series of control points. Fig files have three kinds, each open or closed; each kind has one mode, and the button that finishes it says open or closed.
 
-- **Approximated splines** pass near the points (the points pull the curve). Modes **Approximated spline** and **Closed approximated spline**.
-- **Interpolated splines** pass through every point. Modes **Interpolated spline** and **Closed interpolated spline**.
-- **X-splines** let you choose per point how sharp or smooth the curve is (see below). Modes **X-spline** and **Closed X-spline**. This is the most flexible kind.
+- **Smooth splines** (approximated splines) pass near the points (the points pull the curve). Mode **Smooth spline**.
+- **Through-points splines** (interpolated splines) pass through every point. Mode **Through-points spline**.
+- **X-splines** let you choose per point how sharp or smooth the curve is (see below). Mode **X-spline**. This is the most flexible kind.
 
-Buttons in all six modes: left adds points, middle draws freehand or finishes, right cancels. A closed spline joins its last point to the first. A closed spline needs three points (the middle button is dead until the last one is missing); an open spline needs two, otherwise the status line says "Not enough points for spline" and you keep drawing. Shift+left removes the last point but never the first; Shift+middle finishes at the last point placed without adding the clicked one. [Angle Geom](angle-geom.md) can constrain the points.
+Buttons in all three modes (rule 2 of 1.0): left adds a point, “first point” and then “add point”; middle, “finish open”, places the last point and ends an open spline; right, “finish closed”, places the last point and closes the spline. A press-drag of the left button draws freehand, finished on release. A closed spline needs three points and an open one two; with fewer the status line says "Not enough points for spline" and you keep drawing. Shift keeps the new point at a multiple of 45 degrees from the last one; Backspace removes the last point, Escape drops the spline, Enter or a double click finishes it open. [Angle Geom](angle-geom.md) can constrain the points.
 
-## Approximated spline
+## Smooth spline
 
 Key `S`.
 
-- Left, “first point”, then each next point.
-- Middle, “freehand” to start freehand drawing; middle again, “final point”, finishes.
-- Right: cancels.
+- Left, “first point (drag: freehand)”, then “add point”.
+- Middle, “finish open”.
+- Right, “finish closed”.
 
-## Closed approximated spline
-
-Key `Shift+S`. As Approximated spline, but the curve closes on itself.
-
-- Left, “first point”.
-- Middle, “freehand”.
-
-## Interpolated spline
+## Through-points spline
 
 Key `I`. The curve passes through each point you click.
 
-- Left, “first point”.
-- Middle, “freehand”.
-
-## Closed interpolated spline
-
-Key `Shift+I`.
-
-- Left, “first point”.
-- Middle, “freehand”.
+- Left, “first point (drag: freehand)”, then “add point”.
+- Middle, “finish open”.
+- Right, “finish closed”.
 
 ## X-spline
 
 No key and no button: type its name in **Go to mode** at the top of the mode panel (Edit > Go to mode..., Ctrl+J). The curve's shape at each control point is a number between -1 and 1: 0 makes a sharp corner, 1 a smooth curve that approximates the point, -1 a smooth curve through it. New points are smooth approximations; change them with Ctrl+Shift and a click on a point in an editing mode such as Move point (see *Shape factor on the canvas* below), or set the number in [Edit attributes](attribute-modes.md) (right button on a point of the spline).
 
-- Left, “first point”.
-- Middle, “freehand”.
+- Left, “first point (drag: freehand)”, then “add point”.
+- Middle, “finish open”; right, “finish closed”.
 
-An approximated or interpolated spline you have already drawn becomes an X-spline the same way: change one of its points with Ctrl+Shift and a click.
-
-## Closed X-spline
-
-No key and no button: type its name in Go to mode. As X-spline but closed; a closed approximated or interpolated spline becomes one with Ctrl+Shift and a click on a point.
-
-- Left, “first point”.
-- Middle, “freehand”.
+A smooth or through-points spline you have already drawn becomes an X-spline the same way, closed ones too: change one of its points with Ctrl+Shift and a click.
 
 ## Shape factor on the canvas
 

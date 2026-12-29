@@ -40,13 +40,15 @@ fn release(e: &mut Engine, x: f64, y: f64, button: Button) {
 /// on the last one.
 fn draw(e: &mut Engine, tool: ToolKind, pts: &[(f64, f64)]) -> Vec<Point> {
     e.set_tool(tool);
+    // Rule 2 (V16): the right button finishes a closed shape.
+    let last = if tool == ToolKind::Polygon {
+        Button::Right
+    } else {
+        Button::Middle
+    };
     for (i, (x, y)) in pts.iter().enumerate() {
         mv(e, *x, *y);
-        let b = if i + 1 == pts.len() {
-            Button::Middle
-        } else {
-            Button::Left
-        };
+        let b = if i + 1 == pts.len() { last } else { Button::Left };
         press(e, *x, *y, b);
         release(e, *x, *y, b);
     }
@@ -133,8 +135,10 @@ fn rubber_band_shows_the_constrained_point() {
     let mut e = engine(AngleGeom::Manhattan);
     e.set_tool(ToolKind::Polyline);
     press(&mut e, 0.0, 0.0, Button::Left);
+    release(&mut e, 0.0, 0.0, Button::Left);
     mv(&mut e, 400.0, 90.0);
     press(&mut e, 400.0, 90.0, Button::Left);
+    release(&mut e, 400.0, 90.0, Button::Left);
     mv(&mut e, 410.0, 600.0);
     press(&mut e, 410.0, 600.0, Button::Middle);
     let o = e.doc().objects.last().unwrap();
@@ -144,11 +148,12 @@ fn rubber_band_shows_the_constrained_point() {
 #[test]
 fn freehand_is_not_constrained() {
     let mut e = engine(AngleGeom::Manhattan);
-    e.set_tool(ToolKind::Polyline);
-    press(&mut e, 0.0, 0.0, Button::Middle);
+    // A press-drag in the smooth spline mode is freehand (V16).
+    e.set_tool(ToolKind::SplineApprox);
+    press(&mut e, 0.0, 0.0, Button::Left);
     mv(&mut e, 300.0, 200.0);
     mv(&mut e, 600.0, 300.0);
-    press(&mut e, 600.0, 300.0, Button::Middle);
+    release(&mut e, 600.0, 300.0, Button::Left);
     let pts = e.doc().objects.last().unwrap().points().unwrap().to_vec();
     assert!(pts.contains(&p(300.0, 200.0)), "{pts:?}");
     assert_eq!(pts.last(), Some(&p(600.0, 300.0)));

@@ -3007,6 +3007,14 @@ fn drive(env: &Env, sc: &Scenario, rf: &mut Rf, dir: &Path, img: &Path) -> Resul
                     "Flip left/right" => Some("tool.flip_horizontal"),
                     "Rotate clockwise" => Some("tool.rotate_cw"),
                     "Rotate counter-clockwise" => Some("tool.rotate_ccw"),
+                    // xfig's closed modes are the right button of the open
+                    // ones in 1.0: scenarios finishing them with the middle
+                    // button make open shapes in RustFig.
+                    "Polygon" => Some("tool.polygon"),
+                    "Closed approximated spline" => Some("tool.closed_spline"),
+                    "Closed interpolated spline" => Some("tool.closed_interp_spline"),
+                    "Approximated spline" => Some("tool.spline"),
+                    "Interpolated spline" => Some("tool.interp_spline"),
                     _ => None,
                 };
                 match merged {

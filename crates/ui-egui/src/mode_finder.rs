@@ -53,7 +53,6 @@ pub fn matches(query: &str) -> Vec<ToolKind> {
     // ellipse modes and Open/close), which are found only here.
     let modes = panels::panel_tools().into_iter().chain([
         ToolKind::XSpline,
-        ToolKind::XSplineClosed,
         ToolKind::EllipseRadii,
         ToolKind::EllipseDiameter,
         ToolKind::OpenClose,
@@ -272,7 +271,6 @@ mod tests {
         let m = matches("box");
         assert_eq!(m.first(), Some(&ToolKind::Box));
         assert_eq!(matches("x-spline").first(), Some(&ToolKind::XSpline));
-        assert!(matches("x-spline").contains(&ToolKind::XSplineClosed));
         assert!(matches("ellipse").contains(&ToolKind::EllipseRadii));
         assert!(matches("open/close").contains(&ToolKind::OpenClose));
         assert!(matches("circle").len() >= 2);

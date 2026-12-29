@@ -141,6 +141,12 @@ pub struct Engine {
     /// Rotate's center or Flip's anchor set with the right button (xfig's
     /// `setcenter` / `setanchor`).
     set_point: Option<Point>,
+    /// Rule 2 (V16): where the left press that started a shape was, while
+    /// the button is held (a press-drag draws freehand or one segment).
+    points_press: Option<Point>,
+    /// The shape being finished closes (the right button in a point by
+    /// point mode).
+    closing: bool,
     clipboard: Vec<Object>,
     /// The system clipboard for "Copy as picture" (E14), when the front end has one.
     picture_clipboard: Option<Box<dyn picture::PictureClipboard>>,
@@ -236,6 +242,8 @@ impl Engine {
             tool_state: tools::ToolState::Idle,
             text_sub: tools::TextSub::default(),
             set_point: None,
+            points_press: None,
+            closing: false,
             clipboard: Vec::new(),
             picture_clipboard: None,
             spooler: Box::new(print::NoSpooler),

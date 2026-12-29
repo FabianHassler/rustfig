@@ -12,7 +12,7 @@ The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's wh
 
 ## Mode keys
 
-Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An ellipse is drawn with the circle keys and the middle button, and an object is opened or closed with `V` and the right button. The modes without a button (X-spline, Closed X-spline, Open/close and the two ellipse modes) are also found by name in Go to mode (Ctrl+J).
+Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An ellipse is drawn with the circle keys and the middle button, and an object is opened or closed with `V` and the right button. The modes without a button (X-spline, Open/close and the two ellipse modes) are also found by name in Go to mode (Ctrl+J).
 
 | Mode | Key |
 |---|---|
@@ -20,11 +20,8 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Circle (diameter) | Shift+C |
 | Ellipse (radii) | E |
 | Ellipse (diameter) | Shift+E |
-| Approximated spline | S |
-| Closed approximated spline | Shift+S |
-| Interpolated spline | I |
-| Closed interpolated spline | Shift+I |
-| Polygon | P |
+| Smooth spline | S |
+| Through-points spline | I |
 | Polyline | L |
 | Box | B |
 | Arc-box (rounded) | Shift+B |
@@ -201,7 +198,7 @@ Ctrl+J puts the caret in the Go to mode field of the mode panel, in both key sch
 
 - Arrow keys pan the canvas; Home returns to the origin.
 - Escape works one level per press: it closes an open panel; otherwise it (1) cancels what is in progress (a shape being drawn is dropped, a move, paste or zoom box stops; typed text is finished), then (2) clears what the mode has collected (Chop's axe list, the located object, the rotate or flip center), then (3) leaves the mode, as when RustFig starts.
-- Backspace (or Delete) while drawing a line, polygon or spline removes the last point, like Shift+left.
+- Backspace (or Delete) while drawing a line, polygon or spline removes the last point.
 - In Text mode: Left, Right, Home, End, Backspace and Delete edit, Enter ends the line and starts the next one below it. Shift extends the selection; word jumps and select all, copy, cut and paste follow the platform:
 <!-- os: mac -->
   Option+arrows (words), Cmd+arrows (start, end), Cmd+A, Cmd+C, Cmd+X, Cmd+V.

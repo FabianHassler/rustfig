@@ -2,16 +2,13 @@ draw-shapes	Circle (radius)	ellrad.svg
 draw-shapes	Circle (diameter)	elldia.svg
 draw-shapes	Ellipse (radii)	ellrad.svg
 draw-shapes	Ellipse (diameter)	elldia.svg
-draw-shapes	Polygon	polygon.svg
 draw-shapes	Polyline	line.svg
 draw-shapes	Box	box.svg
 draw-shapes	Arc-box (rounded)	arc-box.svg
 draw-shapes	Regular polygon	regpoly.svg
 draw-shapes	Arc	arc.svg
-draw-splines	Approximated spline	spl.svg
-draw-splines	Closed approximated spline	c-spl.svg
-draw-splines	Interpolated spline	intspl.svg
-draw-splines	Closed interpolated spline	c-intspl.svg
+draw-splines	Smooth spline	spl.svg
+draw-splines	Through-points spline	intspl.svg
 draw-text-pictures	Text	text.svg
 draw-text-pictures	Picture	picobj.svg
 select-move	Move	move.svg

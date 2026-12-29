@@ -2921,9 +2921,8 @@ mod tests {
         // and circles do not.
         for t in [
             ToolKind::Polyline,
-            ToolKind::Polygon,
             ToolKind::SplineApprox,
-            ToolKind::SplineInterpClosed,
+            ToolKind::SplineInterp,
             ToolKind::XSpline,
             ToolKind::MovePoint,
             ToolKind::AddPoint,

@@ -140,22 +140,19 @@ impl ToolKind {
         )
     }
 
-    /// The modes. Since V16 Copy, Rotate clockwise and Flip left/right are
-    /// not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
+    /// The modes. Since V16 Copy, Rotate clockwise, Flip left/right and the
+    /// closed shapes of the point by point modes (Polygon, the closed
+    /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 45] = [
+    pub const ALL: [ToolKind; 41] = [
         ToolKind::CircleRadius,
         ToolKind::CircleDiameter,
         ToolKind::EllipseRadii,
         ToolKind::EllipseDiameter,
-        ToolKind::SplineApproxClosed,
         ToolKind::SplineApprox,
-        ToolKind::SplineInterpClosed,
         ToolKind::SplineInterp,
-        ToolKind::XSplineClosed,
         ToolKind::XSpline,
-        ToolKind::Polygon,
         ToolKind::Polyline,
         ToolKind::Box,
         ToolKind::ArcBox,
@@ -246,6 +243,37 @@ impl ToolKind {
         }
     }
 
+    /// Rule 2's modes (V16): left adds a point, middle finishes open,
+    /// right finishes closed.
+    pub fn is_point_by_point(self) -> bool {
+        matches!(
+            self,
+            ToolKind::Polyline | ToolKind::SplineApprox | ToolKind::SplineInterp | ToolKind::XSpline
+        )
+    }
+
+    /// The closed shape a point by point mode makes with the right button.
+    pub fn closed_variant(self) -> ToolKind {
+        match self {
+            ToolKind::Polyline => ToolKind::Polygon,
+            ToolKind::SplineApprox => ToolKind::SplineApproxClosed,
+            ToolKind::SplineInterp => ToolKind::SplineInterpClosed,
+            ToolKind::XSpline => ToolKind::XSplineClosed,
+            t => t,
+        }
+    }
+
+    /// The mode a closed variant is part of since V16.
+    pub fn open_variant(self) -> ToolKind {
+        match self {
+            ToolKind::Polygon => ToolKind::Polyline,
+            ToolKind::SplineApproxClosed => ToolKind::SplineApprox,
+            ToolKind::SplineInterpClosed => ToolKind::SplineInterp,
+            ToolKind::XSplineClosed => ToolKind::XSpline,
+            t => t,
+        }
+    }
+
     pub fn from_id(id: &str) -> Option<ToolKind> {
         // The modes merged in V16 keep their ids for scripts.
         match id {
@@ -254,6 +282,10 @@ impl ToolKind {
             "tool.rotate_ccw" => return Some(ToolKind::RotateCcw),
             "tool.flip_horizontal" => return Some(ToolKind::FlipH),
             "tool.flip_vertical" => return Some(ToolKind::FlipV),
+            "tool.polygon" => return Some(ToolKind::Polygon),
+            "tool.closed_spline" => return Some(ToolKind::SplineApproxClosed),
+            "tool.closed_interp_spline" => return Some(ToolKind::SplineInterpClosed),
+            "tool.closed_xspline" => return Some(ToolKind::XSplineClosed),
             _ => {}
         }
         ToolKind::ALL.iter().copied().find(|t| t.id() == id)
@@ -267,9 +299,9 @@ impl ToolKind {
             ToolKind::EllipseRadii => "Ellipse (radii)",
             ToolKind::EllipseDiameter => "Ellipse (diameter)",
             ToolKind::SplineApproxClosed => "Closed approximated spline",
-            ToolKind::SplineApprox => "Approximated spline",
+            ToolKind::SplineApprox => "Smooth spline",
             ToolKind::SplineInterpClosed => "Closed interpolated spline",
-            ToolKind::SplineInterp => "Interpolated spline",
+            ToolKind::SplineInterp => "Through-points spline",
             ToolKind::XSplineClosed => "Closed X-spline",
             ToolKind::XSpline => "X-spline",
             ToolKind::Polygon => "Polygon",
@@ -917,8 +949,10 @@ impl Engine {
                 self.indicator.flip_left_right = true;
                 ToolKind::FlipV
             }
-            k => k,
+            k => k.open_variant(),
         };
+        self.points_press = None;
+        self.closing = false;
         if let Err(e) = self.finish_text() {
             self.set_status(e.message);
         }
@@ -1342,23 +1376,46 @@ impl Engine {
                 let p = self.snap(pos);
                 // Angle Geom: the point is the constrained one (xfig clicks
                 // at the rubber band's end, `cur_x`/`cur_y`).
-                let p = if button == Button::Right {
+                let p = if button == Button::Right && !tool.is_point_by_point() {
                     p
                 } else {
                     self.angle_constrained(p)
                 };
                 let busy = matches!(self.tool_state, ToolState::Points { .. });
+                let dimension = matches!(self.tool_state, ToolState::Points { dimension: true, .. });
+                // Rule 2 (V16): left adds a point, middle finishes open,
+                // right finishes closed; Shift keeps the new point at a
+                // multiple of 45 degrees from the last one.
+                if tool.is_point_by_point() && !dimension {
+                    let p = match (&self.tool_state, shift) {
+                        (ToolState::Points { pts, .. }, true) => pts.last().map_or(p, |l| constrain_45(*l, p)),
+                        _ => p,
+                    };
+                    match button {
+                        Button::Left if !busy && shift && tool == ToolKind::Polyline => {}
+                        Button::Left => {
+                            if matches!(self.tool_state, ToolState::Points { freehand: true, .. }) {
+                                return Ok(());
+                            }
+                            if !busy {
+                                self.points_press = Some(p);
+                            }
+                            self.push_point(p, tol);
+                            return Ok(());
+                        }
+                        Button::Middle | Button::Right => {
+                            if !busy {
+                                return Ok(());
+                            }
+                            self.push_point(p, tol);
+                            return self.finish_points_closed(button == Button::Right);
+                        }
+                    }
+                }
                 match button {
                     Button::Right => {
                         if busy {
                             self.tool_state = ToolState::Idle;
-                            return Ok(());
-                        }
-                        // xfig: the right button enters a single point (a dot).
-                        if tool == ToolKind::Polyline {
-                            if let Some(o) = self.points_object(&[p], None) {
-                                return self.commit_object(o);
-                            }
                         }
                         Ok(())
                     }
@@ -1462,6 +1519,14 @@ impl Engine {
             }
             ToolEvent::Move { pos } => {
                 let p = self.snap(pos);
+                if let (Some(start), ToolState::Points { pts, freehand, .. }) =
+                    (self.points_press, &mut self.tool_state)
+                {
+                    if !*freehand && pts.len() == 1 && start.dist(p) > tol {
+                        // A press-drag: freehand (one segment in Polyline).
+                        *freehand = true;
+                    }
+                }
                 let p = self.angle_constrained(p);
                 let fh_res = self.freehand_resolution();
                 if let ToolState::Points {
@@ -1474,6 +1539,25 @@ impl Engine {
                     }
                 }
                 Ok(())
+            }
+            ToolEvent::Release {
+                pos,
+                button: Button::Left,
+            } if self.points_press.take().is_some() => {
+                if !matches!(self.tool_state, ToolState::Points { freehand: true, .. }) {
+                    return Ok(());
+                }
+                let p = self.snap(pos);
+                if let ToolState::Points { pts, .. } = &mut self.tool_state {
+                    if tool == ToolKind::Polyline {
+                        // A press-drag in Polyline draws one straight segment.
+                        pts.truncate(1);
+                    }
+                    if pts.last().is_none_or(|l| l.dist(p) > 1e-6) {
+                        pts.push(p);
+                    }
+                }
+                self.finish_points()
             }
             ToolEvent::DoubleClick { .. } | ToolEvent::Key(Key::Enter) => self.finish_points(),
             ToolEvent::Key(Key::Backspace) | ToolEvent::Key(Key::Delete) => {
@@ -1543,7 +1627,7 @@ impl Engine {
     fn points_object(&self, pts: &[Point], center: Option<Point>) -> Option<Object> {
         let style = self.indicator.style();
         let (fa, ba) = self.indicator.arrows();
-        let tool = self.tool;
+        let tool = self.draw_kind();
         let kind = if let Some((sk, closed)) = tool.spline_kind() {
             if pts.len() < if closed { 3 } else { 2 } {
                 return None;
@@ -1583,6 +1667,25 @@ impl Engine {
         Some(Object::new(kind))
     }
 
+    /// Finish the shape being drawn, closed or open (rule 2's right and
+    /// middle buttons).
+    fn finish_points_closed(&mut self, closed: bool) -> Result<(), EngineError> {
+        self.closing = closed;
+        let r = self.finish_points();
+        self.closing = false;
+        r
+    }
+
+    /// The kind of shape the current points make: a point by point mode's
+    /// closed variant while it is finished closed.
+    fn draw_kind(&self) -> ToolKind {
+        if self.closing {
+            self.tool.closed_variant()
+        } else {
+            self.tool
+        }
+    }
+
     fn finish_points(&mut self) -> Result<(), EngineError> {
         let ToolState::Points {
             mut pts,
@@ -1605,6 +1708,8 @@ impl Engine {
         if arc_short || (self.tool != ToolKind::Arc && pts.len() < self.min_points()) {
             if self.tool.spline_kind().is_some() {
                 self.set_status("Not enough points for spline".to_string());
+            } else if self.closing {
+                self.set_status("A closed shape needs three points".to_string());
             }
             self.tool_state = ToolState::Points {
                 pts,
@@ -1655,7 +1760,7 @@ impl Engine {
         if matches!(self.tool_state, ToolState::Points { dimension: true, .. }) {
             return 2;
         }
-        match self.tool {
+        match self.draw_kind() {
             ToolKind::Polygon => 3,
             t => match t.spline_kind() {
                 Some((_, true)) => 3,
@@ -1669,7 +1774,8 @@ impl Engine {
     /// points are placed (polygon and closed splines); open splines accept it
     /// at once and complain.
     fn tool_gated(&self) -> bool {
-        self.tool == ToolKind::Polygon || matches!(self.tool.spline_kind(), Some((_, true)))
+        let t = self.draw_kind();
+        t == ToolKind::Polygon || matches!(t.spline_kind(), Some((_, true)))
     }
 
     fn commit_object(&mut self, obj: Object) -> Result<(), EngineError> {
@@ -3556,6 +3662,14 @@ impl Engine {
             (ToolState::Points { freehand: false, .. }, ToolKind::Arc) => ("del point", "", ""),
             (ToolState::Points { dimension: true, .. }, _) => ("del point", "", ""),
             (ToolState::Idle, ToolKind::Polyline) => ("dimension line", "", ""),
+            (
+                ToolState::Points {
+                    freehand: false,
+                    dimension: false,
+                    ..
+                },
+                t,
+            ) if t.is_point_by_point() => ("add point at 45°", "finish open at 45°", "finish closed at 45°"),
             (ToolState::Text { .. }, _) => ("", "paste text", ""),
             (ToolState::Library { .. }, _) => ("place and edit", "change draw mode", "place at orig posn"),
             (
@@ -3606,8 +3720,12 @@ impl Engine {
                 dimension,
                 ..
             } => {
-                if *freehand {
+                if *freehand && tool.is_point_by_point() {
+                    h("release: finish", "", "")
+                } else if *freehand {
                     h("", "final point", "cancel")
+                } else if tool.is_point_by_point() && !*dimension {
+                    h("add point", "finish open", "finish closed")
                 } else if tool == ToolKind::Arc {
                     let left = match (center.is_some(), pts.len()) {
                         (true, 0) => "first point",
@@ -3703,9 +3821,8 @@ impl Engine {
                 // xfig shows "compound tagged" from the start.
                 let glue = "compound tagged";
                 let (l, m, r) = match tool {
-                    ToolKind::Polyline => ("first point", "freehand", "single point"),
-                    ToolKind::Polygon => ("first point", "freehand", ""),
-                    t if t.spline_kind().is_some() => ("first point", "freehand", ""),
+                    ToolKind::Polyline => ("first point (drag: a line)", "", ""),
+                    t if t.spline_kind().is_some() => ("first point (drag: freehand)", "", ""),
                     ToolKind::Arc => ("first point", "center point", ""),
                     ToolKind::CircleRadius | ToolKind::EllipseRadii => ("Circle center", "Ellipse center", ""),
                     ToolKind::CircleDiameter | ToolKind::EllipseDiameter => ("Circle diameter", "Ellipse corner", ""),
@@ -4203,6 +4320,21 @@ fn scale_handle(bb: &Rect, pos: Point, tol: f64) -> (Point, ScaleAxis) {
     (Point::new(fx, fy), axis)
 }
 
+/// `p` moved onto the nearest line through `from` at a multiple of 45
+/// degrees (rule 2's Shift), keeping its distance along that line.
+fn constrain_45(from: Point, p: Point) -> Point {
+    let d = p - from;
+    let len = d.x.hypot(d.y);
+    if !len.is_finite() || len < 1e-9 {
+        return p;
+    }
+    let step = std::f64::consts::FRAC_PI_4;
+    let a = (d.y.atan2(d.x) / step).round() * step;
+    let (dx, dy) = (a.cos(), a.sin());
+    let t = d.x * dx + d.y * dy;
+    Point::new(from.x + t * dx, from.y + t * dy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4251,23 +4383,24 @@ mod tests {
         .unwrap();
     }
 
-    /// xfig `d_line.c`: the middle button is dead for a polygon until only
-    /// the last point is missing, and a polygon never has fewer than 3 points.
+    /// Rule 2 (V16): the right button finishes a polygon, never before its
+    /// third point.
     #[test]
     fn polygon_needs_three_points() {
         let mut e = Engine::new();
         e.set_tool(ToolKind::Polygon);
+        assert_eq!(e.tool(), ToolKind::Polyline, "Polygon is Polyline's right button");
         press(&mut e, 0.0, 0.0);
-        button(&mut e, 1200.0, 0.0, Button::Middle, false);
+        button(&mut e, 1200.0, 0.0, Button::Right, false);
         assert!(e.doc().objects.is_empty());
         assert!(e.tool_busy());
-        press(&mut e, 1200.0, 0.0);
-        e.tool_event(ToolEvent::Key(Key::Enter)).unwrap();
-        assert!(e.doc().objects.is_empty());
-        assert!(e.tool_busy());
-        button(&mut e, 1200.0, 1200.0, Button::Middle, false);
+        assert!(e.status().contains("three points"), "{}", e.status());
+        button(&mut e, 1200.0, 1200.0, Button::Right, false);
         assert_eq!(e.doc().objects.len(), 1);
-        assert_eq!(e.doc().objects[0].points().unwrap().len(), 3);
+        let ObjectKind::Polyline(pl) = &e.doc().objects[0].kind else {
+            panic!("a polygon")
+        };
+        assert_eq!((pl.kind, pl.points.len()), (PolyKind::Polygon, 3));
         assert!(!e.tool_busy());
     }
 
@@ -4275,13 +4408,13 @@ mod tests {
     #[test]
     fn closed_spline_needs_three_points() {
         let mut e = Engine::new();
-        e.set_tool(ToolKind::SplineApproxClosed);
+        e.set_tool(ToolKind::SplineApprox);
         press(&mut e, 0.0, 0.0);
-        button(&mut e, 1200.0, 0.0, Button::Middle, false);
+        button(&mut e, 1200.0, 0.0, Button::Right, false);
         assert!(e.tool_busy());
-        press(&mut e, 1200.0, 0.0);
-        button(&mut e, 600.0, 900.0, Button::Middle, false);
+        button(&mut e, 600.0, 900.0, Button::Right, false);
         assert_eq!(e.doc().objects.len(), 1);
+        assert!(matches!(&e.doc().objects[0].kind, ObjectKind::Spline(s) if s.closed));
         assert!(!e.tool_busy());
     }
 
@@ -4300,20 +4433,19 @@ mod tests {
         assert_eq!(e.doc().objects.len(), 1);
     }
 
-    /// xfig `get_intermediatepoint`: Shift+left never deletes the first point;
-    /// with one point it adds a point like the plain click.
+    /// Rule 2 (V16): Shift keeps the new point at a multiple of 45 degrees
+    /// from the last one.
     #[test]
-    fn shift_click_keeps_first_point() {
+    fn shift_keeps_45_degree_steps() {
         let mut e = Engine::new();
         e.set_tool(ToolKind::Polyline);
         press(&mut e, 0.0, 0.0);
-        button(&mut e, 1200.0, 0.0, Button::Left, true);
-        assert!(e.tool_busy());
-        button(&mut e, 2400.0, 0.0, Button::Left, true);
-        assert!(e.tool_busy());
-        button(&mut e, 600.0, 600.0, Button::Middle, false);
-        assert_eq!(e.doc().objects.len(), 1);
-        assert_eq!(e.doc().objects[0].points().unwrap().len(), 2);
+        button(&mut e, 1200.0, 100.0, Button::Left, true);
+        button(&mut e, 2000.0, 900.0, Button::Middle, true);
+        let pts = e.doc().objects[0].points().unwrap();
+        assert_eq!(pts[1], Point::new(1200.0, 0.0));
+        let d = pts[2] - pts[1];
+        assert!((d.x - d.y).abs() < 1e-6, "{d:?}");
     }
 
     /// xfig `create_lineobject`: the middle button on the first point makes a
@@ -4439,35 +4571,13 @@ mod tests {
         let h = e.mouse_hints_with(true);
         assert_eq!((h.left, h.middle, h.right), ("locate object", "", ""));
         assert_eq!(e.mouse_hints_with(false).left, "Select axe object");
-        // Shift+left removes the last point of a line being drawn.
+        // Shift keeps a line's new point at 45 degree steps.
         e.set_tool(ToolKind::Polyline);
         click(&mut e, 0.0, 0.0, Button::Left);
         click(&mut e, 600.0, 0.0, Button::Left);
-        assert_eq!(e.mouse_hints_with(true).left, "del point");
-        assert_eq!(e.mouse_hints_with(true).middle, "finish here");
-        assert_eq!(e.mouse_hints_with(false).middle, "final point");
-        let pos = Point::new(900.0, 0.0);
-        e.tool_event(ToolEvent::Press {
-            pos,
-            button: Button::Left,
-            shift: true,
-        })
-        .unwrap();
-        let ToolState::Points { pts, .. } = &e.tool_state else {
-            panic!("still drawing")
-        };
-        assert_eq!(pts.len(), 1);
-        // Shift+middle finishes without adding the clicked point.
-        click(&mut e, 600.0, 600.0, Button::Left);
-        e.tool_event(ToolEvent::Press {
-            pos: Point::new(5000.0, 5000.0),
-            button: Button::Middle,
-            shift: true,
-        })
-        .unwrap();
-        assert!(!e.tool_busy());
-        let pts = e.doc().objects[0].points().unwrap().to_vec();
-        assert_eq!(pts, vec![Point::new(0.0, 0.0), Point::new(600.0, 600.0)]);
+        assert_eq!(e.mouse_hints_with(true).left, "add point at 45°");
+        assert_eq!(e.mouse_hints_with(true).right, "finish closed at 45°");
+        assert_eq!(e.mouse_hints_with(false).middle, "finish open");
         // Modes without Shift meanings keep their labels.
         e.set_tool(ToolKind::Text);
         assert_eq!(e.mouse_hints_with(true), e.mouse_hints());
@@ -4637,11 +4747,11 @@ mod tests {
             assert!(!h.left.is_empty(), "{} has no left-button hint", t.id());
         }
         e.set_tool(ToolKind::Polyline);
-        assert_eq!(e.mouse_hints().left, "first point");
-        assert_eq!(e.mouse_hints().middle, "freehand");
+        assert_eq!(e.mouse_hints().left, "first point (drag: a line)");
+        assert_eq!(e.mouse_hints().middle, "");
         press(&mut e, 0.0, 0.0);
-        assert_eq!(e.mouse_hints().middle, "final point");
-        assert_eq!(e.mouse_hints().right, "cancel");
+        assert_eq!(e.mouse_hints().middle, "finish open");
+        assert_eq!(e.mouse_hints().right, "finish closed");
         e.set_tool(ToolKind::Text);
         press(&mut e, 0.0, 0.0);
         assert_eq!(e.mouse_hints().left, "new text");
@@ -4815,36 +4925,26 @@ mod tests {
     }
 
     #[test]
-    fn xfig_polyline_buttons() {
+    fn polyline_buttons() {
+        // Rule 2 (V16): left adds, middle finishes open, right closed.
         let mut e = Engine::new();
         e.set_tool(ToolKind::Polyline);
         click(&mut e, 0.0, 0.0, Button::Left);
         click(&mut e, 1200.0, 0.0, Button::Left);
         click(&mut e, 1200.0, 1200.0, Button::Middle);
         assert_eq!(e.doc().objects[0].points().unwrap().len(), 3);
-        // Right cancels.
         click(&mut e, 0.0, 0.0, Button::Left);
         click(&mut e, 600.0, 0.0, Button::Left);
-        click(&mut e, 0.0, 0.0, Button::Right);
-        assert_eq!(e.doc().objects.len(), 1);
+        click(&mut e, 600.0, 600.0, Button::Right);
+        assert!(matches!(&e.doc().objects[1].kind, ObjectKind::Polyline(p) if p.kind == PolyKind::Polygon));
         assert!(!e.tool_busy());
-        // Shift+left removes the last point.
+        // Esc cancels; right at rest does nothing.
         click(&mut e, 0.0, 0.0, Button::Left);
-        click(&mut e, 600.0, 0.0, Button::Left);
-        e.tool_event(ToolEvent::Press {
-            pos: Point::new(900.0, 0.0),
-            button: Button::Left,
-            shift: true,
-        })
-        .unwrap();
-        click(&mut e, 0.0, 600.0, Button::Middle);
-        assert_eq!(
-            e.doc().objects[1].points().unwrap(),
-            &[Point::ZERO, Point::new(0.0, 600.0)]
-        );
-        // Right at rest enters a single point.
+        e.escape().unwrap();
+        assert!(!e.tool_busy());
         click(&mut e, 2400.0, 2400.0, Button::Right);
-        assert_eq!(e.doc().objects[2].points().unwrap().len(), 1);
+        assert_eq!(e.doc().objects.len(), 2);
+        assert!(!e.tool_busy());
     }
 
     #[test]
@@ -4926,19 +5026,34 @@ mod tests {
     }
 
     #[test]
-    fn freehand_with_the_middle_button() {
-        let mut e = Engine::new();
-        e.set_tool(ToolKind::Polyline);
-        click(&mut e, 0.0, 0.0, Button::Middle);
-        for i in 1..=20 {
-            let x = f64::from(i) * 60.0;
-            e.tool_event(ToolEvent::Move {
-                pos: Point::new(x, (x / 200.0).sin() * 300.0),
+    fn press_drag_is_freehand_or_one_line() {
+        // A1 (V16): a press-drag in Smooth spline is freehand; in Polyline
+        // one straight segment.
+        for (tool, many) in [(ToolKind::SplineApprox, true), (ToolKind::Polyline, false)] {
+            let mut e = Engine::new();
+            e.set_tool(tool);
+            e.tool_event(ToolEvent::Press {
+                pos: Point::ZERO,
+                button: Button::Left,
+                shift: false,
             })
             .unwrap();
+            for i in 1..=20 {
+                let x = f64::from(i) * 60.0;
+                e.tool_event(ToolEvent::Move {
+                    pos: Point::new(x, (x / 200.0).sin() * 300.0),
+                })
+                .unwrap();
+            }
+            e.tool_event(ToolEvent::Release {
+                pos: Point::new(1300.0, 0.0),
+                button: Button::Left,
+            })
+            .unwrap();
+            let n = e.doc().objects[0].points().unwrap().len();
+            assert_eq!(n > 10, many, "{tool:?}: {n}");
+            assert!(!e.tool_busy());
         }
-        click(&mut e, 1300.0, 0.0, Button::Middle);
-        assert!(e.doc().objects[0].points().unwrap().len() > 10);
     }
 
     #[test]

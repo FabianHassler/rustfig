@@ -2,7 +2,7 @@
 
 xfig is drawn with three mouse buttons, and almost every mode gives each button a different job (left: the main action, middle: a variation, right: cancel or another variation). RustFig keeps that exactly. The mouse-and-keys strip in the top strip always shows what the three buttons do right now: the left button's job at the left, the middle one's above, the right one's at the right.
 
-![The mouse-and-keys strip in Polyline mode: left first point, middle freehand, right single point](../images/window/mouse-indicator-polyline-light.png)
+![The mouse-and-keys strip in Polyline mode: left first point (drag: a line)](../images/window/mouse-indicator-polyline-light.png)
 
 It follows the mode and the step you are in. In Move mode the same three buttons move an object, move it only horizontally or vertically, and move a region:
 
@@ -10,7 +10,7 @@ It follows the mode and the step you are in. In Move mode the same three buttons
 
 Hold Shift and it shows the Shift meanings; in Polyline mode Shift+left draws a dimension line:
 
-![The mouse-and-keys strip in Polyline mode with Shift held: left dimension line, middle freehand, right single point](../images/window/mouse-indicator-polyline-shift-light.png)
+![The mouse-and-keys strip in Polyline mode with Shift held: left dimension line](../images/window/mouse-indicator-polyline-shift-light.png)
 
 ## Getting three buttons
 
@@ -40,7 +40,7 @@ Alt with the right button is the middle button too, as in xfig. Alt is only this
 
 The three functions of each mode are listed in the mode's section ([shapes](draw-shapes.md), [splines](draw-splines.md), [move, copy, delete](select-move.md) and the other editing topics). Typical patterns:
 
-- Drawing: left adds the next point or starts the shape, middle is a variation (freehand, from the center) or the final point, right cancels.
+- Drawing point by point (Polyline, the splines): left adds the next point (a press-drag draws one line or freehand), middle finishes open, right finishes closed. Other drawing modes: left starts the shape, middle is a variation (from the center); Escape cancels.
 - Editing: left acts on the object clicked, middle often acts on a copy or restricts a move to horizontal or vertical, right is a variation or region action.
 - Regions: every region action ("tag region", "delete region", "move region", "update region", "delete in region") takes either a rectangle or a lasso. Click two corners for a rectangle, or press and drag to draw a free-hand loop (the lasso); everything inside is used.
 
@@ -48,7 +48,7 @@ The three functions of each mode are listed in the mode's section ([shapes](draw
 
 Holding Shift changes a button's job in some modes. While Shift is held, the mouse-and-keys strip shows the Shift meanings (likewise Ctrl, and Ctrl+Shift, show those buttons' meanings):
 
-- While drawing a polyline, polygon, spline or arc: Shift+left removes the last point ("del point"). Shift+middle (not for arcs) finishes the object at the last point placed, without adding the clicked point ("finish here", a RustFig addition).
+- While drawing a polyline or spline, Shift keeps the new point at 45 degree steps from the last one (“add point at 45°”, “finish open at 45°”, “finish closed at 45°”). While drawing an arc, Shift+left removes the last point ("del point"); Backspace does that everywhere.
 - Box, Arc-box, Picture: Shift+middle draws a square from its center.
 - Edit attributes: Shift+middle shows the object's comments in the status line.
 - Locate object: in every mode that picks an object (Move, Delete, Edit, Flip, Rotate, Scale, Convert, Align, Break, Glue, Open compound, Join/Split, Chop, Trim, Add/Move/Delete point, Update, Arrow, Open/close, Tangent, the three Measure modes, Find properties), Shift+left click highlights the object under the pointer (its markers turn filled) without acting on it. Shift+left again highlights the next object under the pointer, front to back; after the last one the pointer position itself is marked, and the next Shift+left starts over. A click without Shift then acts on the highlighted object, not on the front-most one. This is how you reach an object hidden under another one. Changing the mode forgets the highlight. Shift+middle and Shift+right do nothing in these modes (xfig locates with every button; RustFig keeps them free for later use), except where xfig gives them their own meaning: in Edit Shift+middle shows the object's comments, and in Rotate and Flip Shift+right sets the center or anchor, like the right button, and in Measure area Shift+right is “reset to +-0”.

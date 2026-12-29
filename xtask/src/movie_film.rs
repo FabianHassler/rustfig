@@ -507,12 +507,12 @@ pub fn film(root: &Path, bin: &Path, port: u16, work: &Path, out: &Path) -> Resu
     d.hold(0.6);
 
     // ---- the slope
-    d.say("Polygon mode: the left button places the corners of the slope");
-    d.press("Polygon")?;
+    d.say("Polyline mode: the left button places the corners of the slope");
+    d.press("Polyline")?;
     d.click_at(A, Btn::Left)?;
     d.click_at(B, Btn::Left)?;
-    d.say("The middle button places the last corner and closes the polygon");
-    d.click_at(C, Btn::Middle)?;
+    d.say("The right button places the last corner and closes the polygon");
+    d.click_at(C, Btn::Right)?;
     d.hold(1.2);
 
     // ---- the angle

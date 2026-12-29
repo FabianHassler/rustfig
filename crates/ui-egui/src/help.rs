@@ -1124,7 +1124,7 @@ mod tests {
     fn heading_icon_pictures_are_current() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/images/icons");
         let (files, index) = heading_icon_pictures();
-        assert!(files.len() > 40, "{} pictures", files.len());
+        assert!(files.len() > 30, "{} pictures", files.len());
         let update = std::env::var_os("RUSTFIG_UPDATE_ICONS").is_some();
         if update {
             let _ = std::fs::remove_dir_all(&dir);

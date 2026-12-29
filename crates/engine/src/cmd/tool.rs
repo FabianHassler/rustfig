@@ -53,6 +53,30 @@ pub(super) fn commands() -> Vec<Command> {
             }) as fn(&mut Engine, &Value) -> CmdResult,
         ),
         (
+            "tool.polygon",
+            "Polygon (Polyline mode)",
+            "{}  — chooses Polyline mode, whose right button finishes a polygon",
+            run_for(ToolKind::Polygon),
+        ),
+        (
+            "tool.closed_spline",
+            "Closed approximated spline (Smooth spline mode)",
+            "{}  — chooses the smooth spline mode, whose right button finishes it closed",
+            run_for(ToolKind::SplineApproxClosed),
+        ),
+        (
+            "tool.closed_interp_spline",
+            "Closed interpolated spline (Through-points spline mode)",
+            "{}  — chooses the through-points spline mode, whose right button finishes it closed",
+            run_for(ToolKind::SplineInterpClosed),
+        ),
+        (
+            "tool.closed_xspline",
+            "Closed X-spline (X-spline mode)",
+            "{}  — chooses X-spline mode, whose right button finishes it closed",
+            run_for(ToolKind::XSplineClosed),
+        ),
+        (
             "tool.flip_horizontal",
             "Flip left/right (Flip mode)",
             "{}  — chooses Flip mode flipping left/right",

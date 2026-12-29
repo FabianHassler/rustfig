@@ -28,24 +28,15 @@ Circle (radius), key `C`, with the **middle** button, “Ellipse center”: pres
 
 Circle (diameter), key `Shift+C`, with the **middle** button, “Ellipse corner”: press at one corner and drag to the opposite corner of the ellipse's box. (Key `Shift+E`, or the name in Go to mode, gives a mode of its own with the same buttons: left, “Circle diameter”, a circle by its diameter.)
 
-## Polygon
-
-Key `P`. A closed shape with straight sides.
-
-- Left, “first point”: click the first point, then each next point. Shift+left removes the last point; Shift+middle finishes at the last point placed without adding the clicked one.
-- Middle, “freehand”: start a freehand path; move the pointer and the path follows. Middle again ends it ("final point"). When drawing with straight sides, middle at a point is the final point.
-- Right: cancels while drawing.
-
-As in xfig, the middle button does nothing until only the last point is missing, so a polygon always has at least three points; Enter or a double click with fewer keeps you drawing. Shift+left never removes the first point (with one point it adds a point). The polygon closes itself when you finish. Angle Geom can constrain the points ([Angle Geom](angle-geom.md)).
-
 ## Polyline
 
-Key `L`. An open line of straight segments (the same buttons as Polygon).
+Key `L`. A line of straight segments, open or closed (a polygon: xfig's Polygon mode is this mode's right button since 1.0).
 
-- Left, “first point”, then “next point” for each further point.
-- Middle, “freehand” to start a freehand line; “final point” ends the line.
-- Right, “single point”: before a line is started, enters a single dot; while drawing, cancels.
-- Shift+left, “del point”, or Backspace: removes the last point. Escape drops the whole line. Shift+middle, “finish here”: ends the line at the last point placed, without adding the clicked point.
+- Left, “first point (drag: a line)”: a press-drag draws one straight line, finished on release; then “add point” for each further point.
+- Middle, “finish open”: places the clicked point as the last one and ends the line.
+- Right, “finish closed”: places the clicked point and closes the polygon. A polygon needs three points: with fewer the status line says so and you keep drawing.
+- Shift keeps the new point at a multiple of 45 degrees from the last one, with every button (“add point at 45°”, …). [Angle Geom](angle-geom.md) can constrain the points too.
+- Backspace removes the last point; Escape drops the whole line; Enter or a double click finishes it open. Middle on the first point makes a single dot.
 - Shift+left before the first point, “dimension line”: starts a dimension line (xfig's trigger, `d_line.c`). Click its second point (“final point”; Shift+left removes the first). The result is a compound of the line with arrows at both ends, a box in the middle with the length in the figure's units and scale, and a tick at each end; the compound's comment reads “Dimension line: 2.0 in”. The settings are edited in the “Dimension line” button's window (shown in Polyline mode; xfig's “Dimension Line Settings”: line thickness, style and color; box thickness and color; the two arrow types, length and width; ticks and their thickness; text font, size and color; actual length or fixed text; decimals; OK stores, Cancel drops). When the line is scaled, or an open dimension line is closed again after its main line was edited, the length, box and ticks are recomputed.
 
 The settings window's **Label along the line** (added) leaves out the box: the length runs along the line, above it, so the line is not interrupted. The length in the dimension line follows xfig: in inches it is a whole number with a fraction (for example 2 1/4), otherwise a decimal. The Dimension line button's settings window shows a live example line ("Dimension line example") that follows the font, arrow types (pictures as in the arrow menu, or "none" per end) and the other settings. The example draws plain triangle arrowheads.
