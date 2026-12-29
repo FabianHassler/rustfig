@@ -10,7 +10,7 @@ The indicator's **Smart Links** button has three choices:
 - **Move**: an attached end point moves with the shape.
 - **Slide**: the end point moves and the point before it slides so that the last segment keeps its horizontal or vertical direction. Good for right-angle connectors.
 
-The button shows in Move, Copy, Move point, Scale, Flip, Rotate and Align modes.
+The button shows in Move, Points, Scale, Flip, Rotate and Align modes.
 
 ## What attracts lines (targets)
 
@@ -22,6 +22,6 @@ Open polylines and open splines. A line attached to two shapes that move togethe
 
 ## Operations that carry the links
 
-Move, Copy (the attached lines are copied with the shape; the original line's end follows the copy as in xfig), rotate, flip, scale, align, the nudge keys, and Move point on a box corner (resizing the box stretches the attached lines with its edges; this last one is a RustFig extension). The Move, Copy, Move point and Scale previews show every follower.
+Move, Copy (the attached lines are copied with the shape; the original line's end follows the copy as in xfig), rotate, flip, scale, align, the nudge keys, and Points' move on a box corner (resizing the box stretches the attached lines with its edges; this last one is a RustFig extension). The Move, Points and Scale previews show every follower.
 
 Undo reverts the shape and its lines in one step.

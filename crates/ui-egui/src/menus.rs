@@ -2018,6 +2018,7 @@ mod tests {
         ),
         ("object.update_region", "the Update tool's right button"),
         ("object.reverse_arrows", "the Arrow tool's right button"),
+        ("object.cycle_spline_kind", "the Convert tool's right button"),
         ("object.break_all", "the Break tool's right button"),
         ("transform.move", "scripting API; the Move tools"),
         (

@@ -79,7 +79,10 @@ fn hidden_objects_cannot_be_picked() {
         click(&mut e, 7200.0, 0.0);
         click(&mut e, 6600.0, 0.0);
         click(&mut e, 7300.0, 300.0);
+        // A click on empty canvas may open a region (V16); it takes nothing.
+        e.escape().unwrap();
         assert!(!e.tool_busy(), "{} picked a hidden object", tool.id());
+        assert_eq!(e.doc().objects.len(), 2, "{} deleted it", tool.id());
         assert_eq!(e.doc().objects[1].points().unwrap().len(), 3, "{} edited it", tool.id());
     }
     // Select all and Glue's tag band skip it.

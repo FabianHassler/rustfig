@@ -373,7 +373,7 @@ mod tests {
     fn table_mode_to_objects() {
         use ToolKind as T;
         let no_text: Vec<&str> = ALL.iter().copied().filter(|n| !n.starts_with("text")).collect();
-        let varpts = vec!["line", "polygon", "spline_open", "spline_closed"];
+        let varpts = ["line", "polygon", "spline_open", "spline_closed"];
         let boxes = ["box", "arcbox", "picture"];
         let cases: Vec<(ToolKind, Vec<&str>)> = vec![
             (T::None, vec![]),
@@ -420,8 +420,6 @@ mod tests {
             (T::MovePoint, no_text.clone()),
             (T::FlipV, no_text.clone()),
             (T::FlipH, no_text),
-            (T::AddPoint, varpts.clone()),
-            (T::DeletePoint, varpts.clone()),
             (
                 T::Convert,
                 ALL.iter()

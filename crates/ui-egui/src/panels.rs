@@ -88,9 +88,9 @@ const GROUPS: [(&str, &[Slot]); 8] = [
         &[
             Slot::Tool(ToolKind::Edit, &xfig_icons::EDIT),
             Slot::Tool(ToolKind::Update, &xfig_icons::UPDATE),
+            // Points has Move, Add and Delete point; Convert opens and
+            // closes (rule 4, V16).
             Slot::Tool(ToolKind::MovePoint, &xfig_icons::MOVEPT),
-            Slot::Tool(ToolKind::AddPoint, &xfig_icons::ADDPT),
-            Slot::Tool(ToolKind::DeletePoint, &xfig_icons::DELETEPT),
             Slot::Tool(ToolKind::Convert, &xfig_icons::CONVERT),
             Slot::Tool(ToolKind::Arrow, &xfig_icons::AUTOARROW),
             Slot::Tool(ToolKind::Delete, &xfig_icons::DELETE),

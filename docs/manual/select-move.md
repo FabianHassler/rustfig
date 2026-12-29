@@ -1,6 +1,6 @@
 # Move, copy, delete
 
-xfig has no selection: you choose a mode first (Move, Copy, Delete, …) and then click the object it acts on. RustFig works the same way. To act on an object hidden under another one, Shift+left locates it first ([Mouse](mouse.md)). The cut buffer is filled by Delete mode's right button (“del to cut buf”) or Edit > Copy, and emptied with Edit > Paste objects.
+xfig has no selection: you choose a mode first (Move, Copy, Delete, …) and then click the object it acts on. RustFig works the same way. To act on an object hidden under another one, Shift+left locates it first ([Mouse](mouse.md)). The cut buffer is filled by Delete mode's middle button (“cut”) and right button (“copy”), and emptied with Edit > Paste objects.
 
 ## Move
 
@@ -18,8 +18,8 @@ With [Smart links](smart-links.md) on, lines attached to a moved shape follow (a
 
 Key `D`.
 
-- Left, “delete object”: click an object.
-- Middle, “delete region”: mark a region; everything completely inside is deleted.
-- Right, “del to cut buf”: deletes the object and keeps it on the clipboard (a cut).
+- Left, “delete”: click an object. On empty canvas the left button marks a region (two clicks or a drag), and everything completely inside is deleted.
+- Middle, “cut”: deletes the object and keeps it on the clipboard.
+- Right, “copy”: puts the object on the clipboard and leaves it in place (as a figure other RustFig windows can paste, and as a picture for other programs); Edit > Paste objects attaches it to the pointer.
 
 Undo brings objects back.

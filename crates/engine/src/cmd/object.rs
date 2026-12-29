@@ -145,6 +145,16 @@ pub(super) fn commands() -> Vec<Command> {
             run: toggle_closed,
         },
         Command {
+            id: "object.cycle_spline_kind",
+            label: "Next Spline Kind",
+            menu: "",
+            shortcut: "",
+            params: "{\"ids\"?: [id]}  — a spline becomes the next kind: smooth (approximated) → through points (interpolated) → X-spline → smooth; the shape factors take the new kind's values, an open spline's ends stay 0 (Convert's right button)",
+            mutates: true,
+            enabled: always,
+            run: cycle_spline_kind,
+        },
+        Command {
             id: "object.toggle_forward_arrow",
             label: "Toggle Forward Arrow",
             menu: "",
@@ -847,6 +857,24 @@ fn convert(e: &mut Engine, p: &Value) -> CmdResult {
     // The converted object is added at the end of the list, as xfig does.
     super::transform::reappend(e, p);
     Ok(json!({"count": n}))
+}
+
+fn cycle_spline_kind(e: &mut Engine, p: &Value) -> CmdResult {
+    let n = for_targets(e, p, &mut |o| {
+        if let ObjectKind::Spline(s) = &mut o.kind {
+            s.kind = match s.kind {
+                SplineKind::Approximated => SplineKind::Interpolated,
+                SplineKind::Interpolated => SplineKind::X,
+                SplineKind::X => SplineKind::Approximated,
+            };
+            let d = s.kind.default_shape();
+            let last = s.shapes.len().saturating_sub(1);
+            for (i, f) in s.shapes.iter_mut().enumerate() {
+                *f = if !s.closed && (i == 0 || i == last) { 0.0 } else { d };
+            }
+        }
+    })?;
+    Ok(json!({ "changed": n }))
 }
 
 fn toggle_closed(e: &mut Engine, p: &Value) -> CmdResult {

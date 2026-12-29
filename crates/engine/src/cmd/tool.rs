@@ -77,6 +77,30 @@ pub(super) fn commands() -> Vec<Command> {
             run_for(ToolKind::EllipseDiameter),
         ),
         (
+            "tool.move_point",
+            "Move point (Points mode)",
+            "{}  — chooses Points mode, whose left button moves a point",
+            run_for(ToolKind::AddPoint),
+        ),
+        (
+            "tool.add_point",
+            "Add point (Points mode)",
+            "{}  — chooses Points mode, whose middle button adds a point",
+            run_for(ToolKind::AddPoint),
+        ),
+        (
+            "tool.delete_point",
+            "Delete point (Points mode)",
+            "{}  — chooses Points mode, whose right button deletes a point",
+            run_for(ToolKind::DeletePoint),
+        ),
+        (
+            "tool.open_close",
+            "Open/close (Convert mode)",
+            "{}  — chooses Convert mode, whose middle button opens and closes",
+            run_for(ToolKind::OpenClose),
+        ),
+        (
             "tool.polygon",
             "Polygon (Polyline mode)",
             "{}  — chooses Polyline mode, whose right button finishes a polygon",

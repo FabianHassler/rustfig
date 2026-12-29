@@ -59,13 +59,21 @@ fn anchor_scale_takes_the_larger_axis_factor_from_the_clicked_vertex() {
 }
 
 #[test]
-fn middle_move_point_tie_goes_vertical() {
+fn shift_move_point_tie_goes_vertical() {
     let mut e = Engine::new();
     e.execute("shape.polyline", &json!({"points": [[0, 0], [1200, 0], [1200, 1200]]}))
         .unwrap();
+    // Points mode (V16): Shift keeps a moved point horizontal or vertical.
     e.set_tool(ToolKind::MovePoint);
-    click(&mut e, 0.0, 0.0, Button::Middle);
-    click(&mut e, 300.0, 300.0, Button::Middle);
+    click(&mut e, 0.0, 0.0, Button::Left);
+    let (pos, button) = (Point::new(300.0, 300.0), Button::Left);
+    e.tool_event(ToolEvent::Press {
+        pos,
+        button,
+        shift: true,
+    })
+    .unwrap();
+    e.tool_event(ToolEvent::Release { pos, button }).unwrap();
     assert_eq!(pts(&e.doc().objects[0])[0], Point::new(0.0, 300.0));
 }
 
@@ -217,22 +225,17 @@ fn spline_tangent_at_the_lowest_point_is_horizontal() {
 }
 
 #[test]
-fn convert_right_needs_a_vertex_and_opens_there() {
+fn convert_middle_opens_at_the_vertex_clicked() {
     let mut e = Engine::new();
     e.execute(
         "shape.polygon",
         &json!({"points": [[0, 0], [1200, 0], [1200, 1200], [0, 1200]]}),
     )
     .unwrap();
+    // Convert's middle button opens and closes (V16); at the third vertex
+    // the open line starts there and ends before it.
     e.set_tool(ToolKind::Convert);
-    // On an edge, not at a vertex: nothing happens.
-    click(&mut e, 600.0, 0.0, Button::Right);
-    let ObjectKind::Polyline(p) = &e.doc().objects[0].kind else {
-        panic!()
-    };
-    assert_eq!(p.kind, PolyKind::Polygon);
-    // At the third vertex: the open line starts there and ends before it.
-    click(&mut e, 1200.0, 1200.0, Button::Right);
+    click(&mut e, 1200.0, 1200.0, Button::Middle);
     let ObjectKind::Polyline(p) = &e.doc().objects[0].kind else {
         panic!()
     };
@@ -247,8 +250,8 @@ fn convert_right_needs_a_vertex_and_opens_there() {
         ]
     );
     // Closing again, then the first vertex: xfig starts at the second.
-    click(&mut e, 0.0, 0.0, Button::Right);
-    click(&mut e, 1200.0, 1200.0, Button::Right);
+    click(&mut e, 0.0, 0.0, Button::Middle);
+    click(&mut e, 1200.0, 1200.0, Button::Middle);
     let ObjectKind::Polyline(p) = &e.doc().objects[0].kind else {
         panic!()
     };

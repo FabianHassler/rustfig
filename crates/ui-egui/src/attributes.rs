@@ -2925,7 +2925,6 @@ mod tests {
             ToolKind::SplineInterp,
             ToolKind::XSpline,
             ToolKind::MovePoint,
-            ToolKind::AddPoint,
         ] {
             assert!(attributes_for(t).contains(&Attr::AngleGeom), "{t:?}");
         }

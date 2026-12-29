@@ -29,21 +29,18 @@ Pointing at a choice in a pop-up grid (Line style, Cap, Join, Fill style, Pen an
 - Right, “edit point”: on a point of a spline, edits that point's shape factor (end points of an open spline cannot be edited).
 
 
-## Convert line ↔ spline
+## Convert
 
-Key `V`. Turns a polyline into a spline through its points, or a spline into a polyline. Polygons and closed splines go with it. A spline that was turned into a line comes back as the same kind (approximated, interpolated or X-spline) when the next line is turned into a spline; the first conversion makes an interpolated spline. A box becomes a rounded box (arc-box) with the radius of the indicator's Box Curve, and a rounded box becomes a plain box.
+Key `V`. Changes what kind of object a line or spline is; xfig's Open/close mode is its middle button since 1.0.
 
-- Left, “line/spline, box/arc-box”: click the object.
-- Right, “open/closed”: click a point (vertex) of a line, polygon or spline: a closed object opens there, an open one closes. A polygon opens at the clicked point: the open line starts at that point and ends at the point before it (clicking the first point of a polygon opens it at the second, as xfig does). A click on an edge between points does nothing.
+- Left, “line ↔ spline”: turns a polyline into a spline through its points, or a spline into a polyline; polygons and closed splines go with it. A spline that was turned into a line comes back as the same kind (approximated, interpolated or X-spline) when the next line is turned into a spline; the first conversion makes an interpolated spline. A box becomes a rounded box with the radius of the indicator's Box Curve, and a rounded box becomes a plain box.
+- Middle, “open ↔ closed”: an open line or spline closes (a polyline becomes a polygon), a closed one opens. Clicked on a point (vertex), a polygon opens there: the open line starts at that point and ends at the point before it (clicking the first point of a polygon opens it at the second, as xfig does).
+- Right, “next spline kind”: a spline becomes the next kind, smooth (approximated) → through points (interpolated) → X-spline → smooth; its shape factors take the new kind's values.
 
-## Open/close
-
-Key `V` (**Convert line ↔ spline** above), then the **right** button on a point of the object: an open line or spline closes (a polyline becomes a polygon), a closed one opens at that point. Or type its name in Go to mode (Ctrl+J) for a mode of its own: left, “open/close”, click the object.
-
-## Add/remove arrows
+## Arrow
 
 Key `Shift+A`. Arrowheads are shaped by the indicator's Arrow Type, Arrow Size and Arrow Mode.
 
-- Left, “add arrow”: click on the first or last point of a line, arc or open spline (xfig's point search; a click anywhere else does nothing); an arrowhead is added at that end.
-- Middle, “delete arrow”: click on the end point to remove the arrowhead there.
-- Right, “reverse arrows”: swaps the arrowheads of the object's two ends.
+- Left, “this end”: click a line, arc or open spline near one end; the arrowhead at that end is added, or removed when it has one.
+- Middle, “both ends”: arrowheads at both ends; when both ends have one, both are removed.
+- Right, “reverse”: swaps the arrowheads of the object's two ends.

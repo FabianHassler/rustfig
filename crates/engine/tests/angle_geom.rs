@@ -210,9 +210,9 @@ fn move_point_preview_shows_the_constrained_point() {
 fn add_point_at_the_end_is_constrained() {
     let mut e = engine(AngleGeom::Manhattan);
     let id = line_with_three_points(&mut e);
-    e.set_tool(ToolKind::AddPoint);
-    // The middle button adds beyond the nearer end (here the last point).
-    press(&mut e, 1190.0, 290.0, Button::Middle);
+    e.set_tool(ToolKind::MovePoint);
+    // Points' middle button on an end point adds beyond it (V16).
+    press(&mut e, 1200.0, 300.0, Button::Middle);
     mv(&mut e, 1700.0, 250.0);
     mv(&mut e, 1800.0, 400.0);
     release(&mut e, 1800.0, 400.0, Button::Middle);

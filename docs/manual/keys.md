@@ -12,7 +12,7 @@ The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's wh
 
 ## Mode keys
 
-Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the right button. The modes without a button (X-spline and Open/close) are also found by name in Go to mode (Ctrl+J).
+Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the middle button. X-spline, which has no button, is found by name in Go to mode (Ctrl+J).
 
 | Mode | Key |
 |---|---|
@@ -35,20 +35,19 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Trim, split and extend | W |
 | Align | A |
 | Move | M |
-| Move point | Shift+M |
-| Delete point | Shift+D |
+| Points | Shift+M |
 | Delete | D |
 | Update attributes | U |
 | Flip | F |
 | Rotate | Shift+R |
-| Convert line ↔ spline | V |
-| Add/remove arrows | Shift+A |
+| Convert | V |
+| Arrow | Shift+A |
 | Add tangent/normal to curve | N |
 
 xfig puts nine more modes on the Control key:
 
 <!-- os: mac -->
-They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle button copies; Rotate clockwise chooses Rotate with a negative angle.
+They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle button copies; Rotate clockwise chooses Rotate with a negative angle; Add point chooses Points, whose middle button adds a point.
 
 | Mode | Key |
 |---|---|
@@ -62,7 +61,7 @@ They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle but
 | Measure length | ⌃ N |
 | Measure area | ⌃ M |
 <!-- os: linux windows -->
-Those whose Ctrl key the system does not use always work; the others work while xfig's keys are on (otherwise the key keeps the system's meaning). Copy chooses Move, whose middle button copies; Rotate clockwise chooses Rotate with a negative angle.
+Those whose Ctrl key the system does not use always work; the others work while xfig's keys are on (otherwise the key keeps the system's meaning). Copy chooses Move, whose middle button copies; Rotate clockwise chooses Rotate with a negative angle; Add point chooses Points, whose middle button adds a point.
 
 | Mode | Key | Works |
 |---|---|---|

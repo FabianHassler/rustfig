@@ -206,19 +206,19 @@ fn delete_points_in_a_region() {
         &json!({"points": [[0, 0], [1000, 0], [2000, 0], [3000, 0], [4000, 0]]}),
     )
     .unwrap();
-    e.set_tool(ToolKind::DeletePoint);
-    assert_eq!(hints(&e)[..2], ["delete point", "delete in region"]);
+    // Points mode (V16): a right click on empty canvas opens a region.
+    e.set_tool(ToolKind::MovePoint);
+    assert_eq!(hints(&e)[2], "delete point");
     let before = snapshot(&e);
-    click(&mut e, 900.0, -500.0, Button::Middle);
-    assert_eq!(hints(&e), ["", "final corner", "cancel"]);
-    click(&mut e, 2100.0, 500.0, Button::Middle);
+    click(&mut e, 900.0, -500.0, Button::Right);
+    click(&mut e, 2100.0, 500.0, Button::Right);
     assert_eq!(e.doc().objects[0].points().unwrap().len(), 3);
     one_undo_step(&mut e, &before);
     // Not enough points left: refused, document unchanged.
-    click(&mut e, -100.0, -100.0, Button::Middle);
+    click(&mut e, -100.0, -100.0, Button::Right);
     let r = e.tool_event(ToolEvent::Press {
         pos: Point::new(4100.0, 100.0),
-        button: Button::Middle,
+        button: Button::Right,
         shift: false,
     });
     assert!(r.is_err(), "too few points left");
@@ -230,17 +230,18 @@ fn add_point_at_the_nearest_end() {
     let mut e = engine();
     e.execute("shape.polyline", &json!({"points": [[0, 0], [2000, 0]]}))
         .unwrap();
-    e.set_tool(ToolKind::AddPoint);
-    assert_eq!(hints(&e)[1], "add at end");
+    // Points mode (V16): middle on an end point adds beyond that end.
+    e.set_tool(ToolKind::MovePoint);
+    assert_eq!(hints(&e)[1], "add point");
     let before = snapshot(&e);
-    press(&mut e, 1900.0, 0.0, Button::Middle, false);
+    press(&mut e, 2000.0, 0.0, Button::Middle, false);
     mv(&mut e, 2500.0, 700.0);
     release(&mut e, 2500.0, 700.0, Button::Middle);
     let pts = e.doc().objects[0].points().unwrap().to_vec();
     assert_eq!(pts.len(), 3);
     assert_eq!(pts[2], Point::new(2500.0, 700.0));
     one_undo_step(&mut e, &before);
-    press(&mut e, 100.0, 0.0, Button::Middle, false);
+    press(&mut e, 0.0, 0.0, Button::Middle, false);
     release(&mut e, -500.0, 0.0, Button::Middle);
     assert_eq!(e.doc().objects[0].points().unwrap()[0], Point::new(-500.0, 0.0));
 }
@@ -253,8 +254,8 @@ fn add_point_middle_click_click_adds_at_end() {
     let mut e = engine();
     e.execute("shape.polyline", &json!({"points": [[0, 0], [2000, 0]]}))
         .unwrap();
-    e.set_tool(ToolKind::AddPoint);
-    click(&mut e, 1900.0, 0.0, Button::Middle);
+    e.set_tool(ToolKind::MovePoint);
+    click(&mut e, 2000.0, 0.0, Button::Middle);
     mv(&mut e, 2600.0, 600.0);
     // The line follows the pointer while the new point is placed.
     let ov = e.overlay();
@@ -281,7 +282,7 @@ fn arrow_right_reverses() {
     )
     .unwrap();
     e.set_tool(ToolKind::Arrow);
-    assert_eq!(hints(&e)[2], "reverse arrows");
+    assert_eq!(hints(&e)[2], "reverse");
     let before = snapshot(&e);
     click(&mut e, 1000.0, 0.0, Button::Right);
     let (f, b) = e.doc().objects[0].arrows().unwrap();

@@ -147,6 +147,9 @@ pub struct Engine {
     /// The shape being finished closes (the right button in a point by
     /// point mode).
     closing: bool,
+    /// The button that picked up the point being placed in Points mode
+    /// (placed with the same button).
+    point_button: tools::Button,
     clipboard: Vec<Object>,
     /// The system clipboard for "Copy as picture" (E14), when the front end has one.
     picture_clipboard: Option<Box<dyn picture::PictureClipboard>>,
@@ -244,6 +247,7 @@ impl Engine {
             set_point: None,
             points_press: None,
             closing: false,
+            point_button: tools::Button::Left,
             clipboard: Vec::new(),
             picture_clipboard: None,
             spooler: Box::new(print::NoSpooler),

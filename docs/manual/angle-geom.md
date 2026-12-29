@@ -2,7 +2,7 @@
 
 Angle Geom (the "Angle Geom" button in the indicator panel) limits the directions of the line segments you draw, so that lines come out horizontal, vertical or at LaTeX's allowed slopes without careful aiming. xfig calls this point positioning for lines.
 
-The button is shown in the modes where it applies: Polyline, Polygon, the spline modes, Move point and Add point. The six choices:
+The button is shown in the modes where it applies: Polyline, the spline modes and Points. The six choices:
 
 | Choice | Directions allowed |
 |---|---|

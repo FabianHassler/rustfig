@@ -15,9 +15,7 @@ transform	Scale	scale.svg
 transform	Align	align.svg
 transform	Flip	flip-y.svg
 transform	Rotate	rotCCW.svg
-points	Move point	movept.svg
-points	Add point	addpt.svg
-points	Delete point	deletept.svg
+points	Points	movept.svg
 compounds	Glue into compound	glue.svg
 compounds	Break compound	break.svg
 compounds	Open compound	open-comp.svg
@@ -32,7 +30,7 @@ libraries	Library mode	library.svg
 plot	Plot	plot.svg
 attribute-modes	Update attributes	update.svg
 attribute-modes	Edit attributes	edit.svg
-attribute-modes	Convert line ↔ spline	convert.svg
-attribute-modes	Add/remove arrows	autoarrow.svg
+attribute-modes	Convert	convert.svg
+attribute-modes	Arrow	autoarrow.svg
 attributes	Arrowhead in the middle of a line	arrow-mid.svg
 snap-grid	Point Posn and Grid Mode	grid1.svg

@@ -145,7 +145,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 39] = [
+    pub const ALL: [ToolKind; 36] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -168,15 +168,12 @@ impl ToolKind {
         ToolKind::Align,
         ToolKind::Move,
         ToolKind::MovePoint,
-        ToolKind::AddPoint,
-        ToolKind::DeletePoint,
         ToolKind::Delete,
         ToolKind::Update,
         ToolKind::Edit,
         ToolKind::FlipV,
         ToolKind::RotateCcw,
         ToolKind::Convert,
-        ToolKind::OpenClose,
         ToolKind::Arrow,
         ToolKind::Tangent,
         ToolKind::AngleMeasure,
@@ -218,7 +215,7 @@ impl ToolKind {
             ToolKind::Align => "tool.align",
             ToolKind::Move => "tool.move",
             ToolKind::Copy => "tool.copy",
-            ToolKind::MovePoint => "tool.move_point",
+            ToolKind::MovePoint => "tool.points",
             ToolKind::AddPoint => "tool.add_point",
             ToolKind::DeletePoint => "tool.delete_point",
             ToolKind::Delete => "tool.delete",
@@ -271,6 +268,10 @@ impl ToolKind {
             // Rule 3 (V16): one Circle and one Ellipse mode.
             ToolKind::CircleDiameter => ToolKind::CircleRadius,
             ToolKind::EllipseDiameter => ToolKind::EllipseRadii,
+            // Rule 4 (V16): Points has Move, Add and Delete point; Convert
+            // opens and closes.
+            ToolKind::AddPoint | ToolKind::DeletePoint => ToolKind::MovePoint,
+            ToolKind::OpenClose => ToolKind::Convert,
             t => t,
         }
     }
@@ -285,6 +286,10 @@ impl ToolKind {
             "tool.flip_vertical" => return Some(ToolKind::FlipV),
             "tool.polygon" => return Some(ToolKind::Polygon),
             "tool.circle_radius" => return Some(ToolKind::CircleRadius),
+            "tool.add_point" => return Some(ToolKind::AddPoint),
+            "tool.move_point" => return Some(ToolKind::MovePoint),
+            "tool.delete_point" => return Some(ToolKind::DeletePoint),
+            "tool.open_close" => return Some(ToolKind::OpenClose),
             "tool.circle_diameter" => return Some(ToolKind::CircleDiameter),
             "tool.ellipse_radii" => return Some(ToolKind::EllipseRadii),
             "tool.ellipse_diameter" => return Some(ToolKind::EllipseDiameter),
@@ -327,7 +332,7 @@ impl ToolKind {
             ToolKind::Align => "Align",
             ToolKind::Move => "Move",
             ToolKind::Copy => "Copy",
-            ToolKind::MovePoint => "Move point",
+            ToolKind::MovePoint => "Points",
             ToolKind::AddPoint => "Add point",
             ToolKind::DeletePoint => "Delete point",
             ToolKind::Delete => "Delete",
@@ -337,9 +342,9 @@ impl ToolKind {
             ToolKind::FlipH => "Flip left/right",
             ToolKind::RotateCcw => "Rotate",
             ToolKind::RotateCw => "Rotate clockwise",
-            ToolKind::Convert => "Convert line ↔ spline",
+            ToolKind::Convert => "Convert",
             ToolKind::OpenClose => "Open/close",
-            ToolKind::Arrow => "Add/remove arrows",
+            ToolKind::Arrow => "Arrow",
             ToolKind::Tangent => "Add tangent/normal to curve",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
@@ -1356,7 +1361,8 @@ impl Engine {
         match tool {
             ToolKind::Glue => self.glue_event(ev),
             ToolKind::Move | ToolKind::Copy => self.move_event(ev),
-            ToolKind::MovePoint | ToolKind::AddPoint => self.point_event(ev),
+            ToolKind::MovePoint => self.points_mode_event(ev),
+            ToolKind::AddPoint => self.point_event(ev),
             ToolKind::Scale => self.scale_event(ev),
             ToolKind::Delete => self.delete_event(ev),
             ToolKind::Find => self.find_event(ev),
@@ -3130,6 +3136,96 @@ impl Engine {
         self.drag_common(ev)
     }
 
+    /// Points mode (rule 4, V16): left moves a point (Shift: horizontally
+    /// or vertically), middle adds one on the segment clicked or beyond the
+    /// nearer end, right deletes the point clicked; a right drag on empty
+    /// canvas deletes the points in a region. A point picked up by a click
+    /// is placed with the same button.
+    fn points_mode_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
+        let ToolEvent::Press { pos, button, shift } = ev else {
+            return self.drag_common(ev);
+        };
+        let tol = self.pick_tol();
+        match self.tool_state.clone() {
+            ToolState::RubberBand { purpose, button: b, .. } => {
+                if button == b {
+                    return self.region_click(pos, purpose, b);
+                }
+                if button == Button::Right {
+                    self.tool_state = ToolState::Idle;
+                }
+                return Ok(());
+            }
+            ToolState::PointDrag {
+                id,
+                index,
+                insert,
+                start,
+                dragging: false,
+                constrain,
+                ..
+            } => {
+                if button == Button::Right && self.point_button != Button::Right {
+                    self.tool_state = ToolState::Idle;
+                } else if button == self.point_button {
+                    self.tool_state = ToolState::Idle;
+                    return self.commit_point(id, index, insert, start, pos, constrain || shift);
+                }
+                return Ok(());
+            }
+            ToolState::Idle => {}
+            _ => {
+                if button == Button::Right {
+                    self.tool_state = ToolState::Idle;
+                }
+                return Ok(());
+            }
+        }
+        let found = match button {
+            Button::Left => self.find_vertex(pos, tol).map(|(id, i)| (id, i, false)),
+            // On an end point of an open line or spline: a new point beyond
+            // that end (W14); elsewhere on a segment: a point inserted there.
+            Button::Middle => self
+                .find_vertex(pos, tol)
+                .and_then(|(id, i)| {
+                    let n = match self.doc().get(id).map(|o| &o.kind) {
+                        Some(ObjectKind::Polyline(pl)) if pl.kind == PolyKind::Polyline => pl.points.len(),
+                        Some(ObjectKind::Spline(sp)) if !sp.closed => sp.points.len(),
+                        _ => return None,
+                    };
+                    match i {
+                        0 => Some((id, 0, true)),
+                        i if i + 1 == n => Some((id, n, true)),
+                        _ => None,
+                    }
+                })
+                .or_else(|| self.find_segment(pos, tol).map(|(id, i)| (id, i, true))),
+            Button::Right => {
+                return match self.find_vertex(pos, tol) {
+                    Some((id, index)) => {
+                        self.execute("point.delete", &json!({"id": id.0, "index": index, "reappend": true}))?;
+                        Ok(())
+                    }
+                    None if self.pick(pos, tol).is_none() => self.region_click(pos, Band::DeletePoints, Button::Right),
+                    None => Ok(()),
+                };
+            }
+        };
+        if let Some((id, index, insert)) = found {
+            self.point_button = button;
+            self.tool_state = ToolState::PointDrag {
+                id,
+                index,
+                insert,
+                start: pos,
+                cursor: pos,
+                dragging: true,
+                constrain: shift,
+            };
+        }
+        Ok(())
+    }
+
     /// Whether inserting at `index` adds a point beyond an end of the
     /// object (Add point's middle button), not on one of its segments.
     fn is_end_insert(&self, id: ObjectId, index: usize) -> bool {
@@ -3373,26 +3469,40 @@ impl Engine {
 
     // ---- delete ----------------------------------------------------------
 
+    /// Delete mode (rule 4, V16): left deletes the object clicked (on empty
+    /// canvas: everything inside a region), middle cuts it to the
+    /// clipboard, right copies it there.
     fn delete_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         if let ToolEvent::Press { pos, button, .. } = ev {
             let tol = self.pick_tol();
-            match button {
-                Button::Middle => return self.region_click(pos, Band::Delete, Button::Middle),
-                Button::Right if self.tool_busy() => self.tool_state = ToolState::Idle,
-                Button::Left if self.tool_busy() => {}
-                Button::Left | Button::Right => {
-                    if let Some(id) = self.pick(pos, tol) {
-                        // Right: xfig's "del to cut buf".
-                        let cmd = if button == Button::Right {
-                            "edit.cut"
-                        } else {
-                            "edit.delete"
-                        };
-                        self.set_selection(vec![id]);
-                        self.execute(cmd, &json!({ "ids": [id.0] }))?;
-                    }
+            if let ToolState::RubberBand { purpose, button: b, .. } = self.tool_state.clone() {
+                if button == b {
+                    return self.region_click(pos, purpose, b);
                 }
+                if button == Button::Right {
+                    self.tool_state = ToolState::Idle;
+                }
+                return Ok(());
             }
+            if self.tool_busy() {
+                if button == Button::Right {
+                    self.tool_state = ToolState::Idle;
+                }
+                return Ok(());
+            }
+            let Some(id) = self.pick(pos, tol) else {
+                if button == Button::Left {
+                    return self.region_click(pos, Band::Delete, Button::Left);
+                }
+                return Ok(());
+            };
+            let cmd = match button {
+                Button::Left => "edit.delete",
+                Button::Middle => "edit.cut",
+                Button::Right => "edit.copy",
+            };
+            self.set_selection(vec![id]);
+            self.execute(cmd, &json!({ "ids": [id.0] }))?;
             return Ok(());
         }
         self.drag_common(ev)
@@ -3601,57 +3711,60 @@ impl Engine {
                 self.set_selection(vec![id]);
                 self.execute("object.convert", &json!({ "ids": ids, "reappend": true }))?;
             }
+            (ToolKind::Convert, Button::Middle) => {
+                // Open/close (rule 4, V16); a polygon or closed spline
+                // clicked at a vertex opens there (`point_search_right`).
+                let index = self.find_vertex(pos, tol).filter(|(vid, _)| *vid == id).map(|(_, i)| i);
+                self.set_selection(vec![id]);
+                let mut params = json!({ "ids": ids });
+                if let Some(i) = index {
+                    params["index"] = json!(i);
+                }
+                self.execute("object.toggle_closed", &params)?;
+            }
             (ToolKind::Convert, Button::Right) => {
-                // `point_search_right`: the click must hit a vertex of a line
-                // or spline, and a polygon opens at it (W22-30).
-                if let Some((vid, index)) = self.find_vertex(pos, tol) {
-                    let ok = match self.doc().get(vid).map(|o| &o.kind) {
-                        Some(ObjectKind::Polyline(pl)) => matches!(pl.kind, PolyKind::Polyline | PolyKind::Polygon),
-                        Some(ObjectKind::Spline(_)) => true,
-                        _ => false,
-                    };
-                    if ok {
-                        self.set_selection(vec![vid]);
-                        self.execute("object.toggle_closed", &json!({ "ids": [vid.0], "index": index }))?;
-                    }
+                if matches!(self.doc().get(id).map(|o| &o.kind), Some(ObjectKind::Spline(_))) {
+                    self.set_selection(vec![id]);
+                    self.execute("object.cycle_spline_kind", &json!({ "ids": ids }))?;
+                } else {
+                    self.set_status("Only splines have a kind to change");
                 }
             }
             (ToolKind::OpenClose, Button::Left) => {
                 self.set_selection(vec![id]);
                 self.execute("object.toggle_closed", &json!({ "ids": ids }))?;
             }
-            (ToolKind::Arrow, Button::Left | Button::Middle) => {
+            (ToolKind::Arrow, Button::Left) => {
+                // Rule 4 (V16): add or remove the arrow at the end clicked
+                // (the first point: backward, the last: forward).
                 let Some(o) = self.doc().get(id) else { return Ok(()) };
-                let Some((fwd, back)) = o.arrows() else { return Ok(()) };
-                // `point_search_left`/`_middle`: the click must hit the first (backward arrow)
-                // or last point (forward arrow) of the line, spline or arc; anywhere else
-                // does nothing (W22 round 3). The control points, not the flattened curve.
+                if o.arrows().is_none() {
+                    return Ok(());
+                }
                 let Some(cp) = o.points() else { return Ok(()) };
                 let (Some(first), Some(last)) = (cp.first(), cp.last()) else {
                     return Ok(());
                 };
-                let tol = self.pick_tol();
-                let at_end = if pos.dist(*first) <= tol {
-                    false
-                } else if pos.dist(*last) <= tol {
-                    true
+                let cmd = if pos.dist(*last) < pos.dist(*first) {
+                    "object.toggle_forward_arrow"
                 } else {
+                    "object.toggle_backward_arrow"
+                };
+                self.set_selection(vec![id]);
+                self.execute(cmd, &json!({ "ids": ids }))?;
+            }
+            (ToolKind::Arrow, Button::Middle) => {
+                // Both ends: arrows on both, or none when both have one.
+                let Some((fwd, back)) = self.doc().get(id).and_then(Object::arrows) else {
                     return Ok(());
                 };
-                let present = if at_end { fwd.is_some() } else { back.is_some() };
-                // xfig: left adds an arrow, middle removes one.
-                let toggle = match button {
-                    Button::Left => !present,
-                    _ => present,
-                };
-                if toggle {
-                    let cmd = if at_end {
-                        "object.toggle_forward_arrow"
-                    } else {
-                        "object.toggle_backward_arrow"
-                    };
-                    self.set_selection(vec![id]);
-                    self.execute(cmd, &json!({ "ids": ids }))?;
+                let both = fwd.is_some() && back.is_some();
+                self.set_selection(vec![id]);
+                if both || fwd.is_none() {
+                    self.execute("object.toggle_forward_arrow", &json!({ "ids": ids }))?;
+                }
+                if both || back.is_none() {
+                    self.execute("object.toggle_backward_arrow", &json!({ "ids": ids }))?;
                 }
             }
             _ => {}
@@ -3893,8 +4006,14 @@ impl Engine {
                 insert,
                 ..
             } => {
-                let middle = *constrain || (*insert && !*dragging && self.is_end_insert(*id, *index));
-                let b = if middle { Button::Middle } else { Button::Left };
+                // Points mode places with the button that picked it up.
+                let b = if tool == ToolKind::MovePoint {
+                    self.point_button
+                } else if *constrain || (*insert && !*dragging && self.is_end_insert(*id, *index)) {
+                    Button::Middle
+                } else {
+                    Button::Left
+                };
                 let place = if *insert { "place new point" } else { "new posn" };
                 on(b, if *dragging { "drop point" } else { place }, "cancel")
             }
@@ -3925,10 +4044,10 @@ impl Engine {
                     ToolKind::Align => ("align compound", "align canvas", ""),
                     ToolKind::Move | ToolKind::Copy if self.set_point.is_some() => ("move", "copy", "clear base point"),
                     ToolKind::Move | ToolKind::Copy => ("move", "copy", "set base point"),
-                    ToolKind::MovePoint => ("move point", "horiz/vert move", ""),
+                    ToolKind::MovePoint => ("move point", "add point", "delete point"),
                     ToolKind::AddPoint => ("break/add here", "", ""),
                     ToolKind::DeletePoint => ("delete point", "", ""),
-                    ToolKind::Delete => ("delete object", "delete region", "del to cut buf"),
+                    ToolKind::Delete => ("delete", "cut", "copy"),
                     ToolKind::Update => ("update object", "update settings", ""),
                     ToolKind::Find => ("add/remove object", "", ""),
                     ToolKind::BoundingBox => ("drag side/corner/box", "", ""),
@@ -3941,9 +4060,9 @@ impl Engine {
                         ("rotate object", "copy & rotate", "unset center")
                     }
                     ToolKind::RotateCcw | ToolKind::RotateCw => ("rotate object", "copy & rotate", "set center"),
-                    ToolKind::Convert => ("line/spline, box/arc-box", "", "open/closed"),
+                    ToolKind::Convert => ("line ↔ spline", "open ↔ closed", "next spline kind"),
                     ToolKind::OpenClose => ("open/close", "", ""),
-                    ToolKind::Arrow => ("add arrow", "delete arrow", ""),
+                    ToolKind::Arrow => ("this end", "both ends", "reverse"),
                     ToolKind::Tangent => ("add tangent", "add normal", ""),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
@@ -3952,9 +4071,7 @@ impl Engine {
                 // The functions on buttons xfig leaves free (W13, W14).
                 let (m, r) = match tool {
                     ToolKind::Update => (m, "update region"),
-                    ToolKind::DeletePoint => ("delete in region", r),
                     ToolKind::AddPoint => ("add at end", r),
-                    ToolKind::Arrow => (m, "reverse arrows"),
                     ToolKind::Break => (m, "break all levels"),
                     ToolKind::Align => (m, "align to first"),
                     ToolKind::Text if self.clipboard_text().is_some() => ("paste as text", r),
@@ -4754,12 +4871,13 @@ mod tests {
             click(&mut e, 600.0, 3000.0, Button::Left);
             assert_eq!(e.doc().objects.last().unwrap().id, last, "{tool:?}");
         }
-        // Delete point: the vertex at (1200, 1200) of the (converted) first object; the object is last again.
-        e.set_tool(ToolKind::DeletePoint);
+        // Points' right button deletes the vertex at (1200, 1200) of the
+        // (converted) first object; the object is last again.
+        e.set_tool(ToolKind::MovePoint);
         let before = e.doc().objects[0].id;
         let v = e.doc().objects[0].points().unwrap().to_vec();
         let p = v[v.len() - 1];
-        click(&mut e, p.x, p.y, Button::Left);
+        click(&mut e, p.x, p.y, Button::Right);
         assert_eq!(e.doc().objects.last().unwrap().id, before);
     }
 
@@ -5236,21 +5354,37 @@ mod tests {
         click(&mut e, 0.0, 1200.0, Button::Left);
         click(&mut e, 150.0, 150.0, Button::Left);
         assert_eq!(e.doc().objects[1].points().unwrap()[0], Point::new(150.0, 1350.0));
+        // Points mode: Shift keeps a moved point horizontal or vertical.
         e.set_tool(ToolKind::MovePoint);
-        click(&mut e, 150.0, 1350.0, Button::Middle);
-        click(&mut e, 750.0, 1500.0, Button::Middle);
+        click(&mut e, 150.0, 1350.0, Button::Left);
+        let (pos, button) = (Point::new(750.0, 1500.0), Button::Left);
+        e.tool_event(ToolEvent::Press {
+            pos,
+            button,
+            shift: true,
+        })
+        .unwrap();
+        e.tool_event(ToolEvent::Release { pos, button }).unwrap();
         assert_eq!(e.doc().objects[1].points().unwrap()[0], Point::new(750.0, 1350.0));
     }
 
     #[test]
-    fn arrows_add_with_left_and_remove_with_middle() {
+    fn arrow_left_toggles_this_end_and_middle_both() {
+        // Rule 4 (V16).
         let mut e = fixture(0);
         e.set_tool(ToolKind::Arrow);
+        let arrows = |e: &Engine| {
+            let (f, b) = e.doc().objects[0].arrows().unwrap();
+            (f.is_some(), b.is_some())
+        };
         click(&mut e, 1200.0, 1200.0, Button::Left);
+        assert_eq!(arrows(&e), (true, false));
         click(&mut e, 1200.0, 1200.0, Button::Left);
-        assert!(e.doc().objects[0].arrows().unwrap().0.is_some());
+        assert_eq!(arrows(&e), (false, false));
         click(&mut e, 1200.0, 1200.0, Button::Middle);
-        assert!(e.doc().objects[0].arrows().unwrap().0.is_none());
+        assert_eq!(arrows(&e), (true, true));
+        click(&mut e, 1200.0, 1200.0, Button::Middle);
+        assert_eq!(arrows(&e), (false, false));
     }
 
     #[test]

@@ -68,7 +68,7 @@ fn every_tool_button_selects_its_tool() {
     let mut h = harness(app());
     // The mode panel has xfig's modes; RustFig's other tools are in the
     // Tools menu.
-    let menu_only = [ToolKind::OpenClose, ToolKind::XSpline];
+    let menu_only = [ToolKind::XSpline];
     // Find mode and Bounding box mode have no button: the Tools and View
     // menus enter them.
     for t in ToolKind::ALL
@@ -4347,7 +4347,7 @@ fn mode_finder_picks_a_mode_with_the_keyboard() {
     h.run_steps(2);
     h.get_by_label("Go to mode").type_text("ARR");
     h.run_steps(2);
-    h.get_by_label("Go to mode result Add/remove arrows");
+    h.get_by_label("Go to mode result Arrow");
     press_key(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
     h.run_steps(2);
     assert_eq!(h.state().engine.tool(), ToolKind::Arrow);

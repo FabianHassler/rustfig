@@ -160,12 +160,18 @@ fn non_rectangular_lasso_takes_what_is_inside() {
 }
 
 #[test]
-fn delete_region_by_lasso() {
+fn delete_region_by_drag() {
+    // Delete mode (V16): a left drag on empty canvas deletes what is inside
+    // the rectangle.
     let mut e = scene();
     e.set_tool(ToolKind::Delete);
-    assert_eq!(e.mouse_hints().middle, "delete region");
+    assert_eq!(e.mouse_hints().middle, "cut");
     let before = snapshot(&e);
-    lasso(&mut e, Button::Middle, &SQUARE);
+    lasso(
+        &mut e,
+        Button::Left,
+        &[(-200.0, -200.0), (1000.0, 500.0), (2500.0, 1000.0)],
+    );
     assert_eq!(e.doc().objects.len(), 2);
     assert!(e.undo());
     assert_eq!(snapshot(&e), before);
@@ -212,11 +218,11 @@ fn delete_points_by_lasso() {
         &json!({"points": [[0, 0], [500, 0], [1000, 0], [3000, 0], [4000, 0]]}),
     )
     .unwrap();
-    e.set_tool(ToolKind::DeletePoint);
-    assert_eq!(e.mouse_hints().middle, "delete in region");
+    // Points mode (V16): a right drag on empty canvas is a lasso.
+    e.set_tool(ToolKind::MovePoint);
     lasso(
         &mut e,
-        Button::Middle,
+        Button::Right,
         &[(-100.0, -100.0), (1500.0, -100.0), (1500.0, 100.0), (-100.0, 100.0)],
     );
     assert_eq!(e.doc().objects[0].points().unwrap().len(), 2);
@@ -256,8 +262,12 @@ fn click_move_click_keeps_the_rectangle() {
 #[test]
 fn degenerate_lasso_selects_nothing_and_commands_validate() {
     let mut e = scene();
-    e.set_tool(ToolKind::Delete);
-    lasso(&mut e, Button::Middle, &[(0.0, 0.0), (3000.0, 0.0), (6000.0, 0.0)]);
+    e.set_tool(ToolKind::Move);
+    lasso(
+        &mut e,
+        Button::Middle,
+        &[(0.0, -3000.0), (3000.0, -3000.0), (6000.0, -3000.0)],
+    );
     assert_eq!(e.doc().objects.len(), 4);
     let before = snapshot(&e);
     for p in [
