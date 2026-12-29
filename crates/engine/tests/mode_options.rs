@@ -16,14 +16,6 @@ fn press(e: &mut Engine, x: f64, y: f64, button: Button, shift: bool) {
     .unwrap();
 }
 
-fn release(e: &mut Engine, x: f64, y: f64, button: Button) {
-    e.tool_event(ToolEvent::Release {
-        pos: rustfig_engine::geom::Point::new(x, y),
-        button,
-    })
-    .unwrap();
-}
-
 fn rect(e: &mut Engine, x: f64, y: f64, w: f64, h: f64) -> u64 {
     let r = e
         .execute("shape.rectangle", &json!({"x": x, "y": y, "width": w, "height": h}))
@@ -130,34 +122,20 @@ fn align_to_canvas_with_the_middle_button() {
 }
 
 #[test]
-fn array_copy_with_the_middle_button() {
+fn array_copy_by_command() {
+    // xfig's Copy mode array placement moves to the Array mode (V16); the
+    // command stays.
     let mut e = Engine::new();
     rect(&mut e, 0.0, 0.0, 100.0, 100.0);
-    e.execute(
-        "indicator.set",
-        &json!({"snap": "any", "num_x_copies": 3, "num_y_copies": 2}),
-    )
-    .unwrap();
-    e.set_tool(ToolKind::Copy);
-    press(&mut e, 0.0, 50.0, Button::Left, false);
-    release(&mut e, 0.0, 50.0, Button::Left);
-    let h = e.mouse_hints();
-    assert_eq!((h.left, h.middle), ("place object", "array placement"));
-    press(&mut e, 200.0, 250.0, Button::Middle, false);
+    e.execute("indicator.set", &json!({"num_x_copies": 3, "num_y_copies": 2}))
+        .unwrap();
+    let id = e.doc().objects[0].id.0;
+    e.execute("edit.copy_array", &json!({"ids": [id], "dx": 200, "dy": 200}))
+        .unwrap();
     // The original and a 3 x 2 grid without its first cell: 6 in all.
     assert_eq!(e.doc().objects.len(), 6);
     let xs: Vec<f64> = e.doc().objects.iter().map(|o| o.geometry_bbox().min.x).collect();
     assert!(xs.contains(&400.0) && xs.contains(&200.0), "{xs:?}");
-    // The left button still copies one.
-    let mut e2 = Engine::new();
-    rect(&mut e2, 0.0, 0.0, 100.0, 100.0);
-    e2.execute("indicator.set", &json!({"snap": "any", "num_x_copies": 3}))
-        .unwrap();
-    e2.set_tool(ToolKind::Copy);
-    press(&mut e2, 0.0, 50.0, Button::Left, false);
-    release(&mut e2, 0.0, 50.0, Button::Left);
-    press(&mut e2, 200.0, 50.0, Button::Left, false);
-    assert_eq!(e2.doc().objects.len(), 2);
 }
 
 #[test]

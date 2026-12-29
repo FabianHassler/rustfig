@@ -7,8 +7,11 @@ use rustfig_engine::{Button, Engine, ToolEvent, ToolKind};
 use serde_json::json;
 
 fn click(e: &mut Engine, x: f64, y: f64) {
+    click_with(e, x, y, Button::Left);
+}
+
+fn click_with(e: &mut Engine, x: f64, y: f64, button: Button) {
     let pos = Point::new(x, y);
-    let button = Button::Left;
     e.tool_event(ToolEvent::Press {
         pos,
         button,
@@ -79,9 +82,10 @@ fn only_the_selecting_modes_tag() {
     e.set_tool(ToolKind::FlipH);
     click(&mut e, 0.0, 300.0);
     assert_eq!(e.selection(), tagged.as_slice());
-    e.set_tool(ToolKind::Copy);
-    click(&mut e, 0.0, 300.0);
-    click(&mut e, 0.0, 3000.0);
+    // Move's middle button copies.
+    e.set_tool(ToolKind::Move);
+    click_with(&mut e, 0.0, 300.0, Button::Middle);
+    click_with(&mut e, 0.0, 3000.0, Button::Middle);
     assert_eq!(e.doc().objects.len(), 2, "copied");
     assert_eq!(e.selection(), tagged.as_slice());
 }

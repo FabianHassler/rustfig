@@ -140,7 +140,8 @@ impl ToolKind {
         )
     }
 
-    pub const ALL: [ToolKind; 48] = [
+    /// The modes (Copy is not one since V16: `tool.copy` chooses Move).
+    pub const ALL: [ToolKind; 47] = [
         ToolKind::CircleRadius,
         ToolKind::CircleDiameter,
         ToolKind::EllipseRadii,
@@ -168,7 +169,6 @@ impl ToolKind {
         ToolKind::Scale,
         ToolKind::Align,
         ToolKind::Move,
-        ToolKind::Copy,
         ToolKind::MovePoint,
         ToolKind::AddPoint,
         ToolKind::DeletePoint,
@@ -246,6 +246,9 @@ impl ToolKind {
     }
 
     pub fn from_id(id: &str) -> Option<ToolKind> {
+        if id == "tool.copy" {
+            return Some(ToolKind::Copy);
+        }
         ToolKind::ALL.iter().copied().find(|t| t.id() == id)
     }
 
@@ -307,7 +310,13 @@ impl ToolKind {
     pub fn uses_set_point(self) -> bool {
         matches!(
             self,
-            ToolKind::FlipV | ToolKind::FlipH | ToolKind::RotateCcw | ToolKind::RotateCw
+            ToolKind::FlipV
+                | ToolKind::FlipH
+                | ToolKind::RotateCcw
+                | ToolKind::RotateCw
+                | ToolKind::Move
+                | ToolKind::Copy
+                | ToolKind::Scale
         )
     }
 
@@ -609,8 +618,10 @@ pub(crate) enum Band {
     Delete,
     /// Update mode, right button (W13): update everything inside.
     UpdateRegion,
-    /// Move mode, right button (W14): move everything inside.
+    /// Move mode, a drag on empty canvas (V16): move everything inside.
     MoveRegion,
+    /// Move mode, a middle drag on empty canvas (V16): copy everything inside.
+    CopyRegion,
     /// Delete point mode, middle button (W14): delete the points inside.
     DeletePoints,
     /// Copy as Picture, middle button: copy the objects inside.
@@ -888,6 +899,8 @@ fn arc_from_center(c: Point, pts: &[Point]) -> Option<[Point; 3]> {
 impl Engine {
     /// Switch tools, abandoning any work in progress.
     pub fn set_tool(&mut self, kind: ToolKind) {
+        // 1.0 (V16): Copy is Move's middle button.
+        let kind = if kind == ToolKind::Copy { ToolKind::Move } else { kind };
         if let Err(e) = self.finish_text() {
             self.set_status(e.message);
         }
@@ -1285,7 +1298,7 @@ impl Engine {
         }
         match tool {
             ToolKind::Glue => self.glue_event(ev),
-            ToolKind::Move | ToolKind::Copy => self.move_event(ev, tool == ToolKind::Copy),
+            ToolKind::Move | ToolKind::Copy => self.move_event(ev),
             ToolKind::MovePoint | ToolKind::AddPoint => self.point_event(ev),
             ToolKind::Scale => self.scale_event(ev),
             ToolKind::Delete => self.delete_event(ev),
@@ -2525,7 +2538,7 @@ impl Engine {
                 } => {
                     if start.dist(pos) > tol {
                         self.tool_state = ToolState::Idle;
-                        return self.commit_scale(id, center, from, pos, axis, button == Button::Left);
+                        return self.commit_scale(id, center, from, pos, axis, button == Button::Middle);
                     }
                     Ok(())
                 }
@@ -2557,7 +2570,7 @@ impl Engine {
                 }
                 self.set_selection(sel);
             }
-            Band::UpdateRegion | Band::MoveRegion | Band::DeletePoints => {
+            Band::UpdateRegion | Band::MoveRegion | Band::CopyRegion | Band::DeletePoints => {
                 let mask = mode_mask(self.tool, self.indicator.rotate_angle);
                 let found = self.objects_in_region(&region, mask);
                 let rp = match &region {
@@ -2574,17 +2587,18 @@ impl Engine {
                             self.execute("object.update_region", &rp)?;
                         }
                     }
-                    Band::MoveRegion => {
+                    Band::MoveRegion | Band::CopyRegion => {
                         if found.is_empty() {
                             self.set_status("No objects completely inside the region");
                         } else {
-                            // Place the whole region with the next click.
+                            // Place the whole region with the next click
+                            // (from the base point when one is set).
                             self.set_selection(found.clone());
                             self.tool_state = ToolState::MoveObjs {
                                 ids: found,
                                 start: end,
                                 cursor: end,
-                                copy: false,
+                                copy: purpose == Band::CopyRegion,
                                 dragging: false,
                                 constrain: false,
                             };
@@ -2617,7 +2631,13 @@ impl Engine {
 
     /// The displacement of a move from `start` to `end`.
     fn move_delta(&self, start: Point, end: Point, constrain: bool) -> Point {
-        let d = self.snap(end) - self.snap(start);
+        // A base point set with the right button: the move goes from it
+        // to the pointer (V16).
+        let start = match self.set_point {
+            Some(b) if matches!(self.tool, ToolKind::Move | ToolKind::Copy) => b,
+            _ => self.snap(start),
+        };
+        let d = self.snap(end) - start;
         if constrain {
             constrain_delta(d)
         } else {
@@ -2746,62 +2766,59 @@ impl Engine {
         from: Point,
         end: Point,
         axis: ScaleAxis,
-        signed: bool,
+        copy: bool,
     ) -> Result<(), EngineError> {
-        let Some((sx, sy)) = scale_factors(center, from, end, axis, signed) else {
+        let Some((sx, sy)) = scale_factors(center, from, end, axis, true) else {
             return Ok(());
         };
         self.execute(
             "transform.scale",
-            &json!({"ids": [id.0], "sx": sx, "sy": sy, "cx": center.x, "cy": center.y, "reappend": true}),
+            &json!({"ids": [id.0], "sx": sx, "sy": sy, "cx": center.x, "cy": center.y, "reappend": true, "copy": copy}),
         )?;
         Ok(())
     }
 
     // ---- move / copy (click-move-click or drag) ----------------------
 
-    fn move_event(&mut self, ev: ToolEvent, copy: bool) -> Result<(), EngineError> {
-        if let ToolEvent::Press { pos, button, .. } = ev {
+    /// Move (V16, rule 1): left moves the object clicked, middle moves a
+    /// copy, right sets a base point (or clears it): the move then goes
+    /// from the base point to the pointer. A drag on empty canvas takes the
+    /// objects of a region (middle: copies them). Shift keeps the move
+    /// horizontal or vertical.
+    fn move_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
+        if let ToolEvent::Press { pos, button, shift } = ev {
             let tol = self.pick_tol();
-            if matches!(self.tool_state, ToolState::RubberBand { .. }) {
+            if let ToolState::RubberBand { button: b, purpose, .. } = self.tool_state {
                 // Only the button that opened the region closes it.
-                if button == Button::Right {
-                    return self.region_click(pos, Band::MoveRegion, Button::Right);
+                if button == b {
+                    return self.region_click(pos, purpose, b);
                 }
                 return Ok(());
             }
             if button == Button::Right {
                 if self.tool_busy() {
                     self.tool_state = ToolState::Idle;
-                } else if !copy {
-                    return self.region_click(pos, Band::MoveRegion, Button::Right);
-                } else if copy {
-                    // xfig: copy the object to the cut buffer.
-                    if let Some(id) = self.pick(pos, tol) {
-                        self.set_selection(vec![id]);
-                        self.execute("edit.copy", &json!({"ids": [id.0]}))?;
-                    }
+                } else {
+                    self.toggle_set_point(pos);
                 }
                 return Ok(());
             }
-            let constrain = button == Button::Middle;
+            let copy = button == Button::Middle;
             if let ToolState::MoveObjs {
                 ids,
                 start,
                 dragging: false,
-                copy,
-                constrain: c,
+                copy: c,
+                constrain,
                 ..
             } = self.tool_state.clone()
             {
-                // Copy: left places one copy, middle places the array of
-                // Num X / Num Y Copies (xfig's `array_place_*`).
-                let array = copy && constrain;
-                if c != constrain && !copy {
+                // Placed with the button that picked it up.
+                if c != copy {
                     return Ok(());
                 }
                 self.tool_state = ToolState::Idle;
-                return self.commit_move(&ids, start, pos, copy, c, array);
+                return self.commit_move(&ids, start, pos, c, shift || constrain, false);
             }
             if let Some(id) = self.pick(pos, tol) {
                 self.set_selection(vec![id]);
@@ -2811,12 +2828,26 @@ impl Engine {
                     cursor: pos,
                     copy,
                     dragging: true,
-                    constrain,
+                    constrain: shift,
                 };
+                return Ok(());
             }
-            return Ok(());
+            let band = if copy { Band::CopyRegion } else { Band::MoveRegion };
+            return self.region_click(pos, band, button);
         }
         self.drag_common(ev)
+    }
+
+    /// Right button in the transform modes: set the reference point (base
+    /// point, center, anchor) at the snapped click, or clear it.
+    fn toggle_set_point(&mut self, pos: Point) {
+        if self.set_point.take().is_none() {
+            let p = self.snap(pos);
+            self.set_point = Some(p);
+            self.set_status("Reference point set (right click again or Esc clears it)");
+        } else {
+            self.set_status("Reference point cleared");
+        }
     }
 
     // ---- point editing -----------------------------------------------
@@ -2977,10 +3008,18 @@ impl Engine {
             .unwrap_or(pos)
     }
 
+    /// Scale (V16, rule 1): left scales the object clicked, middle scales a
+    /// copy, right sets the anchor (or clears it). Without an anchor the
+    /// corner or side opposite the click stays put; with one, the object
+    /// scales about it.
     fn scale_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         if let ToolEvent::Press { pos, button, .. } = ev {
             if button == Button::Right {
-                self.tool_state = ToolState::Idle;
+                if self.tool_busy() {
+                    self.tool_state = ToolState::Idle;
+                } else {
+                    self.toggle_set_point(pos);
+                }
                 return Ok(());
             }
             if let ToolState::Scale {
@@ -2996,36 +3035,32 @@ impl Engine {
                     return Ok(());
                 }
                 self.tool_state = ToolState::Idle;
-                return self.commit_scale(id, center, from, pos, axis, b == Button::Left);
+                return self.commit_scale(id, center, from, pos, axis, b == Button::Middle);
             }
             let tol = self.pick_tol();
             if let Some(id) = self.pick(pos, tol) {
                 if let Some(o) = self.doc().get(id) {
                     let bb = o.geometry_bbox();
-                    // Left: about the corner opposite the one nearest the
-                    // click; middle: about the center (xfig's scale modes).
-                    let (center, axis) = if button == Button::Middle {
-                        (bb.center(), ScaleAxis::Both)
-                    } else {
-                        scale_handle(&bb, pos, tol)
-                    };
-                    let from = if button == Button::Middle {
-                        // `init_center_scale`: the object point the click found.
-                        self.object_point(o, pos, tol)
-                    } else {
-                        // `init_boxscale_*`: the corner or edge being dragged.
-                        Point::new(
-                            if axis == ScaleAxis::Y {
-                                pos.x
-                            } else {
-                                bb.min.x + bb.max.x - center.x
-                            },
-                            if axis == ScaleAxis::X {
-                                pos.y
-                            } else {
-                                bb.min.y + bb.max.y - center.y
-                            },
-                        )
+                    let (center, axis, from) = match self.set_point {
+                        // About the anchor: the object point clicked follows the pointer.
+                        Some(a) => (a, ScaleAxis::Both, self.object_point(o, pos, tol)),
+                        None => {
+                            let (center, axis) = scale_handle(&bb, pos, tol);
+                            // `init_boxscale_*`: the corner or edge being dragged.
+                            let from = Point::new(
+                                if axis == ScaleAxis::Y {
+                                    pos.x
+                                } else {
+                                    bb.min.x + bb.max.x - center.x
+                                },
+                                if axis == ScaleAxis::X {
+                                    pos.y
+                                } else {
+                                    bb.min.y + bb.max.y - center.y
+                                },
+                            );
+                            (center, axis, from)
+                        }
                     };
                     self.set_selection(vec![id]);
                     self.tool_state = ToolState::Scale {
@@ -3591,17 +3626,15 @@ impl Engine {
                 right: "cancel",
                 shift: "",
             },
-            // Copy: xfig's "place object" / "array placement" (the Num X/Y Copies).
-            ToolState::MoveObjs {
-                copy: true,
-                dragging: false,
-                ..
-            } => h("place object", "array placement", "cancel"),
-            ToolState::MoveObjs {
-                dragging, constrain, ..
-            } => {
-                let b = if *constrain { Button::Middle } else { Button::Left };
-                on(b, if *dragging { "drop" } else { "place object" }, "cancel")
+            // Placed with the button that picked it up: left moves, middle copies.
+            ToolState::MoveObjs { dragging, copy, .. } => {
+                let b = if *copy { Button::Middle } else { Button::Left };
+                let what = match (*dragging, *copy) {
+                    (true, _) => "drop",
+                    (false, true) => "place copy",
+                    (false, false) => "place object",
+                };
+                on(b, what, "cancel")
             }
             ToolState::ThreePoints { pts, .. } => h("", "", if pts.len() < 2 { "second point" } else { "final point" }),
             ToolState::AlignTo { .. } => h("cancel", "", "align to first"),
@@ -3670,10 +3703,11 @@ impl Engine {
                     ToolKind::JoinSplit => ("Join Lines/Splines", "Split Line/Spline", ""),
                     ToolKind::Chop => ("Select axe object", "Select log object", "Clear axe list"),
                     ToolKind::Trim => ("trim piece", "split at point", "extend nearest end"),
-                    ToolKind::Scale => ("scale box", "scale about center", ""),
+                    ToolKind::Scale if self.set_point.is_some() => ("scale", "copy & scale", "clear anchor"),
+                    ToolKind::Scale => ("scale", "copy & scale", "set anchor"),
                     ToolKind::Align => ("align compound", "align canvas", ""),
-                    ToolKind::Move => ("move object", "horiz/vert move", ""),
-                    ToolKind::Copy => ("copy object", "horiz/vert copy", "copy to cut buf"),
+                    ToolKind::Move | ToolKind::Copy if self.set_point.is_some() => ("move", "copy", "clear base point"),
+                    ToolKind::Move | ToolKind::Copy => ("move", "copy", "set base point"),
                     ToolKind::MovePoint => ("move point", "horiz/vert move", ""),
                     ToolKind::AddPoint => ("break/add here", "", ""),
                     ToolKind::DeletePoint => ("delete point", "", ""),
@@ -3701,7 +3735,6 @@ impl Engine {
                 // The functions on buttons xfig leaves free (W13, W14).
                 let (m, r) = match tool {
                     ToolKind::Update => (m, "update region"),
-                    ToolKind::Move => (m, "move region"),
                     ToolKind::DeletePoint => ("delete in region", r),
                     ToolKind::AddPoint => ("add at end", r),
                     ToolKind::Arrow => (m, "reverse arrows"),
@@ -4961,101 +4994,35 @@ mod tests {
     }
 
     #[test]
-    fn middle_button_moves_horizontally_or_vertically() {
+    fn move_buttons_move_copy_and_set_a_base_point() {
         let mut e = fixture(0);
         e.set_tool(ToolKind::Move);
-        click(&mut e, 0.0, 0.0, Button::Middle);
-        click(&mut e, 300.0, 1200.0, Button::Middle);
+        // Shift keeps it horizontal or vertical.
+        click(&mut e, 0.0, 0.0, Button::Left);
+        let (pos, button) = (Point::new(300.0, 1200.0), Button::Left);
+        e.tool_event(ToolEvent::Press {
+            pos,
+            button,
+            shift: true,
+        })
+        .unwrap();
+        e.tool_event(ToolEvent::Release { pos, button }).unwrap();
         assert_eq!(e.doc().objects[0].points().unwrap()[0], Point::new(0.0, 1200.0));
-        e.set_tool(ToolKind::MovePoint);
+        // Middle: a copy.
         click(&mut e, 0.0, 1200.0, Button::Middle);
-        click(&mut e, 600.0, 1350.0, Button::Middle);
-        assert_eq!(e.doc().objects[0].points().unwrap()[0], Point::new(600.0, 1200.0));
-    }
-
-    #[test]
-    fn copy_and_flip_is_one_undo_step() {
-        let mut e = fixture(0);
-        e.set_tool(ToolKind::FlipH);
-        click(&mut e, 0.0, 0.0, Button::Middle);
+        click(&mut e, 600.0, 1200.0, Button::Middle);
         assert_eq!(e.doc().objects.len(), 2);
-        // Flipped about the clicked point.
-        assert_eq!(e.doc().objects[1].points().unwrap()[1], Point::new(-1200.0, 0.0));
-        assert!(e.undo());
-        assert_eq!(e.doc().objects.len(), 1);
-        e.set_tool(ToolKind::RotateCcw);
-        click(&mut e, 0.0, 0.0, Button::Middle);
-        assert_eq!(e.doc().objects.len(), 2);
-    }
-
-    #[test]
-    fn glue_tags_then_glues() {
-        let mut e = fixture(0);
-        e.execute("shape.circle", &json!({"cx": 3000, "cy": 3000, "r": 100}))
-            .unwrap();
-        e.execute("shape.circle", &json!({"cx": 5000, "cy": 5000, "r": 100}))
-            .unwrap();
-        e.set_selection(vec![]);
-        e.set_tool(ToolKind::Glue);
-        click(&mut e, 0.0, 0.0, Button::Left);
-        // Region by two middle clicks.
-        click(&mut e, 2800.0, 2800.0, Button::Middle);
-        click(&mut e, 3200.0, 3200.0, Button::Middle);
-        assert_eq!(e.selection().len(), 2);
-        assert_eq!(e.mouse_hints().right, "compound tagged");
+        assert_eq!(e.doc().objects[1].points().unwrap()[0], Point::new(600.0, 1200.0));
+        // Right: a base point; the move goes from it to the click.
         click(&mut e, 0.0, 0.0, Button::Right);
-        assert_eq!(e.doc().objects.len(), 2);
-        assert!(objects_of(&e)
-            .iter()
-            .any(|k| matches!(k, ObjectKind::Compound(c) if c.objects.len() == 2)));
-    }
-
-    #[test]
-    fn delete_region_and_cut() {
-        let mut e = fixture(0);
-        e.execute("shape.circle", &json!({"cx": 3000, "cy": 3000, "r": 100}))
-            .unwrap();
-        e.set_tool(ToolKind::Delete);
-        click(&mut e, 2800.0, 2800.0, Button::Middle);
-        click(&mut e, 3200.0, 3200.0, Button::Middle);
-        assert_eq!(e.doc().objects.len(), 1);
-        click(&mut e, 0.0, 0.0, Button::Right);
-        assert!(e.doc().objects.is_empty());
-        assert_eq!(e.clipboard().len(), 1);
-    }
-
-    #[test]
-    fn update_settings_takes_attributes() {
-        let mut e = fixture(1);
-        e.set_tool(ToolKind::Update);
-        click(&mut e, 0.0, 0.0, Button::Middle);
-        assert_eq!(e.indicator.thickness, rustfig_model::LineWidth::whole(3));
-        assert!(e.indicator.forward_arrow && e.indicator.backward_arrow);
-    }
-
-    #[test]
-    fn arrows_need_a_click_on_an_end_point() {
-        // xfig's Add/Delete arrow is a point search: the first or last point only (W22 round 3).
-        let mut e = fixture(0);
-        e.set_tool(ToolKind::Arrow);
-        click(&mut e, 600.0, 0.0, Button::Left);
-        assert!(e.doc().objects[0].arrows().unwrap().0.is_none() && e.doc().objects[0].arrows().unwrap().1.is_none());
-        click(&mut e, 1200.0, 1200.0, Button::Left);
-        assert!(e.doc().objects[0].arrows().unwrap().0.is_some());
-        click(&mut e, 0.0, 0.0, Button::Left);
-        assert!(e.doc().objects[0].arrows().unwrap().1.is_some());
-        // The middle vertex of a three-point line is no end.
-        click(&mut e, 1200.0, 0.0, Button::Middle);
-        assert!(e.doc().objects[0].arrows().unwrap().0.is_some());
-        // An arc: the first and last of its three points.
-        let mut e = Engine::new();
-        e.execute("shape.arc", &json!({"points": [[0, 1200], [1200, 0], [2400, 1200]]}))
-            .unwrap();
-        e.set_tool(ToolKind::Arrow);
-        click(&mut e, 1200.0, 0.0, Button::Left);
-        assert!(e.doc().objects[0].arrows().unwrap().1.is_none());
+        assert_eq!(e.set_point, Some(Point::ZERO));
         click(&mut e, 0.0, 1200.0, Button::Left);
-        assert!(e.doc().objects[0].arrows().unwrap().1.is_some());
+        click(&mut e, 150.0, 150.0, Button::Left);
+        assert_eq!(e.doc().objects[1].points().unwrap()[0], Point::new(150.0, 1350.0));
+        e.set_tool(ToolKind::MovePoint);
+        click(&mut e, 150.0, 1350.0, Button::Middle);
+        click(&mut e, 750.0, 1500.0, Button::Middle);
+        assert_eq!(e.doc().objects[1].points().unwrap()[0], Point::new(750.0, 1350.0));
     }
 
     #[test]
@@ -5070,7 +5037,7 @@ mod tests {
     }
 
     #[test]
-    fn scale_about_opposite_corner_and_center() {
+    fn scale_buttons_scale_copy_and_set_an_anchor() {
         let mut e = Engine::new();
         e.execute(
             "shape.rectangle",
@@ -5078,13 +5045,19 @@ mod tests {
         )
         .unwrap();
         e.set_tool(ToolKind::Scale);
+        // Left: about the opposite corner.
         click(&mut e, 1200.0, 1200.0, Button::Left);
         click(&mut e, 600.0, 600.0, Button::Left);
         let bb = e.doc().objects[0].geometry_bbox();
         assert_eq!((bb.min, bb.max), (Point::ZERO, Point::new(600.0, 600.0)));
+        // Right sets the anchor at the center; middle scales a copy about it.
+        click(&mut e, 300.0, 300.0, Button::Right);
         click(&mut e, 600.0, 600.0, Button::Middle);
         click(&mut e, 900.0, 900.0, Button::Middle);
+        assert_eq!(e.doc().objects.len(), 2);
         let bb = e.doc().objects[0].geometry_bbox();
+        assert_eq!((bb.min, bb.max), (Point::ZERO, Point::new(600.0, 600.0)));
+        let bb = e.doc().objects[1].geometry_bbox();
         assert_eq!((bb.min, bb.max), (Point::new(-300.0, -300.0), Point::new(900.0, 900.0)));
     }
 

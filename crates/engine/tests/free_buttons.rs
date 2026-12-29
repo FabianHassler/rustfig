@@ -146,10 +146,10 @@ fn move_region_moves_everything_inside() {
     rect(&mut e, 1500, 0, 500, 500);
     rect(&mut e, 5000, 5000, 500, 500);
     e.set_tool(ToolKind::Move);
-    assert_eq!(hints(&e)[2], "move region");
+    assert_eq!(hints(&e)[2], "set base point");
     let before = snapshot(&e);
-    click(&mut e, -200.0, -200.0, Button::Right);
-    click(&mut e, 2500.0, 1000.0, Button::Right);
+    click(&mut e, -200.0, -200.0, Button::Left);
+    click(&mut e, 2500.0, 1000.0, Button::Left);
     assert!(e.tool_busy(), "waits for the place click");
     assert_eq!(hints(&e), ["place object", "", "cancel"]);
     click(&mut e, 2500.0, 1000.0, Button::Left);
@@ -162,8 +162,8 @@ fn move_region_moves_everything_inside() {
     rect(&mut e, 5000, 5000, 500, 500);
     e.set_tool(ToolKind::Move);
     let before = snapshot(&e);
-    click(&mut e, -200.0, -200.0, Button::Right);
-    click(&mut e, 2500.0, 1000.0, Button::Right);
+    click(&mut e, -200.0, -200.0, Button::Left);
+    click(&mut e, 2500.0, 1000.0, Button::Left);
     press(&mut e, 2600.0, 1200.0, Button::Left, false);
     release(&mut e, 2600.0, 1200.0, Button::Left);
     assert_eq!(bbox(&e, 0).0, Point::new(100.0, 200.0));

@@ -33,7 +33,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Scale",
             menu: "",
             shortcut: "",
-            params: "{\"ids\"?: [id], \"sx\", \"sy\"?, \"cx\"?, \"cy\"?, \"scale_text\"?: bool, \"reappend\"?: bool}  — (reappend as for transform.move) about the center of the objects by default",
+            params: "{\"ids\"?: [id], \"sx\", \"sy\"?, \"cx\"?, \"cy\"?, \"scale_text\"?: bool, \"reappend\"?: bool, \"copy\"?: bool}  — (reappend as for transform.move) about the center of the objects by default; copy scales copies (the originals stay)",
             mutates: true,
             enabled: has_selection_or_ids,
             run: scale,
@@ -237,11 +237,20 @@ fn scale(e: &mut Engine, p: &Value) -> CmdResult {
     let c = center(e, p)?;
     let text = opt_bool(p, "scale_text")?.unwrap_or(true);
     let ids = e.target_ids(p)?;
-    let r = apply(e, p, Affine::about(Affine::scale(sx, sy), c), text);
+    let r = apply(e, p, Affine::about(Affine::scale(sx, sy), c), text)?;
     reappend(e, p);
-    // A scaled dimension line shows its new length (`rescale_dimension_line`).
-    super::dimline::recompute_objects(e, &ids);
-    r
+    // A scaled dimension line shows its new length (`rescale_dimension_line`);
+    // with "copy", the copies' do.
+    let scaled = match r.get("ids").and_then(Value::as_array) {
+        Some(new) => new
+            .iter()
+            .filter_map(Value::as_u64)
+            .map(rustfig_model::ObjectId)
+            .collect(),
+        None => ids,
+    };
+    super::dimline::recompute_objects(e, &scaled);
+    Ok(r)
 }
 
 /// Whether `o` is or holds a picture.

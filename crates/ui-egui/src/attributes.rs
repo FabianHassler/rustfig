@@ -281,9 +281,7 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::Scale | ToolKind::FlipV | ToolKind::FlipH => &[MIN2, &[SmartLinks]],
         ToolKind::MovePoint => &[MIN2, GEOM, &[SmartLinks]],
         ToolKind::AddPoint => &[MIN2, GEOM],
-        ToolKind::Move => &[MIN2, &[SmartLinks]],
-        // `I_COPY`: array copies (Copy middle button).
-        ToolKind::Copy => &[MIN2, &[NumXCopies, NumYCopies, SmartLinks]],
+        ToolKind::Move | ToolKind::Copy => &[MIN2, &[SmartLinks]],
         ToolKind::Align => &[&[HAlign, VAlign, SmartLinks]],
         // Find mode's Update acts with the same attributes and boxes.
         ToolKind::Update | ToolKind::Find => &[TEXT0, LINE1, ARROWS, &[BoxRadius, ArcType]],

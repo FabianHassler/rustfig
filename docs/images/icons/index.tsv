@@ -15,7 +15,6 @@ draw-splines	Closed interpolated spline	c-intspl.svg
 draw-text-pictures	Text	text.svg
 draw-text-pictures	Picture	picobj.svg
 select-move	Move	move.svg
-select-move	Copy	copy.svg
 select-move	Delete	delete.svg
 transform	Scale	scale.svg
 transform	Align	align.svg

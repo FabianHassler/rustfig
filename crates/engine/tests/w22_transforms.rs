@@ -41,14 +41,16 @@ fn box_scale_takes_the_larger_axis_factor() {
 }
 
 #[test]
-fn center_scale_takes_the_larger_axis_factor_from_the_clicked_vertex() {
+fn anchor_scale_takes_the_larger_axis_factor_from_the_clicked_vertex() {
     let mut e = Engine::new();
     rect(&mut e, 0, 0, 1200, 600);
     e.set_tool(ToolKind::Scale);
-    // Vertex (1200, 600) about the center (600, 300): to (1800, 750) is
-    // x 2.0, y 1.5 -> 2.0.
-    click(&mut e, 1200.0, 600.0, Button::Middle);
-    click(&mut e, 1800.0, 750.0, Button::Middle);
+    // Right sets the anchor at the center (V16; xfig's middle button scaled
+    // about the center). Vertex (1200, 600) about (600, 300): to (1800, 750)
+    // is x 2.0, y 1.5 -> 2.0.
+    click(&mut e, 600.0, 300.0, Button::Right);
+    click(&mut e, 1200.0, 600.0, Button::Left);
+    click(&mut e, 1800.0, 750.0, Button::Left);
     let bb = e.doc().objects[0].geometry_bbox();
     assert_eq!(
         (bb.min, bb.max),

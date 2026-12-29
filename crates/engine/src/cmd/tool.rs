@@ -23,6 +23,17 @@ pub(super) fn commands() -> Vec<Command> {
             run: run_for(*t),
         })
         .collect();
+    // xfig's Copy mode is Move's middle button since V16; its id chooses Move.
+    v.push(Command {
+        id: "tool.copy",
+        label: "Copy (Move mode)",
+        menu: "",
+        shortcut: "",
+        params: "{}  — chooses Move mode, whose middle button copies (xfig's Copy mode, merged into Move in 1.0)",
+        mutates: false,
+        enabled: always,
+        run: run_for(ToolKind::Copy),
+    });
     v.push(Command {
         id: "tool.escape",
         label: "Escape",

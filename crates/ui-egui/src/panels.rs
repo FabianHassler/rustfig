@@ -75,8 +75,8 @@ const GROUPS: [(&str, &[Slot]); 8] = [
     (
         "Transform",
         &[
+            // Copy is Move's middle button (V16).
             Slot::Tool(ToolKind::Move, &xfig_icons::MOVE),
-            Slot::Tool(ToolKind::Copy, &xfig_icons::COPY),
             Slot::Tool(ToolKind::RotateCw, &xfig_icons::ROTCW),
             Slot::Tool(ToolKind::RotateCcw, &xfig_icons::ROTCCW),
             Slot::Tool(ToolKind::FlipV, &xfig_icons::FLIP_Y),
@@ -324,17 +324,21 @@ fn group_grids(
 }
 
 fn slot_grid(app: &mut App, ui: &mut egui::Ui, tk: &Tokens, id: &str, group: &str, slots: &[Slot], size: egui::Vec2) {
-    egui::Grid::new(id).spacing(vec2(2.0, 2.0)).show(ui, |ui| {
-        for (i, slot) in slots.iter().enumerate() {
-            match slot {
-                Slot::Command(icon, id, tip) => command_button(app, ui, tk, icon, id, tip, group),
-                Slot::Tool(t, icon) => tool_button(app, ui, tk, *t, icon, group, size),
+    egui::Grid::new(id)
+        .spacing(vec2(2.0, 2.0))
+        .min_col_width(size.x)
+        .max_col_width(size.x)
+        .show(ui, |ui| {
+            for (i, slot) in slots.iter().enumerate() {
+                match slot {
+                    Slot::Command(icon, id, tip) => command_button(app, ui, tk, icon, id, tip, group),
+                    Slot::Tool(t, icon) => tool_button(app, ui, tk, *t, icon, group, size),
+                }
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
             }
-            if i % 2 == 1 {
-                ui.end_row();
-            }
-        }
-    });
+        });
 }
 
 fn tool_button(

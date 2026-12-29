@@ -184,22 +184,23 @@ fn update_region_by_lasso() {
 }
 
 #[test]
-fn move_region_by_lasso_then_place() {
+fn copy_region_by_lasso_then_place() {
+    // Move mode (V16): a middle press-drag on empty canvas is a lasso whose
+    // objects are copied; the copies follow the pointer.
     let mut e = scene();
     e.set_tool(ToolKind::Move);
-    assert_eq!(e.mouse_hints().right, "move region");
-    lasso(&mut e, Button::Right, &SQUARE);
+    assert_eq!(e.mouse_hints().right, "set base point");
+    lasso(&mut e, Button::Middle, &SQUARE);
     assert!(e.tool_busy(), "the region follows the pointer");
-    // Move mode doesn't tag the region's objects (only the selecting modes
-    // change the selection); its preview shows them.
-    assert!(e.selection().is_empty());
     let ov = e.overlay();
     assert_eq!(ov.preview.len() + ov.shifted.0.len(), 2);
     let before = e.doc().objects[0].geometry_bbox().min;
     // The region follows the pointer from the release point.
-    click(&mut e, -200.0 + 300.0, 900.0, Button::Left);
-    let after = e.doc().objects[0].geometry_bbox().min;
-    assert_eq!(after - before, Point::new(300.0, 0.0));
+    click(&mut e, -200.0 + 300.0, 900.0, Button::Middle);
+    assert_eq!(e.doc().objects.len(), 6);
+    assert_eq!(e.doc().objects[0].geometry_bbox().min, before);
+    let moved = e.doc().objects[4].geometry_bbox().min;
+    assert_eq!(moved - before, Point::new(300.0, 0.0));
     assert_eq!(e.doc().objects[3].geometry_bbox().min, Point::new(5000.0, 5000.0));
 }
 

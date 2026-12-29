@@ -54,7 +54,7 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 xfig puts nine more modes on the Control key:
 
 <!-- os: mac -->
-They always work (macOS's own keys use Cmd).
+They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle button copies.
 
 | Mode | Key |
 |---|---|
@@ -68,7 +68,7 @@ They always work (macOS's own keys use Cmd).
 | Measure length | ⌃ N |
 | Measure area | ⌃ M |
 <!-- os: linux windows -->
-Those whose Ctrl key the system does not use always work; the others work while xfig's keys are on (otherwise the key keeps the system's meaning).
+Those whose Ctrl key the system does not use always work; the others work while xfig's keys are on (otherwise the key keeps the system's meaning). Copy chooses Move, whose middle button copies.
 
 | Mode | Key | Works |
 |---|---|---|

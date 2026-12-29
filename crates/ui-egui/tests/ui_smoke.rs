@@ -2338,14 +2338,10 @@ fn copy_count_buttons_follow_xfigs_modes() {
     h.get_by_label("Num Copies: 1").click_secondary();
     h.run_steps(2);
     assert_eq!(h.state().engine.indicator.num_copies, 2);
-    h.state_mut().engine.set_tool(ToolKind::Copy);
+    // Copy is Move's middle button since V16: no array counts in Move.
+    h.state_mut().engine.set_tool(ToolKind::Move);
     h.run_steps(2);
-    assert!(h.query_by_label_contains("Num Copies").is_none());
-    h.get_by_label("Num X Copies: 0").click_secondary();
-    h.get_by_label("Num Y Copies: 0").click_secondary();
-    h.run_steps(2);
-    assert_eq!(h.state().engine.indicator.num_x_copies, 1);
-    assert_eq!(h.state().engine.indicator.num_y_copies, 1);
+    assert!(h.query_by_label_contains("Num X Copies").is_none());
 }
 
 /// D10: the Dimension line button (Polyline mode) opens xfig's settings
