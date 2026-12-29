@@ -215,10 +215,15 @@ fn the_log_cannot_chop_itself() {
 }
 
 #[test]
-fn a_missing_axe_list_is_an_error() {
+fn a_missing_axe_list_means_every_other_object() {
     let mut e = engine();
     let log = line(&mut e, &[(0.0, 0.0), (1000.0, 0.0)]);
-    assert!(e.execute("object.chop", &json!({"id": log.0})).is_err());
+    // Nothing else in the figure: no pieces.
+    let r = e.execute("object.chop", &json!({"id": log.0})).unwrap();
+    assert_eq!(r["pieces"], 0);
+    line(&mut e, &[(500.0, -500.0), (500.0, 500.0)]);
+    let r = e.execute("object.chop", &json!({"id": log.0})).unwrap();
+    assert_eq!(r["pieces"], 2);
     assert!(e.execute("object.chop", &json!({"id": log.0, "axes": []})).is_err());
     assert!(e.execute("object.chop", &json!({"axes": [log.0]})).is_err());
 }
@@ -240,56 +245,40 @@ fn hints(e: &Engine) -> [&'static str; 3] {
     [h.left, h.middle, h.right]
 }
 
+/// V16: xfig's Chop is Trim's left button with Trim Scope at all
+/// intersections; every other object is an axe.
 #[test]
-fn the_mode_collects_axes_chops_a_log_and_clears() {
+fn chop_is_trim_splitting_at_all_intersections() {
     let mut e = engine();
     line(&mut e, &[(0.0, 0.0), (2000.0, 0.0)]);
     line(&mut e, &[(1000.0, -500.0), (1000.0, 500.0)]);
-    e.set_tool(ToolKind::Chop);
-    assert_eq!(hints(&e), ["Select axe object", "Select log object", "Clear axe list"]);
+    e.execute("tool.chop", &json!({})).unwrap();
+    assert_eq!(e.tool(), ToolKind::Trim);
+    assert!(e.indicator.trim_all);
+    assert_eq!(hints(&e), ["split at intersections", "extend end", "fillet"]);
     // Markers on every line, arc and ellipse.
     assert_eq!(e.overlay().markers.len(), 4);
-    // Left click on the axe (away from the log) selects it.
-    press(&mut e, 1000.0, 500.0, Button::Left);
-    assert!(e.status().contains("Axe object 1"), "{}", e.status());
-    // The axe is highlighted in the axe color; with the pointer on the
-    // other line, that one is highlighted as the log.
-    assert_eq!(e.overlay().chop_axes.len(), 1);
-    assert_eq!(e.overlay().markers.len(), 4, "the markers stay while picking");
-    assert!(e.overlay().chop_log.is_none());
-    e.tool_event(ToolEvent::Move { pos: p(1500.0, 0.0) }).unwrap();
-    let log = e.overlay().chop_log.unwrap();
-    assert_eq!(log.markers, vec![p(0.0, 0.0), p(2000.0, 0.0)]);
-    e.tool_event(ToolEvent::Move { pos: p(1000.0, 400.0) }).unwrap();
-    assert!(e.overlay().chop_log.is_none(), "an axe is not its own log");
-    // Clicking the same axe again removes it.
-    press(&mut e, 1000.0, 500.0, Button::Left);
-    assert!(e.status().contains("removed"), "{}", e.status());
-    assert!(e.overlay().chop_axes.is_empty());
-    // Re-select, then middle-click the log to chop it.
-    press(&mut e, 1000.0, 500.0, Button::Left);
     let before = snapshot(&e);
-    press(&mut e, 500.0, 0.0, Button::Middle);
-    assert_eq!(e.doc().objects.len(), 3);
-    assert!(e.status().contains("chopped into 2"), "{}", e.status());
+    press(&mut e, 500.0, 0.0, Button::Left);
+    assert_eq!(
+        e.doc().objects.len(),
+        3,
+        "the horizontal line split in two, nothing removed"
+    );
+    assert!(e.status().contains("2 pieces"), "{}", e.status());
     assert!(e.undo());
     assert_eq!(snapshot(&e), before);
-    // Right click clears the axe list.
-    press(&mut e, 1000.0, 500.0, Button::Left);
-    press(&mut e, 1000.0, 500.0, Button::Right);
-    assert!(e.status().contains("cleared"), "{}", e.status());
-    assert!(e.overlay().guides.is_empty());
 }
 
 #[test]
-fn the_mode_requires_an_axe_before_chopping() {
+fn chop_of_an_object_that_meets_nothing_changes_nothing() {
     let mut e = engine();
     line(&mut e, &[(0.0, 0.0), (2000.0, 0.0)]);
-    e.set_tool(ToolKind::Chop);
+    e.execute("tool.chop", &json!({})).unwrap();
     let before = snapshot(&e);
-    press(&mut e, 500.0, 0.0, Button::Middle);
+    press(&mut e, 500.0, 0.0, Button::Left);
     assert_eq!(snapshot(&e), before);
-    assert!(e.status().contains("axe"), "{}", e.status());
+    assert!(e.status().contains("meets no other"), "{}", e.status());
 }
 
 /// RV8: a cut through a vertex is one intersection, not one on each of the two segments

@@ -42,7 +42,6 @@ pub const TOPICS: &[Topic] = &[
     topic!("points.md"),
     topic!("compounds.md"),
     topic!("join-split.md"),
-    topic!("chop.md"),
     topic!("trim.md"),
     topic!("tangent-normal.md"),
     topic!("measure.md"),
@@ -965,10 +964,10 @@ mod tests {
 
     #[test]
     fn search_finds_titles_and_text() {
-        assert!(!search("chop").is_empty());
-        assert!(search("CHOP")
+        assert!(!search("fillet").is_empty());
+        assert!(search("TRIM")
             .iter()
-            .any(|h| title_of(&TOPICS[h.topic]).to_lowercase().contains("chop")));
+            .any(|h| title_of(&TOPICS[h.topic]).to_lowercase().contains("trim")));
         assert!(search("zzzzqqqq").is_empty());
         assert!(search("   ").is_empty());
     }

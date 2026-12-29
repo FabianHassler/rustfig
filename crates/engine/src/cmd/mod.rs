@@ -14,6 +14,7 @@ mod doc;
 mod edit;
 mod export_panel;
 pub(crate) mod file;
+mod fillet;
 pub(crate) mod find;
 mod indicator;
 mod joinsplit;
@@ -95,6 +96,7 @@ pub fn all() -> &'static [Command] {
         v.extend(object::commands());
         v.extend(compound::commands());
         v.extend(chop::commands());
+        v.extend(fillet::commands());
         v.extend(tangent::commands());
         v.extend(sfactor::commands());
         v.extend(measure::commands());

@@ -94,17 +94,16 @@ fn depth_button_opens_a_popup_that_sets() {
     assert!(h.query_by_label("Depth value").is_none());
 }
 
-/// Trim sits beside Chop (user, 2026-11-12) and the two Rotate buttons share
-/// a row; since V15 they do so in the Construct and Transform groups.
+/// Trim (with Chop in it since V16) is in the Construct group and Flip
+/// follows Rotate in the Transform group.
 #[test]
-fn trim_button_sits_beside_chop() {
+fn trim_and_rotate_buttons_have_their_groups() {
     use rustfig_ui_egui::panels::{editing_tools, group_of};
     let order = editing_tools();
     assert_eq!(order.first(), Some(&ToolKind::Move));
-    assert_eq!(group_of(ToolKind::Chop), Some("Construct"));
+    assert_eq!(group_of(ToolKind::Chop), None, "Chop is Trim's scope");
     assert_eq!(group_of(ToolKind::Trim), Some("Construct"));
     let at = |t| order.iter().position(|x| *x == t);
-    assert_eq!(at(ToolKind::Trim), at(ToolKind::Chop).map(|i| i + 1));
     assert_eq!(group_of(ToolKind::RotateCcw), Some("Transform"));
     assert_eq!(at(ToolKind::FlipV), at(ToolKind::RotateCcw).map(|i| i + 1));
 }

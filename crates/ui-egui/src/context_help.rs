@@ -121,7 +121,7 @@ mod tests {
             INDICATOR_TOPIC,
         ));
         assert_eq!(topic_for(&app, Some(egui::pos2(5.0, 5.0))), Some(INDICATOR_TOPIC));
-        app.context_help.hovered = Some("chop.md");
-        assert_eq!(topic_for(&app, Some(egui::pos2(5.0, 5.0))), Some("chop.md"));
+        app.context_help.hovered = Some("trim.md");
+        assert_eq!(topic_for(&app, Some(egui::pos2(5.0, 5.0))), Some("trim.md"));
     }
 }

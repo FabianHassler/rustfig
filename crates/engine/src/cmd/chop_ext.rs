@@ -119,7 +119,7 @@ fn point(p: &Value) -> Result<Point, EngineError> {
 
 /// The leaves of every top-level object but `except` (the default cutting
 /// objects of Trim and Extend).
-fn other_leaves(e: &Engine, except: ObjectId) -> Vec<Object> {
+pub(super) fn other_leaves(e: &Engine, except: ObjectId) -> Vec<Object> {
     let mut out = Vec::new();
     for o in &e.doc().objects {
         if o.id != except {

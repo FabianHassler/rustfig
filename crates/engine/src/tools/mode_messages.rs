@@ -30,7 +30,7 @@ impl ToolKind {
             ToolKind::OpenCompound => "OPEN COMPOUND object   (o)",
             ToolKind::JoinSplit => "Join or Split lines/splines   (j)",
             ToolKind::Chop => "Chop objects   (x)",
-            ToolKind::Trim => "TRIM, split and extend lines   (w)",
+            ToolKind::Trim => "TRIM pieces or split at crossings, extend ends, fillet corners   (w)",
             ToolKind::Tangent => "Add TANGENT/NORMAL to curve   (n)",
             ToolKind::Plot => "PLOT a function or data   (y)",
             ToolKind::Dimension => "DIMENSION lines, angle marks, radii and areas, or measure them   (Shift-d)",

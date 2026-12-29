@@ -60,7 +60,8 @@ pub enum ToolKind {
     OpenCompound,
     JoinSplit,
     Chop,
-    /// Trim, split and extend (plan D16).
+    /// Trim (V16): cut away a piece, or split at all intersections (xfig's
+    /// Chop), extend an end, fillet a corner.
     Trim,
     Scale,
     Align,
@@ -149,7 +150,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 32] = [
+    pub const ALL: [ToolKind; 31] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -164,7 +165,6 @@ impl ToolKind {
         ToolKind::Text,
         ToolKind::Glue,
         ToolKind::JoinSplit,
-        ToolKind::Chop,
         ToolKind::Trim,
         ToolKind::Scale,
         ToolKind::Align,
@@ -277,6 +277,8 @@ impl ToolKind {
             ToolKind::Break => ToolKind::Glue,
             // Edit's right button edits inside a group.
             ToolKind::OpenCompound => ToolKind::Edit,
+            // Trim at all intersections.
+            ToolKind::Chop => ToolKind::Trim,
             // Dimension's Measure only.
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => ToolKind::Dimension,
             t => t,
@@ -297,6 +299,7 @@ impl ToolKind {
             "tool.glue" => return Some(ToolKind::Glue),
             "tool.break" => return Some(ToolKind::Break),
             "tool.open_compound" => return Some(ToolKind::OpenCompound),
+            "tool.chop" => return Some(ToolKind::Chop),
             "tool.angle_measure" => return Some(ToolKind::AngleMeasure),
             "tool.length_measure" => return Some(ToolKind::LengthMeasure),
             "tool.area_measure" => return Some(ToolKind::AreaMeasure),
@@ -340,7 +343,7 @@ impl ToolKind {
             ToolKind::OpenCompound => "Open compound",
             ToolKind::JoinSplit => "Join/split lines and splines",
             ToolKind::Chop => "Chop",
-            ToolKind::Trim => "Trim, split and extend",
+            ToolKind::Trim => "Trim",
             ToolKind::Scale => "Scale",
             ToolKind::Align => "Align",
             ToolKind::Move => "Move",
@@ -408,7 +411,6 @@ impl ToolKind {
             ToolKind::Break => "Shift+G",
             ToolKind::OpenCompound => "O",
             ToolKind::JoinSplit => "J",
-            ToolKind::Chop => "x",
             ToolKind::Trim => "w",
             ToolKind::Align => "A",
             ToolKind::Move => "M",
@@ -637,11 +639,9 @@ pub struct Overlay {
     /// The markers of the tagged (selected) objects among them, drawn
     /// filled (xfig's `toggle_*highlight`).
     pub tagged: Vec<Point>,
-    /// Chop: the axe objects collected so far.
-    pub chop_axes: Vec<Highlight>,
-    /// Chop: the log object under the pointer, which the middle button
-    /// would cut with the axes.
-    pub chop_log: Option<Highlight>,
+    /// Objects picked for an operation still to finish (Trim's fillet:
+    /// the first line).
+    pub picked: Vec<Highlight>,
     /// Join/Split: the end point picked first, drawn as a magenta square of
     /// 20 screen pixels (`draw_join_marker`).
     pub join_marker: Option<Point>,
@@ -743,10 +743,9 @@ pub(crate) enum ToolState {
         spline: bool,
         bridge: bool,
     },
-    /// Chop: the axe (cutting) objects selected so far.
-    /// The axe objects collected so far and the pointer (for the log
-    /// object highlighted under it).
-    Chop { axes: Vec<ObjectId>, hover: Option<Point> },
+    /// Trim's fillet: the first line and where it was clicked, waiting
+    /// for the second.
+    Fillet { first: ObjectId, at: Point },
     Text {
         origin: Point,
         text: String,
@@ -976,6 +975,9 @@ impl Engine {
         ) {
             self.indicator.measure_only = true;
         }
+        if kind == ToolKind::Chop {
+            self.indicator.trim_all = true;
+        }
         // 1.0 (V16): Copy is Move's middle button; clockwise is Rotate with
         // a negative angle; left/right is Flip about a vertical axis.
         let kind = match kind {
@@ -1036,11 +1038,10 @@ impl Engine {
                 self.finish_text()?;
                 return Ok("text finished");
             }
-            ToolState::Chop { axes, .. } if axes.is_empty() => {}
-            ToolState::Chop { .. } => {
+            ToolState::Fillet { .. } => {
                 self.tool_state = ToolState::Idle;
-                self.set_status("Axe object list cleared.");
-                return Ok("axes cleared");
+                self.set_status("Fillet canceled.");
+                return Ok("fillet canceled");
             }
             _ => {
                 self.tool_state = ToolState::Idle;
@@ -1310,7 +1311,7 @@ impl Engine {
     /// Whether the mode picks objects with xfig's object search and no
     /// operation is under way.
     fn locate_mode(&self) -> bool {
-        let idle = matches!(self.tool_state, ToolState::Idle | ToolState::Chop { .. });
+        let idle = matches!(self.tool_state, ToolState::Idle | ToolState::Fillet { .. });
         idle && self.tool.locates()
     }
 
@@ -1407,7 +1408,6 @@ impl Engine {
             ToolKind::BoundingBox => self.bounding_box_event(ev),
             ToolKind::OpenCompound => self.open_compound_event(ev),
             ToolKind::JoinSplit => self.join_split_event(ev),
-            ToolKind::Chop => self.chop_event(ev),
             ToolKind::Trim => self.trim_event(ev),
             ToolKind::Tangent => self.tangent_event(ev),
             ToolKind::Dimension => self.dimension_event(ev),
@@ -3952,7 +3952,7 @@ impl Engine {
             (ToolState::Idle, ToolKind::AngleMeasure) => ("", "select & draw arc", "select & right angle"),
             (ToolState::Angle { pts, .. }, _) if pts.len() >= 2 => ("", "draw arc & label", "draw right angle"),
             (ToolState::Idle, ToolKind::Edit) => ("locate object", "show comments", ""),
-            (ToolState::Idle | ToolState::Chop { .. }, t) if t.locates() => ("locate object", "", ""),
+            (ToolState::Idle | ToolState::Fillet { .. }, t) if t.locates() => ("locate object", "", ""),
             _ => ("", "", ""),
         }
     }
@@ -4059,7 +4059,10 @@ impl Engine {
                     h(next, "", "cancel")
                 }
             }
-            ToolState::Chop { .. } => h("Select axe object", "Select log object", "Clear axe list"),
+            ToolState::Fillet { .. } => {
+                let (left, middle, _) = self.trim_hints();
+                h(left, middle, "second line")
+            }
             ToolState::Angle { pts, .. } if tool == ToolKind::Dimension => {
                 h("", if pts.len() < 2 { "vertex" } else { "second side" }, "cancel")
             }
@@ -4125,8 +4128,7 @@ impl Engine {
                     ToolKind::Glue => ("tag/untag", "group tagged", "break group"),
                     ToolKind::OpenCompound => ("open compound", "open, keep visible", ""),
                     ToolKind::JoinSplit => ("join or split", "join with a segment", ""),
-                    ToolKind::Chop => ("Select axe object", "Select log object", "Clear axe list"),
-                    ToolKind::Trim => ("trim piece", "split at point", "extend nearest end"),
+                    ToolKind::Trim => self.trim_hints(),
                     ToolKind::Scale if self.set_point.is_some() => ("scale", "copy & scale", "clear anchor"),
                     ToolKind::Scale => ("scale", "copy & scale", "set anchor"),
                     ToolKind::Align => ("align", "distribute evenly", "align to this"),
@@ -4223,8 +4225,8 @@ impl Engine {
                     ov.preview.push(c);
                 }
             }
-            ToolState::Chop { axes, hover } => {
-                let highlight = |o: &Object| {
+            ToolState::Fillet { first, .. } => {
+                if let Some(o) = self.doc().get(*first) {
                     let bb = o.geometry_bbox();
                     let mut markers = Vec::new();
                     object_markers(o, &bb, &mut markers);
@@ -4232,18 +4234,7 @@ impl Engine {
                     if let Some(f) = outline.first().copied() {
                         outline.push(f);
                     }
-                    Highlight { markers, outline }
-                };
-                ov.chop_axes = axes
-                    .iter()
-                    .filter_map(|id| self.doc().get(*id))
-                    .map(highlight)
-                    .collect();
-                if let Some(p) = hover.filter(|_| !axes.is_empty()) {
-                    let mask = self.marker_mask();
-                    let tol = self.pick_tol();
-                    let log = self.hit_test_where(p, tol, &|o| mask.admits(o) && !axes.contains(&o.id));
-                    ov.chop_log = log.and_then(|id| self.doc().get(id)).map(highlight);
+                    ov.picked.push(Highlight { markers, outline });
                 }
             }
             ToolState::Points {
@@ -4863,10 +4854,10 @@ mod tests {
     #[test]
     fn shift_hints_show_what_shift_does() {
         let mut e = Engine::new();
-        e.set_tool(ToolKind::Chop);
+        e.set_tool(ToolKind::Trim);
         let h = e.mouse_hints_with(true);
         assert_eq!((h.left, h.middle, h.right), ("locate object", "", ""));
-        assert_eq!(e.mouse_hints_with(false).left, "Select axe object");
+        assert_eq!(e.mouse_hints_with(false).left, "trim piece");
         // Shift keeps a line's new point at 45 degree steps.
         e.set_tool(ToolKind::Polyline);
         click(&mut e, 0.0, 0.0, Button::Left);

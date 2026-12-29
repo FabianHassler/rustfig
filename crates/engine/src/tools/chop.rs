@@ -1,12 +1,10 @@
-//! The Chop mode's mouse side (plan D3): collect axe objects with the left
-//! button, chop a log object with the middle one, clear the list with the
-//! right one.
-//!
-//! The Trim mode (plan D16, RustFig's own) has its own three buttons: left
-//! trims the clicked piece (between its intersections with every other
-//! object), middle splits the clicked object at the point, right extends
-//! the clicked line's nearest end to the nearest boundary (every other
-//! object).
+//! Trim mode (V16; RustFig's own, with xfig's Chop in it): left cuts away
+//! the clicked piece between its nearest intersections, or with the bar's
+//! Trim Scope "at all intersections" splits the object there and removes
+//! nothing (xfig's Chop, every other object an axe); middle extends the
+//! clicked end to the next boundary; right rounds a line's corner (one
+//! click near it) or joins two lines with an arc (one click on each), the
+//! bar's Fillet Radius.
 //
 // Ported from xfig src/e_chop.c (xfig license, see LICENSE-xfig).
 
@@ -15,98 +13,19 @@ use crate::{Engine, EngineError};
 use serde_json::json;
 
 impl Engine {
-    /// Chop (`chop_selected`, `select_axe_object`, `select_log_object`,
-    /// `clear_axe_objects`). The search mask is xfig's
-    /// `M_POLYLINE | M_ARC | M_ELLIPSE`.
-    pub(super) fn chop_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
-        // The pointer, for the log object highlighted under it.
-        if let ToolEvent::Move { pos } = ev {
-            if let ToolState::Chop { hover, .. } = &mut self.tool_state {
-                *hover = Some(pos);
-            }
-            return Ok(());
-        }
-        let ToolEvent::Press { pos, button, .. } = ev else {
-            return Ok(());
+    /// The three buttons' labels in Trim mode.
+    pub(super) fn trim_hints(&self) -> (&'static str, &'static str, &'static str) {
+        let left = if self.indicator.trim_all {
+            "split at intersections"
+        } else {
+            "trim piece"
         };
-        if self.tool != ToolKind::Chop {
-            return Ok(());
-        }
-        let tol = self.pick_tol();
-        let mask = ObjMask::POLYLINE
-            .union(ObjMask::ARC)
-            .union(ObjMask::ELLIPSE)
-            .union(ObjMask::SPLINE)
-            .union(ObjMask::COMPOUND);
-        match button {
-            Button::Left => {
-                let Some(id) = self.hit_test_where(pos, tol, &|o| mask.admits(o)) else {
-                    return Ok(());
-                };
-                let mut axes = match &self.tool_state {
-                    ToolState::Chop { axes, .. } => axes.clone(),
-                    _ => Vec::new(),
-                };
-                match axes.iter().position(|a| *a == id) {
-                    Some(i) => {
-                        axes.remove(i);
-                        self.set_status("Axe object removed.");
-                    }
-                    None => {
-                        axes.push(id);
-                        self.set_status(format!("Axe object {} selected", axes.len()));
-                    }
-                }
-                self.tool_state = ToolState::Chop { axes, hover: Some(pos) };
-            }
-            Button::Right => {
-                self.tool_state = ToolState::Chop {
-                    axes: Vec::new(),
-                    hover: Some(pos),
-                };
-                self.set_status("Axe object list cleared.");
-            }
-            Button::Middle => {
-                let axes = match &self.tool_state {
-                    ToolState::Chop { axes, .. } => axes.clone(),
-                    _ => Vec::new(),
-                };
-                let Some(id) = self.hit_test_where(pos, tol, &|o| mask.admits(o)) else {
-                    return Ok(());
-                };
-                // The log object is the selection while the command runs;
-                // `tool_event` restores the selection afterwards (only the
-                // selecting modes tag objects).
-                self.set_selection(vec![id]);
-                if axes.is_empty() {
-                    self.set_status("Select an axe object first.");
-                    return Ok(());
-                }
-                let axes: Vec<u64> = axes.iter().map(|a| a.0).collect();
-                let r = self.execute("object.chop", &json!({"id": id.0, "axes": axes}));
-                match r {
-                    Ok(v) => {
-                        let n = v.get("pieces").and_then(serde_json::Value::as_u64).unwrap_or(0);
-                        let what = match &self.doc().get(id) {
-                            Some(o) => o.type_name(),
-                            None => "object",
-                        };
-                        if n == 0 {
-                            self.set_status(format!("{what} does not intersect with any selected axe elements."));
-                        } else {
-                            self.set_status(format!("{what} chopped into {n} pieces."));
-                        }
-                    }
-                    Err(err) => self.set_status(err.message),
-                }
-            }
-        }
-        Ok(())
+        (left, "extend end", "fillet")
     }
 
-    /// Trim mode: left trims, middle splits, right extends (`object.trim`,
-    /// `object.split_at`, `object.extend`; the other objects are the
-    /// boundaries).
+    /// Trim mode: left trims (`object.trim`) or chops (`object.chop`),
+    /// middle extends (`object.extend`), right fillets (`object.fillet`).
+    /// The other objects are the boundaries.
     pub(super) fn trim_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         let ToolEvent::Press { pos, button, .. } = ev else {
             return Ok(());
@@ -120,15 +39,41 @@ impl Engine {
             .union(ObjMask::ELLIPSE)
             .union(ObjMask::SPLINE)
             .union(ObjMask::COMPOUND);
+        let pending = match std::mem::take(&mut self.tool_state) {
+            ToolState::Fillet { first, at } => Some((first, at)),
+            other => {
+                self.tool_state = other;
+                None
+            }
+        };
         let Some(id) = self.hit_test_where(pos, tol, &|o| mask.admits(o)) else {
+            if pending.is_some() {
+                self.set_status("Fillet canceled.");
+            }
             return Ok(());
         };
-        let (command, done) = match button {
-            Button::Left => ("object.trim", "piece trimmed"),
-            Button::Middle => ("object.split_at", "split"),
-            Button::Right => ("object.extend", "line extended"),
-        };
         let params = json!({"id": id.0, "x": pos.x, "y": pos.y});
+        let (command, params) = match button {
+            Button::Left if self.indicator.trim_all => ("object.chop", json!({"id": id.0})),
+            Button::Left => ("object.trim", params),
+            Button::Middle => ("object.extend", params),
+            Button::Right => match pending {
+                Some((first, at)) => (
+                    "object.fillet",
+                    json!({"id": first.0, "x": at.x, "y": at.y, "id2": id.0, "x2": pos.x, "y2": pos.y}),
+                ),
+                None if self.near_corner(id, pos, tol) => ("object.fillet", params),
+                None => {
+                    if !self.is_open_line(id) {
+                        self.set_status("Fillet: click near a corner, or on an open line and then on another.");
+                        return Ok(());
+                    }
+                    self.tool_state = ToolState::Fillet { first: id, at: pos };
+                    self.set_status("Fillet: now click the second line.");
+                    return Ok(());
+                }
+            },
+        };
         self.set_selection(vec![id]);
         match self.execute(command, &params) {
             Ok(v) => {
@@ -136,14 +81,44 @@ impl Engine {
                     .get("ids")
                     .and_then(serde_json::Value::as_array)
                     .map_or(0, |a| a.len());
-                if command == "object.trim" && n == 0 && v.get("removed") == Some(&json!(false)) {
-                    self.set_status("Nothing to trim: the object has no piece between two intersections.");
-                } else {
-                    self.set_status(format!("Object {done}."));
-                }
+                let pieces = v.get("pieces").and_then(serde_json::Value::as_u64).unwrap_or(0);
+                let msg = match command {
+                    "object.trim" if n == 0 && v.get("removed") == Some(&json!(false)) => {
+                        "Nothing to trim: the object has no piece between two intersections.".to_string()
+                    }
+                    "object.trim" => "Piece trimmed.".into(),
+                    "object.chop" if pieces == 0 => "The object meets no other object.".into(),
+                    "object.chop" => format!("Object split into {pieces} pieces."),
+                    "object.extend" => "Line extended.".into(),
+                    _ => "Fillet done.".into(),
+                };
+                self.set_status(msg);
             }
             Err(err) => self.set_status(err.message),
         }
         Ok(())
+    }
+
+    /// Whether `pos` is within `tol` of a corner of the line, polygon or
+    /// box `id` (a fillet of one object rather than of two lines).
+    fn near_corner(&self, id: rustfig_model::ObjectId, pos: rustfig_geom::Point, tol: f64) -> bool {
+        use rustfig_model::{ObjectKind, PolyKind};
+        let Some(ObjectKind::Polyline(l)) = self.doc().get(id).map(|o| &o.kind) else {
+            return false;
+        };
+        let n = l.points.len();
+        match l.kind {
+            PolyKind::Polyline if n >= 3 => l
+                .points
+                .get(1..n - 1)
+                .is_some_and(|s| s.iter().any(|q| q.dist(pos) <= tol)),
+            PolyKind::Polygon | PolyKind::Box => l.points.iter().any(|q| q.dist(pos) <= tol),
+            _ => false,
+        }
+    }
+
+    fn is_open_line(&self, id: rustfig_model::ObjectId) -> bool {
+        use rustfig_model::{ObjectKind, PolyKind};
+        matches!(self.doc().get(id).map(|o| &o.kind), Some(ObjectKind::Polyline(l)) if l.kind == PolyKind::Polyline)
     }
 }

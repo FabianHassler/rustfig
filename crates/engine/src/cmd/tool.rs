@@ -34,6 +34,17 @@ pub(super) fn commands() -> Vec<Command> {
         enabled: always,
         run: run_for(ToolKind::Copy),
     });
+    // xfig's Chop is Trim's left button at all intersections since V16.
+    v.push(Command {
+        id: "tool.chop",
+        label: "Chop (Trim mode)",
+        menu: "",
+        shortcut: "x",
+        params: "{}  — chooses Trim mode with Trim Scope at all intersections: its left button splits the object clicked where every other object crosses it (xfig's Chop, merged into Trim in 1.0)",
+        mutates: false,
+        enabled: always,
+        run: run_for(ToolKind::Chop),
+    });
     // xfig's Rotate and Flip modes, two each, are one each since V16; their
     // ids choose the merged mode with the direction or axis set.
     for (id, label, params, run) in [

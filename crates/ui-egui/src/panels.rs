@@ -107,7 +107,6 @@ const GROUPS: [(&str, &[Slot]); 8] = [
     (
         "Construct",
         &[
-            Slot::Tool(ToolKind::Chop, &xfig_icons::CHOP),
             Slot::Tool(ToolKind::Trim, &xfig_icons::TRIM),
             Slot::Tool(ToolKind::Tangent, &xfig_icons::TANGENT),
         ],

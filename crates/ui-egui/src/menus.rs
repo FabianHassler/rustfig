@@ -317,7 +317,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         id: "help.open",
         label: "Manual",
         shortcut: "",
-        params: "{\"topic\"?: string}  — open the bundled manual, at a topic (file name such as \"chop.md\", or its title) or at the first page",
+        params: "{\"topic\"?: string}  — open the bundled manual, at a topic (file name such as \"trim.md\", or its title) or at the first page",
     },
     UiCommand {
         id: "help.report_bug",
@@ -1992,10 +1992,11 @@ mod tests {
         ("object.list", "scripting API"),
         ("object.join", "the Join/Split tool"),
         ("object.split", "the Join/Split tool"),
-        ("object.chop", "the Chop tool"),
+        ("object.chop", "the Trim tool's left button at all intersections"),
         ("object.trim", "the Trim tool's left button"),
-        ("object.split_at", "the Trim tool's middle button"),
-        ("object.extend", "the Trim tool's right button"),
+        ("object.split_at", "scripting API (Join/Split splits a line)"),
+        ("object.extend", "the Trim tool's middle button"),
+        ("object.fillet", "the Trim tool's right button"),
         (
             "object.tangent_line",
             "the Tangent tool (left button; middle button for the normal)",

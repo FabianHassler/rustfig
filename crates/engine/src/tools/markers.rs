@@ -222,9 +222,9 @@ impl Engine {
         let mask = self.marker_mask();
         let mut out = Vec::new();
         let mut tagged = Vec::new();
-        // Picking states (Join's second end, Chop's axes and log, Align's
+        // Picking states (Join's second end, Trim's first fillet line, Align's
         // reference) keep the markers: the next click needs them.
-        let picking = self.joining() || matches!(self.tool_state, ToolState::Chop { .. } | ToolState::AlignTo { .. });
+        let picking = self.joining() || matches!(self.tool_state, ToolState::Fillet { .. } | ToolState::AlignTo { .. });
         if mask == ObjMask::NONE || (self.tool_busy() && !picking) {
             return (out, tagged);
         }

@@ -357,6 +357,13 @@ pub struct Indicator {
     /// Length of the line the Tangent mode adds, in inches or cm (xfig's
     /// `cur_tangnormlen`, "Tangent/Norm Length": 0 to 20, start 1.0).
     pub tangent_length: f64,
+    /// Radius of Trim mode's fillet, in inches or cm (V16: 0 to 100, start
+    /// 0.25; 0 makes two lines meet in a corner).
+    pub fillet_radius: f64,
+    /// Trim mode's left button splits the object at all its intersections
+    /// and removes nothing (V16: xfig's Chop) rather than cutting away the
+    /// piece clicked.
+    pub trim_all: bool,
     /// Update flags that are switched off (xfig's `cur_updatemask`; all on
     /// at the start, so the set is empty).
     pub update_off: BTreeSet<UpdateFlag>,
@@ -423,6 +430,8 @@ impl Default for Indicator {
             pie_arc: false,
             text_step: 1.0,
             tangent_length: 1.0,
+            fillet_radius: 0.25,
+            trim_all: false,
             update_off: BTreeSet::new(),
             // xfig's `cur_linkmode` starts SMART_OFF (mode.c).
             linkmode: LinkMode::Off,

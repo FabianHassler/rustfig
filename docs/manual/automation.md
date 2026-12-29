@@ -11,7 +11,7 @@ Coordinates in commands are Fig units: 1200 per inch, 450 per centimeter in metr
 
 **Names**: object ids are session numbers and change when a file is opened. Give an object a name with `object.set_attributes {"ids":[7],"name":"legend"}` (1 to 100 characters; `""` removes it): the name is stored in the .fig as a comment line `rustfig-name: legend`, which xfig and fig2dev ignore, and `object.list` shows it. Every command that takes `ids` also takes `"names": ["legend"]` (alone or together with `ids`). Names need not be unique: a name selects every top-level object carrying it, so copies of a named object answer to it too; an unknown name is an error.
 
-To open a manual page from a script: `{"method":"ui.run","params":{"command":"help.open","params":{"topic":"chop.md"}}}`.
+To open a manual page from a script: `{"method":"ui.run","params":{"command":"help.open","params":{"topic":"trim.md"}}}`.
 
 The sections below list the commands the other topics leave out, by area. Parameters are named as in the Command list.
 
@@ -53,7 +53,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 - `edit.copy_array`: the array placement of Copy (Num X Copies and Num Y Copies).
 - `arrange.align`: `h` and `v`, each one of none, left, center, right, distribute_centers, distribute_edges, abut. `arrange.align_canvas` aligns every object to the page by the indicator's Vert Align and Horiz Align.
 - `transform.nudge`: moves the selection by a small step (the nudge keys).
-- `tool.trim`, `object.trim`, `object.split_at` and `object.extend`: the Trim, Split and Extend operations. `object.cut_all` cuts all selected objects against each other. To cut at chosen axe objects see [Chop](chop.md).
+- `tool.trim` and `tool.chop` (Trim at all intersections), `object.trim`, `object.chop` (default axes: every other object), `object.extend` and `object.fillet`: the [Trim](trim.md) operations. `object.split_at` splits a line at a point; `object.cut_all` cuts all selected objects against each other.
 - `indicator.update_summary`: the line "Update will change: …" of Update mode.
 
 ## Colors and styles

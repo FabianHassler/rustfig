@@ -30,8 +30,7 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Plot | Y |
 | Group | G |
 | Join/split lines and splines | J |
-| Chop | X |
-| Trim, split and extend | W |
+| Trim | W |
 | Align | A |
 | Move | M |
 | Points | Shift+M |

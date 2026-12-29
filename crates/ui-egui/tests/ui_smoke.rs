@@ -2145,17 +2145,17 @@ fn manual_opens_from_the_help_menu_and_searches() {
     assert!(h.state().dialogs.help.open);
     // The first page and the topic list.
     assert!(h.query_all_by_label("RustFig manual").count() >= 1);
-    assert!(h.query_all_by_label("Chop").count() >= 1);
+    assert!(h.query_all_by_label("Trim mode").count() >= 1);
     // Search: results replace the page; a result opens its topic.
     h.get_by_label("Search the manual").click();
-    h.get_by_label("Search the manual").type_text("axe object");
+    h.get_by_label("Search the manual").type_text("fillet radius");
     h.run_steps(3);
     h.get_by_label_contains("result(s)");
     // The topic list comes first, the result (or link) after it.
-    h.query_all_by_label("Chop").last().unwrap().click();
+    h.query_all_by_label("Trim mode").last().unwrap().click();
     h.run_steps(3);
     assert!(h.state().dialogs.help.query.is_empty());
-    assert!(h.query_all_by_label("Trim, split and extend").count() >= 1);
+    assert!(h.query_all_by_label("Trim").count() >= 1);
     // A link inside a topic goes to another topic.
     h.state_mut().run("help.open", json!({"topic": "index.md"}));
     h.run_steps(3);
@@ -4402,7 +4402,7 @@ fn mode_finder_click_picks_and_the_key_focuses_the_field() {
     h.run_steps(2);
     h.get_by_label("Go to mode").type_text("trim");
     h.run_steps(2);
-    h.get_by_label("Go to mode result Trim, split and extend").click();
+    h.get_by_label("Go to mode result Trim").click();
     h.run_steps(2);
     assert_eq!(h.state().engine.tool(), ToolKind::Trim);
 }

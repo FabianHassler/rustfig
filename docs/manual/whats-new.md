@@ -13,7 +13,7 @@ RustFig is xfig: the same modes, mouse buttons, panels, keys and `.fig` files. T
 
 - **Multi-level undo and redo** (xfig: one level) ([Menus](menus.md)).
 - **Plots** of functions, parametric curves, data files and data you type in, as vector objects with axes, grid, ticks, log axes, error bars, bars, filled areas, polar and implicit curves and LaTeX labels; a plot stays editable ([Plotting a curve](plot.md)).
-- **Trim, Split and Extend**: cut lines at their crossings, split them, extend them to the next object ([Trim, split and extend](trim.md)).
+- **Trim, Split and Extend**: cut lines at their crossings, split them, extend them to the next object ([Trim](trim.md)).
 - **Arrowheads partway along a line** (Arrow Mode "middle"), **boxed text** with a vertical anchor, and **angle annotation**: the measured angle drawn as an arc with its label or a right-angle mark ([The indicator panel](attributes.md), [Text and pictures](draw-text-pictures.md), [Measuring](measure.md)).
 - **Find Properties** and **Search/Replace**: find objects by color, depth, line style, font and more, and change texts across the figure ([Menus](menus.md)).
 - **Go to mode** and **command search** (Ctrl+Shift+K, ⌘⇧K on macOS): every mode and command by name, also those without a button ([Finding help](help-tools.md)).

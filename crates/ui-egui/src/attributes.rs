@@ -34,10 +34,12 @@ pub enum Attr {
     ArcType,
     FlipAxis,
     MeasureOnly,
+    TrimScope,
     SmartLinks,
     LineWidth,
     LineStyle,
     TangentLength,
+    FilletRadius,
     JoinStyle,
     CapStyle,
     ArrowMode,
@@ -54,7 +56,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 35] = [
+    pub const ORDER: [Attr; 37] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -73,10 +75,12 @@ impl Attr {
         Attr::ArcType,
         Attr::FlipAxis,
         Attr::MeasureOnly,
+        Attr::TrimScope,
         Attr::SmartLinks,
         Attr::LineWidth,
         Attr::LineStyle,
         Attr::TangentLength,
+        Attr::FilletRadius,
         Attr::JoinStyle,
         Attr::CapStyle,
         Attr::ArrowMode,
@@ -114,10 +118,12 @@ impl Attr {
             Attr::ArcType => ("Arc", "Type"),
             Attr::FlipAxis => ("Flip", "Axis"),
             Attr::MeasureOnly => ("Measure", "Only"),
+            Attr::TrimScope => ("Trim", "Scope"),
             Attr::SmartLinks => ("Smart", "Links"),
             Attr::LineWidth => ("Line", "Width"),
             Attr::LineStyle => ("Line", "Style"),
             Attr::TangentLength => ("Tangent/Norm", "Length"),
+            Attr::FilletRadius => ("Fillet", "Radius"),
             Attr::JoinStyle => ("Join", "Style"),
             Attr::CapStyle => ("Cap", "Style"),
             Attr::ArrowMode => ("Arrow", "Mode"),
@@ -171,6 +177,7 @@ impl Attr {
             Attr::SmartLinks => "smart-links.md",
             Attr::LineStyle => "line-styles.md",
             Attr::TangentLength => "tangent-normal.md",
+            Attr::TrimScope | Attr::FilletRadius => "trim.md",
             Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
         }
@@ -206,6 +213,7 @@ impl Attr {
             | Attr::ArcType
             | Attr::FlipAxis
             | Attr::MeasureOnly
+            | Attr::TrimScope
             | Attr::SmartLinks
             | Attr::LineStyle
             | Attr::JoinStyle
@@ -221,6 +229,7 @@ impl Attr {
             Attr::FontSize => 64.0,
             Attr::ArrowSize => 68.0,
             Attr::TextFlags | Attr::TangentLength => 90.0,
+            Attr::FilletRadius => 72.0,
             Attr::TextAngle => 104.0,
             Attr::Font => 170.0,
         }
@@ -248,6 +257,7 @@ impl Attr {
                 | Attr::Font
                 | Attr::TextStep
                 | Attr::TangentLength
+                | Attr::FilletRadius
         )
     }
 }
@@ -312,10 +322,9 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::BoundingBox => &[MIN2],
         // xfig's `I_CHOP` is `I_ARCTYPE`: chopped arcs become open or pie
         // pieces.
-        ToolKind::Chop => &[&[ArcType]],
-        // RustFig's Trim (D16): the split point snaps (Point Posn), cut arcs
-        // as in Chop.
-        ToolKind::Trim => &[MIN2, &[ArcType]],
+        // Trim (V16, with xfig's Chop): cut arcs open or pie as xfig's
+        // `I_CHOP`, the left button's scope, the fillet's radius.
+        ToolKind::Trim | ToolKind::Chop => &[MIN2, &[ArcType, TrimScope, FilletRadius]],
         ToolKind::None
         | ToolKind::Break
         | ToolKind::OpenCompound
@@ -362,8 +371,10 @@ fn mode_own(a: Attr) -> bool {
             | Attr::ArcType
             | Attr::FlipAxis
             | Attr::MeasureOnly
+            | Attr::TrimScope
             | Attr::SmartLinks
             | Attr::TangentLength
+            | Attr::FilletRadius
             | Attr::BoxRadius
             | Attr::DimLine
             | Attr::TextStep
@@ -938,6 +949,7 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::ArcType => if ind.pie_arc { "pie wedge" } else { "open" }.into(),
         Attr::FlipAxis => if ind.flip_left_right { "left/right" } else { "up/down" }.into(),
         Attr::MeasureOnly => if ind.measure_only { "on" } else { "off" }.into(),
+        Attr::TrimScope => if ind.trim_all { "all crossings" } else { "piece" }.into(),
         Attr::AngleGeom => ind.angle_geom.label().into(),
         Attr::SmartLinks => link_name(ind.linkmode).into(),
         Attr::LineWidth => ind.thickness.to_string(),
@@ -989,6 +1001,7 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::FontSize => format!("{:.2}", ind.font_size),
         Attr::TextStep => format!("{:.1}", ind.text_step),
         Attr::TangentLength => format!("{:.2}", ind.tangent_length),
+        Attr::FilletRadius => format!("{:.2}", ind.fillet_radius),
         Attr::Font => match &ind.local_font {
             Some(n) => n.clone(),
             None => font_name(ind.font, ind.postscript),
@@ -1080,6 +1093,7 @@ fn step(app: &mut App, a: Attr, dir: i32) {
         Attr::ArcType => set(app, json!({"pie_arc": !ind.pie_arc})),
         Attr::FlipAxis => set(app, json!({"flip_left_right": !ind.flip_left_right})),
         Attr::MeasureOnly => set(app, json!({"measure_only": !ind.measure_only})),
+        Attr::TrimScope => set(app, json!({"trim_all": !ind.trim_all})),
         Attr::AngleGeom => {
             if let Some(m) = cycle(&AngleGeom::ALL, ind.angle_geom, dir) {
                 set(app, json!({ "angle_geom": m }));
@@ -1127,6 +1141,10 @@ fn step(app: &mut App, a: Attr, dir: i32) {
         Attr::TangentLength => {
             let v = ((ind.tangent_length + 0.1 * f64::from(dir)) * 100.0).round() / 100.0;
             set(app, json!({"tangent_length": v.clamp(0.0, 20.0)}));
+        }
+        Attr::FilletRadius => {
+            let v = ((ind.fillet_radius + 0.05 * f64::from(dir)) * 100.0).round() / 100.0;
+            set(app, json!({"fillet_radius": v.clamp(0.0, 100.0)}));
         }
         Attr::Font => {
             let count = if ind.postscript {
@@ -2068,6 +2086,16 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 }
             }
         }
+        Attr::TrimScope => {
+            for (all, text) in [
+                (false, "piece: cut away the piece clicked"),
+                (true, "all crossings: split there, remove nothing"),
+            ] {
+                if ui.selectable_label(ind.trim_all == all, text).clicked() {
+                    set(app, json!({ "trim_all": all }));
+                }
+            }
+        }
         Attr::FlipAxis => {
             let items = [
                 (!ind.flip_left_right, "up/down".to_string(), flip_pic(false)),
@@ -2415,6 +2443,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         | Attr::TextAngle
         | Attr::FontSize
         | Attr::TangentLength
+        | Attr::FilletRadius
         | Attr::TextStep => value_entry(app, ui, &ind, a),
         // Opens its own window instead of a pop-up (`dimline_panel`).
         Attr::DimLine => {}
@@ -2552,6 +2581,10 @@ pub(crate) mod spec {
         .speed(0.05)
         .slider(0.0, 20.0)
         .chips(&[0.0, 0.5, 1.0, 2.0, 5.0]);
+    pub const FILLET: NumSpec = NumSpec::new(0.0, 100.0)
+        .speed(0.01)
+        .slider(0.0, 2.0)
+        .chips(&[0.0, 0.1, 0.25, 0.5, 1.0]);
     pub const FONT_SIZE: NumSpec = TEXT_SIZE;
 }
 
@@ -2843,6 +2876,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::FontSize => ("font_size", ind.font_size, spec::FONT_SIZE),
         Attr::TextStep => ("text_step", ind.text_step, spec::TEXT_STEP),
         Attr::TangentLength => ("tangent_length", ind.tangent_length, spec::TANGENT),
+        Attr::FilletRadius => ("fillet_radius", ind.fillet_radius, spec::FILLET),
         _ => return,
     };
     let integer = sp.integer;

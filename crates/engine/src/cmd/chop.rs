@@ -33,7 +33,7 @@ pub(super) fn commands() -> Vec<Command> {
         label: "Chop objects",
         menu: "",
         shortcut: "",
-        params: "{\"id\", \"axes\": [object ids]}  — cut the log object (polyline, polygon, box, arc-box, arc, circle, ellipse, spline or compound; a compound chops every member) at every intersection with the axe objects (any of those kinds; a compound contributes its members). Closed figures become wedges (polygons, closed splines, ellipses) or pie arcs (circles); the pieces replace the log object and keep arrowheads only at the original ends",
+        params: "{\"id\", \"axes\"?: [object ids] (default: every other object)}  — cut the log object (polyline, polygon, box, arc-box, arc, circle, ellipse, spline or compound; a compound chops every member) at every intersection with the axe objects (any of those kinds; a compound contributes its members). Closed figures become wedges (polygons, closed splines, ellipses) or pie arcs (circles); the pieces replace the log object and keep arrowheads only at the original ends",
         mutates: true,
         enabled: super::always,
         run: chop,
@@ -116,8 +116,11 @@ pub(super) fn axe_leaves(
 }
 
 fn axes_param(e: &Engine, p: &Value, log_id: ObjectId) -> Result<Vec<Object>, EngineError> {
-    let Some(Value::Array(arr)) = super::param(p, "axes") else {
-        return Err(bad("missing object id list \"axes\""));
+    let arr = match super::param(p, "axes") {
+        // Every other object (Trim at all intersections).
+        None | Some(Value::Null) => return Ok(super::chop_ext::other_leaves(e, log_id)),
+        Some(Value::Array(arr)) => arr,
+        Some(_) => return Err(bad("\"axes\" must be an array of object ids")),
     };
     if arr.is_empty() {
         return Err(bad("\"axes\" must name at least one object"));

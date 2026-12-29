@@ -62,14 +62,25 @@ fn backspace_removes_the_last_point() {
 }
 
 #[test]
-fn escape_clears_the_chop_axes_before_leaving() {
+fn escape_cancels_a_fillet_before_leaving() {
     let mut e = Engine::new();
     e.execute("shape.polyline", &json!({"points": [[0, 0], [1200, 0]]}))
         .unwrap();
     e.set_selection(Vec::new());
-    e.set_tool(ToolKind::Chop);
-    click(&mut e, 600.0, 0.0);
-    assert_eq!(escape(&mut e), "axes cleared");
+    e.set_tool(ToolKind::Trim);
+    let pos = rustfig_engine::geom::Point::new(600.0, 0.0);
+    e.tool_event(ToolEvent::Press {
+        pos,
+        button: Button::Right,
+        shift: false,
+    })
+    .unwrap();
+    e.tool_event(ToolEvent::Release {
+        pos,
+        button: Button::Right,
+    })
+    .unwrap();
+    assert_eq!(escape(&mut e), "fillet canceled");
     assert_eq!(escape(&mut e), "mode left");
 }
 

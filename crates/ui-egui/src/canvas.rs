@@ -1085,10 +1085,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         painter.rect_filled(r, 0.0, tk.handle_fill);
         painter.rect_stroke(r, 0.0, Stroke::new(1.0_f32, tk.handle_stroke), egui::StrokeKind::Middle);
     }
-    // Chop: the axes in one color, the log object under the pointer (what
-    // the middle button cuts) in another.
-    let chop = overlay.chop_axes.iter().map(|h| (h, tk.chop_axe));
-    for (h, color) in chop.chain(overlay.chop_log.iter().map(|h| (h, tk.chop_log))) {
+    // An object picked for an operation still to finish (Trim's fillet).
+    for (h, color) in overlay.picked.iter().map(|h| (h, tk.picked)) {
         let outline: Vec<Pos2> = h.outline.iter().map(|p| to_screen(*p)).collect();
         painter.extend(Shape::dashed_line(&outline, Stroke::new(1.5_f32, color), 5.0, 3.0));
         for m in &h.markers {
