@@ -3013,6 +3013,8 @@ fn drive(env: &Env, sc: &Scenario, rf: &mut Rf, dir: &Path, img: &Path) -> Resul
                     "Polygon" => Some("tool.polygon"),
                     "Glue into compound" => Some("tool.glue"),
                     "Break compound" => Some("tool.break"),
+                    "Open compound" => Some("tool.open_compound"),
+                    "Edit attributes" => Some("tool.edit"),
                     "Move point" => Some("tool.move_point"),
                     "Add point" => Some("tool.add_point"),
                     "Delete point" => Some("tool.delete_point"),

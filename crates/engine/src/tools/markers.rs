@@ -387,7 +387,6 @@ mod tests {
             (T::Delete, ALL.to_vec()),
             (T::Update, ALL.to_vec()),
             (T::Edit, ALL.to_vec()),
-            (T::OpenCompound, vec!["compound"]),
             (
                 T::JoinSplit,
                 vec![

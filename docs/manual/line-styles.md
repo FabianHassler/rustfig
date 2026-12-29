@@ -18,4 +18,4 @@ A dot is a very short dash.
 
 ## The two defaults
 
-The Line Style panel keeps two defaults for new lines, as xfig: the **Default dash length** (used by the dashed styles) and the **Default dot gap** (used by Dotted). These supply the style value of a new line. To change the value of an existing line, open its edit panel ([Edit attributes](attribute-modes.md)), which shows the style value with the explanation above.
+The Line Style panel keeps two defaults for new lines, as xfig: the **Default dash length** (used by the dashed styles) and the **Default dot gap** (used by Dotted). These supply the style value of a new line. To change the value of an existing line, open its edit panel ([Edit](attribute-modes.md) mode's middle button), which shows the style value with the explanation above.

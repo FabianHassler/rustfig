@@ -26,7 +26,7 @@ Key `I`. The curve passes through each point you click.
 
 ## X-spline
 
-No key and no button: type its name in **Go to mode** at the top of the mode panel (Edit > Go to mode..., Ctrl+J). The curve's shape at each control point is a number between -1 and 1: 0 makes a sharp corner, 1 a smooth curve that approximates the point, -1 a smooth curve through it. New points are smooth approximations; change them with Ctrl+Shift and a click on a point in an editing mode such as Points (see *Shape factor on the canvas* below), or set the number in [Edit attributes](attribute-modes.md) (right button on a point of the spline).
+No key and no button: type its name in **Go to mode** at the top of the mode panel (Edit > Go to mode..., Ctrl+J). The curve's shape at each control point is a number between -1 and 1: 0 makes a sharp corner, 1 a smooth curve that approximates the point, -1 a smooth curve through it. New points are smooth approximations; change them with Ctrl+Shift and a click on a point in an editing mode such as Points (see *Shape factor on the canvas* below), or set the number in the Shape column of the edit panel ([Edit](attribute-modes.md) mode's middle button).
 
 - Left, “first point (drag: freehand)”, then “add point”.
 - Middle, “finish open”; right, “finish closed”.

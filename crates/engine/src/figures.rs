@@ -79,6 +79,7 @@ impl Engine {
     /// was in the middle of (a shape being drawn, a located object, a
     /// center) is dropped, as Escape drops it.
     pub fn swap_figure(&mut self, other: &mut Figure) {
+        self.end_bar_edit();
         if let Err(e) = self.finish_text() {
             self.set_status(e.message);
         }

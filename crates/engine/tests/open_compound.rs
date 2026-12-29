@@ -144,7 +144,7 @@ fn opens_nest_and_close_goes_up_one_level() {
     e.execute("compound.close", &json!({})).unwrap();
     assert_eq!(e.open_compounds(), 1);
     assert!(e.doc().get(inner).is_some(), "back in the outer compound");
-    assert_eq!(e.tool(), ToolKind::OpenCompound, "xfig selects the mode again");
+    assert_eq!(e.tool(), ToolKind::Edit, "xfig selects the mode again (Edit since V16)");
     e.execute("compound.open", &json!({"id": inner.0})).unwrap();
     e.execute("compound.close_all", &json!({})).unwrap();
     assert_eq!(e.open_compounds(), 0);
@@ -245,29 +245,21 @@ fn delete_all_closes_first() {
 #[test]
 fn the_open_compound_mode_and_its_buttons() {
     let (mut e, outside, _) = figure();
+    // tool.open_compound chooses Edit, whose right button opens (V16).
     e.set_tool(ToolKind::OpenCompound);
+    assert_eq!(e.tool(), ToolKind::Edit);
     let h = e.mouse_hints();
-    assert_eq!((h.left, h.middle, h.right), ("open compound", "open, keep visible", ""));
-    // Markers only on compounds.
-    assert_eq!(e.mode_markers().len(), 4);
+    assert_eq!(h.right, "edit inside group");
     // The box is not a compound: nothing happens.
-    click(&mut e, -3000.0, -3000.0, Button::Left);
+    click(&mut e, -3000.0, -3000.0, Button::Right);
     assert_eq!(e.open_compounds(), 0);
     assert!(e.doc().get(outside).is_some());
-    // Right does nothing; left opens.
     click(&mut e, 1200.0, 400.0, Button::Right);
-    assert_eq!(e.open_compounds(), 0);
-    click(&mut e, 1200.0, 400.0, Button::Left);
     assert_eq!(e.open_compounds(), 1);
-    assert!(!e.doc().open[0].keep_visible);
-    // Inside, the mode works on the members: the markers are gone (no
-    // compounds), and the Move tool reaches a member.
-    assert!(e.mode_markers().is_empty());
-    e.execute("compound.close", &json!({})).unwrap();
-    // The middle button keeps the rest visible.
-    e.set_tool(ToolKind::OpenCompound);
-    click(&mut e, 1200.0, 400.0, Button::Middle);
-    assert!(e.doc().open[0].keep_visible);
+    assert!(e.doc().open[0].keep_visible, "the rest stays visible, gray");
+    // A right click on empty canvas closes the group.
+    click(&mut e, 90000.0, 90000.0, Button::Right);
+    assert_eq!(e.open_compounds(), 0);
 }
 
 #[test]

@@ -175,27 +175,37 @@ fn press(e: &mut Engine, x: f64, y: f64, button: &str) {
 }
 
 #[test]
-fn edit_mode_buttons_follow_xfig() {
+fn edit_mode_buttons() {
     use rustfig_engine::UiRequest;
     let mut e = engine();
     e.execute("tool.edit", &json!({})).unwrap();
-    // Middle button: the whole figure's comments, wherever it is.
+    // Middle on empty canvas: the whole figure's comments.
     press(&mut e, 9000.0, 9000.0, "middle");
     assert_eq!(e.take_requests(), vec![UiRequest::EditFigureComments]);
-    // Right button on an interior spline point: its shape-factor panel.
-    let sid = obj(&e, "spline").id;
-    press(&mut e, 100.0, 500.0, "right");
+    // Middle on an object: the full dialog.
+    let bid = obj(&e, "circle").id;
+    press(&mut e, 3500.0, 3000.0, "middle");
+    assert_eq!(e.take_requests(), vec![UiRequest::EditObject { id: bid }]);
+    // Left: the bar edits the object live, one undo step per change; the
+    // new objects' attributes come back after Escape.
+    let thick = e.indicator.thickness;
+    press(&mut e, 3500.0, 3000.0, "left");
+    assert_eq!(e.bar_edit_target(), Some(bid));
+    let before = obj(&e, "circle").clone();
+    e.execute("indicator.set", &json!({"thickness": 9})).unwrap();
+    assert_eq!(obj(&e, "circle").style().unwrap().thickness.rounded(), 9);
     assert_eq!(
-        e.take_requests(),
-        vec![UiRequest::EditSplinePoint { id: sid, index: 1 }]
+        obj(&e, "circle").style().unwrap().pen_color,
+        before.style().unwrap().pen_color
     );
-    // On an end point or a non-spline point: a message, no panel.
-    press(&mut e, 0.0, 400.0, "right");
-    assert!(e.take_requests().is_empty());
-    assert!(e.status().contains("end-points"));
-    press(&mut e, 600.0, 600.0, "right");
-    assert!(e.take_requests().is_empty());
-    assert!(e.status().contains("Only spline"));
+    e.escape().unwrap();
+    assert_eq!(e.bar_edit_target(), None);
+    assert_eq!(e.indicator.thickness, thick);
+    e.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(*obj(&e, "circle"), before);
+    // Right on an object outside a group: a message only.
+    press(&mut e, 3500.0, 3000.0, "right");
+    assert!(e.status().contains("Not in a group"), "{}", e.status());
 }
 
 #[test]

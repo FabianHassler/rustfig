@@ -1307,11 +1307,13 @@ fn plot_mode_button_opens_dialog_and_draw_adds_a_compound() {
     let o = &doc.objects[0];
     assert!(matches!(o.kind, rustfig_model::ObjectKind::Compound(_)));
     assert!(o.comments[0].starts_with("rustfig-plot:"));
-    // Edit mode on the plot opens the dialog with its settings.
+    // Edit mode's middle button on the plot opens the dialog with its
+    // settings.
     h.state_mut().plot_dialog.expr = "other".into();
     h.state_mut().run("tool.edit", json!({}));
     for (ty, x, y) in [("press", 600, 600), ("release", 600, 600)] {
-        h.state_mut().run("tool.event", json!({"type": ty, "x": x, "y": y}));
+        h.state_mut()
+            .run("tool.event", json!({"type": ty, "x": x, "y": y, "button": "middle"}));
     }
     h.run_steps(3);
     assert!(h.state().plot_dialog.open);

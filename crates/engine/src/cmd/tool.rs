@@ -113,6 +113,12 @@ pub(super) fn commands() -> Vec<Command> {
             run_for(ToolKind::Break),
         ),
         (
+            "tool.open_compound",
+            "Open compound (Edit mode)",
+            "{}  — chooses Edit mode, whose right button edits inside the group clicked",
+            run_for(ToolKind::OpenCompound),
+        ),
+        (
             "tool.polygon",
             "Polygon (Polyline mode)",
             "{}  — chooses Polyline mode, whose right button finishes a polygon",

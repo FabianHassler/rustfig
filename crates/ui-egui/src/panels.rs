@@ -103,7 +103,6 @@ const GROUPS: [(&str, &[Slot]); 8] = [
             Slot::Tool(ToolKind::JoinSplit, &xfig_icons::JOIN_SPLIT),
             // Group tags, glues and breaks (V16).
             Slot::Tool(ToolKind::Glue, &xfig_icons::GLUE),
-            Slot::Tool(ToolKind::OpenCompound, &xfig_icons::OPEN_COMP),
         ],
     ),
     (

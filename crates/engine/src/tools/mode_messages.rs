@@ -45,7 +45,7 @@ impl ToolKind {
             ToolKind::DeletePoint => "DELETE POINTs from lines, polygons and splines   (Shift-d)",
             ToolKind::Delete => "DELETE objects   (d)",
             ToolKind::Update => "UPDATE object <-> current settings   (u)",
-            ToolKind::Edit => "CHANGE OBJECT via EDIT panel   (Ctrl-e)",
+            ToolKind::Edit => "EDIT an object in the bar, in the full dialog, or inside a group   (Ctrl-e)",
             ToolKind::FlipV => "FLIP objects up or down, or left or right   (f)",
             ToolKind::FlipH => "FLIP objects left or right   (Shift-f)",
             ToolKind::RotateCw => "ROTATE objects clockwise   (Ctrl-r)",

@@ -11,18 +11,15 @@ Key `G`. Collects objects into a compound and takes compounds apart; xfig's Glue
 - Right, “break group”: click a compound; its parts become separate objects and stay tagged, so a middle click groups them again. A compound inside it stays whole: break it with another right click.
 - Shift+left, “locate object”: picks an object under another one; the next left click tags the located object ([Mouse](mouse.md)).
 
-## Open compound
+## Edit inside a group
 
-Key `O`. Edits the inside of a compound without breaking it. After opening, every mode works on the objects inside; the rest of the drawing is gray and cannot be touched.
-
-- Left, “open compound”: click a compound.
-- Middle, “open, keep visible”: the same, and the rest of the drawing stays visible in gray as a reference.
+[Edit](attribute-modes.md) mode's right button (“edit inside group”) edits the inside of a compound without breaking it; xfig's Open compound mode is that button since 1.0. Right-click the compound: every mode then works on the objects inside, and the rest of the drawing stays visible in gray as a reference and cannot be touched. A right click on empty canvas in Edit mode closes the group again.
 
 A "Close Compound" button appears while one is open; opening several in turn goes deeper. Saving asks whether to save only the visible part or everything. Saving only the part writes it to the file you name and leaves your figure as it was: its name stays, and it still counts as changed (xfig marks the whole figure saved, which loses the rest on quit). Undo steps through opening and closing too.
 
 ## Edit a compound
 
-The edit panel of a compound (Edit mode, or Edit attributes, Ctrl+E) has, as in xfig:
+The edit panel of a compound (Edit mode's middle button, or Ctrl+E) has, as in xfig:
 
 - Top left corner and Bottom right corner of the compound's bounds. Changing a corner moves the compound; its size stays.
 - Dimensions (width and height). Changing them rescales the compound about its top left corner; the bottom right corner follows.

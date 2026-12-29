@@ -150,6 +150,9 @@ pub struct Engine {
     /// The button that picked up the point being placed in Points mode
     /// (placed with the same button).
     point_button: tools::Button,
+    /// Edit mode's left button (V16): the object the bar edits live, and
+    /// the new objects' attributes to restore when the editing ends.
+    bar_edit: Option<(ObjectId, Box<Indicator>)>,
     clipboard: Vec<Object>,
     /// The system clipboard for "Copy as picture" (E14), when the front end has one.
     picture_clipboard: Option<Box<dyn picture::PictureClipboard>>,
@@ -248,6 +251,7 @@ impl Engine {
             points_press: None,
             closing: false,
             point_button: tools::Button::Left,
+            bar_edit: None,
             clipboard: Vec::new(),
             picture_clipboard: None,
             spooler: Box::new(print::NoSpooler),
@@ -553,6 +557,9 @@ impl Engine {
         };
         self.changed = false;
         self.renamed = None;
+        // Edit mode's bar edits an object: a change of the attributes goes
+        // to it too.
+        let bar_before = (id == "indicator.set" && self.bar_edit.is_some()).then(|| self.indicator.clone());
         let outer = cmd::begin_reading();
         let result = guard::catch(|| (command.run)(self, params));
         let read = cmd::end_reading(outer);
@@ -595,7 +602,74 @@ impl Engine {
         }
         self.changed = false;
         self.renamed = None;
+        if let (Ok(_), Some(before)) = (&result, bar_before) {
+            if let Err(e) = self.apply_bar_edit(&before) {
+                self.set_status(e.message);
+            }
+        }
         result
+    }
+
+    /// The object the bar edits (Edit mode's left button), if any.
+    pub fn bar_edit_target(&self) -> Option<ObjectId> {
+        self.bar_edit
+            .as_ref()
+            .map(|(id, _)| *id)
+            .filter(|id| self.doc.get(*id).is_some())
+    }
+
+    /// The bar edits `id` live: its attributes become the bar's values
+    /// until the editing ends.
+    pub(crate) fn begin_bar_edit(&mut self, id: ObjectId) {
+        self.end_bar_edit();
+        let Some(o) = self.doc.get(id).cloned() else { return };
+        let saved = Box::new(self.indicator.clone());
+        self.indicator.take_from(&o);
+        self.bar_edit = Some((id, saved));
+    }
+
+    /// Ends the bar's editing: the bar shows the new objects' attributes
+    /// again. Whether it was editing.
+    pub fn end_bar_edit(&mut self) -> bool {
+        match self.bar_edit.take() {
+            Some((_, saved)) => {
+                self.indicator = *saved;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The attributes changed from `before` go to the object the bar edits,
+    /// one undo step; the others stay as the object has them.
+    fn apply_bar_edit(&mut self, before: &Indicator) -> Result<(), EngineError> {
+        let Some((id, _)) = &self.bar_edit else { return Ok(()) };
+        let id = *id;
+        let Some(o) = self.doc.get(id).cloned() else {
+            self.end_bar_edit();
+            return Ok(());
+        };
+        let only = |ind: &Indicator, f: UpdateFlag| {
+            let mut i = ind.clone();
+            i.update_off = UpdateFlag::ALL.into_iter().filter(|g| *g != f).collect();
+            let mut x = o.clone();
+            i.update_object(&mut x);
+            x
+        };
+        let changed: Vec<UpdateFlag> = UpdateFlag::ALL
+            .into_iter()
+            .filter(|f| only(before, *f) != only(&self.indicator, *f))
+            .collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let off = std::mem::replace(
+            &mut self.indicator.update_off,
+            UpdateFlag::ALL.into_iter().filter(|f| !changed.contains(f)).collect(),
+        );
+        let r = self.execute("object.update", &serde_json::json!({ "ids": [id.0] }));
+        self.indicator.update_off = off;
+        r.map(|_| ())
     }
 
     /// Undo the last change.

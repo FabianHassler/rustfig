@@ -359,13 +359,14 @@ fn plot_mode_two_corners_request_the_dialog() {
             edit: Some(ObjectId(id))
         }]
     );
-    // Edit mode's left button on a plot opens the dialog, not the attribute panel.
+    // Edit mode's middle button on a plot opens the plot dialog, not the
+    // attribute panel.
     e.set_tool(ToolKind::Edit);
     ev(
         &mut e,
         ToolEvent::Press {
             pos: Point::new(600.0, 600.0),
-            button: Button::Left,
+            button: Button::Middle,
             shift: false,
         },
     );

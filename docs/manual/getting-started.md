@@ -23,7 +23,7 @@ Without a middle button, Alt+click is the middle button.
 1. Pick a mode from the mode panel on the left, for example **Box** (key `B`). The status line at the bottom says what to do next, and the mouse-and-keys strip shows what each mouse button does right now.
 2. Press the left button on the canvas, drag, and release. The box is drawn with the current attributes shown in the indicator panel at the bottom (line width, colors, fill and so on).
 3. Pick **Move** (key `M`), click the box and click again where it should go. xfig has no selection: a mode acts on the object you click.
-4. Change how things look: set an attribute in the indicator panel, then use **Update** (key `U`) on an object, or pick **Edit** (the Edit mode button; Ctrl+E with xfig's keys) and click an object to open its edit panel.
+4. Change how things look: set an attribute in the indicator panel, then use **Update** (key `U`) on an object, or pick **Edit object** (its mode button; Ctrl+E with xfig's keys) and click an object: the bar edits it live, the middle button opens its edit panel.
 <!-- os: mac -->
 5. Press Cmd+Z to undo (Option+U too, when "xfig keyboard shortcuts in menus" is on in Edit > Global settings). RustFig keeps many undo levels.
 <!-- os: linux windows -->

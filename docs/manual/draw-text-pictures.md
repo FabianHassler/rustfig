@@ -73,7 +73,7 @@ The file name is stored as typed. A relative name is read from the figure's fold
 
 ### The picture panel
 
-After the box is drawn and the file chosen, xfig's Edit panel for a picture opens; Edit mode (or Edit attributes) on a picture opens the same panel. Its rows:
+After the box is drawn and the file chosen, xfig's Edit panel for a picture opens; Edit mode's middle button on a picture opens the same panel. Its rows:
 
 - **Picture filename**: edit the name and press Reread to load that file (the box keeps its place). **Browse** picks a file. When the file is missing, a red note says so and Browse becomes **Relink**: pick the file's new place. You can also drop a file from the file manager onto the panel. Done also takes a changed name.
 - **Type**, **Size (pixels)**, **Colors** (counted up to 256) and **Transparent color** (yes when the picture has transparent pixels). A small **preview** shows the picture.

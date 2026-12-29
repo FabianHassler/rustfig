@@ -145,7 +145,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 35] = [
+    pub const ALL: [ToolKind; 34] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -159,7 +159,6 @@ impl ToolKind {
         ToolKind::Picture,
         ToolKind::Text,
         ToolKind::Glue,
-        ToolKind::OpenCompound,
         ToolKind::JoinSplit,
         ToolKind::Chop,
         ToolKind::Trim,
@@ -273,6 +272,8 @@ impl ToolKind {
             ToolKind::OpenClose => ToolKind::Convert,
             // Group tags, glues and breaks.
             ToolKind::Break => ToolKind::Glue,
+            // Edit's right button edits inside a group.
+            ToolKind::OpenCompound => ToolKind::Edit,
             t => t,
         }
     }
@@ -290,6 +291,7 @@ impl ToolKind {
             "tool.add_point" => return Some(ToolKind::AddPoint),
             "tool.glue" => return Some(ToolKind::Glue),
             "tool.break" => return Some(ToolKind::Break),
+            "tool.open_compound" => return Some(ToolKind::OpenCompound),
             "tool.move_point" => return Some(ToolKind::MovePoint),
             "tool.delete_point" => return Some(ToolKind::DeletePoint),
             "tool.open_close" => return Some(ToolKind::OpenClose),
@@ -340,7 +342,7 @@ impl ToolKind {
             ToolKind::DeletePoint => "Delete point",
             ToolKind::Delete => "Delete",
             ToolKind::Update => "Update attributes",
-            ToolKind::Edit => "Edit attributes",
+            ToolKind::Edit => "Edit object",
             ToolKind::FlipV => "Flip",
             ToolKind::FlipH => "Flip left/right",
             ToolKind::RotateCcw => "Rotate",
@@ -957,6 +959,7 @@ fn arc_from_center(c: Point, pts: &[Point]) -> Option<[Point; 3]> {
 impl Engine {
     /// Switch tools, abandoning any work in progress.
     pub fn set_tool(&mut self, kind: ToolKind) {
+        self.end_bar_edit();
         // 1.0 (V16): Copy is Move's middle button; clockwise is Rotate with
         // a negative angle; left/right is Flip about a vertical axis.
         let kind = match kind {
@@ -998,6 +1001,10 @@ impl Engine {
     /// what was done.
     pub fn escape(&mut self) -> Result<&'static str, EngineError> {
         self.ignore_release = false;
+        if self.end_bar_edit() {
+            self.set_status("Editing done: the bar shows the new objects' attributes.");
+            return Ok("editing done");
+        }
         if std::mem::take(&mut self.copy_pick) {
             self.set_status("Copy as picture canceled.");
             return Ok("canceled");
@@ -3462,6 +3469,66 @@ impl Engine {
 
     /// xfig's region by two clicks: the first opens a band, the second
     /// (with the same button) closes it.
+    /// Edit mode (rule 4, V16): left puts the object clicked in the bar,
+    /// which edits it live (on empty canvas, or Escape, the bar goes back to
+    /// the new objects); middle opens the full dialog; right edits inside
+    /// the group under the pointer (on empty canvas it closes the group
+    /// open). Middle on empty canvas edits the figure's comments; with
+    /// Shift the middle button shows an object's comments, as xfig's.
+    fn edit_press(&mut self, pos: Point, button: Button, shift: bool) -> Result<(), EngineError> {
+        let tol = self.pick_tol();
+        let picked = self.pick(pos, tol);
+        match (button, picked) {
+            (Button::Left, Some(id)) => {
+                self.begin_bar_edit(id);
+                self.set_status("Editing in the bar: its changes apply to the object; Escape ends.");
+            }
+            (Button::Left, None) => {
+                self.end_bar_edit();
+            }
+            (Button::Middle, Some(id)) if shift => {
+                let text = match self.doc().get(id) {
+                    Some(o) if !o.comments.is_empty() => format!("Comments: {}", o.comments.join(" / ")),
+                    _ => "Comments: (None)".to_string(),
+                };
+                self.set_status(text);
+            }
+            (Button::Middle, Some(id)) => {
+                self.end_bar_edit();
+                // A plot (E12) opens the Plot dialog, which redraws it.
+                if self.doc().get(id).is_some_and(crate::cmd::plot::is_plot) {
+                    self.request(UiRequest::PlotDialog {
+                        rect: None,
+                        edit: Some(id),
+                    });
+                    return Ok(());
+                }
+                self.request(UiRequest::EditObject { id });
+            }
+            // On empty canvas: the figure's own comments (xfig's middle
+            // button in Edit).
+            (Button::Middle, None) => self.request(UiRequest::EditFigureComments),
+            (Button::Right, Some(_)) => {
+                let mask = ObjMask::COMPOUND;
+                match self.hit_test_where(pos, tol, &|o| mask.admits(o)) {
+                    Some(id) => {
+                        self.end_bar_edit();
+                        self.execute("compound.open", &json!({"id": id.0, "keep_visible": true}))?;
+                        self.set_status("Editing inside the group: right click on empty canvas closes it.");
+                    }
+                    None => self.set_status("Not in a group: nothing to open."),
+                }
+            }
+            (Button::Right, None) => {
+                if self.open_compounds() > 0 {
+                    self.execute("compound.close", &json!({}))?;
+                    self.set_status("Group closed.");
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn region_click(&mut self, pos: Point, purpose: Band, button: Button) -> Result<(), EngineError> {
         if let ToolState::RubberBand {
             start,
@@ -3599,39 +3666,7 @@ impl Engine {
             return Ok(());
         }
         if tool == ToolKind::Edit {
-            match button {
-                // xfig `e_edit.c`: the middle button edits the figure's
-                // comments; with Shift it shows an object's comments.
-                Button::Middle if !shift => {
-                    self.request(UiRequest::EditFigureComments);
-                    return Ok(());
-                }
-                Button::Middle => {
-                    let text = match self.pick(pos, tol).and_then(|id| self.doc().get(id)) {
-                        Some(o) if !o.comments.is_empty() => format!("Comments: {}", o.comments.join(" / ")),
-                        Some(_) => "Comments: (None)".to_string(),
-                        None => return Ok(()),
-                    };
-                    self.set_status(text);
-                    return Ok(());
-                }
-                Button::Right => {
-                    let hit = self.find_vertex(pos, tol);
-                    let Some((id, index)) = hit else { return Ok(()) };
-                    match self.doc().get(id).map(|o| &o.kind) {
-                        Some(ObjectKind::Spline(s)) => {
-                            if !s.closed && (index == 0 || index + 1 == s.points.len()) {
-                                self.set_status("Cannot edit end-points".to_string());
-                            } else {
-                                self.request(UiRequest::EditSplinePoint { id, index });
-                            }
-                        }
-                        _ => self.set_status("Only spline points can be edited".to_string()),
-                    }
-                    return Ok(());
-                }
-                _ => {}
-            }
+            return self.edit_press(pos, button, shift);
         }
         let Some(id) = self.pick(pos, tol) else {
             return Ok(());
@@ -3714,18 +3749,6 @@ impl Engine {
                 if let Some(o) = self.doc().get(id).cloned() {
                     self.indicator.take_from(&o);
                 }
-            }
-            (ToolKind::Edit, Button::Left) => {
-                self.set_selection(vec![id]);
-                // A plot (E12) opens the Plot dialog, which redraws it.
-                if self.doc().get(id).is_some_and(crate::cmd::plot::is_plot) {
-                    self.request(UiRequest::PlotDialog {
-                        rect: None,
-                        edit: Some(id),
-                    });
-                    return Ok(());
-                }
-                self.request(UiRequest::EditObject { id });
             }
             (ToolKind::FlipV | ToolKind::FlipH, Button::Left | Button::Middle) => {
                 // About the clicked point, like xfig; middle flips a copy.
@@ -4104,7 +4127,7 @@ impl Engine {
                     ToolKind::Update => ("update object", "take its attributes", "update all alike"),
                     ToolKind::Find => ("add/remove object", "", ""),
                     ToolKind::BoundingBox => ("drag side/corner/box", "", ""),
-                    ToolKind::Edit => ("edit object", "edit Main comment", "edit point"),
+                    ToolKind::Edit => ("edit in the bar", "full dialog", "edit inside group"),
                     ToolKind::FlipV | ToolKind::FlipH if self.set_point.is_some() => {
                         ("flip", "copy & flip", "unset anchor")
                     }

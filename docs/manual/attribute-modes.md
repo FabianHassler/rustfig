@@ -12,9 +12,15 @@ Key `U`. Gives an object the current attributes of the [indicator panel](attribu
 - On empty canvas the left button marks a region (two clicks or a drag): every object completely inside is updated.
 
 
-## Edit attributes
+## Edit object
 
-Key Ctrl+E with the Control key itself (xfig's): always on a Mac (⌃ E); on Windows and Linux only with xfig's keys on, since Ctrl+E is Export there. Opens the edit panel for an object with all of its attributes, text, points and comments. The panel is live: every change you make shows on the canvas at once, and Done (Ctrl+Return) keeps the whole edit as one undo step however many changes you made. Cancel (Escape) undoes everything since the panel opened. xfig's Apply button is left out: changes are applied as you make them. A text's **Text** field holds one line, as in xfig: Return there takes the change, not a line break. The panel closes when File > New or Open replaces the figure (its changes went with the old figure's undo history).
+Key Ctrl+E with the Control key itself (xfig's): always on a Mac (⌃ E); on Windows and Linux only with xfig's keys on, since Ctrl+E is Export there.
+
+- Left, “edit in the bar”: click an object. The bar at the bottom names it (“Editing Box #12 · Done (Esc)”, in the accent color) and shows its attributes; every change in the bar applies to the object at once, each one an undo step, and only the attributes you change. Escape, a left click on empty canvas or another mode ends it, and the bar shows the attributes for new objects again, as they were.
+- Middle, “full dialog”: opens the edit panel described below. On empty canvas it edits the figure's own comment and its LaTeX preamble (RustFig's addition, see [LaTeX text](draw-text-pictures.md)). Shift+middle on an object shows its comments in the status line.
+- Right, “edit inside group”: click a compound to edit the objects inside it ([Compounds](compounds.md)); a right click on empty canvas closes it.
+
+The edit panel shows an object with all of its attributes, text, points and comments. The panel is live: every change you make shows on the canvas at once, and Done (Ctrl+Return) keeps the whole edit as one undo step however many changes you made. Cancel (Escape) undoes everything since the panel opened. xfig's Apply button is left out: changes are applied as you make them. A text's **Text** field holds one line, as in xfig: Return there takes the change, not a line break. The panel closes when File > New or Open replaces the figure (its changes went with the old figure's undo history).
 
 Number fields of the panel (Width, Dash length or Dot gap, Corner radius, Depth, Text Size and Angle, an ellipse's Angle, the arrow Thick, Width and Length, a picture's Scale) are buttons showing the value. Click one for a small pop-up with the number field, preset values and, where a range helps, a slider (angles have preset chips for 0 to 270 degrees; Depth has -10/-1/+1/+10 buttons). The object follows as you drag or type; Return or a click outside keeps the value, Escape puts back the value the pop-up opened with. Point coordinates stay plain fields.
 
@@ -24,10 +30,6 @@ Pointing at a choice in a pop-up grid (Line style, Cap, Join, Fill style, Pen an
 - Fill style (indicator and edit panel): the edit panel's "Fill style" row is a button showing the current fill; it opens the same choice panel as the indicator (NONE, shades and tints of the fill color, patterns) and a label beside it says "No fill", "Filled 50 %" or "Pattern 3" as xfig's panel does. For the fill colors black, white and default the menu has no tints, as in xfig (a tint set earlier becomes the full color).
 - Points of a polyline, polygon or spline are a table: edit the X and Y of a row, Insert adds a point before that row, Delete removes it (the object keeps its minimum number of points), Add point appends one. Open Paste points, type or paste a list (one point per pair of numbers: `x y`, `x, y` or `(x, y)`, in the units shown in the panel) and choose Replace points or Append points. X-splines have a Shape column with each point's shape factor (-0.5 interpolated, 0 angular, 1 approximated; xfig's panel scale runs from -1 to 1).
 - A compound has its own panel, see [Compounds](compounds.md).
-
-- Left, “edit object”: click an object.
-- Middle, “edit Main comment”: edits the figure's own comment and its LaTeX preamble (RustFig's addition, see [LaTeX text](draw-text-pictures.md)). Shift+middle on an object shows its comments in the status line.
-- Right, “edit point”: on a point of a spline, edits that point's shape factor (end points of an open spline cannot be edited).
 
 
 ## Convert

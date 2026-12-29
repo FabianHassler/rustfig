@@ -28,7 +28,6 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Text | T |
 | Plot | Y |
 | Group | G |
-| Open compound | O |
 | Join/split lines and splines | J |
 | Chop | X |
 | Trim, split and extend | W |
@@ -53,7 +52,7 @@ They always work (macOS's own keys use Cmd). Copy chooses Move, whose middle but
 | Scale | ⌃ S |
 | Copy | ⌃ C |
 | Add point | ⌃ A |
-| Edit attributes | ⌃ E |
+| Edit object | ⌃ E |
 | Rotate clockwise | ⌃ R |
 | Picture | ⌃ P |
 | Measure angle | ⌃ G |
@@ -67,7 +66,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | Scale | Ctrl+S | with xfig's keys on (else Save) |
 | Copy | Ctrl+C | with xfig's keys on (else copy) |
 | Add point | Ctrl+A | with xfig's keys on (else select all) |
-| Edit attributes | Ctrl+E | with xfig's keys on (else Export) |
+| Edit object | Ctrl+E | with xfig's keys on (else Export) |
 | Rotate clockwise | Ctrl+R | always |
 | Picture | Ctrl+P | with xfig's keys on (else Print) |
 | Measure angle | Ctrl+G | always |

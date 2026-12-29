@@ -289,7 +289,9 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::Move | ToolKind::Copy => &[MIN2, &[SmartLinks]],
         ToolKind::Align => &[&[HAlign, VAlign, SmartLinks]],
         // Find mode's Update acts with the same attributes and boxes.
-        ToolKind::Update | ToolKind::Find => &[TEXT0, LINE1, ARROWS, &[BoxRadius, ArcType]],
+        // Edit (V16) edits the object clicked in the bar, with the same
+        // attributes.
+        ToolKind::Update | ToolKind::Find | ToolKind::Edit => &[TEXT0, LINE1, ARROWS, &[BoxRadius, ArcType]],
         // RustFig's own Select tool edits with the same attributes as Update.
         ToolKind::RotateCcw | ToolKind::RotateCw => &[MIN2, &[RotnAngle, NumCopies, SmartLinks]],
         ToolKind::Arrow => &[&[LineWidth, ArrowType, ArrowSize]],
@@ -311,7 +313,6 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         | ToolKind::JoinSplit
         | ToolKind::Delete
         | ToolKind::DeletePoint
-        | ToolKind::Edit
         | ToolKind::Convert
         | ToolKind::OpenClose => &[],
     };
@@ -372,17 +373,24 @@ pub fn bar_fields(tool: ToolKind) -> (Vec<Attr>, Vec<Attr>, Vec<Attr>) {
     (pinned, sliding, own)
 }
 
-/// What the bar's values apply to: "New objects", or the object open in
-/// the edit panel ("Editing Box #12").
+/// What the bar's values apply to: "New objects", or the object Edit mode
+/// put in the bar or open in the edit panel ("Editing Box #12").
 fn bar_label(app: &App) -> (String, bool) {
-    match &app.dialogs.edit {
-        Some(st) => {
-            let mut kind = st.kind.clone();
-            if let Some(c) = kind.get(..1) {
-                kind = c.to_uppercase() + kind.get(1..).unwrap_or("");
-            }
-            (format!("Editing {kind} #{}", st.id.0), true)
+    let capital = |mut kind: String| {
+        if let Some(c) = kind.get(..1) {
+            kind = c.to_uppercase() + kind.get(1..).unwrap_or("");
         }
+        kind
+    };
+    if let Some(id) = app.engine.bar_edit_target() {
+        let kind = app.engine.doc().get(id).map_or("object", |o| o.type_name());
+        return (
+            format!("Editing {} #{} · Done (Esc)", capital(kind.to_string()), id.0),
+            true,
+        );
+    }
+    match &app.dialogs.edit {
+        Some(st) => (format!("Editing {} #{}", capital(st.kind.clone()), st.id.0), true),
         None => ("New objects".to_string(), false),
     }
 }
