@@ -8,9 +8,7 @@ It follows the mode and the step you are in. In Move mode the same three buttons
 
 ![The mouse-and-keys strip in Move mode: left move object, middle horiz/vert move, right move region](../images/window/mouse-indicator-move-light.png)
 
-Hold Shift and it shows the Shift meanings; in Polyline mode Shift+left draws a dimension line:
-
-![The mouse-and-keys strip in Polyline mode with Shift held: left dimension line](../images/window/mouse-indicator-polyline-shift-light.png)
+Hold Shift and it shows the Shift meanings; Shift only constrains, for example “add point at 45°” in Polyline mode.
 
 ## Getting three buttons
 
@@ -51,7 +49,7 @@ Holding Shift changes a button's job in some modes. While Shift is held, the mou
 - While drawing a polyline or spline, Shift keeps the new point at 45 degree steps from the last one (“add point at 45°”, “finish open at 45°”, “finish closed at 45°”). While drawing an arc, Shift+left removes the last point ("del point"); Backspace does that everywhere.
 - Box, Rounded box, Picture: Shift makes a square (left: corner to corner, middle: from the center).
 - Edit: Shift+middle shows the object's comments in the status line.
-- Locate object: in every mode that picks an object (Move, Delete, Edit, Flip, Rotate, Scale, Convert, Align, Group, Join/Split, Chop, Trim, Points, Update, Arrow, Tangent, the three Measure modes, Find properties), Shift+left click highlights the object under the pointer (its markers turn filled) without acting on it. Shift+left again highlights the next object under the pointer, front to back; after the last one the pointer position itself is marked, and the next Shift+left starts over. A click without Shift then acts on the highlighted object, not on the front-most one. This is how you reach an object hidden under another one. Changing the mode forgets the highlight. Shift+middle and Shift+right do nothing in these modes (xfig locates with every button; RustFig keeps them free for later use), except where xfig gives them their own meaning: in Edit Shift+middle shows the object's comments, and in Rotate and Flip Shift+right sets the center or anchor, like the right button, and in Measure area Shift+right is “reset to +-0”.
+- Locate object: in every mode that picks an object (Move, Delete, Edit, Flip, Rotate, Scale, Convert, Align, Group, Join/Split, Chop, Trim, Points, Update, Arrow, Tangent, Find properties), Shift+left click highlights the object under the pointer (its markers turn filled) without acting on it. Shift+left again highlights the next object under the pointer, front to back; after the last one the pointer position itself is marked, and the next Shift+left starts over. A click without Shift then acts on the highlighted object, not on the front-most one. This is how you reach an object hidden under another one. Changing the mode forgets the highlight. Shift+middle and Shift+right do nothing in these modes (xfig locates with every button; RustFig keeps them free for later use), except where xfig gives them their own meaning: in Edit Shift+middle shows the object's comments, and in Rotate and Flip Shift+right sets the center or anchor, like the right button.
 
 ## Ctrl
 

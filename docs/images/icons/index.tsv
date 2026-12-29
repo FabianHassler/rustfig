@@ -21,9 +21,7 @@ join-split	Join/split lines and splines	join-split.svg
 chop	Chop	chop.svg
 trim	Trim, split and extend	trim.svg
 tangent-normal	Add tangent/normal to curve	tangent.svg
-measure	Measure angle	anglemeas.svg
-measure	Measure length	lenmeas.svg
-measure	Measure area	areameas.svg
+measure	Dimension	lenmeas.svg
 libraries	Library mode	library.svg
 plot	Plot	plot.svg
 attribute-modes	Update attributes	update.svg

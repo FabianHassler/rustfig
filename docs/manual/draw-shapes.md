@@ -29,9 +29,7 @@ Key `L`. A line of straight segments, open or closed (a polygon: xfig's Polygon 
 - Right, “finish closed”: places the clicked point and closes the polygon. A polygon needs three points: with fewer the status line says so and you keep drawing.
 - Shift keeps the new point at a multiple of 45 degrees from the last one, with every button (“add point at 45°”, …). [Angle Geom](angle-geom.md) can constrain the points too.
 - Backspace removes the last point; Escape drops the whole line; Enter or a double click finishes it open. Middle on the first point makes a single dot.
-- Shift+left before the first point, “dimension line”: starts a dimension line (xfig's trigger, `d_line.c`). Click its second point (“final point”; Shift+left removes the first). The result is a compound of the line with arrows at both ends, a box in the middle with the length in the figure's units and scale, and a tick at each end; the compound's comment reads “Dimension line: 2.0 in”. The settings are edited in the “Dimension line” button's window (shown in Polyline mode; xfig's “Dimension Line Settings”: line thickness, style and color; box thickness and color; the two arrow types, length and width; ticks and their thickness; text font, size and color; actual length or fixed text; decimals; OK stores, Cancel drops). When the line is scaled, or an open dimension line is closed again after its main line was edited, the length, box and ticks are recomputed.
-
-The settings window's **Label along the line** (added) leaves out the box: the length runs along the line, above it, so the line is not interrupted. The length in the dimension line follows xfig: in inches it is a whole number with a fraction (for example 2 1/4), otherwise a decimal. The Dimension line button's settings window shows a live example line ("Dimension line example") that follows the font, arrow types (pictures as in the arrow menu, or "none" per end) and the other settings. The example draws plain triangle arrowheads.
+- Dimension lines have a mode of their own since 1.0: [Dimension](measure.md).
 
 ### Lengths while drawing
 

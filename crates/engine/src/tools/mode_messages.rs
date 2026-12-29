@@ -33,6 +33,7 @@ impl ToolKind {
             ToolKind::Trim => "TRIM, split and extend lines   (w)",
             ToolKind::Tangent => "Add TANGENT/NORMAL to curve   (n)",
             ToolKind::Plot => "PLOT a function or data   (y)",
+            ToolKind::Dimension => "DIMENSION lines, angle marks, radii and areas, or measure them   (Shift-d)",
             ToolKind::AngleMeasure => "MEASURE angle (specify three points or select object)   (Ctrl-g)",
             ToolKind::LengthMeasure => "Measure LENGTH of polylines, arcs and ellipses   (Ctrl-n)",
             ToolKind::AreaMeasure => "Measure AREA of polygons, arcs and ellipses   (Ctrl-m)",

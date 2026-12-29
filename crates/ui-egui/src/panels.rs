@@ -55,9 +55,8 @@ const GROUPS: [(&str, &[Slot]); 8] = [
         "Annotate",
         &[
             Slot::Tool(ToolKind::Text, &xfig_icons::TEXT),
-            Slot::Tool(ToolKind::LengthMeasure, &xfig_icons::LENMEAS),
-            Slot::Tool(ToolKind::AngleMeasure, &xfig_icons::ANGLEMEAS),
-            Slot::Tool(ToolKind::AreaMeasure, &xfig_icons::AREAMEAS),
+            // Dimension holds xfig's three Measure modes (V16).
+            Slot::Tool(ToolKind::Dimension, &xfig_icons::LENMEAS),
         ],
     ),
     (

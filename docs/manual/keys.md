@@ -26,6 +26,7 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Regular polygon | Shift+P |
 | Arc | R |
 | Text | T |
+| Dimension | Shift+D |
 | Plot | Y |
 | Group | G |
 | Join/split lines and splines | J |

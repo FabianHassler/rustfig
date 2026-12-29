@@ -314,16 +314,6 @@ impl Director {
         Ok(())
     }
 
-    fn hold_mods(&mut self, mods: &[&'static str]) -> Result<(), String> {
-        self.mods = mods.to_vec();
-        let m: Vec<String> = mods.iter().map(|m| json_str(m)).collect();
-        self.rf
-            .call("ui.modifiers", &format!(r#"{{"modifiers":[{}]}}"#, m.join(",")))?;
-        sleep_ms(400);
-        self.shot()?;
-        Ok(())
-    }
-
     /// Zoom the view to `r` (window points; None: the whole window) over `dur` seconds.
     fn zoom(&mut self, r: Option<[f64; 4]>, dur: f64) {
         self.view = r;
@@ -518,19 +508,16 @@ pub fn film(root: &Path, bin: &Path, port: u16, work: &Path, out: &Path) -> Resu
     // ---- the angle
     d.say("Go to mode: type part of a mode's name and press Enter");
     d.press("Go to mode")?;
-    d.type_text("angle")?;
+    d.type_text("dimension")?;
     d.key("Enter", &[], "Enter")?;
-    d.say("Measure angle, middle button at the corner: it measures the angle and keeps it as the rotation angle");
-    d.click_at(A, Btn::Middle)?;
-    d.hold(1.6);
     let near_a = d.fig_rect((A.0 - 300.0, A.1 - 1500.0), (A.0 + 2700.0, A.1 + 300.0));
     d.zoom(Some(near_a), 0.9);
-    d.say("Shift+middle draws the angle as an arc with its label");
-    d.hold_mods(&["shift"])?;
-    d.hold(0.8);
+    d.say("Dimension, middle button: a point on one side, the corner, a point on the other side");
+    d.click_at(B, Btn::Middle)?;
     d.click_at(A, Btn::Middle)?;
-    d.hold_mods(&[])?;
-    d.hold(1.4);
+    d.click_at(C, Btn::Middle)?;
+    d.say("The angle is drawn with its label and kept as the rotation angle");
+    d.hold(1.6);
     d.zoom(None, 0.9);
 
     // ---- the block

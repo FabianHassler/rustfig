@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn several_words_all_must_match() {
-        assert_eq!(matches("measure area"), vec![ToolKind::AreaMeasure]);
+        assert_eq!(matches("measure area"), vec![ToolKind::Dimension]);
     }
 
     #[test]

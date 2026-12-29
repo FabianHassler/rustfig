@@ -154,40 +154,25 @@ fn from_a_corner_or_an_arc_and_bad_input() {
 
 /// Angle measure mode: Shift+middle and Shift+right at the last point.
 #[test]
-fn shift_buttons_draw_the_angle_in_angle_measure_mode() {
+fn dimension_middle_draws_the_angle() {
+    // Dimension mode (V16): middle, three points; an arc with its label,
+    // or at 90 degrees a right-angle mark.
     let mut e = Engine::new();
-    e.set_tool(ToolKind::AngleMeasure);
-    press(&mut e, 1200.0, 0.0, Button::Left, false);
-    press(&mut e, 0.0, 0.0, Button::Left, false);
-    let h = e.mouse_hints_with(true);
-    assert_eq!(
-        (h.left, h.middle, h.right),
-        ("final point", "draw arc & label", "draw right angle")
-    );
-    press(&mut e, 0.0, 1200.0, Button::Middle, true);
+    e.set_tool(ToolKind::Dimension);
+    assert!(!e.indicator.measure_only);
+    press(&mut e, 1200.0, 0.0, Button::Middle, false);
+    press(&mut e, 0.0, 0.0, Button::Middle, false);
+    press(&mut e, 600.0, -1000.0, Button::Middle, false);
     assert!(matches!(&e.doc().objects[0].kind, ObjectKind::Compound(_)));
     assert!(!e.tool_busy());
-    press(&mut e, 1200.0, 0.0, Button::Left, false);
-    press(&mut e, 0.0, 0.0, Button::Left, false);
-    press(&mut e, 0.0, 1200.0, Button::Right, true);
+    press(&mut e, 1200.0, 0.0, Button::Middle, false);
+    press(&mut e, 0.0, 0.0, Button::Middle, false);
+    press(&mut e, 0.0, 1200.0, Button::Middle, false);
     assert!(matches!(&e.doc().objects[1].kind, ObjectKind::Polyline(_)));
-    // Plain buttons still measure and cancel and draw nothing.
-    press(&mut e, 1200.0, 0.0, Button::Left, false);
-    press(&mut e, 0.0, 0.0, Button::Left, false);
-    press(&mut e, 0.0, 1200.0, Button::Left, false);
+    // Right cancels and draws nothing.
+    press(&mut e, 1200.0, 0.0, Button::Middle, false);
+    press(&mut e, 0.0, 0.0, Button::Right, false);
     assert_eq!(e.doc().objects.len(), 2);
-    // At a corner of a drawn line: Shift+middle and Shift+right.
-    let l = e
-        .execute(
-            "shape.polyline",
-            &json!({"points": [[3000, 0], [4000, 0], [4000, 1000]]}),
-        )
-        .unwrap();
-    assert!(l["id"].is_u64());
-    let h = e.mouse_hints_with(true);
-    assert_eq!((h.middle, h.right), ("select & draw arc", "select & right angle"));
-    press(&mut e, 4000.0, 0.0, Button::Right, true);
-    assert_eq!(e.doc().objects.len(), 4);
 }
 
 #[test]

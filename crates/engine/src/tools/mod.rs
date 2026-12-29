@@ -17,6 +17,7 @@ mod mode_messages;
 mod textedit;
 pub use cursor::CursorKind;
 mod compound;
+mod dimension;
 pub(crate) mod markers;
 mod measure;
 mod tangent;
@@ -80,6 +81,9 @@ pub enum ToolKind {
     Arrow,
     /// Add a tangent or normal line to a curve (xfig's `F_TANGENT`).
     Tangent,
+    /// Dimension lines, angle marks, radii and areas (V16), with xfig's
+    /// three Measure modes as its Measure only.
+    Dimension,
     /// Measure an angle: three points, or a corner of a line or an arc
     /// (xfig's `F_ANGLEMEAS`).
     AngleMeasure,
@@ -145,7 +149,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 34] = [
+    pub const ALL: [ToolKind; 32] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -174,9 +178,7 @@ impl ToolKind {
         ToolKind::Convert,
         ToolKind::Arrow,
         ToolKind::Tangent,
-        ToolKind::AngleMeasure,
-        ToolKind::LengthMeasure,
-        ToolKind::AreaMeasure,
+        ToolKind::Dimension,
         ToolKind::Plot,
         ToolKind::Find,
         ToolKind::BoundingBox,
@@ -227,6 +229,7 @@ impl ToolKind {
             ToolKind::OpenClose => "tool.open_close",
             ToolKind::Arrow => "tool.arrow",
             ToolKind::Tangent => "tool.tangent",
+            ToolKind::Dimension => "tool.dimension",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
             ToolKind::AreaMeasure => "tool.area_measure",
@@ -274,6 +277,8 @@ impl ToolKind {
             ToolKind::Break => ToolKind::Glue,
             // Edit's right button edits inside a group.
             ToolKind::OpenCompound => ToolKind::Edit,
+            // Dimension's Measure only.
+            ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => ToolKind::Dimension,
             t => t,
         }
     }
@@ -292,6 +297,9 @@ impl ToolKind {
             "tool.glue" => return Some(ToolKind::Glue),
             "tool.break" => return Some(ToolKind::Break),
             "tool.open_compound" => return Some(ToolKind::OpenCompound),
+            "tool.angle_measure" => return Some(ToolKind::AngleMeasure),
+            "tool.length_measure" => return Some(ToolKind::LengthMeasure),
+            "tool.area_measure" => return Some(ToolKind::AreaMeasure),
             "tool.move_point" => return Some(ToolKind::MovePoint),
             "tool.delete_point" => return Some(ToolKind::DeletePoint),
             "tool.open_close" => return Some(ToolKind::OpenClose),
@@ -351,6 +359,7 @@ impl ToolKind {
             ToolKind::OpenClose => "Open/close",
             ToolKind::Arrow => "Arrow",
             ToolKind::Tangent => "Add tangent/normal to curve",
+            ToolKind::Dimension => "Dimension",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
             ToolKind::AreaMeasure => "Measure area",
@@ -412,6 +421,7 @@ impl ToolKind {
             ToolKind::Convert => "V",
             ToolKind::Arrow => "Shift+A",
             ToolKind::Tangent => "n",
+            ToolKind::Dimension => "Shift+D",
             ToolKind::Plot => "y",
             _ => "",
         }
@@ -960,6 +970,12 @@ impl Engine {
     /// Switch tools, abandoning any work in progress.
     pub fn set_tool(&mut self, kind: ToolKind) {
         self.end_bar_edit();
+        if matches!(
+            kind,
+            ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure
+        ) {
+            self.indicator.measure_only = true;
+        }
         // 1.0 (V16): Copy is Move's middle button; clockwise is Rotate with
         // a negative angle; left/right is Flip about a vertical axis.
         let kind = match kind {
@@ -1004,6 +1020,11 @@ impl Engine {
         if self.end_bar_edit() {
             self.set_status("Editing done: the bar shows the new objects' attributes.");
             return Ok("editing done");
+        }
+        if self.tool == ToolKind::Dimension && self.indicator.measure_only && matches!(self.tool_state, ToolState::Idle)
+        {
+            self.reset_measure_totals();
+            return Ok("totals reset");
         }
         if std::mem::take(&mut self.copy_pick) {
             self.set_status("Copy as picture canceled.");
@@ -1389,6 +1410,7 @@ impl Engine {
             ToolKind::Chop => self.chop_event(ev),
             ToolKind::Trim => self.trim_event(ev),
             ToolKind::Tangent => self.tangent_event(ev),
+            ToolKind::Dimension => self.dimension_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
         }
@@ -1420,7 +1442,6 @@ impl Engine {
                         _ => p,
                     };
                     match button {
-                        Button::Left if !busy && shift && tool == ToolKind::Polyline => {}
                         Button::Left => {
                             if matches!(self.tool_state, ToolState::Points { freehand: true, .. }) {
                                 return Ok(());
@@ -1505,17 +1526,6 @@ impl Engine {
                                 pts.pop();
                                 return Ok(());
                             }
-                        }
-                        if !busy && tool == ToolKind::Polyline && shift {
-                            // xfig: Shift+left starts a dimension line.
-                            self.tool_state = ToolState::Points {
-                                pts: vec![p],
-                                cursor: p,
-                                freehand: false,
-                                center: None,
-                                dimension: true,
-                            };
-                            return Ok(());
                         }
                         if let ToolState::Points {
                             pts, dimension: true, ..
@@ -3914,8 +3924,7 @@ impl Engine {
     fn shift_hints(&self) -> (&'static str, &'static str, &'static str) {
         match (&self.tool_state, self.tool) {
             (ToolState::Points { freehand: false, .. }, ToolKind::Arc) => ("del point", "", ""),
-            (ToolState::Points { dimension: true, .. }, _) => ("del point", "", ""),
-            (ToolState::Idle, ToolKind::Polyline) => ("dimension line", "", ""),
+            (ToolState::Points { dimension: true, .. }, _) => ("at 45°", "", ""),
             (
                 ToolState::Points {
                     freehand: false,
@@ -4051,6 +4060,9 @@ impl Engine {
                 }
             }
             ToolState::Chop { .. } => h("Select axe object", "Select log object", "Clear axe list"),
+            ToolState::Angle { pts, .. } if tool == ToolKind::Dimension => {
+                h("", if pts.len() < 2 { "vertex" } else { "second side" }, "cancel")
+            }
             ToolState::Angle { pts, .. } if pts.len() < 2 => h("angle tip", "", "cancel"),
             ToolState::Angle { .. } => h("final point", "save angle", "cancel"),
             ToolState::RubberBand {
@@ -4140,6 +4152,10 @@ impl Engine {
                     ToolKind::OpenClose => ("open/close", "", ""),
                     ToolKind::Arrow => ("this end", "both ends", "reverse"),
                     ToolKind::Tangent => ("add tangent", "add normal", ""),
+                    ToolKind::Dimension if self.indicator.measure_only => {
+                        ("measure distance", "measure angle", "measure object")
+                    }
+                    ToolKind::Dimension => ("dimension line", "angle mark", "radius or area"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
                     _ => ("", "", ""),
@@ -4602,7 +4618,7 @@ fn edge_middle_corner(c: Point, m: Point, sides: usize) -> Point {
 
 /// `p` moved onto the nearest line through `from` at a multiple of 45
 /// degrees (rule 2's Shift), keeping its distance along that line.
-fn constrain_45(from: Point, p: Point) -> Point {
+pub(super) fn constrain_45(from: Point, p: Point) -> Point {
     let d = p - from;
     let len = d.x.hypot(d.y);
     if !len.is_finite() || len < 1e-9 {
@@ -4964,13 +4980,8 @@ mod tests {
     fn a_dimension_lines_text_box_has_four_corners() {
         // The polygon's closing point is written by the file writer; five stored points wrote it twice.
         let mut e = Engine::new();
-        e.set_tool(ToolKind::Polyline);
-        e.tool_event(ToolEvent::Press {
-            pos: Point::ZERO,
-            button: Button::Left,
-            shift: true,
-        })
-        .unwrap();
+        e.set_tool(ToolKind::Dimension);
+        click(&mut e, 0.0, 0.0, Button::Left);
         click(&mut e, 2400.0, 0.0, Button::Left);
         let ObjectKind::Compound(c) = &e.doc().objects[0].kind else {
             panic!("a dimension line is a compound")

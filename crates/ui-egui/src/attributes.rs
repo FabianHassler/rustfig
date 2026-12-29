@@ -33,6 +33,7 @@ pub enum Attr {
     FillStyle,
     ArcType,
     FlipAxis,
+    MeasureOnly,
     SmartLinks,
     LineWidth,
     LineStyle,
@@ -53,7 +54,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 34] = [
+    pub const ORDER: [Attr; 35] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -71,6 +72,7 @@ impl Attr {
         Attr::FillStyle,
         Attr::ArcType,
         Attr::FlipAxis,
+        Attr::MeasureOnly,
         Attr::SmartLinks,
         Attr::LineWidth,
         Attr::LineStyle,
@@ -111,6 +113,7 @@ impl Attr {
             Attr::FillStyle => ("Fill", "Style"),
             Attr::ArcType => ("Arc", "Type"),
             Attr::FlipAxis => ("Flip", "Axis"),
+            Attr::MeasureOnly => ("Measure", "Only"),
             Attr::SmartLinks => ("Smart", "Links"),
             Attr::LineWidth => ("Line", "Width"),
             Attr::LineStyle => ("Line", "Style"),
@@ -168,7 +171,7 @@ impl Attr {
             Attr::SmartLinks => "smart-links.md",
             Attr::LineStyle => "line-styles.md",
             Attr::TangentLength => "tangent-normal.md",
-            Attr::DimLine => "measure.md",
+            Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
         }
     }
@@ -202,6 +205,7 @@ impl Attr {
             | Attr::FillStyle
             | Attr::ArcType
             | Attr::FlipAxis
+            | Attr::MeasureOnly
             | Attr::SmartLinks
             | Attr::LineStyle
             | Attr::JoinStyle
@@ -271,7 +275,12 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
             &[MIN2, GEOM, LINE1]
         }
         ToolKind::SplineApprox | ToolKind::SplineInterp | ToolKind::XSpline => &[MIN2, GEOM, LINE1, ARROWS],
-        ToolKind::Polyline => &[MIN2, GEOM, LINE1, ARROWS, &[DimLine]],
+        ToolKind::Polyline => &[MIN2, GEOM, LINE1, ARROWS],
+        // The dimension's line, its settings and Measure only (V16).
+        ToolKind::Dimension => &[
+            MIN2,
+            &[LineWidth, PenColor, Depth, Font, FontSize, DimLine, MeasureOnly],
+        ],
         ToolKind::Box => &[MIN2, LINE1],
         ToolKind::ArcBox => &[MIN2, LINE1, &[BoxRadius]],
         ToolKind::RegularPolygon => &[MIN2, LINE1, &[NumSides]],
@@ -298,7 +307,7 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         // xfig's `I_TANGENT`: the line attributes, the arrows and the length.
         ToolKind::Tangent => &[MIN2, LINE1, ARROWS, &[TangentLength]],
         // `I_MIN2` only (`w_modepanel.c`).
-        ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => &[MIN2],
+        ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => &[MIN2, &[MeasureOnly]],
         // Bounding box mode: the box's sides snap (Point Posn).
         ToolKind::BoundingBox => &[MIN2],
         // xfig's `I_CHOP` is `I_ARCTYPE`: chopped arcs become open or pie
@@ -352,6 +361,7 @@ fn mode_own(a: Attr) -> bool {
             | Attr::AngleGeom
             | Attr::ArcType
             | Attr::FlipAxis
+            | Attr::MeasureOnly
             | Attr::SmartLinks
             | Attr::TangentLength
             | Attr::BoxRadius
@@ -927,6 +937,7 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         },
         Attr::ArcType => if ind.pie_arc { "pie wedge" } else { "open" }.into(),
         Attr::FlipAxis => if ind.flip_left_right { "left/right" } else { "up/down" }.into(),
+        Attr::MeasureOnly => if ind.measure_only { "on" } else { "off" }.into(),
         Attr::AngleGeom => ind.angle_geom.label().into(),
         Attr::SmartLinks => link_name(ind.linkmode).into(),
         Attr::LineWidth => ind.thickness.to_string(),
@@ -1068,6 +1079,7 @@ fn step(app: &mut App, a: Attr, dir: i32) {
         }
         Attr::ArcType => set(app, json!({"pie_arc": !ind.pie_arc})),
         Attr::FlipAxis => set(app, json!({"flip_left_right": !ind.flip_left_right})),
+        Attr::MeasureOnly => set(app, json!({"measure_only": !ind.measure_only})),
         Attr::AngleGeom => {
             if let Some(m) = cycle(&AngleGeom::ALL, ind.angle_geom, dir) {
                 set(app, json!({ "angle_geom": m }));
@@ -2047,6 +2059,13 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 set(app, json!({ "area_fill": f }));
             } else if let Some(f) = hovered(ui.ctx(), "fill") {
                 find_preview(app, json!({ "area_fill": f }));
+            }
+        }
+        Attr::MeasureOnly => {
+            for (on, text) in [(false, "off: draw the dimension"), (true, "on: show the value only")] {
+                if ui.selectable_label(ind.measure_only == on, text).clicked() {
+                    set(app, json!({ "measure_only": on }));
+                }
             }
         }
         Attr::FlipAxis => {

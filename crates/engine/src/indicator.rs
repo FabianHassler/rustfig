@@ -331,6 +331,9 @@ pub struct Indicator {
     /// Flip mode flips left/right (about a vertical axis) rather than
     /// up/down (V16: xfig's two Flip modes in one).
     pub flip_left_right: bool,
+    /// Dimension mode shows the measured value only and draws nothing,
+    /// with a running total until Escape (V16: xfig's Measure modes).
+    pub measure_only: bool,
     /// Rotated copies made by one copy & rotate click (xfig `cur_numcopies`, 1..=99).
     pub num_copies: u32,
     /// Dimension line settings (xfig's `cur_dimline_*`).
@@ -406,6 +409,7 @@ impl Default for Indicator {
             sides: 6,
             rotate_angle: 90.0,
             flip_left_right: false,
+            measure_only: false,
             num_copies: 1,
             dimline: crate::dimline::DimlineSettings::default(),
             num_x_copies: 0,

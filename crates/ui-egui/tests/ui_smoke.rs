@@ -2347,7 +2347,7 @@ fn copy_count_buttons_follow_xfigs_modes() {
 fn dimension_line_panel_edits_the_indicator() {
     let mut h = harness(app());
     assert!(h.query_by_label_contains("Dimension line").is_none());
-    h.state_mut().engine.set_tool(ToolKind::Polyline);
+    h.state_mut().engine.set_tool(ToolKind::Dimension);
     h.run_steps(2);
     assert!(h.state().engine.indicator.dimline.ticks);
     for (button, expect) in [("Cancel", true), ("OK", false)] {
@@ -2369,7 +2369,7 @@ fn dimension_line_panel_edits_the_indicator() {
 #[test]
 fn dimension_line_panel_label_along() {
     let mut h = harness(app());
-    h.state_mut().engine.set_tool(ToolKind::Polyline);
+    h.state_mut().engine.set_tool(ToolKind::Dimension);
     h.run_steps(2);
     assert!(!h.state().engine.indicator.dimline.label_along);
     h.get_by_label("Dimension line: settings").click();

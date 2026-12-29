@@ -314,125 +314,77 @@ fn refused_kinds() {
 
 #[test]
 fn the_buttons_and_hints() {
+    // V16: the Measure modes are Dimension's Measure only; the right button
+    // measures the object clicked, with a running total until Escape.
     let mut e = Engine::new();
-    let b = add(
+    add(
         &mut e,
         "shape.rectangle",
         json!({"x": 0, "y": 0, "width": 2400, "height": 1200}),
     );
-    let l = add(
+    add(
         &mut e,
         "shape.polyline",
         json!({"points": [[0, 3000], [1200, 3000], [1200, 4200]]}),
     );
     run(&mut e, "tool.length_measure", json!({}));
-    assert_eq!(e.tool(), ToolKind::LengthMeasure);
+    assert_eq!(e.tool(), ToolKind::Dimension);
+    assert!(e.indicator.measure_only);
     let h = e.mouse_hints();
     assert_eq!(
         (h.left, h.middle, h.right),
-        ("select object", "select & add", "reset to 0")
+        ("measure distance", "measure angle", "measure object")
     );
     let before = e.doc().objects.clone();
     let rev = e.revision();
-    let sel = e.selection().to_vec();
-    press(&mut e, 1200.0, 0.0, Button::Left, false);
-    assert_eq!(e.status(), "Length of box is 6 in");
-    press(&mut e, 1200.0, 0.0, Button::Middle, false);
-    assert_eq!(e.status(), "Length of box is 6 in, accumulated 6 in");
-    press(&mut e, 600.0, 3000.0, Button::Middle, false);
-    assert_eq!(e.status(), "Length of polyline is 2 in, accumulated 8 in");
-    press(&mut e, 600.0, 3000.0, Button::Middle, true);
-    assert_eq!(
-        e.status(),
-        "Length of polyline is 2 in, accumulated 8 in",
-        "Shift only locates"
-    );
-    press(&mut e, 0.0, 0.0, Button::Right, false);
-    assert_eq!(e.status(), "length reset to 0");
-    press(&mut e, 9000.0, 9000.0, Button::Left, false);
-    // Nothing changed: same objects, no undo step, selection as it was.
+    // An open line: its length.
+    press(&mut e, 600.0, 3000.0, Button::Right, false);
+    assert_eq!(e.status(), "Length of polyline is 2 in, accumulated 2 in");
+    press(&mut e, 600.0, 3000.0, Button::Right, false);
+    assert_eq!(e.status(), "Length of polyline is 2 in, accumulated 4 in");
+    // A closed object: its area.
+    press(&mut e, 1200.0, 0.0, Button::Right, false);
+    assert_eq!(e.status(), "Area of box is 2.0 square in, accumulated 2.0 square in");
+    // Escape resets the totals.
+    e.escape().unwrap();
+    press(&mut e, 600.0, 3000.0, Button::Right, false);
+    assert_eq!(e.status(), "Length of polyline is 2 in, accumulated 2 in");
+    // Two points: the distance.
+    press(&mut e, 0.0, 6000.0, Button::Left, false);
+    press(&mut e, 2400.0, 6000.0, Button::Left, false);
+    assert_eq!(e.status(), "Distance: 2 in");
+    // Nothing changed: same objects, no undo step.
     assert_eq!(e.doc().objects, before);
     assert_eq!(e.revision(), rev);
-    assert_eq!(e.selection(), sel.as_slice());
-    e.set_selection(vec![rustfig_engine::model::ObjectId(b)]);
-    press(&mut e, 600.0, 3000.0, Button::Left, false);
-    assert_eq!(e.selection().len(), 1);
-    let _ = l;
-
-    // Area: Shift+right resets to signed.
-    run(&mut e, "tool.area_measure", json!({}));
-    let h = e.mouse_hints();
-    assert_eq!(
-        (h.left, h.middle, h.right),
-        ("select object", "select & add", "reset to 0")
-    );
-    assert_eq!(e.mouse_hints_with(true).right, "reset to +-0");
-    press(&mut e, 1200.0, 0.0, Button::Left, false);
-    assert_eq!(e.status(), "Area of box is 2.0 square in");
-    // The open line is not in the area mode's mask.
-    press(&mut e, 600.0, 3000.0, Button::Left, false);
-    assert_eq!(e.status(), "Area of box is 2.0 square in");
-    press(&mut e, 0.0, 0.0, Button::Right, true);
-    assert_eq!(e.status(), "signed area reset to 0");
-    press(&mut e, 0.0, 0.0, Button::Right, false);
-    assert_eq!(e.status(), "area reset to 0");
 }
 
 #[test]
 fn the_angle_tool() {
     let mut e = Engine::new();
-    let l = add(
-        &mut e,
-        "shape.polyline",
-        json!({"points": [[0, 0], [1200, 0], [1200, 1200]]}),
-    );
     run(&mut e, "tool.angle_measure", json!({}));
-    let h = e.mouse_hints();
-    assert_eq!(
-        (h.left, h.middle, h.right),
-        ("first point", "select & save", "select object")
-    );
     let before = e.doc().objects.clone();
-    let rev = e.revision();
-    // Middle on the corner: measure and save.
-    press(&mut e, 1200.0, 0.0, Button::Middle, false);
-    assert_eq!(e.status(), "Angle at polyline corner: 90.00 Degrees");
-    e.indicator.rotate_angle = 45.0;
-    press(&mut e, 1200.0, 0.0, Button::Right, false);
-    assert_eq!(e.indicator.rotate_angle, 45.0, "right does not save");
-    press(&mut e, 1200.0, 0.0, Button::Middle, false);
-    assert_eq!(e.indicator.rotate_angle, 90.0);
-    // Three points.
-    press(&mut e, 5000.0, 0.0, Button::Left, false);
+    // Three points with the middle button: side, vertex, side.
+    press(&mut e, 5000.0, 0.0, Button::Middle, false);
     let h = e.mouse_hints();
-    assert_eq!((h.left, h.middle, h.right), ("angle tip", "", "cancel"));
+    assert_eq!((h.left, h.middle, h.right), ("", "vertex", "cancel"));
     e.tool_event(ToolEvent::Move {
         pos: Point::new(5000.0, 500.0),
     })
     .unwrap();
     assert_eq!(e.overlay().guides[0].len(), 2);
-    press(&mut e, 5000.0, 0.0, Button::Left, false); // the same point: ignored
-    press(&mut e, 4000.0, 0.0, Button::Left, false);
-    let h = e.mouse_hints();
-    assert_eq!((h.left, h.middle, h.right), ("final point", "save angle", "cancel"));
+    press(&mut e, 5000.0, 0.0, Button::Middle, false); // the same point: ignored
+    press(&mut e, 4000.0, 0.0, Button::Middle, false);
+    assert_eq!(e.mouse_hints().middle, "second side");
     assert_eq!(e.overlay().guides[0].len(), 3);
-    press(&mut e, 4000.0, 1000.0, Button::Left, false);
-    assert_eq!(e.status(), "Angle defined by three points: -90.00 Degrees");
-    assert_eq!(e.indicator.rotate_angle, 90.0, "left does not save");
-    assert_eq!(e.mouse_hints().left, "first point");
-    // Middle on the last point saves; right cancels.
-    press(&mut e, 5000.0, 0.0, Button::Left, false);
-    press(&mut e, 4000.0, 0.0, Button::Left, false);
     press(&mut e, 4000.0, 1000.0, Button::Middle, false);
-    assert_eq!(e.indicator.rotate_angle, 90.0);
-    press(&mut e, 5000.0, 0.0, Button::Left, false);
-    press(&mut e, 4000.0, 0.0, Button::Left, false);
+    assert_eq!(e.status(), "Angle defined by three points: -90.00 Degrees");
+    assert_eq!(e.indicator.rotate_angle, 90.0, "kept as Rotate's angle");
+    assert_eq!(e.mouse_hints().middle, "measure angle");
+    // Right cancels.
+    press(&mut e, 5000.0, 0.0, Button::Middle, false);
     press(&mut e, 4000.0, 0.0, Button::Right, false);
     assert!(e.overlay().guides.is_empty());
-    assert_eq!(e.mouse_hints().left, "first point");
     assert_eq!(e.doc().objects, before);
-    assert_eq!(e.revision(), rev);
-    let _ = l;
 }
 
 #[test]

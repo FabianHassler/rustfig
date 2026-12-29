@@ -33,15 +33,11 @@ fn bbox(e: &Engine, id: u64) -> (f64, f64, f64, f64) {
 }
 
 #[test]
-fn dimension_line_by_shift_left_in_polyline_mode() {
+fn dimension_line_in_dimension_mode() {
     let mut e = Engine::new();
-    e.set_tool(ToolKind::Polyline);
-    assert_eq!(
-        e.mouse_hints_with(true).left,
-        "dimension line",
-        "listed before the first point"
-    );
-    press(&mut e, 0.0, 0.0, Button::Left, true);
+    e.set_tool(ToolKind::Dimension);
+    assert_eq!(e.mouse_hints().left, "dimension line");
+    press(&mut e, 0.0, 0.0, Button::Left, false);
     // While it is drawn: the second point is final.
     let h = e.mouse_hints();
     assert_eq!(h.left, "final point");
@@ -55,6 +51,9 @@ fn dimension_line_by_shift_left_in_polyline_mode() {
     assert_eq!(c.objects.len(), 5);
     assert!(e.undo());
     assert!(e.doc().objects.is_empty());
+    // Polyline's Shift+left no longer starts one (V16: Shift constrains).
+    e.set_tool(ToolKind::Polyline);
+    assert_ne!(e.mouse_hints_with(true).left, "dimension line");
 }
 
 #[test]

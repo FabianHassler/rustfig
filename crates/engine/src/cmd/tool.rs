@@ -119,6 +119,24 @@ pub(super) fn commands() -> Vec<Command> {
             run_for(ToolKind::OpenCompound),
         ),
         (
+            "tool.angle_measure",
+            "Measure angle (Dimension mode)",
+            "{}  — chooses Dimension mode with Measure only; its middle button measures an angle",
+            run_for(ToolKind::AngleMeasure),
+        ),
+        (
+            "tool.length_measure",
+            "Measure length (Dimension mode)",
+            "{}  — chooses Dimension mode with Measure only; its right button measures a line's length",
+            run_for(ToolKind::LengthMeasure),
+        ),
+        (
+            "tool.area_measure",
+            "Measure area (Dimension mode)",
+            "{}  — chooses Dimension mode with Measure only; its right button measures a closed object's area",
+            run_for(ToolKind::AreaMeasure),
+        ),
+        (
             "tool.polygon",
             "Polygon (Polyline mode)",
             "{}  — chooses Polyline mode, whose right button finishes a polygon",
@@ -353,6 +371,7 @@ tool_runs!(
     OpenClose,
     Arrow,
     Tangent,
+    Dimension,
     AngleMeasure,
     LengthMeasure,
     AreaMeasure,
