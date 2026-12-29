@@ -40,6 +40,26 @@ fn drag(e: &mut Engine, a: (f64, f64), b: (f64, f64)) {
     release(e, b.0, b.1);
 }
 
+/// A drag with the middle button (rule 3's "from the center", V16).
+fn drag_middle(e: &mut Engine, a: (f64, f64), b: (f64, f64)) {
+    let button = Button::Middle;
+    e.tool_event(ToolEvent::Press {
+        pos: Point::new(a.0, a.1),
+        button,
+        shift: false,
+    })
+    .unwrap();
+    e.tool_event(ToolEvent::Move {
+        pos: Point::new(b.0, b.1),
+    })
+    .unwrap();
+    e.tool_event(ToolEvent::Release {
+        pos: Point::new(b.0, b.1),
+        button,
+    })
+    .unwrap();
+}
+
 fn pts(e: &Engine) -> Vec<(f64, f64)> {
     e.doc()
         .objects
@@ -140,8 +160,9 @@ fn new_lines_have_radius_minus_one_and_arc_boxes_the_indicator_radius() {
 #[test]
 fn circles_keep_the_clicked_points() {
     let mut e = engine();
+    // One Circle mode (V16): middle by center and radius, left by a diameter.
     e.set_tool(ToolKind::CircleRadius);
-    drag(&mut e, (1000.0, 1000.0), (1300.0, 1400.0));
+    drag_middle(&mut e, (1000.0, 1000.0), (1300.0, 1400.0));
     let ObjectKind::Ellipse(c) = &e.doc().objects[0].kind else {
         panic!()
     };
@@ -165,7 +186,8 @@ fn regular_polygon_starts_at_the_last_click_and_runs_as_xfig() {
     let mut e = engine();
     e.execute("indicator.set", &json!({"sides": 4})).unwrap();
     e.set_tool(ToolKind::RegularPolygon);
-    drag(&mut e, (0.0, 0.0), (1000.0, 0.0));
+    // Center and corner: the middle button since V16.
+    drag_middle(&mut e, (0.0, 0.0), (1000.0, 0.0));
     assert_eq!(
         pts(&e),
         vec![(1000.0, 0.0), (0.0, -1000.0), (-1000.0, 0.0), (0.0, 1000.0)]

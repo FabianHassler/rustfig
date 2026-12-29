@@ -53,6 +53,30 @@ pub(super) fn commands() -> Vec<Command> {
             }) as fn(&mut Engine, &Value) -> CmdResult,
         ),
         (
+            "tool.circle_radius",
+            "Circle (radius) (Circle mode)",
+            "{}  — chooses Circle mode, whose middle button draws by center and radius",
+            run_for(ToolKind::CircleDiameter),
+        ),
+        (
+            "tool.circle_diameter",
+            "Circle (diameter) (Circle mode)",
+            "{}  — chooses Circle mode, whose left button draws by a diameter",
+            run_for(ToolKind::CircleDiameter),
+        ),
+        (
+            "tool.ellipse_radii",
+            "Ellipse (radii) (Ellipse mode)",
+            "{}  — chooses Ellipse mode, whose middle button draws by center and radii",
+            run_for(ToolKind::EllipseDiameter),
+        ),
+        (
+            "tool.ellipse_diameter",
+            "Ellipse (diameter) (Ellipse mode)",
+            "{}  — chooses Ellipse mode, whose left button draws by the corners",
+            run_for(ToolKind::EllipseDiameter),
+        ),
+        (
             "tool.polygon",
             "Polygon (Polyline mode)",
             "{}  — chooses Polyline mode, whose right button finishes a polygon",

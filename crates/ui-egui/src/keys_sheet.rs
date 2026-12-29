@@ -165,7 +165,7 @@ mod tests {
             for row in &r {
                 assert!(row.standard.is_empty() || row.standard != row.xfig, "{}", row.id);
             }
-            let circle = r.iter().find(|r| r.id == "tool.circle_radius").unwrap();
+            let circle = r.iter().find(|r| r.id == "tool.circle").unwrap();
             assert_eq!(circle.xfig, "C");
             assert!(circle.standard.is_empty());
         }

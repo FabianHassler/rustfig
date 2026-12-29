@@ -2,31 +2,23 @@
 
 Drawing modes make new objects with the attributes shown in the [indicator panel](attributes.md) (colors, line width, fill, depth and so on). Change those first, or change the object afterwards with [Update](attribute-modes.md). Coordinates snap to the grid and to object snaps ([Snap and grid](snap-grid.md)).
 
-In every shape mode you can press, drag and release, or click once and click again to finish. The right button cancels a shape in progress. The mouse-and-keys strip reads, for each mode, the words quoted below.
+In every shape mode you can press, drag and release, or click once and click again to finish, with the button that started the shape. The buttons follow one rule (since 1.0): left draws by edge points, middle from the center, right the special form. Shift constrains (a square, a circle); Escape cancels a shape in progress, and so does the right button while another button's shape is drawn. The mouse-and-keys strip reads, for each mode, the words quoted below.
 
-## Circle (radius)
+## Circle
 
-Key `C`. Draws a circle from its center.
+Key `C`.
 
-- Left, “Circle center”: press at the center, drag out to the radius and release (while dragging the indicator says “set radius”).
-- Middle, “Ellipse center”: the same, but draws an ellipse whose radii follow the pointer's horizontal and vertical distance.
-- Right, “circle by 3 points”: click three points on the circle.
+- Left, “diameter”: press at one end of a diameter, drag to the other end.
+- Middle, “center, radius”: press at the center, drag out to the radius (while dragging the indicator says “set radius”).
+- Right, “through 3 points”: click three points on the circle (“second point”, “final point”).
 
-## Circle (diameter)
+## Ellipse
 
-Key `Shift+C`. Draws a circle from one end of its diameter.
+Key `E` (xfig's Circle and Ellipse modes by radius and by diameter are this mode's buttons since 1.0).
 
-- Left, “Circle diameter”: press at one end, drag to the opposite end.
-- Middle, “Ellipse corner”: draws an ellipse inside the box spanned by the two corners.
-- Right, “circle by 3 points”: click three points on the circle.
-
-## Ellipse (radii)
-
-Circle (radius), key `C`, with the **middle** button, “Ellipse center”: press at the center; the radii follow the pointer. A left or middle click finishes it (“Ellipse corner”), as in xfig, or release the middle button after dragging. (Key `E`, or the name in Go to mode, gives a mode of its own with the same buttons: left, “Circle center”, a circle from its center.)
-
-## Ellipse (diameter)
-
-Circle (diameter), key `Shift+C`, with the **middle** button, “Ellipse corner”: press at one corner and drag to the opposite corner of the ellipse's box. (Key `Shift+E`, or the name in Go to mode, gives a mode of its own with the same buttons: left, “Circle diameter”, a circle by its diameter.)
+- Left, “corner to corner”: press at one corner of the ellipse's box and drag to the opposite one.
+- Middle, “center, radii”: press at the center; the radii follow the pointer's horizontal and vertical distance.
+- Right, “tilted”: click the center, then the end of one axis (“axis end”: it sets the angle and that radius), then a point at the other radius's distance from the axis (“other radius”).
 
 ## Polyline
 
@@ -57,22 +49,24 @@ In the app, **Figure > Enter point…** (Ctrl+K, on macOS ⌘ K) opens a small w
 
 Key `B`. A rectangle.
 
-- Left, “corner point”: press at one corner, drag to the opposite corner.
-- Middle, “center point”: press at the center; the box grows around it. Shift+middle makes a square.
+- Left, “corner to corner”: press at one corner, drag to the opposite corner. Shift (“square”) makes a square.
+- Middle, “from the center”: press at the center; the box grows around it. Shift+middle (“square at center”) makes a square.
+- Right, “tilted”: click the two ends of one edge (“edge end”), then a point at the box's height (“height”). A Fig box cannot be turned, so a tilted box is a polygon with four corners.
 
-## Arc-box (rounded)
+## Rounded box
 
-Key `Shift+B`. A rectangle with rounded corners; the radius is the indicator's Box Curve value. Buttons as for Box.
+Key `Shift+B`. A rectangle with rounded corners; the radius is the indicator's Box Curve value. Buttons as for Box, without a tilted form.
 
-- Left, “corner point”.
-- Middle, “center point” (Shift+middle: square).
+- Left, “corner to corner” (Shift: “square”).
+- Middle, “from the center” (Shift: “square at center”).
 
 ## Regular polygon
 
 Key `Shift+P`. A polygon with equal sides; the number of sides is the indicator's Num Sides.
 
-- Left, “center point”: press at the center, drag to a corner.
-- Middle, “one side”: press at one end of a side and drag to the other end.
+- Left, “by one side”: press at one end of a side and drag to the other end.
+- Middle, “center, corner”: press at the center, drag to a corner.
+- Right, “center, edge middle”: press at the center, drag to the middle of an edge.
 
 ## Arc
 

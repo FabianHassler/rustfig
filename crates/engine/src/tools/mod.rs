@@ -145,11 +145,9 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 41] = [
+    pub const ALL: [ToolKind; 39] = [
         ToolKind::CircleRadius,
-        ToolKind::CircleDiameter,
         ToolKind::EllipseRadii,
-        ToolKind::EllipseDiameter,
         ToolKind::SplineApprox,
         ToolKind::SplineInterp,
         ToolKind::XSpline,
@@ -192,9 +190,9 @@ impl ToolKind {
     pub fn id(self) -> &'static str {
         match self {
             ToolKind::None => "tool.none",
-            ToolKind::CircleRadius => "tool.circle_radius",
+            ToolKind::CircleRadius => "tool.circle",
             ToolKind::CircleDiameter => "tool.circle_diameter",
-            ToolKind::EllipseRadii => "tool.ellipse_radii",
+            ToolKind::EllipseRadii => "tool.ellipse",
             ToolKind::EllipseDiameter => "tool.ellipse_diameter",
             ToolKind::SplineApproxClosed => "tool.closed_spline",
             ToolKind::SplineApprox => "tool.spline",
@@ -270,6 +268,9 @@ impl ToolKind {
             ToolKind::SplineApproxClosed => ToolKind::SplineApprox,
             ToolKind::SplineInterpClosed => ToolKind::SplineInterp,
             ToolKind::XSplineClosed => ToolKind::XSpline,
+            // Rule 3 (V16): one Circle and one Ellipse mode.
+            ToolKind::CircleDiameter => ToolKind::CircleRadius,
+            ToolKind::EllipseDiameter => ToolKind::EllipseRadii,
             t => t,
         }
     }
@@ -283,6 +284,10 @@ impl ToolKind {
             "tool.flip_horizontal" => return Some(ToolKind::FlipH),
             "tool.flip_vertical" => return Some(ToolKind::FlipV),
             "tool.polygon" => return Some(ToolKind::Polygon),
+            "tool.circle_radius" => return Some(ToolKind::CircleRadius),
+            "tool.circle_diameter" => return Some(ToolKind::CircleDiameter),
+            "tool.ellipse_radii" => return Some(ToolKind::EllipseRadii),
+            "tool.ellipse_diameter" => return Some(ToolKind::EllipseDiameter),
             "tool.closed_spline" => return Some(ToolKind::SplineApproxClosed),
             "tool.closed_interp_spline" => return Some(ToolKind::SplineInterpClosed),
             "tool.closed_xspline" => return Some(ToolKind::XSplineClosed),
@@ -294,9 +299,9 @@ impl ToolKind {
     pub fn label(self) -> &'static str {
         match self {
             ToolKind::None => "No mode",
-            ToolKind::CircleRadius => "Circle (radius)",
+            ToolKind::CircleRadius => "Circle",
             ToolKind::CircleDiameter => "Circle (diameter)",
-            ToolKind::EllipseRadii => "Ellipse (radii)",
+            ToolKind::EllipseRadii => "Ellipse",
             ToolKind::EllipseDiameter => "Ellipse (diameter)",
             ToolKind::SplineApproxClosed => "Closed approximated spline",
             ToolKind::SplineApprox => "Smooth spline",
@@ -307,7 +312,7 @@ impl ToolKind {
             ToolKind::Polygon => "Polygon",
             ToolKind::Polyline => "Polyline",
             ToolKind::Box => "Box",
-            ToolKind::ArcBox => "Arc-box (rounded)",
+            ToolKind::ArcBox => "Rounded box",
             ToolKind::RegularPolygon => "Regular polygon",
             ToolKind::Arc => "Arc",
             ToolKind::Picture => "Picture",
@@ -1791,11 +1796,15 @@ impl Engine {
         match ev {
             ToolEvent::Press { pos, button, shift } => {
                 let p = self.snap(pos);
-                let circle = matches!(self.tool, ToolKind::CircleRadius | ToolKind::CircleDiameter);
+                // Rule 3 (V16), right button: a circle through three
+                // points, a tilted ellipse (center, axis end, other
+                // radius), a tilted box (one edge, then the height); a
+                // picture that keeps its proportions.
+                let circle = matches!(
+                    self.tool,
+                    ToolKind::CircleRadius | ToolKind::EllipseRadii | ToolKind::Box
+                );
                 let picture = self.tool == ToolKind::Picture;
-                // xfig leaves the right button free in the circle and
-                // picture modes: a circle through three points, a picture
-                // that keeps its proportions.
                 if button == Button::Right {
                     match self.tool_state.clone() {
                         ToolState::ThreePoints { mut pts, .. } if circle => {
@@ -1841,7 +1850,16 @@ impl Engine {
                     // Only the right button works until the circle is done.
                     return Ok(());
                 }
-                if button == Button::Right {
+                // Right cancels a shape started with another button.
+                let other_drag = matches!(self.tool_state, ToolState::Drag { button: b, .. } if b != Button::Right);
+                let right_drag = matches!(
+                    self.tool_state,
+                    ToolState::Drag {
+                        button: Button::Right,
+                        ..
+                    }
+                );
+                if button == Button::Right && (other_drag || (!right_drag && self.drag_kind(Button::Right).is_none())) {
                     self.tool_state = ToolState::Idle;
                     return Ok(());
                 }
@@ -1873,7 +1891,7 @@ impl Engine {
                     dragged: false,
                     kind,
                     button,
-                    square: shift && button == Button::Middle,
+                    square: shift,
                 };
                 Ok(())
             }
@@ -1927,28 +1945,20 @@ impl Engine {
         }
     }
 
-    /// The shape a drag tool draws with `button`. With xfig's buttons the
-    /// circle and ellipse modes draw circles with the left button and
-    /// ellipses with the middle one, as xfig's ellipse modes do.
+    /// The shape a drag tool draws with `button` (rule 3, V16): left by
+    /// edge points (a circle's diameter, an ellipse's bounding box, a box's
+    /// corners, a regular polygon's side), middle from the center, right
+    /// the special form (here: a regular polygon by center and edge middle).
     fn drag_kind(&self, button: Button) -> Option<ToolKind> {
         let t = self.tool;
-        let by_radius = matches!(t, ToolKind::CircleRadius | ToolKind::EllipseRadii);
-        let by_diameter = matches!(t, ToolKind::CircleDiameter | ToolKind::EllipseDiameter);
-        match button {
-            Button::Left if by_radius => Some(ToolKind::CircleRadius),
-            Button::Left if by_diameter => Some(ToolKind::CircleDiameter),
-            Button::Left => Some(t),
-            Button::Middle if by_radius => Some(ToolKind::EllipseRadii),
-            Button::Middle if by_diameter => Some(ToolKind::EllipseDiameter),
-            // Boxes and pictures from the center, a regular polygon by one side.
-            Button::Middle
-                if matches!(
-                    t,
-                    ToolKind::Box | ToolKind::ArcBox | ToolKind::Picture | ToolKind::RegularPolygon
-                ) =>
-            {
-                Some(t)
-            }
+        match (t, button) {
+            (ToolKind::CircleRadius, Button::Left) => Some(ToolKind::CircleDiameter),
+            (ToolKind::CircleRadius, Button::Middle) => Some(ToolKind::CircleRadius),
+            (ToolKind::EllipseRadii, Button::Left) => Some(ToolKind::EllipseDiameter),
+            (ToolKind::EllipseRadii, Button::Middle) => Some(ToolKind::EllipseRadii),
+            (ToolKind::RegularPolygon, _) => Some(t),
+            (ToolKind::Box | ToolKind::ArcBox | ToolKind::Picture, Button::Middle) => Some(t),
+            (_, Button::Left) => Some(t),
             _ => None,
         }
     }
@@ -2024,14 +2034,11 @@ impl Engine {
         Some(o)
     }
 
-    /// The two points a drag shape is made from. The middle button draws
-    /// a box or picture from its center (Shift: a square) and a regular
-    /// polygon by the ends of one side (W14); otherwise the points are the
-    /// ones dragged.
+    /// The two points a drag shape is made from. A box or picture with
+    /// Shift is a square; the middle button draws it from its center. A
+    /// regular polygon: left by the ends of one side, middle by center and
+    /// corner, right by center and the middle of an edge.
     fn drag_span(&self, kind: ToolKind, button: Button, square: bool, a: Point, b: Point) -> (Point, Point) {
-        if button != Button::Middle {
-            return (a, b);
-        }
         match kind {
             ToolKind::Box | ToolKind::ArcBox | ToolKind::Picture => {
                 let mut d = b - a;
@@ -2039,26 +2046,85 @@ impl Engine {
                     let s = d.x.abs().max(d.y.abs());
                     d = Point::new(if d.x < 0.0 { -s } else { s }, if d.y < 0.0 { -s } else { s });
                 }
-                (a - d, a + d)
+                if button == Button::Middle {
+                    (a - d, a + d)
+                } else {
+                    (a, a + d)
+                }
             }
-            ToolKind::RegularPolygon => match side_polygon_center(a, b, self.indicator.sides) {
-                Some(c) => (c, a),
-                None => (a, a),
+            ToolKind::RegularPolygon => match button {
+                Button::Left => match side_polygon_center(a, b, self.indicator.sides) {
+                    Some(c) => (c, a),
+                    None => (a, a),
+                },
+                Button::Right => (a, edge_middle_corner(a, b, self.indicator.sides)),
+                Button::Middle => (a, b),
             },
             _ => (a, b),
         }
     }
 
-    /// A circle through three points (right button in the circle modes).
+    /// The right button's three-point shape: a circle through the points,
+    /// a tilted ellipse or a tilted box.
     fn finish_three_points(&mut self, pts: &[Point]) -> Result<(), EngineError> {
-        let kind = if self.tool == ToolKind::CircleDiameter {
-            "diameter"
-        } else {
-            "radius"
-        };
-        let pts: Vec<[f64; 2]> = pts.iter().map(|p| [p.x, p.y]).collect();
-        self.execute("shape.circle3", &json!({"points": pts, "kind": kind}))?;
-        Ok(())
+        if self.tool == ToolKind::CircleRadius {
+            let pts: Vec<[f64; 2]> = pts.iter().map(|p| [p.x, p.y]).collect();
+            self.execute("shape.circle3", &json!({"points": pts, "kind": "radius"}))?;
+            return Ok(());
+        }
+        match self.three_points_object(pts) {
+            Some(o) => self.commit_object(o),
+            None => Ok(()),
+        }
+    }
+
+    /// The tilted ellipse (center, axis end, a point giving the other
+    /// radius) or tilted box (one edge, a point giving the height) the
+    /// right button draws; a circle through three points.
+    fn three_points_object(&self, pts: &[Point]) -> Option<Object> {
+        let [a, b, c] = pts else { return None };
+        let style = self.indicator.style();
+        match self.tool {
+            ToolKind::CircleRadius => {
+                let (m, r) = crate::cmd::circumcircle(*a, *b, *c)?;
+                Some(make_ellipse(style, m, r, r, 0.0, EllipseKind::CircleRadius))
+            }
+            ToolKind::EllipseRadii => {
+                let d = *b - *a;
+                let rx = d.x.hypot(d.y);
+                if rx < 1e-6 || !rx.is_finite() {
+                    return None;
+                }
+                // Distance of c from the axis through a and b.
+                let ry = ((*c - *a).x * d.y - (*c - *a).y * d.x).abs() / rx;
+                if ry < 1e-6 {
+                    return None;
+                }
+                // Counter-clockwise on the page, where y grows downwards.
+                let angle = (-d.y).atan2(d.x);
+                Some(make_ellipse(style, *a, rx, ry, angle, EllipseKind::EllipseRadii))
+            }
+            ToolKind::Box => {
+                let d = *b - *a;
+                let len = d.x.hypot(d.y);
+                if len < 1e-6 || !len.is_finite() {
+                    return None;
+                }
+                let n = Point::new(-d.y / len, d.x / len);
+                let h = (*c - *a).x * n.x + (*c - *a).y * n.y;
+                if h.abs() < 1e-6 {
+                    return None;
+                }
+                let off = Point::new(n.x * h, n.y * h);
+                // A Fig box cannot turn: the tilted box is a polygon.
+                Some(Object::new(ObjectKind::Polyline(Polyline::new(
+                    PolyKind::Polygon,
+                    style,
+                    vec![*a, *b, *b + off, *a + off],
+                ))))
+            }
+            _ => None,
+        }
     }
 
     fn finish_drag(&mut self, kind: ToolKind, a: Point, b: Point, keep_aspect: bool) -> Result<(), EngineError> {
@@ -3681,7 +3747,9 @@ impl Engine {
                 let ready = !(self.tool_gated() && pts.len() + 1 < self.min_points());
                 ("del point", if ready { "finish here" } else { "" }, "")
             }
-            (ToolState::Idle, ToolKind::Box | ToolKind::ArcBox | ToolKind::Picture) => ("", "square at center", ""),
+            (ToolState::Idle, ToolKind::Box | ToolKind::ArcBox | ToolKind::Picture) => {
+                ("square", "square at center", "")
+            }
             (ToolState::Idle, ToolKind::Plot) => ("first corner", "", ""),
             (ToolState::Idle, ToolKind::AreaMeasure) => ("locate object", "", "reset to +-0"),
             (ToolState::Idle, ToolKind::AngleMeasure) => ("", "select & draw arc", "select & right angle"),
@@ -3770,7 +3838,21 @@ impl Engine {
                 };
                 on(b, what, "cancel")
             }
-            ToolState::ThreePoints { pts, .. } => h("", "", if pts.len() < 2 { "second point" } else { "final point" }),
+            ToolState::ThreePoints { pts, .. } => {
+                let first = pts.len() < 2;
+                h(
+                    "",
+                    "",
+                    match tool {
+                        ToolKind::EllipseRadii if first => "axis end",
+                        ToolKind::EllipseRadii => "other radius",
+                        ToolKind::Box if first => "edge end",
+                        ToolKind::Box => "height",
+                        _ if first => "second point",
+                        _ => "final point",
+                    },
+                )
+            }
             ToolState::AlignTo { .. } => h("cancel", "", "align to first"),
             ToolState::Join { spline, .. } => h(
                 if *spline {
@@ -3824,11 +3906,13 @@ impl Engine {
                     ToolKind::Polyline => ("first point (drag: a line)", "", ""),
                     t if t.spline_kind().is_some() => ("first point (drag: freehand)", "", ""),
                     ToolKind::Arc => ("first point", "center point", ""),
-                    ToolKind::CircleRadius | ToolKind::EllipseRadii => ("Circle center", "Ellipse center", ""),
-                    ToolKind::CircleDiameter | ToolKind::EllipseDiameter => ("Circle diameter", "Ellipse corner", ""),
-                    ToolKind::Box | ToolKind::ArcBox | ToolKind::Picture => ("corner point", "", ""),
+                    ToolKind::CircleRadius => ("diameter", "center, radius", "through 3 points"),
+                    ToolKind::EllipseRadii => ("corner to corner", "center, radii", "tilted"),
+                    ToolKind::Box => ("corner to corner", "from the center", "tilted"),
+                    ToolKind::ArcBox => ("corner to corner", "from the center", ""),
+                    ToolKind::Picture => ("corner point", "from the center", "keep proportions"),
                     ToolKind::Plot => ("first corner", "", ""),
-                    ToolKind::RegularPolygon => ("center point", "", ""),
+                    ToolKind::RegularPolygon => ("by one side", "center, corner", "center, edge middle"),
                     ToolKind::Text => ("position cursor", "", ""),
                     ToolKind::Glue => ("tag object", "tag region", glue),
                     ToolKind::Break => ("break compound", "break and tag", ""),
@@ -3873,10 +3957,6 @@ impl Engine {
                     ToolKind::Arrow => (m, "reverse arrows"),
                     ToolKind::Break => (m, "break all levels"),
                     ToolKind::Align => (m, "align to first"),
-                    ToolKind::CircleRadius | ToolKind::CircleDiameter => (m, "circle by 3 points"),
-                    ToolKind::Picture => ("center point", "keep aspect"),
-                    ToolKind::Box | ToolKind::ArcBox => ("center point", r),
-                    ToolKind::RegularPolygon => ("one side", r),
                     ToolKind::Text if self.clipboard_text().is_some() => ("paste as text", r),
                     _ => (m, r),
                 };
@@ -3995,16 +4075,8 @@ impl Engine {
             ToolState::ThreePoints { pts, cursor } => {
                 let mut all = pts.clone();
                 all.push(*cursor);
-                if let [a, b, c] = all.as_slice() {
-                    if let Some((m, r)) = crate::cmd::circumcircle(*a, *b, *c) {
-                        let kind = if self.tool == ToolKind::CircleDiameter {
-                            EllipseKind::CircleDiameter
-                        } else {
-                            EllipseKind::CircleRadius
-                        };
-                        ov.preview
-                            .push(make_ellipse(self.indicator.style(), m, r, r, 0.0, kind));
-                    }
+                if let Some(o) = self.three_points_object(&all) {
+                    ov.preview.push(o);
                 }
                 ov.guides.push(all);
                 ov.handles = pts.clone();
@@ -4318,6 +4390,18 @@ fn scale_handle(bb: &Rect, pos: Point, tol: f64) -> (Point, ScaleAxis) {
         _ => ScaleAxis::Both,
     };
     (Point::new(fx, fy), axis)
+}
+
+/// The corner of a regular polygon with `sides` sides, center `c`, whose
+/// edge has its middle at `m` (rule 3's right button): half a side's angle
+/// further round, farther out by 1 / cos(pi / n).
+fn edge_middle_corner(c: Point, m: Point, sides: usize) -> Point {
+    let n = sides.max(3) as f64;
+    let half = std::f64::consts::PI / n;
+    let d = m - c;
+    let (sin, cos) = half.sin_cos();
+    let k = 1.0 / cos;
+    Point::new(c.x + k * (d.x * cos - d.y * sin), c.y + k * (d.x * sin + d.y * cos))
 }
 
 /// `p` moved onto the nearest line through `from` at a multiple of 45
@@ -5075,9 +5159,10 @@ mod tests {
     }
 
     #[test]
-    fn circle_mode_draws_ellipses_with_the_middle_button() {
+    fn ellipse_mode_middle_draws_from_the_center() {
+        // Rule 3 (V16): one Ellipse mode; the middle button from the center.
         let mut e = Engine::new();
-        e.set_tool(ToolKind::CircleRadius);
+        e.set_tool(ToolKind::EllipseRadii);
         click(&mut e, 0.0, 0.0, Button::Middle);
         // Finished with the button that started it (xfig lets either do it).
         click(&mut e, 1200.0, 600.0, Button::Middle);
@@ -5092,12 +5177,13 @@ mod tests {
         click(&mut e, 600.0, 300.0, Button::Middle);
         assert_eq!(e.doc().objects.len(), 2);
         assert!(e.undo());
+        // Left: corner to corner.
         click(&mut e, 0.0, 0.0, Button::Left);
         click(&mut e, 1200.0, 600.0, Button::Left);
         let ObjectKind::Ellipse(el) = objects_of(&e)[1] else {
             panic!()
         };
-        assert_eq!(el.radii.x, el.radii.y);
+        assert_eq!((el.radii.x, el.radii.y), (600.0, 300.0));
     }
 
     /// P6: a Move drag shows the original objects with a shift, not a

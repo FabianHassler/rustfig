@@ -68,12 +68,7 @@ fn every_tool_button_selects_its_tool() {
     let mut h = harness(app());
     // The mode panel has xfig's modes; RustFig's other tools are in the
     // Tools menu.
-    let menu_only = [
-        ToolKind::OpenClose,
-        ToolKind::XSpline,
-        ToolKind::EllipseRadii,
-        ToolKind::EllipseDiameter,
-    ];
+    let menu_only = [ToolKind::OpenClose, ToolKind::XSpline];
     // Find mode and Bounding box mode have no button: the Tools and View
     // menus enter them.
     for t in ToolKind::ALL
@@ -4365,22 +4360,18 @@ fn mode_finder_down_moves_and_escape_clears() {
     let mut h = harness(app());
     h.get_by_label("Go to mode").click();
     h.run_steps(2);
-    h.get_by_label("Go to mode").type_text("circle");
+    h.get_by_label("Go to mode").type_text("spline");
     h.run_steps(2);
     press_key(&mut h, egui::Key::ArrowDown, egui::Modifiers::NONE);
     press_key(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
-    assert_eq!(h.state().engine.tool(), ToolKind::CircleDiameter);
+    assert_eq!(h.state().engine.tool(), ToolKind::SplineInterp);
     h.get_by_label("Go to mode").click();
     h.run_steps(2);
     h.get_by_label("Go to mode").type_text("box");
     h.run_steps(2);
     press_key(&mut h, egui::Key::Escape, egui::Modifiers::NONE);
     assert!(h.state().mode_finder.text.is_empty());
-    assert_eq!(
-        h.state().engine.tool(),
-        ToolKind::CircleDiameter,
-        "Escape picks nothing"
-    );
+    assert_eq!(h.state().engine.tool(), ToolKind::SplineInterp, "Escape picks nothing");
 }
 
 /// The row under the pointer is the only highlighted one: hovering a result
@@ -4390,16 +4381,16 @@ fn mode_finder_hover_selects_the_row() {
     let mut h = harness(app());
     h.get_by_label("Go to mode").click();
     h.run_steps(2);
-    h.get_by_label("Go to mode").type_text("circle");
+    h.get_by_label("Go to mode").type_text("spline");
     h.run_steps(2);
     assert_eq!(h.state().mode_finder.sel, 0);
-    let label = format!("Go to mode result {}", ToolKind::CircleDiameter.label());
+    let label = format!("Go to mode result {}", ToolKind::SplineInterp.label());
     h.get_by_label(&label).hover();
     h.run_steps(2);
     assert_eq!(h.state().mode_finder.sel, 1, "the hovered row is the selection");
     press_key(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
     h.run_steps(2);
-    assert_eq!(h.state().engine.tool(), ToolKind::CircleDiameter);
+    assert_eq!(h.state().engine.tool(), ToolKind::SplineInterp);
 }
 
 #[test]

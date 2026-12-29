@@ -344,7 +344,7 @@ fn align_right_aligns_to_the_first_object() {
 fn center_box_and_square() {
     let mut e = engine();
     e.set_tool(ToolKind::Box);
-    assert_eq!(hints(&e)[1], "center point");
+    assert_eq!(hints(&e)[1], "from the center");
     drag(&mut e, (1000.0, 1000.0), (1400.0, 1200.0), Button::Middle);
     assert_eq!(bbox(&e, 0), (Point::new(600.0, 800.0), Point::new(1400.0, 1200.0)));
     press(&mut e, 5000.0, 5000.0, Button::Middle, true);
@@ -367,7 +367,7 @@ fn center_box_and_square() {
 fn picture_middle_and_right_make_requests() {
     let mut e = engine();
     e.set_tool(ToolKind::Picture);
-    assert_eq!(hints(&e), ["corner point", "center point", "keep aspect"]);
+    assert_eq!(hints(&e), ["corner point", "from the center", "keep proportions"]);
     drag(&mut e, (1000.0, 1000.0), (1400.0, 1200.0), Button::Middle);
     drag(&mut e, (0.0, 0.0), (800.0, 400.0), Button::Right);
     drag(&mut e, (0.0, 0.0), (800.0, 400.0), Button::Left);
@@ -408,8 +408,9 @@ fn regular_polygon_by_one_side() {
     let mut e = engine();
     e.execute("indicator.set", &json!({"sides": 6})).unwrap();
     e.set_tool(ToolKind::RegularPolygon);
-    assert_eq!(hints(&e)[1], "one side");
-    drag(&mut e, (0.0, 0.0), (1000.0, 0.0), Button::Middle);
+    // Rule 3 (V16): the left button draws by one side.
+    assert_eq!(hints(&e)[0], "by one side");
+    drag(&mut e, (0.0, 0.0), (1000.0, 0.0), Button::Left);
     let pts = e.doc().objects[0].points().unwrap().to_vec();
     assert_eq!(pts.len(), 6);
     for i in 0..6 {
@@ -424,7 +425,7 @@ fn regular_polygon_by_one_side() {
 fn circle_through_three_points() {
     let mut e = engine();
     e.set_tool(ToolKind::CircleRadius);
-    assert_eq!(hints(&e)[2], "circle by 3 points");
+    assert_eq!(hints(&e)[2], "through 3 points");
     let before = snapshot(&e);
     click(&mut e, 1000.0, 0.0, Button::Right);
     assert_eq!(hints(&e), ["", "", "second point"]);
@@ -453,12 +454,12 @@ fn circle_through_three_points() {
     });
     assert!(r.is_err());
     assert!(e.doc().objects.is_empty());
-    // The left button still draws a circle by radius.
+    // The left button draws a circle by a diameter.
     drag(&mut e, (0.0, 0.0), (500.0, 0.0), Button::Left);
     assert_eq!(e.doc().objects.len(), 1);
-    // Ellipse modes have no such function.
+    // Ellipse's right button draws a tilted ellipse.
     e.set_tool(ToolKind::EllipseRadii);
-    assert_eq!(hints(&e)[2], "");
+    assert_eq!(hints(&e)[2], "tilted");
 }
 
 #[test]
@@ -512,4 +513,50 @@ fn hostile_params_leave_the_document_alone() {
         assert!(e.execute(cmd, &p).is_err(), "{cmd} {p}");
         assert_eq!(snapshot(&e), before, "{cmd} {p}");
     }
+}
+
+/// Rule 3 (V16): Regular polygon's middle button draws by center and
+/// corner, its right button by center and the middle of an edge.
+#[test]
+fn regular_polygon_by_center() {
+    let mut e = engine();
+    e.execute("indicator.set", &json!({"sides": 4})).unwrap();
+    e.set_tool(ToolKind::RegularPolygon);
+    drag(&mut e, (0.0, 0.0), (1000.0, 0.0), Button::Middle);
+    let pts = e.doc().objects[0].points().unwrap().to_vec();
+    assert!(
+        pts.iter().all(|p| (p.dist(Point::ZERO) - 1000.0).abs() < 1.5),
+        "{pts:?}"
+    );
+    drag(&mut e, (0.0, 0.0), (1000.0, 0.0), Button::Right);
+    let pts = e.doc().objects[1].points().unwrap().to_vec();
+    // A square whose edge middle is (1000, 0): corners at distance 1000 * sqrt(2).
+    let r = 1000.0 * 2f64.sqrt();
+    assert!(pts.iter().all(|p| (p.dist(Point::ZERO) - r).abs() < 1.5), "{pts:?}");
+}
+
+/// Rule 3 (V16): the right button draws a tilted ellipse (center, axis
+/// end, other radius) and a tilted box (one edge, then the height).
+#[test]
+fn tilted_ellipse_and_box() {
+    let mut e = engine();
+    e.set_tool(ToolKind::EllipseRadii);
+    click(&mut e, 0.0, 0.0, Button::Right);
+    assert_eq!(hints(&e)[2], "axis end");
+    click(&mut e, 1000.0, -1000.0, Button::Right);
+    click(&mut e, -300.0, -300.0, Button::Right);
+    let ObjectKind::Ellipse(el) = &e.doc().objects[0].kind else {
+        panic!("an ellipse")
+    };
+    assert!((el.angle - std::f64::consts::FRAC_PI_4).abs() < 1e-9, "{}", el.angle);
+    assert!((el.radii.x - 1000.0 * 2f64.sqrt()).abs() < 1e-6);
+    assert!((el.radii.y - 300.0 * 2f64.sqrt()).abs() < 1e-6, "{:?}", el.radii);
+    e.set_tool(ToolKind::Box);
+    click(&mut e, 0.0, 0.0, Button::Right);
+    click(&mut e, 1000.0, 1000.0, Button::Right);
+    assert_eq!(hints(&e)[2], "height");
+    click(&mut e, 0.0, 1000.0, Button::Right);
+    let pts = e.doc().objects[1].points().unwrap().to_vec();
+    assert_eq!(pts.len(), 4);
+    assert!((pts[1].dist(pts[2]) - 500.0 * 2f64.sqrt()).abs() < 1e-6, "{pts:?}");
 }

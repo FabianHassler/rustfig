@@ -10,7 +10,8 @@ impl ToolKind {
     /// `None` for RustFig's own modes without one.
     pub fn xfig_message(self) -> Option<&'static str> {
         Some(match self {
-            ToolKind::CircleRadius => "CIRCLE/ELLIPSE drawing: specify RADII   (c or e)",
+            ToolKind::CircleRadius => "CIRCLE drawing: diameter, center and radius, or 3 points   (c)",
+            ToolKind::EllipseRadii => "ELLIPSE drawing: corners, center and radii, or tilted   (e)",
             ToolKind::CircleDiameter => "CIRCLE/ELLIPSE drawing: specify DIAMETER(S)   (Shift-c or e)",
             ToolKind::SplineApproxClosed => "CLOSED APPROXIMATED SPLINE drawing: specify control points   (Shift-s)",
             ToolKind::SplineApprox => "APPROXIMATED SPLINE drawing: specify control points   (s)",

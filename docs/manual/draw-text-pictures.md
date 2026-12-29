@@ -64,8 +64,8 @@ Set the **TeX** flag (the Fig format calls it the *special* flag, as do xfig's m
 Key Ctrl+P with the Control key itself (xfig's): always on a Mac (⌃ P); on Windows and Linux only with xfig's keys on, since Ctrl+P is Print there. Places an image file in a box.
 
 - Left, “corner point”: drag a box for the picture; then a file dialog asks for the image. The picture is fitted to the box.
-- Middle, “center point”: draw the box from its center (Shift+middle: a square).
-- Right, “keep aspect”: draw the box with the right button (click and click again, or drag); the picture then keeps its proportions.
+- Middle, “from the center”: draw the box from its center (Shift+middle: a square).
+- Right, “keep proportions”: draw the box with the right button (click and click again, or drag); the picture then keeps its proportions.
 
 In the web version the file dialog is the browser's picker and the picture lives in memory under its file name until the page is closed (see [Files](files.md)).
 

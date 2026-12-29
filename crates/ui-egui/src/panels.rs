@@ -32,8 +32,9 @@ const GROUPS: [(&str, &[Slot]); 8] = [
     (
         "Shapes",
         &[
+            // One Circle and one Ellipse mode (rule 3, V16).
             Slot::Tool(ToolKind::CircleRadius, &xfig_icons::ELLRAD),
-            Slot::Tool(ToolKind::CircleDiameter, &xfig_icons::ELLDIA),
+            Slot::Tool(ToolKind::EllipseRadii, &xfig_icons::ELLDIA),
             Slot::Tool(ToolKind::Arc, &xfig_icons::ARC),
             Slot::Tool(ToolKind::RegularPolygon, &xfig_icons::REGPOLY),
             Slot::Tool(ToolKind::Box, &xfig_icons::BOX),
@@ -149,21 +150,13 @@ pub fn panel_tools() -> Vec<ToolKind> {
     tools_of(slots())
 }
 
-/// A mode's panel icon.
+/// A mode's panel icon; modes without a button have none (only pictures
+/// the window has).
 pub(crate) fn icon_of(t: ToolKind) -> Option<&'static xfig_icons::Xbm> {
-    slots()
-        .find_map(|s| match s {
-            Slot::Tool(k, icon) if *k == t => Some(*icon),
-            _ => None,
-        })
-        .or(match t {
-            // The ellipse tools share the circle buttons' icons (those buttons draw
-            // ellipses with the middle button, as xfig's ellipse modes). Modes
-            // without a button show no icon (only pictures the window has).
-            ToolKind::EllipseRadii => Some(&xfig_icons::ELLRAD),
-            ToolKind::EllipseDiameter => Some(&xfig_icons::ELLDIA),
-            _ => None,
-        })
+    slots().find_map(|s| match s {
+        Slot::Tool(k, icon) if *k == t => Some(*icon),
+        _ => None,
+    })
 }
 
 /// The right-click menu of a mode button: add the mode to the Favorites

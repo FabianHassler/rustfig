@@ -3011,6 +3011,9 @@ fn drive(env: &Env, sc: &Scenario, rf: &mut Rf, dir: &Path, img: &Path) -> Resul
                     // ones in 1.0: scenarios finishing them with the middle
                     // button make open shapes in RustFig.
                     "Polygon" => Some("tool.polygon"),
+                    "Circle (radius)" => Some("tool.circle_radius"),
+                    "Circle (diameter)" => Some("tool.circle_diameter"),
+                    "Arc-box (rounded)" => Some("tool.arc_box"),
                     "Closed approximated spline" => Some("tool.closed_spline"),
                     "Closed interpolated spline" => Some("tool.closed_interp_spline"),
                     "Approximated spline" => Some("tool.spline"),

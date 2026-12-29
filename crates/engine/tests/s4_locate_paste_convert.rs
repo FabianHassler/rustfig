@@ -87,7 +87,8 @@ fn shift_right_sets_the_center_in_rotate_as_in_xfig() {
 fn shift_locate_does_not_apply_where_xfig_has_no_object_search() {
     let mut e = Engine::new();
     e.set_tool(ToolKind::Box);
-    assert_eq!(e.mouse_hints_with(true).left, e.mouse_hints().left);
+    // Shift constrains (a square) and never locates in Box (V16).
+    assert_eq!(e.mouse_hints_with(true).left, "square");
     e.set_tool(ToolKind::Edit);
     // xfig's own Shift meaning in Edit: the middle button shows comments.
     assert_eq!(e.mouse_hints_with(true).middle, "show comments");

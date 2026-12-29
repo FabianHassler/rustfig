@@ -36,8 +36,8 @@ fn mode_selection_shows_xfigs_sentence() {
         (ToolKind::Move, "MOVE objects   (m)"),
         (ToolKind::Glue, "GLUE objects into COMPOUND object   (g)"),
         (
-            ToolKind::CircleDiameter,
-            "CIRCLE/ELLIPSE drawing: specify DIAMETER(S)   (Shift-c or e)",
+            ToolKind::CircleRadius,
+            "CIRCLE drawing: diameter, center and radius, or 3 points   (c)",
         ),
         (ToolKind::Delete, "DELETE objects   (d)"),
     ];

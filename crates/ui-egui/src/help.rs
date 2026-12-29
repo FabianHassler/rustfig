@@ -1063,10 +1063,8 @@ mod tests {
         }
         use rustfig_engine::ToolKind;
         for t in ToolKind::ALL {
-            // Only the pictures the window has: the modes with a button (the
-            // ellipse modes share the circle buttons); the others have none.
-            let shown = crate::panels::panel_tools().contains(&t)
-                || matches!(t, ToolKind::EllipseRadii | ToolKind::EllipseDiameter);
+            // Only the pictures the window has: the modes with a button.
+            let shown = crate::panels::panel_tools().contains(&t);
             assert_eq!(
                 crate::panels::icon_of(t).is_some(),
                 shown,

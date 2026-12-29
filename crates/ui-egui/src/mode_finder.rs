@@ -49,14 +49,11 @@ pub fn matches(query: &str) -> Vec<ToolKind> {
         return Vec::new();
     }
     let mut hits: Vec<(u8, ToolKind)> = Vec::new();
-    // The panel's modes, then those without a button (the X-splines, the
-    // ellipse modes and Open/close), which are found only here.
-    let modes = panels::panel_tools().into_iter().chain([
-        ToolKind::XSpline,
-        ToolKind::EllipseRadii,
-        ToolKind::EllipseDiameter,
-        ToolKind::OpenClose,
-    ]);
+    // The panel's modes, then those without a button (X-spline and
+    // Open/close), which are found only here.
+    let modes = panels::panel_tools()
+        .into_iter()
+        .chain([ToolKind::XSpline, ToolKind::OpenClose]);
     for t in modes {
         let (label, long) = haystack(t);
         let all_in = |s: &str| words.iter().all(|w| s.contains(w.as_str()));
@@ -273,7 +270,7 @@ mod tests {
         assert_eq!(matches("x-spline").first(), Some(&ToolKind::XSpline));
         assert!(matches("ellipse").contains(&ToolKind::EllipseRadii));
         assert!(matches("open/close").contains(&ToolKind::OpenClose));
-        assert!(matches("circle").len() >= 2);
+        assert!(!matches("circle").is_empty());
         assert!(matches("e").len() <= MAX_MATCHES);
     }
 
