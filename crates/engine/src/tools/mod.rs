@@ -4107,8 +4107,8 @@ impl Engine {
             ToolState::Axes { kind, pts, .. } => {
                 let next = axes::next_hint(*kind, pts.len());
                 match kind {
-                    crate::cmd::axes::AxesKind::Plain => h(next, "", ""),
-                    crate::cmd::axes::AxesKind::Cross => h("", next, ""),
+                    crate::cmd::axes::AxesKind::Corner => h(next, "", ""),
+                    crate::cmd::axes::AxesKind::Middle => h("", next, ""),
                     crate::cmd::axes::AxesKind::ThreeD => h("", "", next),
                 }
             }

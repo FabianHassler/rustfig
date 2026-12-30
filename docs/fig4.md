@@ -166,7 +166,7 @@ group name="detector" { ... }
 | `bezier` | — (child `p` nodes) | `closed` |
 | `text` | x y "string" | section 9 |
 | `picture` | x1 y1 x2 y2 | `file`, `flipped` |
-| `mark` | x y | `kind`, `size` |
+| `mark` | x y | `kind=dot\|circle\|cross` (default dot), `size` (the whole width, Fig units), `angle` (degrees; a cross shows it); `pen`, `width`, `depth` as section 4 (a dot is filled in the pen color, a circle white) |
 | `group` | — (children are the members) | `name`; `clip=#true`: the first member (a closed object) clips the others (added 2026-12-26); groups nest |
 | `path` | — (child `sub` nodes, each `x y …` with `closed=` and `corners`/Bézier points as in `bezier`) | `fill-rule=even-odd\|nonzero` (default even-odd): an area with holes, made by Fill region and the boolean operations (added 2026-12-26); Save as Fig 3.2 writes its subpaths as polygons |
 
@@ -178,9 +178,11 @@ Annotation objects keep what defines them, so they stay editable and follow what
 | `angle-mark` | x1 y1 x0 y0 x2 y2 (vertex in the middle) | `radius`, `text` | arrows |
 | `radius-mark` | — | `of=id`, `diameter=#true`, `text` | — |
 | `link` | — | `kind=straight\|elbow\|curved`, `from=id`, `to=id`, `from-at=fx,fy` / `to-at=` (a fixed point as fractions of the object's box; left out = on the boundary toward the other end; added 2026-12-26) | `p` route points, arrows |
-| `brace` | x1 y1 x2 y2 | `depth`, `kind=curly\|square\|round` | — |
-| `axes` | x0 y0 | `x-length`, `y-length`, `z-length` (3D), `crossing=corner\|middle`, labels, `ticks=` spacing (off by default), `numbers=#true` | arrows |
+| `brace` | x1 y1 x2 y2 (the span) | `height` (Fig units; positive: the tip or back lies to the right of the way from the first point to the second on the page; written `depth` here before 2026-12-30, which is the layer), `kind=curly\|square\|round` (default curly), `tip` (the curly tip along the span in percent, default 50) | — |
+| `axes` | — | `kind=corner\|middle\|3d` (default corner: what made them), `label-size` (points, default 12), `arrows=#false` (no arrowheads); planned: `ticks=` spacing (off by default), `numbers=#true` | `arrow end` (the arrowhead at every tip; left out = xfig's default), one `axis x1 y1 x2 y2 label="$x$"` per axis (start, tip; 1 to 3) |
 | `plot` | x1 y1 x2 y2 | the plot's settings (today's plot comment fields, one property each) | `data` (embedded data), `curve` nodes |
+
+RustFig 1.0 keeps a mark's, brace's or axes' definition with the object that draws it (decided 2026-12-30) and writes the node above as long as rebuilding it gives what is drawn; a drawing changed away from it (a stroke recolored inside the group, an unequal scale) is written as its circles, lines, arcs, texts and groups. The reader rebuilds the drawing: the axes' labels are LaTeX texts in the pen color. Save as Fig 3.2 always writes the drawing.
 
 Text labels attached to an object carry `to=id`. Array, Fill region and Derive create ordinary objects; nothing links them afterwards.
 

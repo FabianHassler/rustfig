@@ -14,4 +14,6 @@ The bar shows Line Width, Pen Color, Depth, Arrow Type, Arrow Size, Text Size, A
 
 Still to come: ticks at a spacing with optional numbers (drawn by Plot's tick code), and turning the axes into an empty plot with the same frame.
 
+Axes are saved as axes, with their tips, labels and arrowheads; turned, the labels stay upright (Save as Fig 3.2 writes the lines and texts). Change the drawing inside (recolor one stroke, say) and it is saved as drawn, no longer as a set of axes.
+
 The icon shows three axes with arrowheads.

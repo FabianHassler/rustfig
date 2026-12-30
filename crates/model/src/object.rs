@@ -812,13 +812,58 @@ impl Object {
     /// Apply an affine transform to the geometry. `scale_text` also scales
     /// font sizes of non-rigid texts.
     pub fn transform(&mut self, t: &Affine, scale_text: bool) {
+        // An annotation still drawn as its definition builds it is rebuilt
+        // from the transformed definition (labels stay upright); one edited
+        // away from it, or a transform that does not keep shapes, leaves a
+        // plain drawing.
+        if let Some(a) = self.extras.as_mut().and_then(|x| x.annotation.take()) {
+            let a = a.synced(self);
+            if a.matches(self) {
+                if let (Some(moved), Some((style, label))) =
+                    (a.transformed(t), crate::annotation::Annotation::parts_of(self))
+                {
+                    let mut label = label.unwrap_or_else(|| crate::annotation::default_label(&style));
+                    if scale_text {
+                        let s = t.mean_scale();
+                        if s.is_finite() && s > 0.0 {
+                            label.size = (label.size * s).clamp(1.0, 2000.0);
+                        }
+                    }
+                    let moved = match moved {
+                        crate::annotation::Annotation::Axes {
+                            kind,
+                            axes,
+                            labels,
+                            label_size,
+                            arrow,
+                        } => {
+                            let label_size = if scale_text { label.size } else { label_size };
+                            crate::annotation::Annotation::Axes {
+                                kind,
+                                axes,
+                                labels,
+                                label_size,
+                                arrow,
+                            }
+                        }
+                        other => other,
+                    };
+                    if let Some(drawn) = moved.build(style, &label) {
+                        self.kind = drawn.kind;
+                        self.extras_mut().annotation = Some(moved);
+                        return;
+                    }
+                }
+            }
+            self.drop_empty_extras();
+        }
         let f = |p: &mut Point| *p = t.apply(*p);
         match &mut self.kind {
-            ObjectKind::Ellipse(e) if similarity_angle(t).is_some() => {
+            ObjectKind::Ellipse(e) if similarity(t).is_some() => {
                 // xfig's `flip_ellipse`, `rotate_ellipse` and scale: the radii
                 // scale, the angle turns (flip negates it and flips the
                 // direction); circles keep their kind (W22-23).
-                let Some((s, phi, mirror)) = similarity_angle(t) else {
+                let Some((s, phi, mirror)) = similarity(t) else {
                     return;
                 };
                 e.center = t.apply(e.center);
@@ -949,7 +994,7 @@ impl Object {
 /// For a rotation, uniform scale or axis flip (what xfig's modes produce):
 /// the scale factor, the visual turn (clockwise, y down) and whether it
 /// mirrors. `None` for shears and skews.
-fn similarity_angle(t: &Affine) -> Option<(f64, f64, bool)> {
+pub(crate) fn similarity(t: &Affine) -> Option<(f64, f64, bool)> {
     let eps = 1e-9;
     let sc = (t.a * t.a + t.b * t.b).sqrt();
     if !sc.is_finite() || sc < eps {

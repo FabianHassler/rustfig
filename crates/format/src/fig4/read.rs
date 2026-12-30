@@ -10,6 +10,7 @@ use super::names;
 use super::text::string_value;
 use crate::FormatError;
 use rustfig_geom::Point;
+use rustfig_model::annotation::{default_label, Annotation, AxesKind, BraceKind, MarkKind};
 use rustfig_model::{
     parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
     ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode, Rgb,
@@ -504,7 +505,20 @@ impl Reader<'_> {
     /// `Ok(None)`: a node this version does not draw.
     fn object(&mut self, n: &Node) -> Result<Option<Object>, Bad> {
         let mut p = Props::new(n);
+        // An annotation (V16): its definition, and the drawing built from it.
+        let mut annotation = None;
         let kind = match n.name.as_ref() {
+            "mark" | "brace" | "axes" => {
+                let a = self.annotation(n, &mut p)?;
+                let style = self.style(&mut p)?;
+                let mut label = default_label(&style);
+                if let Annotation::Axes { label_size, .. } = &a {
+                    label.size = *label_size;
+                }
+                let drawn = a.build(style, &label).ok_or("the annotation draws nothing")?;
+                annotation = Some(a);
+                drawn.kind
+            }
             "polyline" => {
                 let pts = points(&p)?;
                 if pts.is_empty() {
@@ -676,6 +690,10 @@ impl Reader<'_> {
             _ => return Ok(None),
         };
         let mut o = Object::new(kind);
+        let annotated = annotation.is_some();
+        if annotated {
+            o.extras_mut().annotation = annotation;
+        }
         if let Some(name) = p.str("name")? {
             o.set_name(Some(name.to_string()));
         }
@@ -695,6 +713,8 @@ impl Reader<'_> {
                         o.comments.push(s.to_string());
                     }
                 }
+                // An annotation's arrow and axes, read above.
+                "arrow" | "axis" if annotated => {}
                 "arrow"
                     if matches!(
                         o.kind,
@@ -709,6 +729,97 @@ impl Reader<'_> {
         }
         o.drop_empty_extras();
         Ok(Some(o))
+    }
+
+    /// An annotation's definition (`mark`, `brace`, `axes`; V16).
+    fn annotation(&self, n: &Node, p: &mut Props) -> Result<Annotation, Bad> {
+        let finite = |v: f64, what: &str| -> Result<f64, Bad> {
+            if v.is_finite() && v.abs() <= 1.0e7 {
+                Ok(v)
+            } else {
+                Err(format!("{what} is out of range"))
+            }
+        };
+        Ok(match n.name.as_ref() {
+            "mark" => {
+                let [x, y] = fixed::<2>(p)?;
+                let kind = match p.str("kind")? {
+                    None => MarkKind::Dot,
+                    Some(k) => MarkKind::from_name(k).ok_or_else(|| format!("unknown mark kind {k:?}"))?,
+                };
+                let size = finite(p.num("size")?.unwrap_or(60.0), "size=")?;
+                if size <= 0.0 {
+                    return Err("size= is above 0".into());
+                }
+                let angle = finite(p.num("angle")?.unwrap_or(0.0), "angle=")?.to_radians();
+                Annotation::Mark {
+                    at: Point::new(x, y),
+                    kind,
+                    size,
+                    angle,
+                }
+            }
+            "brace" => {
+                let [x1, y1, x2, y2] = fixed::<4>(p)?;
+                let height = finite(p.num("height")?.ok_or("a brace needs height=")?, "height=")?;
+                let kind = match p.str("kind")? {
+                    None => BraceKind::Curly,
+                    Some(k) => BraceKind::from_name(k).ok_or_else(|| format!("unknown brace kind {k:?}"))?,
+                };
+                let tip = finite(p.num("tip")?.unwrap_or(50.0), "tip=")?.clamp(0.0, 100.0) / 100.0;
+                Annotation::Brace {
+                    from: Point::new(x1, y1),
+                    to: Point::new(x2, y2),
+                    height,
+                    kind,
+                    tip,
+                }
+            }
+            _ => {
+                let kind = match p.str("kind")? {
+                    None => AxesKind::Corner,
+                    Some(k) => AxesKind::from_name(k).ok_or_else(|| format!("unknown axes kind {k:?}"))?,
+                };
+                let label_size = finite(p.num("label-size")?.unwrap_or(12.0), "label-size=")?.clamp(1.0, 2000.0);
+                let arrows_on = !matches!(
+                    p.get("arrows"),
+                    Some(Entry {
+                        value: Value::Bool(false),
+                        ..
+                    })
+                );
+                let mut arrow = None;
+                let mut none = None;
+                self.arrows(n, &mut arrow, &mut none)?;
+                if arrows_on && arrow.is_none() {
+                    arrow = Some(Arrow::default());
+                }
+                if !arrows_on {
+                    arrow = None;
+                }
+                let mut axes = Vec::new();
+                let mut labels = Vec::new();
+                for c in n.children.iter().flatten().filter(|c| c.name == "axis") {
+                    let mut cp = Props::new(c);
+                    let [x1, y1, x2, y2] = fixed::<4>(&cp)?;
+                    axes.push((Point::new(x1, y1), Point::new(x2, y2)));
+                    labels.push(cp.str("label")?.unwrap_or("").to_string());
+                    if axes.len() > 3 {
+                        return Err("axes have at most 3 axis lines".into());
+                    }
+                }
+                if axes.is_empty() {
+                    return Err("axes need an axis line".into());
+                }
+                Annotation::Axes {
+                    kind,
+                    axes,
+                    labels,
+                    label_size,
+                    arrow,
+                }
+            }
+        })
     }
 
     /// Section 4's common properties and section 6's fill.
@@ -911,6 +1022,9 @@ fn is_object_kind(name: &str) -> bool {
             | "ellipse"
             | "text"
             | "group"
+            | "mark"
+            | "brace"
+            | "axes"
     )
 }
 

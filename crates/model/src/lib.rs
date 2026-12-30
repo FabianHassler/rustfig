@@ -5,6 +5,7 @@
 //! fields, stable object ids and geometry helpers. It knows nothing about
 //! files, rendering or the UI.
 
+pub mod annotation;
 mod color;
 mod extras;
 mod font;

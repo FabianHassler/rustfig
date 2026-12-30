@@ -5,7 +5,7 @@
 //! tip along the bar's Axes Angle, the y tip, the z tip.
 
 use super::{Button, Overlay, ToolEvent, ToolState};
-use crate::cmd::axes::{axes_object, AxesKind, LABELS};
+use crate::cmd::axes::{axes_for, axes_object, points_for, AxesKind, LABELS};
 use crate::{Engine, EngineError};
 use rustfig_geom::Point;
 use serde_json::json;
@@ -13,8 +13,8 @@ use serde_json::json;
 /// What the next click gives.
 pub(super) fn next_hint(kind: AxesKind, placed: usize) -> &'static str {
     match (kind, placed) {
-        (AxesKind::Plain, _) => "axes' tips",
-        (AxesKind::Cross, _) => "box corner",
+        (AxesKind::Corner, _) => "axes' tips",
+        (AxesKind::Middle, _) => "box corner",
         (AxesKind::ThreeD, 1) => "x tip",
         (AxesKind::ThreeD, 2) => "y tip",
         (AxesKind::ThreeD, _) => "z tip",
@@ -23,8 +23,8 @@ pub(super) fn next_hint(kind: AxesKind, placed: usize) -> &'static str {
 
 fn kind_button(kind: AxesKind) -> Button {
     match kind {
-        AxesKind::Plain => Button::Left,
-        AxesKind::Cross => Button::Middle,
+        AxesKind::Corner => Button::Left,
+        AxesKind::Middle => Button::Middle,
         AxesKind::ThreeD => Button::Right,
     }
 }
@@ -66,11 +66,11 @@ impl Engine {
                     return Ok(());
                 }
                 pts.push(p);
-                if pts.len() < kind.points() {
+                if pts.len() < points_for(kind) {
                     self.tool_state = ToolState::Axes { kind, pts, cursor: p };
                     return Ok(());
                 }
-                let axes = kind.axes(&pts, self.indicator.axes_angle);
+                let axes = axes_for(kind, &pts, self.indicator.axes_angle);
                 if axes.len() < labels(kind).len() {
                     self.set_status("Every axis needs a length: click farther from the origin.");
                     pts.pop();
@@ -79,13 +79,16 @@ impl Engine {
                 }
                 let list: Vec<[f64; 4]> = axes.iter().map(|(a, b)| [a.x, a.y, b.x, b.y]).collect();
                 self.tool_state = ToolState::Idle;
-                self.execute("shape.axes", &json!({"axes": list, "labels": labels(kind)}))?;
+                self.execute(
+                    "shape.axes",
+                    &json!({"axes": list, "labels": labels(kind), "kind": kind.name()}),
+                )?;
                 Ok(())
             }
             ToolState::Idle if !release => {
                 let kind = match button {
-                    Button::Left => AxesKind::Plain,
-                    Button::Middle => AxesKind::Cross,
+                    Button::Left => AxesKind::Corner,
+                    Button::Middle => AxesKind::Middle,
                     Button::Right => AxesKind::ThreeD,
                 };
                 self.tool_state = ToolState::Axes {
@@ -103,10 +106,17 @@ impl Engine {
     pub(super) fn axes_overlay(&self, kind: AxesKind, pts: &[Point], cursor: Point, ov: &mut Overlay) {
         let mut all = pts.to_vec();
         all.push(cursor);
-        let axes = kind.axes(&all, self.indicator.axes_angle);
+        let axes = axes_for(kind, &all, self.indicator.axes_angle);
         let n = axes.len();
         let labels: Vec<String> = labels(kind).into_iter().take(n).collect();
-        if let Some(o) = axes_object(self, self.indicator.style(), &axes, &labels, self.indicator.axes_arrows) {
+        if let Some(o) = axes_object(
+            self,
+            self.indicator.style(),
+            kind,
+            &axes,
+            &labels,
+            self.indicator.axes_arrows,
+        ) {
             ov.preview.push(o);
         }
         ov.handles = pts.to_vec();

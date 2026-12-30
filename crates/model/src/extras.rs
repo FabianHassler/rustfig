@@ -37,11 +37,15 @@ pub struct Extras {
     /// not know.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unknown: Vec<RawNode>,
+    /// What defines the object when it draws an annotation (V16: a mark,
+    /// brace or axes; Fig 4 writes the definition).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation: Option<crate::annotation::Annotation>,
 }
 
 impl Extras {
     pub fn is_empty(&self) -> bool {
-        self.name.is_none() && self.style.is_none() && self.unknown.is_empty()
+        self.name.is_none() && self.style.is_none() && self.unknown.is_empty() && self.annotation.is_none()
     }
 }
 

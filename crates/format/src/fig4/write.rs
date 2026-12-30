@@ -5,6 +5,7 @@
 
 use super::names;
 use super::text::{bare_or_quoted, string_value};
+use rustfig_model::annotation::{Annotation, AxesKind, BraceKind, MarkKind};
 use rustfig_model::{
     Arc, Arrow, Color, Document, Ellipse, Object, ObjectKind, PolyKind, Polyline, RawNode, Spline, Style, Text,
     TextFont, Units,
@@ -255,8 +256,81 @@ fn raw_node(r: &RawNode) -> N {
     n
 }
 
+/// An annotation's node (`mark`, `brace`, `axes`), when the object draws
+/// exactly what its definition builds.
+fn annotation_node(doc: &Document, o: &Object) -> Option<N> {
+    let a = o.extras.as_ref()?.annotation.as_ref()?.synced(o);
+    if !a.matches(o) {
+        return None;
+    }
+    let (mut style, _) = Annotation::parts_of(o)?;
+    // Fills follow the kind (a dot is filled in the pen color).
+    style.area_fill = -1;
+    let mut n = N::new(a.node_name());
+    match &a {
+        Annotation::Mark { at, kind, size, angle } => {
+            points(&mut n, &[*at]);
+            if *kind != MarkKind::Dot {
+                n.prop("kind", kind.name().into());
+            }
+            n.prop("size", num(*size, 2));
+            let deg = num(angle.to_degrees(), 2);
+            if deg != "0" {
+                n.prop("angle", deg);
+            }
+        }
+        Annotation::Brace {
+            from,
+            to,
+            height,
+            kind,
+            tip,
+        } => {
+            points(&mut n, &[*from, *to]);
+            n.prop("height", num(*height, 2));
+            if *kind != BraceKind::Curly {
+                n.prop("kind", kind.name().into());
+            }
+            if (tip - 0.5).abs() > 1e-9 {
+                n.prop("tip", num(tip * 100.0, 2));
+            }
+        }
+        Annotation::Axes {
+            kind,
+            axes,
+            labels,
+            label_size,
+            arrow,
+        } => {
+            if *kind != AxesKind::Corner {
+                n.prop("kind", kind.name().into());
+            }
+            if (label_size - 12.0).abs() > 1e-9 {
+                n.prop("label-size", num(*label_size, 2));
+            }
+            match arrow {
+                Some(a) => arrows(&mut n, Some(a), None),
+                None => n.prop("arrows", "#false".into()),
+            }
+            for (i, (p, q)) in axes.iter().enumerate() {
+                let mut c = N::new("axis");
+                points(&mut c, &[*p, *q]);
+                if let Some(l) = labels.get(i) {
+                    c.prop_str("label", l);
+                }
+                n.child(c);
+            }
+        }
+    }
+    style_props(doc, &mut n, &style);
+    Some(n)
+}
+
 fn object_node(doc: &Document, o: &Object) -> N {
-    let mut n = match &o.kind {
+    if let Some(n) = annotation_node(doc, o) {
+        return finish_node(n, o);
+    }
+    let n = match &o.kind {
         ObjectKind::Polyline(p) => polyline(doc, p),
         ObjectKind::Spline(s) => spline(doc, s),
         ObjectKind::Arc(a) => arc(doc, a),
@@ -270,6 +344,12 @@ fn object_node(doc: &Document, o: &Object) -> N {
             g
         }
     };
+    finish_node(n, o)
+}
+
+/// The properties and children every object has: name, style, comments,
+/// unknown content.
+fn finish_node(mut n: N, o: &Object) -> N {
     if let Some(x) = &o.extras {
         if let Some(name) = &x.name {
             n.prop_str("name", name);
