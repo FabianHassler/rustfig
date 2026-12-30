@@ -35,6 +35,7 @@ impl ToolKind {
             ToolKind::Plot => "PLOT a function or data   (y)",
             ToolKind::Axes => "AXES for diagrams: x/y, crossing, or 3D",
             ToolKind::Brace => "BRACE: a curly brace, a square or a round bracket over a span",
+            ToolKind::Connect => "CONNECT two objects with a link that follows them",
             ToolKind::Mark => "MARK a point with a dot, an open circle or a cross",
             ToolKind::Dimension => "DIMENSION lines, angle marks, radii and areas, or measure them   (Shift-d)",
             ToolKind::AngleMeasure => "MEASURE angle (specify three points or select object)   (Ctrl-g)",

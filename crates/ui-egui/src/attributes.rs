@@ -319,6 +319,12 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
                 LineWidth, PenColor, Depth, ArrowType, ArrowSize, FontSize, AxesArrows, AxesAngle,
             ],
         ],
+        // A link's line and arrowheads (V16): links are not filled.
+        ToolKind::Connect => &[
+            MIN2,
+            &[LineStyle, JoinStyle, LineWidth, PenColor, Depth, CapStyle],
+            ARROWS,
+        ],
         // A brace's line and its tip (V16): braces are not filled.
         ToolKind::Brace => &[
             MIN2,

@@ -395,6 +395,7 @@ tool_runs!(
     Arrow,
     Derive,
     Mark,
+    Connect,
     Brace,
     Axes,
     Dimension,

@@ -301,7 +301,7 @@ pub const TRACED: &[&Xbm] = &[
 
 /// Mode icons RustFig draws itself: no xfig bitmap to trace, so a blank
 /// bitmap carries the name and size.
-pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK, &xi::BRACE, &xi::AXES];
+pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK, &xi::BRACE, &xi::AXES, &xi::CONNECT];
 
 /// The traced bitmap called `name`.
 pub fn bitmap(name: &str) -> Option<&'static Xbm> {
@@ -884,6 +884,14 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .marker(23.0, 15.5, 2.0)
             .marker(27.0, 15.5, 2.0)
             .marker(31.0, 15.5, 2.0)
+            .done(),
+        // Connect (RustFig's own): two boxes and the elbow link between
+        // them, an arrowhead at its end.
+        "connect" => Ic::new(&xi::CONNECT)
+            .wide(&[(3.0, 4.0), (13.0, 4.0), (13.0, 12.0), (3.0, 12.0), (3.0, 4.0)])
+            .wide(&[(23.0, 20.0), (33.0, 20.0), (33.0, 28.0), (23.0, 28.0), (23.0, 20.0)])
+            .wide(&[(13.0, 8.0), (18.0, 8.0), (18.0, 24.0), (19.0, 24.0)])
+            .fill_polygon(&[(23.0, 24.0), (18.5, 21.5), (18.5, 26.5)])
             .done(),
         // Axes (RustFig's own): x, y and an oblique z, arrowheads at the tips.
         "axes" => Ic::new(&xi::AXES)

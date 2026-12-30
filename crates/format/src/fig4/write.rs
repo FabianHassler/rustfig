@@ -5,11 +5,13 @@
 
 use super::names;
 use super::text::{bare_or_quoted, string_value};
-use rustfig_model::annotation::{Annotation, AxesKind, BraceKind, MarkKind};
+use rustfig_model::annotation::{Annotation, AxesKind, BraceKind, LinkEnd, LinkKind, MarkKind};
+use rustfig_model::ObjectId;
 use rustfig_model::{
     Arc, Arrow, Color, Document, Ellipse, Object, ObjectKind, PolyKind, Polyline, RawNode, Spline, Style, Text,
     TextFont, Units,
 };
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 /// The header's version: the lowest minor version that holds what the
@@ -63,12 +65,13 @@ pub fn write_fig4(doc: &Document) -> String {
     let mut out = String::with_capacity(64 + doc.objects.len() * 48);
     let _ = writeln!(out, "#FIG {VERSION}  Produced by RustFig {}", env!("CARGO_PKG_VERSION"));
     render(&mut out, &figure_node(doc), 0);
+    let ids = link_ids(doc);
     let mut unknown = doc.unknown_nodes.iter().peekable();
     for (k, o) in doc.objects.iter().enumerate() {
         while let Some((_, raw)) = unknown.next_if(|(at, _)| *at <= k) {
             render(&mut out, &raw_node(raw), 0);
         }
-        render(&mut out, &object_node(doc, o), 0);
+        render(&mut out, &object_node(doc, o, &ids), 0);
     }
     for (_, raw) in unknown {
         render(&mut out, &raw_node(raw), 0);
@@ -268,6 +271,8 @@ fn annotation_node(doc: &Document, o: &Object) -> Option<N> {
     style.area_fill = -1;
     let mut n = N::new(a.node_name());
     match &a {
+        // Written by `link_node`.
+        Annotation::Link { .. } => return None,
         Annotation::Mark { at, kind, size, angle } => {
             points(&mut n, &[*at]);
             if *kind != MarkKind::Dot {
@@ -326,7 +331,71 @@ fn annotation_node(doc: &Document, o: &Object) -> Option<N> {
     Some(n)
 }
 
-fn object_node(doc: &Document, o: &Object) -> N {
+/// The file ids (`id=`, from 1 in the figure's order) of the top-level
+/// objects a link refers to.
+fn link_ids(doc: &Document) -> HashMap<ObjectId, u64> {
+    let mut wanted = std::collections::HashSet::new();
+    for o in &doc.objects {
+        if let Some(Annotation::Link { from, to, .. }) = o.extras.as_ref().and_then(|x| x.annotation.as_ref()) {
+            wanted.extend([from.object(), to.object()].into_iter().flatten());
+        }
+    }
+    let mut ids = HashMap::new();
+    if wanted.is_empty() {
+        return ids;
+    }
+    for o in &doc.objects {
+        if wanted.contains(&o.id) {
+            let n = ids.len() as u64 + 1;
+            ids.insert(o.id, n);
+        }
+    }
+    ids
+}
+
+/// A link's node: its drawn points, kind, ends and arrows.
+fn link_node(doc: &Document, o: &Object, ids: &HashMap<ObjectId, u64>) -> Option<N> {
+    let Some(Annotation::Link { from, to, kind }) = o.extras.as_ref()?.annotation.as_ref() else {
+        return None;
+    };
+    let ObjectKind::Polyline(l) = &o.kind else {
+        return None;
+    };
+    if l.kind != PolyKind::Polyline || l.points.len() < 2 {
+        return None;
+    }
+    let mut n = N::new("link");
+    points(&mut n, &l.points);
+    if *kind != LinkKind::Straight {
+        n.prop("kind", kind.name().into());
+    }
+    for (key, at_key, e) in [("from", "from-at", from), ("to", "to-at", to)] {
+        // A free end is the line's first or last point.
+        if let LinkEnd::Object { id, at } = e {
+            let file_id = ids.get(id)?;
+            n.prop(key, file_id.to_string());
+            if let Some(f) = at {
+                n.prop_str(at_key, &format!("{},{}", num(f.x, 4), num(f.y, 4)));
+            }
+        }
+    }
+    style_props(doc, &mut n, &l.style);
+    arrows(&mut n, l.forward_arrow.as_ref(), l.backward_arrow.as_ref());
+    Some(n)
+}
+
+fn object_node(doc: &Document, o: &Object, ids: &HashMap<ObjectId, u64>) -> N {
+    let mut n = object_node_inner(doc, o, ids);
+    if let Some(file_id) = ids.get(&o.id) {
+        n.prop("id", file_id.to_string());
+    }
+    n
+}
+
+fn object_node_inner(doc: &Document, o: &Object, ids: &HashMap<ObjectId, u64>) -> N {
+    if let Some(n) = link_node(doc, o, ids) {
+        return finish_node(n, o);
+    }
     if let Some(n) = annotation_node(doc, o) {
         return finish_node(n, o);
     }
@@ -339,7 +408,7 @@ fn object_node(doc: &Document, o: &Object) -> N {
         ObjectKind::Compound(c) => {
             let mut g = N::new("group");
             for m in &c.objects {
-                g.child(object_node(doc, m));
+                g.child(object_node(doc, m, ids));
             }
             g
         }

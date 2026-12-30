@@ -816,6 +816,22 @@ impl Object {
         // from the transformed definition (labels stay upright); one edited
         // away from it, or a transform that does not keep shapes, leaves a
         // plain drawing.
+        let link = self
+            .extras
+            .as_ref()
+            .and_then(|x| x.annotation.as_ref())
+            .filter(|a| matches!(a, crate::annotation::Annotation::Link { .. }))
+            .and_then(|a| a.transformed(t));
+        if let Some(link) = link {
+            // A link's line moves as drawn; its free ends go along, and the
+            // engine reroutes it to its objects afterwards.
+            if let Some(x) = self.extras.as_mut() {
+                x.annotation = None;
+            }
+            self.transform(t, scale_text);
+            self.extras_mut().annotation = Some(link);
+            return;
+        }
         if let Some(a) = self.extras.as_mut().and_then(|x| x.annotation.take()) {
             let a = a.synced(self);
             if a.matches(self) {

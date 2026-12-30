@@ -10,7 +10,7 @@ use super::names;
 use super::text::string_value;
 use crate::FormatError;
 use rustfig_geom::Point;
-use rustfig_model::annotation::{default_label, Annotation, AxesKind, BraceKind, MarkKind};
+use rustfig_model::annotation::{default_label, Annotation, AxesKind, BraceKind, LinkEnd, LinkKind, MarkKind};
 use rustfig_model::{
     parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
     ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode, Rgb,
@@ -52,6 +52,9 @@ pub fn read_fig4(src: &[u8]) -> Result<(Document, Vec<String>), FormatError> {
         warnings,
         count: 0,
         names: std::collections::HashMap::new(),
+        file_ids: Vec::new(),
+        links: Vec::new(),
+        last: (None, false),
     };
     r.doc.settings.units = Units::Metric;
     let mut rest: &[Node] = &nodes;
@@ -63,6 +66,7 @@ pub fn read_fig4(src: &[u8]) -> Result<(Document, Vec<String>), FormatError> {
     }
     r.objects(rest)?;
     r.doc.assign_ids();
+    r.resolve_links();
     Ok((r.doc, r.warnings))
 }
 
@@ -99,6 +103,13 @@ struct Reader<'s> {
     /// The figure colors by name (the first of a name), so that an object's
     /// color is not looked for in the list (a figure has many objects).
     names: std::collections::HashMap<String, Color>,
+    /// The top-level objects' `id=` (V16 links): index in `doc.objects`,
+    /// file id.
+    file_ids: Vec<(usize, u64)>,
+    /// The top-level links, whose ends still hold file ids.
+    links: Vec<usize>,
+    /// The last object's `id=` and whether it is a link (set by `object`).
+    last: (Option<u64>, bool),
 }
 
 /// A problem with one object: it is kept unread.
@@ -433,6 +444,9 @@ impl Reader<'_> {
                                     warnings: Vec::new(),
                                     count: 0,
                                     names: names.clone(),
+                                    file_ids: Vec::new(),
+                                    links: Vec::new(),
+                                    last: (None, false),
                                 };
                                 r.objects_here(part)?;
                                 Ok(r)
@@ -451,6 +465,9 @@ impl Reader<'_> {
                         return Err(FormatError::new(format!("more than {MAX_OBJECTS} objects")));
                     }
                     let base = self.doc.objects.len();
+                    self.file_ids
+                        .extend(part.file_ids.iter().map(|(i, id)| (i + base, *id)));
+                    self.links.extend(part.links.iter().map(|i| i + base));
                     self.doc
                         .unknown_nodes
                         .extend(part.doc.unknown_nodes.into_iter().map(|(at, raw)| (at + base, raw)));
@@ -465,7 +482,15 @@ impl Reader<'_> {
 
     fn objects_here(&mut self, nodes: &[Node]) -> Result<(), FormatError> {
         for n in nodes {
+            self.last = (None, false);
             if let Some(o) = self.object_or_keep(n, true)? {
+                let at = self.doc.objects.len();
+                if let Some(id) = self.last.0 {
+                    self.file_ids.push((at, id));
+                }
+                if self.last.1 {
+                    self.links.push(at);
+                }
                 self.doc.objects.push(std::sync::Arc::new(o));
             }
         }
@@ -505,6 +530,13 @@ impl Reader<'_> {
     /// `Ok(None)`: a node this version does not draw.
     fn object(&mut self, n: &Node) -> Result<Option<Object>, Bad> {
         let mut p = Props::new(n);
+        // A link's target (V16); a member's is read and not used.
+        let file_id = match p.num("id")? {
+            Some(v) if v.fract() == 0.0 && (1.0..=1e15).contains(&v) => Some(v as u64),
+            Some(_) => return Err("an id is a whole number from 1".into()),
+            None => None,
+        };
+        let mut is_link = false;
         // An annotation (V16): its definition, and the drawing built from it.
         let mut annotation = None;
         let kind = match n.name.as_ref() {
@@ -518,6 +550,54 @@ impl Reader<'_> {
                 let drawn = a.build(style, &label).ok_or("the annotation draws nothing")?;
                 annotation = Some(a);
                 drawn.kind
+            }
+            "link" => {
+                let pts = points(&p)?;
+                if pts.len() < 2 {
+                    return Err("a link needs two points".into());
+                }
+                let kind = match p.str("kind")? {
+                    None => LinkKind::Straight,
+                    Some(k) => LinkKind::from_name(k).ok_or_else(|| format!("unknown link kind {k:?}"))?,
+                };
+                let mut end = |key: &str, at_key: &str, free: Point| -> Result<LinkEnd, Bad> {
+                    let at = match p.str(at_key)? {
+                        None => None,
+                        Some(s) => {
+                            let v: Vec<f64> = s
+                                .split(',')
+                                .map(|t| t.trim().parse::<f64>())
+                                .collect::<Result<_, _>>()
+                                .map_err(|_| format!("{at_key} is \"fx,fy\""))?;
+                            match v.as_slice() {
+                                [x, y] if (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y) => {
+                                    Some(Point::new(*x, *y))
+                                }
+                                _ => return Err(format!("{at_key} is \"fx,fy\", each 0 to 1")),
+                            }
+                        }
+                    };
+                    match p.num(key)? {
+                        None => Ok(LinkEnd::Free(free)),
+                        Some(v) if v.fract() == 0.0 && (1.0..=1e15).contains(&v) => Ok(LinkEnd::Object {
+                            id: rustfig_model::ObjectId(v as u64),
+                            at,
+                        }),
+                        Some(_) => Err(format!("{key} is an object's id")),
+                    }
+                };
+                let first = pts.first().copied().unwrap_or_default();
+                let last = pts.last().copied().unwrap_or_default();
+                let from = end("from", "from-at", first)?;
+                let to = end("to", "to-at", last)?;
+                let mut style = self.style(&mut p)?;
+                style.area_fill = -1;
+                let mut l = Polyline::new(PolyKind::Polyline, style, pts);
+                l.radius = -1;
+                self.arrows(n, &mut l.forward_arrow, &mut l.backward_arrow)?;
+                is_link = true;
+                annotation = Some(Annotation::Link { from, to, kind });
+                ObjectKind::Polyline(l)
             }
             "polyline" => {
                 let pts = points(&p)?;
@@ -728,7 +808,54 @@ impl Reader<'_> {
             o.extras_mut().unknown = unknown;
         }
         o.drop_empty_extras();
+        self.last = (file_id, is_link);
         Ok(Some(o))
+    }
+
+    /// Links' ends from file ids to the objects' ids; a link whose object
+    /// is missing becomes a plain line (with a warning).
+    fn resolve_links(&mut self) {
+        if self.links.is_empty() {
+            return;
+        }
+        let mut by_file = std::collections::HashMap::new();
+        for (at, file_id) in &self.file_ids {
+            if let Some(o) = self.doc.objects.get(*at) {
+                by_file.entry(*file_id).or_insert(o.id);
+            }
+        }
+        let mut lost = 0;
+        for at in std::mem::take(&mut self.links) {
+            let Some(slot) = self.doc.objects.get_mut(at) else {
+                continue;
+            };
+            let o = std::sync::Arc::make_mut(slot);
+            let own = o.id;
+            let Some(x) = o.extras.as_mut() else { continue };
+            let Some(Annotation::Link { from, to, .. }) = x.annotation.as_mut() else {
+                continue;
+            };
+            let mut ok = true;
+            for e in [from, to] {
+                if let LinkEnd::Object { id, .. } = e {
+                    match by_file.get(&id.0) {
+                        Some(real) if *real != own => *id = *real,
+                        _ => ok = false,
+                    }
+                }
+            }
+            let same = matches!((from_obj(x.annotation.as_ref()), to_obj(x.annotation.as_ref())), (Some(a), Some(b)) if a == b);
+            if !ok || same {
+                x.annotation = None;
+                o.drop_empty_extras();
+                lost += 1;
+            }
+        }
+        if lost > 0 {
+            self.warnings.push(format!(
+                "{lost} link(s) point to an object the figure does not have: read as plain lines"
+            ));
+        }
     }
 
     /// An annotation's definition (`mark`, `brace`, `axes`; V16).
@@ -1012,6 +1139,7 @@ fn is_object_kind(name: &str) -> bool {
     matches!(
         name,
         "polyline"
+            | "link"
             | "box"
             | "picture"
             | "polygon"
@@ -1065,6 +1193,20 @@ fn json_of(n: &Node) -> serde_json::Map<String, serde_json::Value> {
 #[allow(dead_code)]
 fn _uses(_: Rgb, _: Extras) {}
 
+fn from_obj(a: Option<&Annotation>) -> Option<rustfig_model::ObjectId> {
+    match a {
+        Some(Annotation::Link { from, .. }) => from.object(),
+        _ => None,
+    }
+}
+
+fn to_obj(a: Option<&Annotation>) -> Option<rustfig_model::ObjectId> {
+    match a {
+        Some(Annotation::Link { to, .. }) => to.object(),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1091,6 +1233,9 @@ mod tests {
                 warnings: Vec::new(),
                 count: 0,
                 names: std::collections::HashMap::new(),
+                file_ids: Vec::new(),
+                links: Vec::new(),
+                last: (None, false),
             };
             let (first, rest) = nodes.split_first().unwrap();
             r.figure(first).unwrap();

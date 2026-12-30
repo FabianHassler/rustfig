@@ -110,6 +110,54 @@ impl AxesKind {
     }
 }
 
+/// Connect mode's three links.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkKind {
+    Straight,
+    /// Orthogonal, leaving from the side facing the other end.
+    Elbow,
+    /// A curve leaving each end away from its object.
+    Curved,
+}
+
+impl LinkKind {
+    pub const ALL: [LinkKind; 3] = [LinkKind::Straight, LinkKind::Elbow, LinkKind::Curved];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            LinkKind::Straight => "straight",
+            LinkKind::Elbow => "elbow",
+            LinkKind::Curved => "curved",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<LinkKind> {
+        LinkKind::ALL.into_iter().find(|k| k.name() == s)
+    }
+}
+
+/// One end of a link.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkEnd {
+    /// On a top-level object: on its outline toward the other end, or, with
+    /// `at`, fixed at that point given as fractions of its box (0,0 the
+    /// top left corner, 1,1 the bottom right).
+    Object { id: crate::ObjectId, at: Option<Point> },
+    /// A free end.
+    Free(Point),
+}
+
+impl LinkEnd {
+    pub fn object(&self) -> Option<crate::ObjectId> {
+        match self {
+            LinkEnd::Object { id, .. } => Some(*id),
+            LinkEnd::Free(_) => None,
+        }
+    }
+}
+
 /// One axis: its start and its tip.
 pub type Axis = (Point, Point);
 
@@ -144,6 +192,10 @@ pub enum Annotation {
         label_size: f64,
         arrow: Option<Arrow>,
     },
+    /// A line from one object (or free point) to another, rerouted when
+    /// they move; its arrows and attributes are the line's own. Drawn by a
+    /// polyline that [`route_link`] computes from the figure.
+    Link { from: LinkEnd, to: LinkEnd, kind: LinkKind },
 }
 
 impl Annotation {
@@ -153,12 +205,25 @@ impl Annotation {
             Annotation::Mark { .. } => "mark",
             Annotation::Brace { .. } => "brace",
             Annotation::Axes { .. } => "axes",
+            Annotation::Link { .. } => "link",
         }
     }
 
     /// The definition after `t`, or None when `t` does not keep shapes (a
     /// shear or an unequal scale).
     pub fn transformed(&self, t: &Affine) -> Option<Annotation> {
+        if let Annotation::Link { from, to, kind } = self {
+            // Free ends go along; object ends follow their objects.
+            let end = |e: &LinkEnd| match e {
+                LinkEnd::Free(p) => LinkEnd::Free(t.apply(*p)),
+                other => *other,
+            };
+            return Some(Annotation::Link {
+                from: end(from),
+                to: end(to),
+                kind: *kind,
+            });
+        }
         let (s, phi, mirror) = crate::object::similarity(t)?;
         let p = |q: Point| t.apply(q);
         Some(match self {
@@ -195,6 +260,7 @@ impl Annotation {
                 label_size: *label_size,
                 arrow: *arrow,
             },
+            Annotation::Link { .. } => self.clone(),
         })
     }
 
@@ -312,6 +378,8 @@ impl Annotation {
                 }
                 Some(Object::new(ObjectKind::Compound(Compound { objects: members })))
             }
+            // Routed with the figure: `route_link`.
+            Annotation::Link { .. } => None,
         }
     }
 
@@ -526,6 +594,146 @@ pub fn annotated(a: Annotation, style: Style, label: &Text) -> Option<Object> {
     let mut o = a.build(style, label)?;
     o.extras_mut().annotation = Some(a);
     Some(o)
+}
+
+/// The longest route accepted: a link to an object farther away than this
+/// (Fig units) is not drawn.
+const MAX_LINK: f64 = 10_000_000.0;
+/// Points per curved link.
+const CURVE_STEPS: usize = 24;
+
+/// Where an end stands before it is moved onto its object's outline: the
+/// fixed point, the object's center, or the free point. None for an object
+/// that is not in the figure.
+fn end_ref(doc: &crate::Document, e: &LinkEnd) -> Option<(Point, Option<rustfig_geom::Rect>, bool)> {
+    match e {
+        LinkEnd::Free(p) => Some((*p, None, true)),
+        LinkEnd::Object { id, at } => {
+            let o = doc.get(*id)?;
+            let b = o.geometry_bbox();
+            if !(b.min.is_finite() && b.max.is_finite()) {
+                return None;
+            }
+            match at {
+                Some(f) => Some((
+                    Point::new(b.min.x + f.x * (b.max.x - b.min.x), b.min.y + f.y * (b.max.y - b.min.y)),
+                    Some(b),
+                    true,
+                )),
+                None => Some((
+                    Point::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0),
+                    Some(b),
+                    false,
+                )),
+            }
+        }
+    }
+}
+
+/// The point where the way from `from` (inside the object) toward `to`
+/// leaves the object's outline: the crossing nearest to `to`; the box's
+/// edge for texts and groups; `from` when nothing is crossed.
+fn leave(o: &Object, from: Point, to: Point) -> Point {
+    let mut paths: Vec<(Vec<Point>, bool)> = crate::flatten_object(o)
+        .into_iter()
+        .map(|f| (f.pts, f.closed))
+        .collect();
+    if paths.is_empty() {
+        let b = o.geometry_bbox();
+        paths.push((b.corners().to_vec(), true));
+    }
+    let d = Point::new(to.x - from.x, to.y - from.y);
+    let mut best: Option<f64> = None;
+    for (pts, closed) in &paths {
+        let n = pts.len();
+        let segs = if *closed { n } else { n.saturating_sub(1) };
+        for i in 0..segs {
+            let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n.max(1))) else {
+                continue;
+            };
+            let e = Point::new(b.x - a.x, b.y - a.y);
+            let den = d.x * e.y - d.y * e.x;
+            if den.abs() < 1e-12 {
+                continue;
+            }
+            let w = Point::new(a.x - from.x, a.y - from.y);
+            let t = (w.x * e.y - w.y * e.x) / den;
+            let u = (w.x * d.y - w.y * d.x) / den;
+            if (0.0..=1.0).contains(&t) && (-1e-9..=1.0 + 1e-9).contains(&u) && best.is_none_or(|b| t > b) {
+                best = Some(t);
+            }
+        }
+    }
+    match best {
+        Some(t) => Point::new(from.x + d.x * t, from.y + d.y * t),
+        None => from,
+    }
+}
+
+/// The polyline that draws a link in `doc`, or None when an end's object is
+/// not in the figure (or the ends coincide).
+pub fn route_link(doc: &crate::Document, from: &LinkEnd, to: &LinkEnd, kind: LinkKind) -> Option<Vec<Point>> {
+    let (a, _, a_fixed) = end_ref(doc, from)?;
+    let (b, _, b_fixed) = end_ref(doc, to)?;
+    if a.dist(b) > MAX_LINK {
+        return None;
+    }
+    // An end on an object's outline, leaving toward `toward`.
+    let on = |e: &LinkEnd, r: Point, fixed: bool, toward: Point| -> Point {
+        match e {
+            LinkEnd::Object { id, .. } if !fixed => doc.get(*id).map_or(r, |o| leave(o, r, toward)),
+            _ => r,
+        }
+    };
+    let pts = match kind {
+        LinkKind::Straight => vec![on(from, a, a_fixed, b), on(to, b, b_fixed, a)],
+        LinkKind::Elbow => {
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            if dx.abs() >= dy.abs() {
+                // Leaving sideways, turning at the middle.
+                let p0 = on(from, a, a_fixed, Point::new(b.x, a.y));
+                let p1 = on(to, b, b_fixed, Point::new(a.x, b.y));
+                let mx = ((p0.x + p1.x) / 2.0).round();
+                vec![p0, Point::new(mx, p0.y), Point::new(mx, p1.y), p1]
+            } else {
+                let p0 = on(from, a, a_fixed, Point::new(a.x, b.y));
+                let p1 = on(to, b, b_fixed, Point::new(b.x, a.y));
+                let my = ((p0.y + p1.y) / 2.0).round();
+                vec![p0, Point::new(p0.x, my), Point::new(p1.x, my), p1]
+            }
+        }
+        LinkKind::Curved => {
+            let p0 = on(from, a, a_fixed, b);
+            let p3 = on(to, b, b_fixed, a);
+            let len = p0.dist(p3);
+            // Away from each object: along the way from its center to the
+            // end (toward the other end for a free or fixed end).
+            let away = |p: Point, c: Point, other: Point| {
+                let (vx, vy) = if p.dist(c) > 1.0 {
+                    (p.x - c.x, p.y - c.y)
+                } else {
+                    (other.x - p.x, other.y - p.y)
+                };
+                let l = vx.hypot(vy).max(1e-9);
+                Point::new(p.x + vx / l * len / 3.0, p.y + vy / l * len / 3.0)
+            };
+            let p1 = away(p0, a, p3);
+            let p2 = away(p3, b, p0);
+            (0..=CURVE_STEPS)
+                .map(|i| {
+                    let s = i as f64 / CURVE_STEPS as f64;
+                    let m = 1.0 - s;
+                    let w = [m * m * m, 3.0 * m * m * s, 3.0 * m * s * s, s * s * s];
+                    Point::new(
+                        w[0] * p0.x + w[1] * p1.x + w[2] * p2.x + w[3] * p3.x,
+                        w[0] * p0.y + w[1] * p1.y + w[2] * p2.y + w[3] * p3.y,
+                    )
+                })
+                .collect()
+        }
+    };
+    let pts = rounded(pts);
+    (pts.len() >= 2).then_some(pts)
 }
 
 #[cfg(test)]

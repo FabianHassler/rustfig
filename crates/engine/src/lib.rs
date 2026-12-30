@@ -589,6 +589,8 @@ impl Engine {
                 }
             }
             (Ok(_), Some((doc, sel))) if self.changed => {
+                // Links follow their objects in the same undo step.
+                self.reroute_links(&doc);
                 self.fix_changed_text(&doc);
                 let renamed = self.renamed.take();
                 // A new figure is unmodified (nothing to save); its undo

@@ -21,6 +21,7 @@ pub(crate) mod find;
 mod indicator;
 mod joinsplit;
 mod library;
+pub(crate) mod link;
 pub(crate) mod mark;
 pub(crate) mod measure;
 mod modes;
@@ -103,6 +104,7 @@ pub fn all() -> &'static [Command] {
         v.extend(mark::commands());
         v.extend(brace::commands());
         v.extend(axes::commands());
+        v.extend(link::commands());
         v.extend(tangent::commands());
         v.extend(sfactor::commands());
         v.extend(measure::commands());

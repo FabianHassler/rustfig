@@ -23,6 +23,7 @@ derive	Derive	tangent.svg
 measure	Dimension	lenmeas.svg
 mark	Mark	mark.svg
 brace	Brace	brace.svg
+connect	Connect	connect.svg
 libraries	Library mode	library.svg
 plot	Plot	plot.svg
 axes	Axes	axes.svg

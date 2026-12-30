@@ -177,7 +177,7 @@ Annotation objects keep what defines them, so they stay editable and follow what
 | `dimension` | x1 y1 x2 y2 | `offset`, `text` (`auto` = the measured length, or a string), `units`, `decimals`, `from=id`, `to=id` | arrows |
 | `angle-mark` | x1 y1 x0 y0 x2 y2 (vertex in the middle) | `radius`, `text` | arrows |
 | `radius-mark` | — | `of=id`, `diameter=#true`, `text` | — |
-| `link` | — | `kind=straight\|elbow\|curved`, `from=id`, `to=id`, `from-at=fx,fy` / `to-at=` (a fixed point as fractions of the object's box; left out = on the boundary toward the other end; added 2026-12-26) | `p` route points, arrows |
+| `link` | x1 y1 … xn yn (the line as drawn, at least two points; RustFig 1.0 writes them so that a reader that ignores links can draw it) | `kind=straight\|elbow\|curved` (default straight), `from=id`, `to=id` (a top-level object; left out = a free end, the first or last point), `from-at="fx,fy"` / `to-at=` (a string: a fixed point as fractions of the object's box, 0,0 its top left corner; left out = on the outline toward the other end; added 2026-12-26), line style as section 4 | arrows. Route points kept by hand: planned |
 | `brace` | x1 y1 x2 y2 (the span) | `height` (Fig units; positive: the tip or back lies to the right of the way from the first point to the second on the page; written `depth` here before 2026-12-30, which is the layer), `kind=curly\|square\|round` (default curly), `tip` (the curly tip along the span in percent, default 50) | — |
 | `axes` | — | `kind=corner\|middle\|3d` (default corner: what made them), `label-size` (points, default 12), `arrows=#false` (no arrowheads); planned: `ticks=` spacing (off by default), `numbers=#true` | `arrow end` (the arrowhead at every tip; left out = xfig's default), one `axis x1 y1 x2 y2 label="$x$"` per axis (start, tip; 1 to 3) |
 | `plot` | x1 y1 x2 y2 | the plot's settings (today's plot comment fields, one property each) | `data` (embedded data), `curve` nodes |
@@ -225,7 +225,7 @@ Text color is `pen`. The text's box is not stored; it is measured when needed. A
 ## 10. Names, ids and comments
 
 - `name="…"` names an object (shown in the Edit dialog, searchable).
-- `id=` is written only for objects something refers to, and renumbered from 1 on every save.
+- `id=` is written only for objects something refers to, and renumbered from 1 on every save. A link whose `from` or `to` names no object of the figure is read as a plain line (with a warning).
 - `comment "…"` child nodes hold xfig's object comments, one per node, in order; on the figure node they are the figure's comments.
 
 ## 11. `.figz`

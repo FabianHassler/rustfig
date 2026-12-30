@@ -19,6 +19,7 @@ pub use cursor::CursorKind;
 pub(crate) mod axes;
 mod brace;
 mod compound;
+mod connect;
 mod dimension;
 mod mark;
 pub(crate) mod markers;
@@ -96,6 +97,9 @@ pub enum ToolKind {
     /// Schematic axes (V16, rule 4): x/y from an origin (left), crossing
     /// in a box's middle (middle), 3D with an oblique x (right).
     Axes,
+    /// Links (V16, rule 4): from one object to another, following them;
+    /// straight (left), elbow (middle) or curved (right).
+    Connect,
     /// Marks (V16, rule 4): a vertex dot (left), an open circle (middle) or
     /// a cross (right) at the snapped point.
     Mark,
@@ -164,7 +168,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 34] = [
+    pub const ALL: [ToolKind; 35] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -194,6 +198,7 @@ impl ToolKind {
         ToolKind::Derive,
         ToolKind::Dimension,
         ToolKind::Mark,
+        ToolKind::Connect,
         ToolKind::Brace,
         ToolKind::Plot,
         ToolKind::Axes,
@@ -248,6 +253,7 @@ impl ToolKind {
             ToolKind::Derive => "tool.derive",
             ToolKind::Dimension => "tool.dimension",
             ToolKind::Mark => "tool.mark",
+            ToolKind::Connect => "tool.connect",
             ToolKind::Brace => "tool.brace",
             ToolKind::Axes => "tool.axes",
             ToolKind::AngleMeasure => "tool.angle_measure",
@@ -385,6 +391,7 @@ impl ToolKind {
             ToolKind::Derive => "Derive",
             ToolKind::Dimension => "Dimension",
             ToolKind::Mark => "Mark",
+            ToolKind::Connect => "Connect",
             ToolKind::Brace => "Brace",
             ToolKind::Axes => "Axes",
             ToolKind::AngleMeasure => "Measure angle",
@@ -476,6 +483,7 @@ impl ToolKind {
                 | ToolKind::Plot
                 | ToolKind::Text
                 | ToolKind::Mark
+                | ToolKind::Connect
                 | ToolKind::Brace
                 | ToolKind::Axes
         )
@@ -777,6 +785,13 @@ pub(crate) enum ToolState {
     Axes {
         kind: crate::cmd::axes::AxesKind,
         pts: Vec<Point>,
+        cursor: Point,
+    },
+    /// Connect mode: the first end, where the press was, the pointer.
+    Connect {
+        kind: rustfig_model::annotation::LinkKind,
+        from: rustfig_model::annotation::LinkEnd,
+        start: Point,
         cursor: Point,
     },
     /// Brace mode: the span's first end, then both; the pointer sets the
@@ -1454,6 +1469,7 @@ impl Engine {
             ToolKind::Derive => self.tangent_event(ev),
             ToolKind::Dimension => self.dimension_event(ev),
             ToolKind::Mark => self.mark_event(ev),
+            ToolKind::Connect => self.connect_event(ev),
             ToolKind::Brace => self.brace_event(ev),
             ToolKind::Axes => self.axes_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
@@ -4104,6 +4120,12 @@ impl Engine {
                     h(next, "", "cancel")
                 }
             }
+            // The button that started the link ends it.
+            ToolState::Connect { kind, .. } => match kind {
+                rustfig_model::annotation::LinkKind::Straight => h("other end", "", ""),
+                rustfig_model::annotation::LinkKind::Elbow => h("", "other end", ""),
+                rustfig_model::annotation::LinkKind::Curved => h("", "", "other end"),
+            },
             ToolState::Axes { kind, pts, .. } => {
                 let next = axes::next_hint(*kind, pts.len());
                 match kind {
@@ -4221,6 +4243,7 @@ impl Engine {
                     }
                     ToolKind::Dimension => ("dimension line", "angle mark", "radius or area"),
                     ToolKind::Mark => ("vertex dot", "open circle", "cross"),
+                    ToolKind::Connect => ("straight link", "elbow link", "curved link"),
                     ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::Axes => ("x/y axes", "crossing axes", "3D axes"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
@@ -4248,6 +4271,7 @@ impl Engine {
             ToolState::Idle | ToolState::Join { .. } | ToolState::BoxDrag { .. } => {}
             ToolState::Brace { kind, pts, cursor } => self.brace_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Axes { kind, pts, cursor } => self.axes_overlay(*kind, pts, *cursor, &mut ov),
+            ToolState::Connect { kind, from, cursor, .. } => self.connect_overlay(*kind, from, *cursor, &mut ov),
             ToolState::Angle { pts, cursor } => {
                 // The rubber band: the lines from the first point through
                 // the second to the pointer (`elastic_line`).
