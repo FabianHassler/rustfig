@@ -61,6 +61,16 @@ pub(super) fn commands() -> Vec<Command> {
             run: add,
         },
         Command {
+            id: "plot.from_axes",
+            label: "Axes to plot",
+            menu: "",
+            shortcut: "",
+            params: "{\"id\": axes made by Axes mode (corner or crossing, not turned; not 3D)}  — turn the axes into an empty plot with the same frame: origin axes with the same arrowheads, labels, line, depth and label size; their ticks become the plot's (one unit per tick spacing; axes without ticks: one unit per inch or cm, no ticks). The object keeps its id; one undo step. Edit the plot afterwards to add curves. Returns {\"id\"}",
+            mutates: true,
+            enabled: always,
+            run: from_axes,
+        },
+        Command {
             id: "plot.update",
             label: "Redraw plot",
             menu: "",
@@ -470,4 +480,101 @@ fn edit(e: &mut Engine, p: &Value) -> CmdResult {
 /// Whether the object is a plot made by `plot.add`.
 pub fn is_plot(o: &rustfig_model::Object) -> bool {
     matches!(o.kind, ObjectKind::Compound(_)) && PlotSpec::of_object(o).is_some()
+}
+
+/// The empty plot that axes become (`plot.from_axes`): its parameters and
+/// frame, or why they cannot.
+pub(crate) fn axes_plot(e: &Engine, o: &Object) -> Result<(Value, Rect), String> {
+    use rustfig_model::annotation::{Annotation, AxesKind};
+    let Some(Annotation::Axes {
+        kind,
+        axes,
+        labels,
+        label_size,
+        arrow,
+        ticks,
+    }) = o.extras.as_ref().and_then(|x| x.annotation.as_ref())
+    else {
+        return Err("not axes made by Axes mode".into());
+    };
+    if *kind == AxesKind::ThreeD {
+        return Err("3D axes cannot become a plot".into());
+    }
+    let (Some(&(xa, xb)), Some(&(ya, yb))) = (axes.first(), axes.get(1)) else {
+        return Err("a plot needs both an x and a y axis".into());
+    };
+    if (xa.y - xb.y).abs() > 1.0 || (ya.x - yb.x).abs() > 1.0 {
+        return Err("turned axes cannot become a plot".into());
+    }
+    let unit = match ticks {
+        Some(t) => t.spacing,
+        None => match e.doc().settings.units {
+            rustfig_model::Units::Inches => rustfig_geom::FIG_PER_INCH,
+            rustfig_model::Units::Metric => rustfig_geom::FIG_PER_CM,
+        },
+    };
+    if !(unit.is_finite() && unit > 0.0) {
+        return Err("the axes have no scale".into());
+    }
+    let (x0, x1) = (xa.x.min(xb.x), xa.x.max(xb.x));
+    let (y0, y1) = (ya.y.min(yb.y), ya.y.max(yb.y));
+    // Where the axes cross, in Fig units: the origin of the plot.
+    let (ox, oy) = (ya.x, xa.y);
+    if !(x1 - x0 >= 1.0 && y1 - y0 >= 1.0) {
+        return Err("an axis has no length".into());
+    }
+    let r = |v: f64| (v * 1e6).round() / 1e6;
+    let (xmin, xmax) = (r((x0 - ox) / unit), r((x1 - ox) / unit));
+    // The page's y grows downwards.
+    let (ymin, ymax) = (r((oy - y1) / unit), r((oy - y0) / unit));
+    let tick = |on: bool, numbers: bool| json!({"ticks": on, "numbers": numbers, "manual": on, "step": if on { json!(1.0) } else { Value::Null }, "dir": "both"});
+    let (on, numbers) = ticks.map_or((false, false), |t| (true, t.numbers));
+    let style = Annotation::parts_of(o).map(|(s, _)| s).unwrap_or_default();
+    let spec = json!({
+        "mode": "function",
+        "expr": "",
+        "xmin": xmin, "xmax": xmax, "ymin": ymin, "ymax": ymax,
+        "frame": false,
+        "axes": "origin",
+        "axis_arrows": arrow.is_some(),
+        "xlabel": labels.first().cloned().unwrap_or_default(),
+        "ylabel": labels.get(1).cloned().unwrap_or_default(),
+        "latex": true,
+        "latex_numbers": true,
+        "xticks": tick(on, numbers),
+        "yticks": tick(on, numbers),
+        "depth": style.depth,
+        "pen_color": e.doc().color_name(style.pen_color),
+        "thickness": style.thickness.units(),
+        "font_size": label_size.clamp(6.0, 72.0),
+    });
+    Ok((spec, Rect::new(Point::new(x0, y0), Point::new(x1, y1))))
+}
+
+fn from_axes(e: &mut Engine, p: &Value) -> CmdResult {
+    let id = ObjectId(
+        super::param(p, "id")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| EngineError::bad_params("\"id\" must be an object id"))?,
+    );
+    let o = e
+        .doc()
+        .get(id)
+        .cloned()
+        .ok_or_else(|| EngineError::bad_params(format!("no object {}", id.0)))?;
+    let (v, frame) = axes_plot(e, &o).map_err(EngineError::bad_params)?;
+    let spec = PlotSpec::from_value(&v).map_err(bad)?;
+    let built = plot::build(&spec, frame, None, &look(e)).map_err(bad)?;
+    let mut obj = built.object;
+    let doc = e.doc_mut();
+    let idx = doc
+        .index_of(id)
+        .ok_or_else(|| EngineError::bad_params("the axes are gone"))?;
+    doc.reassign_ids(&mut obj);
+    obj.id = id;
+    if let Some(slot) = doc.objects.get_mut(idx) {
+        *slot = Arc::new(obj);
+    }
+    e.set_selection(vec![id]);
+    Ok(json!({ "id": id.0 }))
 }

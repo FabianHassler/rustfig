@@ -116,6 +116,7 @@ impl Engine {
             &axes,
             &labels,
             self.indicator.axes_arrows,
+            crate::cmd::axes::ticks_of(self, self.indicator.axes_ticks, self.indicator.axes_numbers),
         ) {
             ov.preview.push(o);
         }

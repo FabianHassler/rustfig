@@ -35,6 +35,7 @@ pub enum Attr {
     FlipAxis,
     MeasureOnly,
     AxesArrows,
+    AxesNumbers,
     TrimScope,
     SmartLinks,
     LineWidth,
@@ -44,6 +45,7 @@ pub enum Attr {
     MarkSize,
     BraceTip,
     AxesAngle,
+    AxesTicks,
     JoinStyle,
     CapStyle,
     ArrowMode,
@@ -60,7 +62,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 41] = [
+    pub const ORDER: [Attr; 43] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -80,6 +82,7 @@ impl Attr {
         Attr::FlipAxis,
         Attr::MeasureOnly,
         Attr::AxesArrows,
+        Attr::AxesNumbers,
         Attr::TrimScope,
         Attr::SmartLinks,
         Attr::LineWidth,
@@ -89,6 +92,7 @@ impl Attr {
         Attr::MarkSize,
         Attr::BraceTip,
         Attr::AxesAngle,
+        Attr::AxesTicks,
         Attr::JoinStyle,
         Attr::CapStyle,
         Attr::ArrowMode,
@@ -127,6 +131,7 @@ impl Attr {
             Attr::FlipAxis => ("Flip", "Axis"),
             Attr::MeasureOnly => ("Measure", "Only"),
             Attr::AxesArrows => ("Axes", "Arrows"),
+            Attr::AxesNumbers => ("Axes", "Numbers"),
             Attr::TrimScope => ("Trim", "Scope"),
             Attr::SmartLinks => ("Smart", "Links"),
             Attr::LineWidth => ("Line", "Width"),
@@ -136,6 +141,7 @@ impl Attr {
             Attr::MarkSize => ("Mark", "Size"),
             Attr::BraceTip => ("Brace", "Tip"),
             Attr::AxesAngle => ("Axes", "Angle"),
+            Attr::AxesTicks => ("Axes", "Ticks"),
             Attr::JoinStyle => ("Join", "Style"),
             Attr::CapStyle => ("Cap", "Style"),
             Attr::ArrowMode => ("Arrow", "Mode"),
@@ -192,7 +198,7 @@ impl Attr {
             Attr::TrimScope | Attr::FilletRadius => "trim.md",
             Attr::MarkSize => "mark.md",
             Attr::BraceTip => "brace.md",
-            Attr::AxesArrows | Attr::AxesAngle => "axes.md",
+            Attr::AxesArrows | Attr::AxesAngle | Attr::AxesTicks | Attr::AxesNumbers => "axes.md",
             Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
         }
@@ -229,6 +235,7 @@ impl Attr {
             | Attr::FlipAxis
             | Attr::MeasureOnly
             | Attr::AxesArrows
+            | Attr::AxesNumbers
             | Attr::TrimScope
             | Attr::SmartLinks
             | Attr::LineStyle
@@ -245,7 +252,7 @@ impl Attr {
             Attr::FontSize => 64.0,
             Attr::ArrowSize => 68.0,
             Attr::TextFlags | Attr::TangentLength => 90.0,
-            Attr::FilletRadius | Attr::MarkSize | Attr::BraceTip | Attr::AxesAngle => 72.0,
+            Attr::FilletRadius | Attr::MarkSize | Attr::BraceTip | Attr::AxesAngle | Attr::AxesTicks => 72.0,
             Attr::TextAngle => 104.0,
             Attr::Font => 170.0,
         }
@@ -277,6 +284,7 @@ impl Attr {
                 | Attr::MarkSize
                 | Attr::BraceTip
                 | Attr::AxesAngle
+                | Attr::AxesTicks
         )
     }
 }
@@ -316,7 +324,16 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::Axes => &[
             MIN2,
             &[
-                LineWidth, PenColor, Depth, ArrowType, ArrowSize, FontSize, AxesArrows, AxesAngle,
+                LineWidth,
+                PenColor,
+                Depth,
+                ArrowType,
+                ArrowSize,
+                FontSize,
+                AxesArrows,
+                AxesAngle,
+                AxesTicks,
+                AxesNumbers,
             ],
         ],
         // A link's line and arrowheads (V16): links are not filled.
@@ -418,6 +435,8 @@ fn mode_own(a: Attr) -> bool {
             | Attr::BraceTip
             | Attr::AxesAngle
             | Attr::AxesArrows
+            | Attr::AxesTicks
+            | Attr::AxesNumbers
             | Attr::BoxRadius
             | Attr::DimLine
             | Attr::TextStep
@@ -459,6 +478,18 @@ fn bar_label(app: &App) -> (String, bool) {
     }
 }
 
+/// The axes the bar edits, when they can become a plot (V16: corner or
+/// crossing axes; the command checks the rest).
+fn axes_to_plot(app: &App) -> Option<rustfig_engine::model::ObjectId> {
+    use rustfig_engine::model::annotation::{Annotation, AxesKind};
+    let id = app.engine.bar_edit_target()?;
+    let o = app.engine.doc().get(id)?;
+    match o.extras.as_ref()?.annotation.as_ref()? {
+        Annotation::Axes { kind, .. } if *kind != AxesKind::ThreeD => Some(id),
+        _ => None,
+    }
+}
+
 /// The bar (V15; the indicator panel of xfig, rearranged): what its values
 /// apply to, then pen, fill, width and depth pinned, then the other
 /// attributes in a strip that slides a field at a time (‹ ›, or the wheel
@@ -488,6 +519,15 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
                 .galley(r.center() - galley.size() / 2.0, galley, ui.visuals().text_color());
         }
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, label.clone()));
+        if let Some(id) = axes_to_plot(app) {
+            if ui
+                .button("To plot")
+                .on_hover_text("Turn the axes into an empty plot with the same frame (Edit plot adds curves)")
+                .clicked()
+            {
+                app.run("plot.from_axes", json!({ "id": id.0 }));
+            }
+        }
         if update_mode {
             update_control(app, ui, tk);
         }
@@ -1049,6 +1089,9 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::BraceTip => format!("{:.0} %", ind.brace_tip),
         Attr::AxesAngle => format!("{:.0}°", ind.axes_angle),
         Attr::AxesArrows => if ind.axes_arrows { "on" } else { "off" }.into(),
+        Attr::AxesTicks if ind.axes_ticks <= 0.0 => "off".into(),
+        Attr::AxesTicks => format!("{:.2}", ind.axes_ticks),
+        Attr::AxesNumbers => if ind.axes_numbers { "on" } else { "off" }.into(),
         Attr::Font => match &ind.local_font {
             Some(n) => n.clone(),
             None => font_name(ind.font, ind.postscript),
@@ -1206,6 +1249,11 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             set(app, json!({ "axes_angle": v }));
         }
         Attr::AxesArrows => set(app, json!({"axes_arrows": !ind.axes_arrows})),
+        Attr::AxesTicks => {
+            let v = ((ind.axes_ticks + 0.05 * f64::from(dir)) * 100.0).round() / 100.0;
+            set(app, json!({"axes_ticks": v.clamp(0.0, 10.0)}));
+        }
+        Attr::AxesNumbers => set(app, json!({"axes_numbers": !ind.axes_numbers})),
         Attr::Font => {
             let count = if ind.postscript {
                 rustfig_text::PS_FONT_COUNT
@@ -2146,6 +2194,13 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 }
             }
         }
+        Attr::AxesNumbers => {
+            for (on, text) in [(true, "on: numbers at the ticks"), (false, "off: ticks only")] {
+                if ui.selectable_label(ind.axes_numbers == on, text).clicked() {
+                    set(app, json!({ "axes_numbers": on }));
+                }
+            }
+        }
         Attr::MeasureOnly => {
             for (on, text) in [(false, "off: draw the dimension"), (true, "on: show the value only")] {
                 if ui.selectable_label(ind.measure_only == on, text).clicked() {
@@ -2514,6 +2569,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         | Attr::MarkSize
         | Attr::BraceTip
         | Attr::AxesAngle
+        | Attr::AxesTicks
         | Attr::TextStep => value_entry(app, ui, &ind, a),
         // Opens its own window instead of a pop-up (`dimline_panel`).
         Attr::DimLine => {}
@@ -2659,6 +2715,10 @@ pub(crate) mod spec {
         .speed(0.005)
         .slider(0.01, 0.5)
         .chips(&[0.03, 0.05, 0.08, 0.1, 0.2]);
+    pub const AXES_TICKS: NumSpec = NumSpec::new(0.0, 10.0)
+        .speed(0.01)
+        .slider(0.0, 2.0)
+        .chips(&[0.0, 0.25, 0.5, 1.0, 2.0]);
     pub const BRACE_TIP: NumSpec = NumSpec::new(0.0, 100.0)
         .speed(1.0)
         .slider(0.0, 100.0)
@@ -2962,6 +3022,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::MarkSize => ("mark_size", ind.mark_size, spec::MARK),
         Attr::BraceTip => ("brace_tip", ind.brace_tip, spec::BRACE_TIP),
         Attr::AxesAngle => ("axes_angle", ind.axes_angle, spec::AXES_ANGLE),
+        Attr::AxesTicks => ("axes_ticks", ind.axes_ticks, spec::AXES_TICKS),
         _ => return,
     };
     let integer = sp.integer;

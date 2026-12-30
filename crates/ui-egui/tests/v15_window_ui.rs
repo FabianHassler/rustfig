@@ -251,3 +251,32 @@ fn a_backslash_typed_with_option_folds_the_side_panel() {
     h.run_steps(2);
     assert!(!h.state().show_depths);
 }
+
+#[test]
+fn axes_in_the_bar_turn_into_a_plot() {
+    use rustfig_engine::{geom::Point, Button, ToolEvent};
+    let mut h = harness(app(), 1600.0);
+    h.state_mut().run(
+        "shape.axes",
+        json!({"axes": [[1200, 4800, 4800, 4800], [1200, 4800, 1200, 1200]]}),
+    );
+    h.state_mut().run("tool.edit", json!({}));
+    let pos = Point::new(3000.0, 4800.0);
+    let e = &mut h.state_mut().engine;
+    e.tool_event(ToolEvent::Press {
+        pos,
+        button: Button::Left,
+        shift: false,
+    })
+    .unwrap();
+    e.tool_event(ToolEvent::Release {
+        pos,
+        button: Button::Left,
+    })
+    .unwrap();
+    h.run_steps(3);
+    h.get_by_label("To plot").click();
+    h.run_steps(3);
+    let id = h.state().engine.doc().objects[0].id;
+    assert!(h.state_mut().engine.execute("plot.get", &json!({ "id": id.0 })).is_ok());
+}

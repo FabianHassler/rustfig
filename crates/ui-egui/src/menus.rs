@@ -2045,6 +2045,10 @@ mod tests {
         ),
         ("plot.update", "scripting API; the Plot dialog redraws a plot with it"),
         (
+            "plot.from_axes",
+            "the bar's To plot button with axes chosen in Edit mode; scripting API",
+        ),
+        (
             "library.",
             "the library mode button (Shift+L) and the library panel; scripting API",
         ),

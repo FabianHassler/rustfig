@@ -306,9 +306,16 @@ fn annotation_node(doc: &Document, o: &Object) -> Option<N> {
             labels,
             label_size,
             arrow,
+            ticks,
         } => {
             if *kind != AxesKind::Corner {
                 n.prop("kind", kind.name().into());
+            }
+            if let Some(t) = ticks {
+                n.prop("ticks", num(t.spacing, 0));
+                if !t.numbers {
+                    n.prop("numbers", "#false".into());
+                }
             }
             if (label_size - 12.0).abs() > 1e-9 {
                 n.prop("label-size", num(*label_size, 2));

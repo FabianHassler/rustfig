@@ -21,7 +21,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Set current attributes",
             menu: "",
             shortcut: "",
-            params: "{any indicator field: line, thickness, pen_color, fill_color, area_fill, depth, style_val, cap, join, forward_arrow, backward_arrow, arrow, font, font_size, local_font (string|null), postscript, justify, text_angle, box_radius, dot_gap, sides, rotate_angle (positive counter-clockwise), flip_left_right, measure_only (Dimension mode shows values only), text_boxed, text_box_margin (Fig units), text_anchor: baseline|middle|top (new texts: shape.text), mid_arrow, grid, snap, align_h, align_v, pie_arc, text_step, tangent_length (0-20), fillet_radius (Trim's fillet, inches or cm, 0-100), mark_size (Mark mode's marks, inches or cm, up to 10), brace_tip (Brace mode's curly tip along the span, percent 0-100), axes_arrows (Axes mode's arrowheads), axes_angle (Axes mode's oblique x axis in 3D, degrees), trim_all (Trim's left splits at all intersections), linkmode: off|move|slide, angle_geom: unconstrained|latex_line|latex_arrow|mount_hattan|manhattan|mountain}",
+            params: "{any indicator field: line, thickness, pen_color, fill_color, area_fill, depth, style_val, cap, join, forward_arrow, backward_arrow, arrow, font, font_size, local_font (string|null), postscript, justify, text_angle, box_radius, dot_gap, sides, rotate_angle (positive counter-clockwise), flip_left_right, measure_only (Dimension mode shows values only), text_boxed, text_box_margin (Fig units), text_anchor: baseline|middle|top (new texts: shape.text), mid_arrow, grid, snap, align_h, align_v, pie_arc, text_step, tangent_length (0-20), fillet_radius (Trim's fillet, inches or cm, 0-100), mark_size (Mark mode's marks, inches or cm, up to 10), brace_tip (Brace mode's curly tip along the span, percent 0-100), axes_arrows (Axes mode's arrowheads), axes_angle (Axes mode's oblique x axis in 3D, degrees), axes_ticks (Axes mode's tick spacing, inches or cm, 0-10; 0: no ticks), axes_numbers (Axes mode numbers its ticks), trim_all (Trim's left splits at all intersections), linkmode: off|move|slide, angle_geom: unconstrained|latex_line|latex_arrow|mount_hattan|manhattan|mountain}",
             mutates: false,
             enabled: always,
             run: set,
@@ -181,6 +181,10 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
         ind.axes_angle = 225.0;
     }
     ind.axes_angle = ind.axes_angle.rem_euclid(360.0);
+    if !ind.axes_ticks.is_finite() {
+        ind.axes_ticks = 0.0;
+    }
+    ind.axes_ticks = ind.axes_ticks.clamp(0.0, crate::cmd::axes::MAX_TICK_SPACING);
     if !ind.dot_gap.is_finite() {
         ind.dot_gap = 3.0;
     }

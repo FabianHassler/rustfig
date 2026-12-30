@@ -852,6 +852,7 @@ impl Object {
                             labels,
                             label_size,
                             arrow,
+                            ticks,
                         } => {
                             let label_size = if scale_text { label.size } else { label_size };
                             crate::annotation::Annotation::Axes {
@@ -860,6 +861,7 @@ impl Object {
                                 labels,
                                 label_size,
                                 arrow,
+                                ticks,
                             }
                         }
                         other => other,

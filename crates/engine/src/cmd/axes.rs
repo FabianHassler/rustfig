@@ -3,17 +3,19 @@
 //! label (`$x$`, `$y$`, `$z$`) beyond it, glued into one compound. For
 //! diagrams, not data: plots have their own axes (Plot mode).
 
-use super::{opt_bool, param, CmdResult, Command};
+use super::{opt_bool, opt_num, param, CmdResult, Command};
 use crate::{Engine, EngineError};
-use rustfig_geom::Point;
-use rustfig_model::annotation::{annotated, default_label, Annotation};
-use rustfig_model::Object;
+use rustfig_geom::{Point, FIG_PER_CM, FIG_PER_INCH};
+use rustfig_model::annotation::{annotated, default_label, Annotation, AxesTicks, MIN_TICK_SPACING};
+use rustfig_model::{Object, Units};
 use serde_json::Value;
 
 /// The most axes in one call.
 const MAX_AXES: usize = 3;
 /// The longest label accepted, in characters.
 const MAX_LABEL: usize = 200;
+/// The widest tick spacing, in inches or cm.
+pub const MAX_TICK_SPACING: f64 = 10.0;
 /// The default labels, one per axis.
 pub const LABELS: [&str; 3] = ["$x$", "$y$", "$z$"];
 
@@ -23,7 +25,7 @@ pub(super) fn commands() -> Vec<Command> {
         label: "Add axes",
         menu: "",
         shortcut: "",
-        params: "{\"axes\": [[x1, y1, x2, y2], ...] (1 to 3 axis lines, each from its start to its tip, Fig units), \"labels\"?: [string, ...] (one per axis, LaTeX texts placed beyond the tips; default \"$x$\", \"$y$\", \"$z$\"; an empty string: no label), \"arrows\"?: bool (arrowheads at the tips; default the indicator's axes_arrows), \"kind\"?: corner|middle|3d (what made them, kept in the file; default corner)} + style (line, thickness, pen_color, depth); the labels take the indicator's font size  — schematic axes glued into a compound; Axes mode's buttons. Returns {\"id\"}",
+        params: "{\"axes\": [[x1, y1, x2, y2], ...] (1 to 3 axis lines, each from its start to its tip, Fig units), \"labels\"?: [string, ...] (one per axis, LaTeX texts placed beyond the tips; default \"$x$\", \"$y$\", \"$z$\"; an empty string: no label), \"arrows\"?: bool (arrowheads at the tips; default the indicator's axes_arrows), \"kind\"?: corner|middle|3d (what made them, kept in the file; default corner), \"ticks\"?: tick spacing in inches or cm as the units box shows, 0 to 10, 0: no ticks (default the indicator's axes_ticks), \"numbers\"?: bool (number the ticks 1, 2, 3 ...; default the indicator's axes_numbers)} + style (line, thickness, pen_color, depth); the labels take the indicator's font size  — schematic axes glued into a compound; Axes mode's buttons. Returns {\"id\"}",
         mutates: true,
         enabled: super::always,
         run: axes,
@@ -42,6 +44,7 @@ pub(crate) fn axes_object(
     axes: &[Axis],
     labels: &[String],
     arrows: bool,
+    ticks: Option<AxesTicks>,
 ) -> Option<Object> {
     // LaTeX texts in the LaTeX default font and the pen color, as a reader
     // rebuilds them.
@@ -53,8 +56,23 @@ pub(crate) fn axes_object(
         labels: labels.to_vec(),
         label_size: label.size,
         arrow: arrows.then(|| e.indicator.arrow_value()),
+        ticks,
     };
     annotated(def, style, &label)
+}
+
+/// Ticks every `spacing` inches or cm (as the figure's units), or None for
+/// a spacing of 0.
+pub(crate) fn ticks_of(e: &Engine, spacing: f64, numbers: bool) -> Option<AxesTicks> {
+    let per_unit = match e.doc().settings.units {
+        Units::Inches => FIG_PER_INCH,
+        Units::Metric => FIG_PER_CM,
+    };
+    let spacing = spacing * per_unit;
+    (spacing.is_finite() && spacing > 0.0).then(|| AxesTicks {
+        spacing: spacing.max(MIN_TICK_SPACING).round(),
+        numbers,
+    })
 }
 
 fn round(p: Point) -> Point {
@@ -107,8 +125,19 @@ fn axes(e: &mut Engine, p: &Value) -> CmdResult {
         None => AxesKind::Corner,
         Some(k) => AxesKind::from_name(k).ok_or_else(|| EngineError::bad_params(format!("unknown axes kind {k:?}")))?,
     };
+    let spacing = match opt_num(p, "ticks")? {
+        Some(v) if v.is_finite() && (0.0..=MAX_TICK_SPACING).contains(&v) => v,
+        Some(_) => {
+            return Err(EngineError::bad_params(format!(
+                "ticks is a spacing from 0 to {MAX_TICK_SPACING}"
+            )))
+        }
+        None => e.indicator.axes_ticks,
+    };
+    let numbers = opt_bool(p, "numbers")?.unwrap_or(e.indicator.axes_numbers);
+    let ticks = ticks_of(e, spacing, numbers);
     let style = super::shape::style_from(e, p)?;
-    let o = axes_object(e, style, kind, &axes, &labels, arrows).ok_or_else(|| bad("an axis has no length"))?;
+    let o = axes_object(e, style, kind, &axes, &labels, arrows, ticks).ok_or_else(|| bad("an axis has no length"))?;
     super::shape::added(e, o)
 }
 

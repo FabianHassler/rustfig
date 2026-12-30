@@ -11,6 +11,7 @@ mod extras;
 mod font;
 mod geometry;
 mod object;
+pub mod ticks;
 
 pub use color::*;
 pub use extras::*;

@@ -10,7 +10,9 @@ use super::names;
 use super::text::string_value;
 use crate::FormatError;
 use rustfig_geom::Point;
-use rustfig_model::annotation::{default_label, Annotation, AxesKind, BraceKind, LinkEnd, LinkKind, MarkKind};
+use rustfig_model::annotation::{
+    default_label, Annotation, AxesKind, AxesTicks, BraceKind, LinkEnd, LinkKind, MarkKind, MIN_TICK_SPACING,
+};
 use rustfig_model::{
     parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
     ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode, Rgb,
@@ -938,12 +940,31 @@ impl Reader<'_> {
                 if axes.is_empty() {
                     return Err("axes need an axis line".into());
                 }
+                let ticks = match p.num("ticks")? {
+                    None => None,
+                    Some(v) if v.is_finite() && (MIN_TICK_SPACING..=1e7).contains(&v) => Some(AxesTicks {
+                        spacing: v,
+                        numbers: !matches!(
+                            p.get("numbers"),
+                            Some(Entry {
+                                value: Value::Bool(false),
+                                ..
+                            })
+                        ),
+                    }),
+                    Some(_) => {
+                        return Err(format!(
+                            "ticks= is a spacing of {MIN_TICK_SPACING} to 10000000 Fig units"
+                        ))
+                    }
+                };
                 Annotation::Axes {
                     kind,
                     axes,
                     labels,
                     label_size,
                     arrow,
+                    ticks,
                 }
             }
         })

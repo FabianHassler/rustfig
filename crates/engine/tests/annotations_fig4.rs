@@ -38,6 +38,14 @@ fn figure() -> Engine {
             "shape.axes",
             json!({"axes": [[6000, 6000, 8000, 6000]], "labels": ["$t$"], "arrows": false, "kind": "middle"}),
         ),
+        (
+            "shape.axes",
+            json!({"axes": [[1200, 9000, 4800, 9000], [1200, 9000, 1200, 7000]], "ticks": 0.5}),
+        ),
+        (
+            "shape.axes",
+            json!({"axes": [[6000, 9000, 9600, 9000], [7800, 10000, 7800, 8000]], "kind": "middle", "ticks": 0.25, "numbers": false}),
+        ),
     ] {
         e.execute(cmd, &p).unwrap();
     }
@@ -70,6 +78,8 @@ fn definitions_are_written_and_read_back() {
         "axis 1200 6000 4800 6000 label=\"$x$\"",
         "arrows=#false",
         "kind=middle",
+        "ticks=600",
+        "ticks=300 numbers=#false",
     ] {
         assert!(text.contains(node), "{node} missing in\n{text}");
     }

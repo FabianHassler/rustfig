@@ -161,6 +161,21 @@ impl LinkEnd {
 /// One axis: its start and its tip.
 pub type Axis = (Point, Point);
 
+/// Ticks along schematic axes: one every `spacing` Fig units from where the
+/// axes start (crossing axes: from their crossing), numbered 1, 2, 3 ...
+/// (and -1, -2 ... behind the crossing) when `numbers`. Placed by the tick
+/// engine Plot uses ([`crate::ticks`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct AxesTicks {
+    pub spacing: f64,
+    pub numbers: bool,
+}
+
+/// The shortest tick spacing, in Fig units (about 0.4 mm).
+pub const MIN_TICK_SPACING: f64 = 20.0;
+/// Half a tick mark's length, in Fig units (each side of the axis).
+const TICK_HALF: f64 = 45.0;
+
 /// What defines an annotation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "annotation", rename_all = "lowercase")]
@@ -191,6 +206,8 @@ pub enum Annotation {
         labels: Vec<String>,
         label_size: f64,
         arrow: Option<Arrow>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ticks: Option<AxesTicks>,
     },
     /// A line from one object (or free point) to another, rerouted when
     /// they move; its arrows and attributes are the line's own. Drawn by a
@@ -253,12 +270,17 @@ impl Annotation {
                 labels,
                 label_size,
                 arrow,
+                ticks,
             } => Annotation::Axes {
                 kind: *kind,
                 axes: axes.iter().map(|(a, b)| (p(*a), p(*b))).collect(),
                 labels: labels.clone(),
                 label_size: *label_size,
                 arrow: *arrow,
+                ticks: ticks.map(|t| AxesTicks {
+                    spacing: t.spacing * s,
+                    ..t
+                }),
             },
             Annotation::Link { .. } => self.clone(),
         })
@@ -337,11 +359,12 @@ impl Annotation {
                 }
             },
             Annotation::Axes {
+                kind,
                 axes,
                 labels,
                 label_size,
                 arrow,
-                ..
+                ticks,
             } => {
                 let mut members = Vec::new();
                 for (i, &(a, b)) in axes.iter().enumerate() {
@@ -375,6 +398,17 @@ impl Annotation {
                 }
                 if members.is_empty() {
                     return None;
+                }
+                if let Some(t) = ticks {
+                    let size = if label_size.is_finite() {
+                        label_size.clamp(1.0, 2000.0)
+                    } else {
+                        12.0
+                    };
+                    let marks = axes_ticks(*kind, axes, t, arrow.as_ref(), style, label, size);
+                    if !marks.is_empty() {
+                        members.push(Object::new(ObjectKind::Compound(Compound { objects: marks })));
+                    }
                 }
                 Some(Object::new(ObjectKind::Compound(Compound { objects: members })))
             }
@@ -441,6 +475,95 @@ impl Annotation {
             None => false,
         }
     }
+}
+
+/// The tick marks and numbers of schematic axes, in the axes' line style
+/// and the label template: a short stroke across each axis at every
+/// multiple of the spacing from the origin (not at the origin, not under
+/// the arrowhead), its number on the side below or left of the axis.
+fn axes_ticks(
+    kind: AxesKind,
+    axes: &[Axis],
+    t: &AxesTicks,
+    arrow: Option<&Arrow>,
+    style: Style,
+    label: &Text,
+    size: f64,
+) -> Vec<Object> {
+    use crate::ticks::{latex_number, number_width_em, ticks, TickSpec};
+    let mut out = Vec::new();
+    if !(t.spacing.is_finite() && t.spacing >= MIN_TICK_SPACING) {
+        return out;
+    }
+    let spec = TickSpec {
+        manual: true,
+        step: Some(1.0),
+        numbers: t.numbers,
+        ..TickSpec::default()
+    };
+    let em = size * FIG_PER_POINT;
+    let r = |p: Point| Point::new(p.x.round(), p.y.round());
+    // The numbers placed so far (middle, half width, half height): one
+    // that would overlap them is left out (near crossing axes).
+    let mut placed: Vec<(Point, f64, f64)> = Vec::new();
+    for &(a, b) in axes {
+        let len = a.dist(b);
+        if !(len.is_finite() && len >= 1.0) {
+            continue;
+        }
+        let u = Point::new((b.x - a.x) / len, (b.y - a.y) / len);
+        // Crossing axes count from the middle; the others from the start.
+        let origin = match kind {
+            AxesKind::Middle => Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
+            AxesKind::Corner | AxesKind::ThreeD => a,
+        };
+        let along = |p: Point| ((p.x - origin.x) * u.x + (p.y - origin.y) * u.y) / t.spacing;
+        let (lo, hi) = (along(a), along(b));
+        // The tip under the arrowhead stays clear.
+        let clear = arrow.map_or(0.0, |h| h.height.max(0.0)) / t.spacing;
+        let Ok(list) = ticks(lo, hi - clear, false, &spec) else {
+            continue;
+        };
+        // The numbers' side: below, or left of an upright axis.
+        let mut n = Point::new(-u.y, u.x);
+        if n.y - n.x < 0.0 {
+            n = Point::new(-n.x, -n.y);
+        }
+        for tk in list.iter().filter(|tk| tk.at.abs() > 1e-9) {
+            let c = Point::new(origin.x + u.x * tk.at * t.spacing, origin.y + u.y * tk.at * t.spacing);
+            let (p, q) = (
+                Point::new(c.x + n.x * TICK_HALF, c.y + n.y * TICK_HALF),
+                Point::new(c.x - n.x * TICK_HALF, c.y - n.y * TICK_HALF),
+            );
+            out.push(Object::new(ObjectKind::Polyline(Polyline::new(
+                PolyKind::Polyline,
+                style,
+                vec![r(p), r(q)],
+            ))));
+            let Some(l) = &tk.label else { continue };
+            // The number's middle beyond the tick by half its extent.
+            let (w, h) = (number_width_em(l, true) * em, 0.7 * em);
+            let d = TICK_HALF + 0.3 * em + (n.x.abs() * w + n.y.abs() * h) / 2.0;
+            let mid = Point::new(c.x + n.x * d, c.y + n.y * d);
+            if placed
+                .iter()
+                .any(|(m, hw, hh)| (m.x - mid.x).abs() < hw + w / 2.0 && (m.y - mid.y).abs() < hh + h / 2.0)
+            {
+                continue;
+            }
+            placed.push((mid, w / 2.0, h / 2.0));
+            let mut txt = label.clone();
+            txt.text = latex_number(l);
+            txt.size = size;
+            txt.origin = r(Point::new(mid.x, mid.y + 0.35 * em));
+            txt.justify = Justify::Center;
+            txt.angle = 0.0;
+            txt.height = 0.0;
+            txt.length = 0.0;
+            out.push(Object::new(ObjectKind::Text(txt)));
+        }
+    }
+    out
 }
 
 /// A LaTeX label in the pen color, as the reader makes the axes' labels.
@@ -787,6 +910,7 @@ mod tests {
             labels: vec!["$x$".into()],
             label_size: 12.0,
             arrow: None,
+            ticks: None,
         };
         let mut o = annotated(a.clone(), style(), &default_label(&style())).unwrap();
         assert!(a.matches(&o));

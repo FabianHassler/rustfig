@@ -371,6 +371,11 @@ pub struct Indicator {
     /// The direction of Axes mode's oblique x axis in 3D, in degrees
     /// counter-clockwise from the right (V16, start 225: down to the left).
     pub axes_angle: f64,
+    /// Axes mode's tick spacing in inches or cm (V16: 0 to 10, start 0: no
+    /// ticks).
+    pub axes_ticks: f64,
+    /// Axes mode numbers its ticks 1, 2, 3 ... (V16, start on).
+    pub axes_numbers: bool,
     /// Trim mode's left button splits the object at all its intersections
     /// and removes nothing (V16: xfig's Chop) rather than cutting away the
     /// piece clicked.
@@ -446,6 +451,8 @@ impl Default for Indicator {
             brace_tip: 50.0,
             axes_arrows: true,
             axes_angle: 225.0,
+            axes_ticks: 0.0,
+            axes_numbers: true,
             trim_all: false,
             update_off: BTreeSet::new(),
             // xfig's `cur_linkmode` starts SMART_OFF (mode.c).
