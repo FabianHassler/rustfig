@@ -375,6 +375,7 @@ Scope (user 2026-12-26): everything in this phase goes into 1.0; a new feature t
 |---|---|---|---|
 | X1 | **Typst export** (CeTZ drawing, texts typeset by the document as with TikZ). | A figure exported to Typst compiles with `typst compile` and matches the PDF export; LaTeX-special texts noted. | 12 |
 | X2 | **WebP export** (raster, lossless and lossy, with the PNG export's options). | WebP files open in browsers and match the PNG export pixel for pixel when lossless. | 3 |
+| X3 | **Maybe (owner 2026-12-30, not decided): 3D plots and 3D coordinates.** Plot gains surfaces and space curves (z = f(x, y), parametric curves, data) seen through a view (azimuth, elevation; orthographic or oblique), with 3D axes, ticks and numbers by the shared tick engine (`rustfig_model::ticks`); perhaps objects placed by 3D coordinates in such a view. Today's Axes mode 3D axes stay flat sketches. Scope and estimate to be made when decided. | — | — |
 
 ## Phase H: hand-drawn style, after phase R (asked 2026-11-25, GitHub issue #1; ≈10 h)
 
