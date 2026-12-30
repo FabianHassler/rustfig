@@ -19,7 +19,6 @@ fn press(e: &mut Engine, x: f64, y: f64, button: Button) {
 #[test]
 fn the_three_marks() {
     let mut e = Engine::new();
-    e.execute("indicator.set", &json!({"snap": "none"})).ok();
     e.execute("tool.mark", &json!({})).unwrap();
     assert_eq!(e.tool(), ToolKind::Mark);
     let h = e.mouse_hints();

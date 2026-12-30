@@ -16,6 +16,7 @@ mod find;
 mod mode_messages;
 mod textedit;
 pub use cursor::CursorKind;
+mod brace;
 mod compound;
 mod dimension;
 mod mark;
@@ -88,6 +89,9 @@ pub enum ToolKind {
     /// Dimension lines, angle marks, radii and areas (V16), with xfig's
     /// three Measure modes as its Measure only.
     Dimension,
+    /// Braces (V16, rule 4): a curly brace (left), a square bracket
+    /// (middle) or a round bracket (right): two points, then the height.
+    Brace,
     /// Marks (V16, rule 4): a vertex dot (left), an open circle (middle) or
     /// a cross (right) at the snapped point.
     Mark,
@@ -156,7 +160,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 32] = [
+    pub const ALL: [ToolKind; 33] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -186,6 +190,7 @@ impl ToolKind {
         ToolKind::Derive,
         ToolKind::Dimension,
         ToolKind::Mark,
+        ToolKind::Brace,
         ToolKind::Plot,
         ToolKind::Find,
         ToolKind::BoundingBox,
@@ -238,6 +243,7 @@ impl ToolKind {
             ToolKind::Derive => "tool.derive",
             ToolKind::Dimension => "tool.dimension",
             ToolKind::Mark => "tool.mark",
+            ToolKind::Brace => "tool.brace",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
             ToolKind::AreaMeasure => "tool.area_measure",
@@ -373,6 +379,7 @@ impl ToolKind {
             ToolKind::Derive => "Derive",
             ToolKind::Dimension => "Dimension",
             ToolKind::Mark => "Mark",
+            ToolKind::Brace => "Brace",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
             ToolKind::AreaMeasure => "Measure area",
@@ -462,6 +469,7 @@ impl ToolKind {
                 | ToolKind::Plot
                 | ToolKind::Text
                 | ToolKind::Mark
+                | ToolKind::Brace
         )
     }
 
@@ -757,6 +765,13 @@ pub(crate) enum ToolState {
     /// Trim's fillet: the first line and where it was clicked, waiting
     /// for the second.
     Fillet { first: ObjectId, at: Point },
+    /// Brace mode: the span's first end, then both; the pointer sets the
+    /// height and the side.
+    Brace {
+        kind: crate::cmd::brace::BraceKind,
+        pts: Vec<Point>,
+        cursor: Point,
+    },
     Text {
         origin: Point,
         text: String,
@@ -1085,7 +1100,7 @@ impl Engine {
     pub(crate) fn current_point(&self) -> Option<Point> {
         match &self.tool_state {
             ToolState::Points { pts, center, .. } => pts.last().copied().or(*center),
-            ToolState::Angle { pts, .. } => pts.last().copied(),
+            ToolState::Angle { pts, .. } | ToolState::Brace { pts, .. } => pts.last().copied(),
             ToolState::Drag { start, .. }
             | ToolState::MoveObjs { start, .. }
             | ToolState::PointDrag { start, .. }
@@ -1423,6 +1438,7 @@ impl Engine {
             ToolKind::Derive => self.tangent_event(ev),
             ToolKind::Dimension => self.dimension_event(ev),
             ToolKind::Mark => self.mark_event(ev),
+            ToolKind::Brace => self.brace_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
         }
@@ -4071,6 +4087,15 @@ impl Engine {
                     h(next, "", "cancel")
                 }
             }
+            // The button that started the brace goes on with it.
+            ToolState::Brace { kind, pts, .. } => {
+                let next = if pts.len() < 2 { "span end" } else { "set height" };
+                match kind {
+                    crate::cmd::brace::BraceKind::Curly => h(next, "", ""),
+                    crate::cmd::brace::BraceKind::Square => h("", next, ""),
+                    crate::cmd::brace::BraceKind::Round => h("", "", next),
+                }
+            }
             ToolState::Fillet { .. } => {
                 let (left, middle, _) = self.trim_hints();
                 h(left, middle, "second line")
@@ -4171,6 +4196,7 @@ impl Engine {
                     }
                     ToolKind::Dimension => ("dimension line", "angle mark", "radius or area"),
                     ToolKind::Mark => ("vertex dot", "open circle", "cross"),
+                    ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
                     _ => ("", "", ""),
@@ -4194,6 +4220,7 @@ impl Engine {
         match &self.tool_state {
             // The canvas draws the box being dragged (`shown_bounding_box`).
             ToolState::Idle | ToolState::Join { .. } | ToolState::BoxDrag { .. } => {}
+            ToolState::Brace { kind, pts, cursor } => self.brace_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Angle { pts, cursor } => {
                 // The rubber band: the lines from the first point through
                 // the second to the pointer (`elastic_line`).

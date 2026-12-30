@@ -363,6 +363,9 @@ pub struct Indicator {
     /// Whole width of Mark mode's dots, circles and crosses, in inches or
     /// cm (V16: above 0 to 10, start 0.05).
     pub mark_size: f64,
+    /// Where the curly brace's tip lies along its span, in percent (V16:
+    /// 0 to 100, start 50).
+    pub brace_tip: f64,
     /// Trim mode's left button splits the object at all its intersections
     /// and removes nothing (V16: xfig's Chop) rather than cutting away the
     /// piece clicked.
@@ -435,6 +438,7 @@ impl Default for Indicator {
             tangent_length: 1.0,
             fillet_radius: 0.25,
             mark_size: 0.05,
+            brace_tip: 50.0,
             trim_all: false,
             update_off: BTreeSet::new(),
             // xfig's `cur_linkmode` starts SMART_OFF (mode.c).

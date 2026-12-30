@@ -58,6 +58,7 @@ const GROUPS: [(&str, &[Slot]); 8] = [
             // Dimension holds xfig's three Measure modes (V16).
             Slot::Tool(ToolKind::Dimension, &xfig_icons::LENMEAS),
             Slot::Tool(ToolKind::Mark, &xfig_icons::MARK),
+            Slot::Tool(ToolKind::Brace, &xfig_icons::BRACE),
         ],
     ),
     (

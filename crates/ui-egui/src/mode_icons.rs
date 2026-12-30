@@ -291,7 +291,7 @@ pub const TRACED: &[&Xbm] = &[
 
 /// Mode icons RustFig draws itself: no xfig bitmap to trace, so a blank
 /// bitmap carries the name and size.
-pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK];
+pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK, &xi::BRACE];
 
 /// The traced bitmap called `name`.
 pub fn bitmap(name: &str) -> Option<&'static Xbm> {
@@ -874,6 +874,30 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .marker(23.0, 15.5, 2.0)
             .marker(27.0, 15.5, 2.0)
             .marker(31.0, 15.5, 2.0)
+            .done(),
+        // Brace (RustFig's own): a curly brace opening upwards.
+        "brace" => Ic::new(&xi::BRACE)
+            .wide(&[
+                (3.0, 9.0),
+                (3.4, 11.3),
+                (4.5, 13.2),
+                (6.1, 14.5),
+                (8.0, 15.0),
+                (13.0, 15.0),
+                (14.9, 15.5),
+                (16.5, 16.8),
+                (17.6, 18.7),
+                (18.0, 21.0),
+                (18.4, 18.7),
+                (19.5, 16.8),
+                (21.1, 15.5),
+                (23.0, 15.0),
+                (28.0, 15.0),
+                (29.9, 14.5),
+                (31.5, 13.2),
+                (32.6, 11.3),
+                (33.0, 9.0),
+            ])
             .done(),
         // Mark (RustFig's own): two lines meeting in a vertex dot.
         "mark" => Ic::new(&xi::MARK)

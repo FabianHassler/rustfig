@@ -22,6 +22,7 @@ trim	Trim	trim.svg
 derive	Derive	tangent.svg
 measure	Dimension	lenmeas.svg
 mark	Mark	mark.svg
+brace	Brace	brace.svg
 libraries	Library mode	library.svg
 plot	Plot	plot.svg
 attribute-modes	Update attributes	update.svg

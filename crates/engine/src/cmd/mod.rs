@@ -4,6 +4,7 @@
 
 mod annotate;
 mod arrange;
+pub(crate) mod brace;
 mod chop;
 mod chop_ext;
 pub mod color;
@@ -99,6 +100,7 @@ pub fn all() -> &'static [Command] {
         v.extend(chop::commands());
         v.extend(fillet::commands());
         v.extend(mark::commands());
+        v.extend(brace::commands());
         v.extend(tangent::commands());
         v.extend(sfactor::commands());
         v.extend(measure::commands());
