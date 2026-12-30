@@ -33,6 +33,7 @@ impl ToolKind {
             ToolKind::Trim => "TRIM pieces or split at crossings, extend ends, fillet corners   (w)",
             ToolKind::Derive => "DERIVE a tangent or normal from a curve   (n)",
             ToolKind::Plot => "PLOT a function or data   (y)",
+            ToolKind::Mark => "MARK a point with a dot, an open circle or a cross",
             ToolKind::Dimension => "DIMENSION lines, angle marks, radii and areas, or measure them   (Shift-d)",
             ToolKind::AngleMeasure => "MEASURE angle (specify three points or select object)   (Ctrl-g)",
             ToolKind::LengthMeasure => "Measure LENGTH of polylines, arcs and ellipses   (Ctrl-n)",

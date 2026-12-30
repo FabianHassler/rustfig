@@ -18,6 +18,7 @@ mod textedit;
 pub use cursor::CursorKind;
 mod compound;
 mod dimension;
+mod mark;
 pub(crate) mod markers;
 mod measure;
 mod tangent;
@@ -87,6 +88,9 @@ pub enum ToolKind {
     /// Dimension lines, angle marks, radii and areas (V16), with xfig's
     /// three Measure modes as its Measure only.
     Dimension,
+    /// Marks (V16, rule 4): a vertex dot (left), an open circle (middle) or
+    /// a cross (right) at the snapped point.
+    Mark,
     /// Measure an angle: three points, or a corner of a line or an arc
     /// (xfig's `F_ANGLEMEAS`).
     AngleMeasure,
@@ -152,7 +156,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 31] = [
+    pub const ALL: [ToolKind; 32] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -181,6 +185,7 @@ impl ToolKind {
         ToolKind::Arrow,
         ToolKind::Derive,
         ToolKind::Dimension,
+        ToolKind::Mark,
         ToolKind::Plot,
         ToolKind::Find,
         ToolKind::BoundingBox,
@@ -232,6 +237,7 @@ impl ToolKind {
             ToolKind::Arrow => "tool.arrow",
             ToolKind::Derive => "tool.derive",
             ToolKind::Dimension => "tool.dimension",
+            ToolKind::Mark => "tool.mark",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
             ToolKind::AreaMeasure => "tool.area_measure",
@@ -366,6 +372,7 @@ impl ToolKind {
             ToolKind::Arrow => "Arrow",
             ToolKind::Derive => "Derive",
             ToolKind::Dimension => "Dimension",
+            ToolKind::Mark => "Mark",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
             ToolKind::AreaMeasure => "Measure area",
@@ -454,6 +461,7 @@ impl ToolKind {
                 | ToolKind::Picture
                 | ToolKind::Plot
                 | ToolKind::Text
+                | ToolKind::Mark
         )
     }
 
@@ -1414,6 +1422,7 @@ impl Engine {
             ToolKind::Trim => self.trim_event(ev),
             ToolKind::Derive => self.tangent_event(ev),
             ToolKind::Dimension => self.dimension_event(ev),
+            ToolKind::Mark => self.mark_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
         }
@@ -4161,6 +4170,7 @@ impl Engine {
                         ("measure distance", "measure angle", "measure object")
                     }
                     ToolKind::Dimension => ("dimension line", "angle mark", "radius or area"),
+                    ToolKind::Mark => ("vertex dot", "open circle", "cross"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
                     _ => ("", "", ""),

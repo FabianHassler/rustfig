@@ -436,6 +436,15 @@ pub const TRIM: Xbm = Xbm {
     bits: &[0; 128],
 };
 
+/// Mark: RustFig's own mode (V16), so no xfig bitmap; the icon is the
+/// vector drawing in `mode_icons` (original work). Blank here.
+pub const MARK: Xbm = Xbm {
+    name: "mark",
+    width: 36,
+    height: 32,
+    bits: &[0; 128],
+};
+
 /// Plot a curve: RustFig's own mode (E12), so no xfig bitmap; the icon is
 /// the vector drawing in `mode_icons` (original work). Blank here.
 pub const PLOT: Xbm = Xbm {

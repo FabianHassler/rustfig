@@ -21,6 +21,7 @@ join-split	Join/split lines and splines	join-split.svg
 trim	Trim	trim.svg
 derive	Derive	tangent.svg
 measure	Dimension	lenmeas.svg
+mark	Mark	mark.svg
 libraries	Library mode	library.svg
 plot	Plot	plot.svg
 attribute-modes	Update attributes	update.svg

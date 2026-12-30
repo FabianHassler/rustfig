@@ -26,6 +26,8 @@ Buttons that exist (labels as in xfig):
 | Line Width | in 1/80 inch; thickness 0 draws no line |
 | Line Style | solid and the dash styles ([Line styles](line-styles.md)) |
 | Tangent/Norm Length | [Derive](derive.md) |
+| Fillet Radius, Trim Scope | [Trim](trim.md) |
+| Mark Size | the whole width of a mark ([Mark](mark.md)) |
 | Join Style, Cap Style | corners and line ends (miter, round, bevel; butt, round, projecting) |
 | Arrow Mode, Arrow Type, Arrow Size | arrowheads (Arrow Mode: none, forward, both, backward, or middle, see below) |
 | Box Curve | corner radius of rounded boxes |

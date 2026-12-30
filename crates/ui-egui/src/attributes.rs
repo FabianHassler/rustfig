@@ -40,6 +40,7 @@ pub enum Attr {
     LineStyle,
     TangentLength,
     FilletRadius,
+    MarkSize,
     JoinStyle,
     CapStyle,
     ArrowMode,
@@ -56,7 +57,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 37] = [
+    pub const ORDER: [Attr; 38] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -81,6 +82,7 @@ impl Attr {
         Attr::LineStyle,
         Attr::TangentLength,
         Attr::FilletRadius,
+        Attr::MarkSize,
         Attr::JoinStyle,
         Attr::CapStyle,
         Attr::ArrowMode,
@@ -124,6 +126,7 @@ impl Attr {
             Attr::LineStyle => ("Line", "Style"),
             Attr::TangentLength => ("Tangent/Norm", "Length"),
             Attr::FilletRadius => ("Fillet", "Radius"),
+            Attr::MarkSize => ("Mark", "Size"),
             Attr::JoinStyle => ("Join", "Style"),
             Attr::CapStyle => ("Cap", "Style"),
             Attr::ArrowMode => ("Arrow", "Mode"),
@@ -178,6 +181,7 @@ impl Attr {
             Attr::LineStyle => "line-styles.md",
             Attr::TangentLength => "derive.md",
             Attr::TrimScope | Attr::FilletRadius => "trim.md",
+            Attr::MarkSize => "mark.md",
             Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
         }
@@ -229,7 +233,7 @@ impl Attr {
             Attr::FontSize => 64.0,
             Attr::ArrowSize => 68.0,
             Attr::TextFlags | Attr::TangentLength => 90.0,
-            Attr::FilletRadius => 72.0,
+            Attr::FilletRadius | Attr::MarkSize => 72.0,
             Attr::TextAngle => 104.0,
             Attr::Font => 170.0,
         }
@@ -258,6 +262,7 @@ impl Attr {
                 | Attr::TextStep
                 | Attr::TangentLength
                 | Attr::FilletRadius
+                | Attr::MarkSize
         )
     }
 }
@@ -291,6 +296,8 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
             MIN2,
             &[LineWidth, PenColor, Depth, Font, FontSize, DimLine, MeasureOnly],
         ],
+        // A mark's pen, depth and size (V16): marks are solid and filled.
+        ToolKind::Mark => &[MIN2, &[LineWidth, PenColor, Depth, MarkSize]],
         ToolKind::Box => &[MIN2, LINE1],
         ToolKind::ArcBox => &[MIN2, LINE1, &[BoxRadius]],
         ToolKind::RegularPolygon => &[MIN2, LINE1, &[NumSides]],
@@ -375,6 +382,7 @@ fn mode_own(a: Attr) -> bool {
             | Attr::SmartLinks
             | Attr::TangentLength
             | Attr::FilletRadius
+            | Attr::MarkSize
             | Attr::BoxRadius
             | Attr::DimLine
             | Attr::TextStep
@@ -1002,6 +1010,7 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::TextStep => format!("{:.1}", ind.text_step),
         Attr::TangentLength => format!("{:.2}", ind.tangent_length),
         Attr::FilletRadius => format!("{:.2}", ind.fillet_radius),
+        Attr::MarkSize => format!("{:.2}", ind.mark_size),
         Attr::Font => match &ind.local_font {
             Some(n) => n.clone(),
             None => font_name(ind.font, ind.postscript),
@@ -1145,6 +1154,10 @@ fn step(app: &mut App, a: Attr, dir: i32) {
         Attr::FilletRadius => {
             let v = ((ind.fillet_radius + 0.05 * f64::from(dir)) * 100.0).round() / 100.0;
             set(app, json!({"fillet_radius": v.clamp(0.0, 100.0)}));
+        }
+        Attr::MarkSize => {
+            let v = ((ind.mark_size + 0.01 * f64::from(dir)) * 100.0).round() / 100.0;
+            set(app, json!({"mark_size": v.clamp(0.01, 10.0)}));
         }
         Attr::Font => {
             let count = if ind.postscript {
@@ -2444,6 +2457,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         | Attr::FontSize
         | Attr::TangentLength
         | Attr::FilletRadius
+        | Attr::MarkSize
         | Attr::TextStep => value_entry(app, ui, &ind, a),
         // Opens its own window instead of a pop-up (`dimline_panel`).
         Attr::DimLine => {}
@@ -2585,6 +2599,10 @@ pub(crate) mod spec {
         .speed(0.01)
         .slider(0.0, 2.0)
         .chips(&[0.0, 0.1, 0.25, 0.5, 1.0]);
+    pub const MARK: NumSpec = NumSpec::new(0.01, 10.0)
+        .speed(0.005)
+        .slider(0.01, 0.5)
+        .chips(&[0.03, 0.05, 0.08, 0.1, 0.2]);
     pub const FONT_SIZE: NumSpec = TEXT_SIZE;
 }
 
@@ -2877,6 +2895,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::TextStep => ("text_step", ind.text_step, spec::TEXT_STEP),
         Attr::TangentLength => ("tangent_length", ind.tangent_length, spec::TANGENT),
         Attr::FilletRadius => ("fillet_radius", ind.fillet_radius, spec::FILLET),
+        Attr::MarkSize => ("mark_size", ind.mark_size, spec::MARK),
         _ => return,
     };
     let integer = sp.integer;

@@ -394,6 +394,7 @@ tool_runs!(
     OpenClose,
     Arrow,
     Derive,
+    Mark,
     Dimension,
     AngleMeasure,
     LengthMeasure,
