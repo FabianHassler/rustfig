@@ -176,7 +176,7 @@ impl Attr {
             Attr::AngleGeom => "angle-geom.md",
             Attr::SmartLinks => "smart-links.md",
             Attr::LineStyle => "line-styles.md",
-            Attr::TangentLength => "tangent-normal.md",
+            Attr::TangentLength => "derive.md",
             Attr::TrimScope | Attr::FilletRadius => "trim.md",
             Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
@@ -315,7 +315,7 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::RotateCcw | ToolKind::RotateCw => &[MIN2, &[RotnAngle, NumCopies, SmartLinks]],
         ToolKind::Arrow => &[&[LineWidth, ArrowType, ArrowSize]],
         // xfig's `I_TANGENT`: the line attributes, the arrows and the length.
-        ToolKind::Tangent => &[MIN2, LINE1, ARROWS, &[TangentLength]],
+        ToolKind::Derive => &[MIN2, LINE1, ARROWS, &[TangentLength]],
         // `I_MIN2` only (`w_modepanel.c`).
         ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => &[MIN2, &[MeasureOnly]],
         // Bounding box mode: the box's sides snap (Point Posn).

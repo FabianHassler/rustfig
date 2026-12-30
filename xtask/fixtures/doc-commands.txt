@@ -24,7 +24,7 @@ indicator.reset attribute-modes.md
 indicator.set_update_flag attribute-modes.md
 object.chop trim.md
 object.set_geometry attribute-modes.md
-object.tangent_line tangent-normal.md
+object.tangent_line derive.md
 object.toggle_backward_arrow attribute-modes.md
 object.toggle_forward_arrow attribute-modes.md
 point.add_end points.md

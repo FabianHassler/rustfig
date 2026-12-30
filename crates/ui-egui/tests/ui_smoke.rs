@@ -1836,7 +1836,7 @@ fn mode_panel_scrolls_on_a_small_screen() {
     for _ in 0..6 {
         wheel_at(&mut h, mid, -400.0, egui::Modifiers::NONE);
     }
-    let last = h.get_by_label(ToolKind::Tangent.label()).rect();
+    let last = h.get_by_label(ToolKind::Derive.label()).rect();
     let ind = h.get_by_label("Snap Mode: None").rect();
     assert!(last.top() >= 0.0 && last.bottom() <= 712.0, "{last:?}");
     assert!(

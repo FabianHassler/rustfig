@@ -40,7 +40,7 @@ Every mode with a key; the letters are xfig's and always work. Mode keys do noth
 | Rotate | Shift+R |
 | Convert | V |
 | Arrow | Shift+A |
-| Add tangent/normal to curve | N |
+| Derive | N |
 
 xfig puts nine more modes on the Control key:
 

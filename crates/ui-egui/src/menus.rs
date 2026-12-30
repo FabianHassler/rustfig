@@ -1999,7 +1999,7 @@ mod tests {
         ("object.fillet", "the Trim tool's right button"),
         (
             "object.tangent_line",
-            "the Tangent tool (left button; middle button for the normal)",
+            "the Derive tool (middle button; right button for the normal)",
         ),
         (
             "object.measure_angle",

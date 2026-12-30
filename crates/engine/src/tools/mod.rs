@@ -80,8 +80,10 @@ pub enum ToolKind {
     Convert,
     OpenClose,
     Arrow,
-    /// Add a tangent or normal line to a curve (xfig's `F_TANGENT`).
-    Tangent,
+    /// Derive (V16): new objects from one clicked: the parallel offset (left,
+    /// step 7), the tangent (middle) and the normal (right) at the click
+    /// (xfig's Tangent mode, `F_TANGENT`).
+    Derive,
     /// Dimension lines, angle marks, radii and areas (V16), with xfig's
     /// three Measure modes as its Measure only.
     Dimension,
@@ -133,7 +135,7 @@ impl ToolKind {
                 | Convert
                 | Arrow
                 | OpenClose
-                | Tangent
+                | Derive
                 // xfig's LOC_OBJ on Shift+left in Glue (`e_glue.c`) and the
                 // length/area measures (`e_measure.c`); also Angle measure
                 // (decided 2026-10-22, xfig leaves it blank there).
@@ -177,7 +179,7 @@ impl ToolKind {
         ToolKind::RotateCcw,
         ToolKind::Convert,
         ToolKind::Arrow,
-        ToolKind::Tangent,
+        ToolKind::Derive,
         ToolKind::Dimension,
         ToolKind::Plot,
         ToolKind::Find,
@@ -228,7 +230,7 @@ impl ToolKind {
             ToolKind::Convert => "tool.convert",
             ToolKind::OpenClose => "tool.open_close",
             ToolKind::Arrow => "tool.arrow",
-            ToolKind::Tangent => "tool.tangent",
+            ToolKind::Derive => "tool.derive",
             ToolKind::Dimension => "tool.dimension",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
@@ -300,6 +302,7 @@ impl ToolKind {
             "tool.break" => return Some(ToolKind::Break),
             "tool.open_compound" => return Some(ToolKind::OpenCompound),
             "tool.chop" => return Some(ToolKind::Chop),
+            "tool.tangent" => return Some(ToolKind::Derive),
             "tool.angle_measure" => return Some(ToolKind::AngleMeasure),
             "tool.length_measure" => return Some(ToolKind::LengthMeasure),
             "tool.area_measure" => return Some(ToolKind::AreaMeasure),
@@ -361,7 +364,7 @@ impl ToolKind {
             ToolKind::Convert => "Convert",
             ToolKind::OpenClose => "Open/close",
             ToolKind::Arrow => "Arrow",
-            ToolKind::Tangent => "Add tangent/normal to curve",
+            ToolKind::Derive => "Derive",
             ToolKind::Dimension => "Dimension",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
@@ -422,7 +425,7 @@ impl ToolKind {
             ToolKind::RotateCcw => "Shift+R",
             ToolKind::Convert => "V",
             ToolKind::Arrow => "Shift+A",
-            ToolKind::Tangent => "n",
+            ToolKind::Derive => "n",
             ToolKind::Dimension => "Shift+D",
             ToolKind::Plot => "y",
             _ => "",
@@ -1409,7 +1412,7 @@ impl Engine {
             ToolKind::OpenCompound => self.open_compound_event(ev),
             ToolKind::JoinSplit => self.join_split_event(ev),
             ToolKind::Trim => self.trim_event(ev),
-            ToolKind::Tangent => self.tangent_event(ev),
+            ToolKind::Derive => self.tangent_event(ev),
             ToolKind::Dimension => self.dimension_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
@@ -4153,7 +4156,7 @@ impl Engine {
                     ToolKind::Convert => ("line ↔ spline", "open ↔ closed", "next spline kind"),
                     ToolKind::OpenClose => ("open/close", "", ""),
                     ToolKind::Arrow => ("this end", "both ends", "reverse"),
-                    ToolKind::Tangent => ("add tangent", "add normal", ""),
+                    ToolKind::Derive => ("offset (not yet)", "add tangent", "add normal"),
                     ToolKind::Dimension if self.indicator.measure_only => {
                         ("measure distance", "measure angle", "measure object")
                     }

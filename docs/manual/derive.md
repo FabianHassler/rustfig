@@ -1,12 +1,12 @@
-# Tangent and normal
+# Derive mode
 
-## Add tangent/normal to curve
+## Derive
 
-Key `n`. Draws a short line touching a curve (a tangent) or crossing it at a right angle (a normal) at the point you click. Useful for marking slopes and construction lines.
+Key `n`. Derive makes new objects from the one you click. It holds xfig's Tangent mode: a short line touching a curve (a tangent) or crossing it at a right angle (a normal) at the point you click, useful for marking slopes and construction lines.
 
-- Left, “add tangent”: click a point on the curve; a line along the tangent is added, centered on that point.
-- Middle, “add normal”: the same with the line perpendicular to the curve.
-- Right: nothing.
+- Left, “offset (not yet)”: the parallel offset of the object clicked comes here; for now the message line says so.
+- Middle, “add tangent”: click a point on the curve; a line along the tangent is added, centered on that point.
+- Right, “add normal”: the same with the line perpendicular to the curve.
 
 The curve can be a line, polygon, box, spline, arc, circle or ellipse (also a turned ellipse). The new line is an ordinary three-point polyline in the current line attributes, depth and arrows, so you can change or delete it like any line. It is one undo step.
 

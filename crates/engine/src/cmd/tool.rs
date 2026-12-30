@@ -45,6 +45,18 @@ pub(super) fn commands() -> Vec<Command> {
         enabled: always,
         run: run_for(ToolKind::Chop),
     });
+    // xfig's Tangent mode is Derive's middle (tangent) and right (normal)
+    // buttons since V16.
+    v.push(Command {
+        id: "tool.tangent",
+        label: "Tangent/normal (Derive mode)",
+        menu: "",
+        shortcut: "",
+        params: "{}  — chooses Derive mode, whose middle button adds a tangent and right button a normal (xfig's Tangent mode, merged into Derive in 1.0)",
+        mutates: false,
+        enabled: always,
+        run: run_for(ToolKind::Derive),
+    });
     // xfig's Rotate and Flip modes, two each, are one each since V16; their
     // ids choose the merged mode with the direction or axis set.
     for (id, label, params, run) in [
@@ -381,7 +393,7 @@ tool_runs!(
     Convert,
     OpenClose,
     Arrow,
-    Tangent,
+    Derive,
     Dimension,
     AngleMeasure,
     LengthMeasure,

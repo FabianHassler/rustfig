@@ -45,7 +45,7 @@ impl Engine {
                 CursorKind::PickObject
             }
             Glue | JoinSplit | Chop | Trim | MovePoint | AddPoint | DeletePoint | Update | Edit | Arrow | OpenClose
-            | Tangent | AngleMeasure | LengthMeasure | AreaMeasure => CursorKind::Pick,
+            | Derive | AngleMeasure | LengthMeasure | AreaMeasure => CursorKind::Pick,
             _ => CursorKind::Crosshair,
         }
     }

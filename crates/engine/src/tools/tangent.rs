@@ -1,5 +1,6 @@
-//! The Tangent mode's mouse side (plan D4): the left button adds a tangent
-//! line, the middle button a normal line, at the clicked point of a curve.
+//! Derive mode's tangent and normal (plan D4, V16): the middle button adds a
+//! tangent line, the right button a normal line, at the clicked point of a
+//! curve. The left button (the parallel offset) comes with V16 step 7.
 //
 // Ported from xfig src/e_tangent.c (`tangent_selected`,
 // `init_tangent_adding`, `init_normal_adding`) and src/u_smartsearch.c
@@ -37,20 +38,28 @@ impl Engine {
         })
     }
 
-    /// Tangent mode (`tangent_selected`): left button tangent, middle
-    /// button normal, right button nothing.
+    /// Derive mode (xfig's `tangent_selected`, whose left button is the
+    /// tangent and middle the normal): middle button tangent, right button
+    /// normal.
     pub(super) fn tangent_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
         let ToolEvent::Press { pos, button, .. } = ev else {
             return Ok(());
         };
-        if self.tool != ToolKind::Tangent || button == Button::Right {
+        if self.tool != ToolKind::Derive {
             return Ok(());
         }
+        let normal = match button {
+            Button::Middle => false,
+            Button::Right => true,
+            Button::Left => {
+                self.set_status("The parallel offset is not available yet: middle adds a tangent, right a normal.");
+                return Ok(());
+            }
+        };
         let tol = self.pick_tol();
         let Some(id) = self.tangent_target(pos, tol) else {
             return Ok(());
         };
-        let normal = button == Button::Middle;
         let params = json!({"id": id.0, "x": pos.x, "y": pos.y, "normal": normal, "tolerance": tol});
         match self.execute("object.tangent_line", &params) {
             Ok(_) => self.set_status(if normal { "added normal" } else { "added tangent" }),

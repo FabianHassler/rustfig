@@ -31,7 +31,7 @@ impl ToolKind {
             ToolKind::JoinSplit => "Join or Split lines/splines   (j)",
             ToolKind::Chop => "Chop objects   (x)",
             ToolKind::Trim => "TRIM pieces or split at crossings, extend ends, fillet corners   (w)",
-            ToolKind::Tangent => "Add TANGENT/NORMAL to curve   (n)",
+            ToolKind::Derive => "DERIVE a tangent or normal from a curve   (n)",
             ToolKind::Plot => "PLOT a function or data   (y)",
             ToolKind::Dimension => "DIMENSION lines, angle marks, radii and areas, or measure them   (Shift-d)",
             ToolKind::AngleMeasure => "MEASURE angle (specify three points or select object)   (Ctrl-g)",

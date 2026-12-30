@@ -43,7 +43,7 @@ pub const TOPICS: &[Topic] = &[
     topic!("compounds.md"),
     topic!("join-split.md"),
     topic!("trim.md"),
-    topic!("tangent-normal.md"),
+    topic!("derive.md"),
     topic!("measure.md"),
     topic!("libraries.md"),
     topic!("plot.md"),

@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! Tangent/normal mode (plan D4): a line through the clicked point of a
-//! circle, ellipse, arc, line, polygon, box or spline, along its tangent
-//! (left button) or its normal (middle button), one undo step. Its total
+//! Derive mode's tangent and normal (plan D4, V16): a line through the
+//! clicked point of a circle, ellipse, arc, line, polygon, box or spline,
+//! along its tangent (middle button) or its normal (right button), one undo
+//! step. Its total
 //! length is the indicator's Tangent/Norm Length in inches or cm.
 
 use rustfig_engine::geom::Point;
@@ -363,10 +364,13 @@ fn the_mode_buttons() {
         .unwrap();
     e.execute("shape.text", &json!({"x": 6000, "y": 6000, "text": "hello"}))
         .unwrap();
-    e.execute("tool.tangent", &json!({})).unwrap();
-    assert_eq!(e.tool(), ToolKind::Tangent);
+    e.execute("tool.derive", &json!({})).unwrap();
+    assert_eq!(e.tool(), ToolKind::Derive);
     let h = e.mouse_hints();
-    assert_eq!((h.left, h.middle, h.right), ("add tangent", "add normal", ""));
+    assert_eq!(
+        (h.left, h.middle, h.right),
+        ("offset (not yet)", "add tangent", "add normal")
+    );
     let press = |e: &mut Engine, x: f64, y: f64, button: Button| {
         e.tool_event(ToolEvent::Press {
             pos: Point::new(x, y),
@@ -376,29 +380,35 @@ fn the_mode_buttons() {
         .unwrap();
     };
     let n = e.doc().objects.len();
-    // Left: tangent.
+    // Left: nothing until the offset comes (step 7).
     press(&mut e, 3000.0, 2000.0, Button::Left);
+    assert_eq!(e.doc().objects.len(), n);
+    assert!(e.status().contains("not available yet"));
+    // Middle: tangent.
+    press(&mut e, 3000.0, 2000.0, Button::Middle);
     assert_eq!(e.doc().objects.len(), n + 1);
     assert_eq!(e.status(), "added tangent");
     let t = points(&e, last_id(&e));
     assert!(parallel(dir(&t), (1.0, 0.0)));
-    // Middle: normal.
-    press(&mut e, 3000.0, 2000.0, Button::Middle);
+    // Right: normal.
+    press(&mut e, 3000.0, 2000.0, Button::Right);
     assert_eq!(e.doc().objects.len(), n + 2);
     assert_eq!(e.status(), "added normal");
     let t = points(&e, last_id(&e));
     assert!(parallel(dir(&t), (0.0, 1.0)));
-    // Right: nothing. Empty canvas and text: nothing.
-    press(&mut e, 3000.0, 2000.0, Button::Right);
-    press(&mut e, 9000.0, 9000.0, Button::Left);
-    press(&mut e, 6000.0, 6000.0, Button::Left);
+    // Empty canvas and text: nothing.
+    press(&mut e, 9000.0, 9000.0, Button::Middle);
+    press(&mut e, 6000.0, 6000.0, Button::Right);
     assert_eq!(e.doc().objects.len(), n + 2);
     // Each click is one undo step.
     assert!(e.undo());
     assert_eq!(e.doc().objects.len(), n + 1);
-    // The mode's key and id.
-    assert_eq!(ToolKind::from_id("tool.tangent"), Some(ToolKind::Tangent));
-    assert_eq!(ToolKind::Tangent.shortcut(), "n");
+    // The mode's key and ids: xfig's Tangent id chooses Derive.
+    assert_eq!(ToolKind::from_id("tool.tangent"), Some(ToolKind::Derive));
+    e.execute("tool.move", &json!({})).unwrap();
+    e.execute("tool.tangent", &json!({})).unwrap();
+    assert_eq!(e.tool(), ToolKind::Derive);
+    assert_eq!(ToolKind::Derive.shortcut(), "n");
 }
 
 #[test]
