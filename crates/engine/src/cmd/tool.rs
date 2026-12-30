@@ -396,6 +396,7 @@ tool_runs!(
     Derive,
     Mark,
     Brace,
+    Axes,
     Dimension,
     AngleMeasure,
     LengthMeasure,

@@ -25,6 +25,7 @@ mark	Mark	mark.svg
 brace	Brace	brace.svg
 libraries	Library mode	library.svg
 plot	Plot	plot.svg
+axes	Axes	axes.svg
 attribute-modes	Update attributes	update.svg
 attribute-modes	Edit object	edit.svg
 attribute-modes	Convert	convert.svg

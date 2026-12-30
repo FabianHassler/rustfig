@@ -81,6 +81,16 @@ impl Ic {
         self.poly(PolyKind::Polygon, pen(PX), pts)
     }
 
+    /// A polygon filled black: arrowheads.
+    fn fill_polygon(&mut self, pts: &[(f64, f64)]) -> &mut Ic {
+        let st = Style {
+            area_fill: 20,
+            fill_color: Color::BLACK,
+            ..pen(PX)
+        };
+        self.poly(PolyKind::Polygon, st, pts)
+    }
+
     /// A box through the centers of its corner pixels.
     fn rect(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) -> &mut Ic {
         self.poly(PolyKind::Box, pen(PX), &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
@@ -291,7 +301,7 @@ pub const TRACED: &[&Xbm] = &[
 
 /// Mode icons RustFig draws itself: no xfig bitmap to trace, so a blank
 /// bitmap carries the name and size.
-pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK, &xi::BRACE];
+pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK, &xi::BRACE, &xi::AXES];
 
 /// The traced bitmap called `name`.
 pub fn bitmap(name: &str) -> Option<&'static Xbm> {
@@ -874,6 +884,15 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .marker(23.0, 15.5, 2.0)
             .marker(27.0, 15.5, 2.0)
             .marker(31.0, 15.5, 2.0)
+            .done(),
+        // Axes (RustFig's own): x, y and an oblique z, arrowheads at the tips.
+        "axes" => Ic::new(&xi::AXES)
+            .wide(&[(12.0, 20.0), (32.0, 20.0)])
+            .fill_polygon(&[(33.0, 20.0), (28.0, 17.5), (28.0, 22.5)])
+            .wide(&[(12.0, 20.0), (12.0, 3.0)])
+            .fill_polygon(&[(12.0, 2.0), (9.5, 7.0), (14.5, 7.0)])
+            .wide(&[(12.0, 20.0), (4.0, 28.0)])
+            .fill_polygon(&[(3.0, 29.0), (4.4, 23.6), (8.4, 27.6)])
             .done(),
         // Brace (RustFig's own): a curly brace opening upwards.
         "brace" => Ic::new(&xi::BRACE)

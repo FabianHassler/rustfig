@@ -366,6 +366,11 @@ pub struct Indicator {
     /// Where the curly brace's tip lies along its span, in percent (V16:
     /// 0 to 100, start 50).
     pub brace_tip: f64,
+    /// Axes mode puts arrowheads at the tips (V16, start on).
+    pub axes_arrows: bool,
+    /// The direction of Axes mode's oblique x axis in 3D, in degrees
+    /// counter-clockwise from the right (V16, start 225: down to the left).
+    pub axes_angle: f64,
     /// Trim mode's left button splits the object at all its intersections
     /// and removes nothing (V16: xfig's Chop) rather than cutting away the
     /// piece clicked.
@@ -439,6 +444,8 @@ impl Default for Indicator {
             fillet_radius: 0.25,
             mark_size: 0.05,
             brace_tip: 50.0,
+            axes_arrows: true,
+            axes_angle: 225.0,
             trim_all: false,
             update_off: BTreeSet::new(),
             // xfig's `cur_linkmode` starts SMART_OFF (mode.c).

@@ -22,7 +22,7 @@ RustFig is a Rust reimplementation of xfig, the classic vector drawing program f
 - [Points](points.md): move, add and delete the points of a line.
 - [Compounds](compounds.md), [Join and split](join-split.md), [Trim](trim.md), [Derive](derive.md), [Measuring](measure.md), [Mark](mark.md), [Brace](brace.md).
 - [Attribute modes](attribute-modes.md): update, edit, convert, open/close, arrows.
-- [Libraries](libraries.md), [Plotting a curve](plot.md).
+- [Libraries](libraries.md), [Plotting a curve](plot.md), [Axes](axes.md).
 
 ## Attributes and helpers
 

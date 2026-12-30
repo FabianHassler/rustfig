@@ -71,6 +71,7 @@ const GROUPS: [(&str, &[Slot]); 8] = [
                 "PLACE a library element   (Shift-l)",
             ),
             Slot::Tool(ToolKind::Plot, &xfig_icons::PLOT),
+            Slot::Tool(ToolKind::Axes, &xfig_icons::AXES),
         ],
     ),
     (

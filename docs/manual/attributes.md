@@ -29,6 +29,7 @@ Buttons that exist (labels as in xfig):
 | Fillet Radius, Trim Scope | [Trim](trim.md) |
 | Mark Size | the whole width of a mark ([Mark](mark.md)) |
 | Brace Tip | where the curly brace's tip lies along its span ([Brace](brace.md)) |
+| Axes Arrows, Axes Angle | arrowheads at the axes' tips, the oblique x axis in 3D ([Axes](axes.md)) |
 | Join Style, Cap Style | corners and line ends (miter, round, bevel; butt, round, projecting) |
 | Arrow Mode, Arrow Type, Arrow Size | arrowheads (Arrow Mode: none, forward, both, backward, or middle, see below) |
 | Box Curve | corner radius of rounded boxes |

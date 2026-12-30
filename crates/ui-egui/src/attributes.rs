@@ -34,6 +34,7 @@ pub enum Attr {
     ArcType,
     FlipAxis,
     MeasureOnly,
+    AxesArrows,
     TrimScope,
     SmartLinks,
     LineWidth,
@@ -42,6 +43,7 @@ pub enum Attr {
     FilletRadius,
     MarkSize,
     BraceTip,
+    AxesAngle,
     JoinStyle,
     CapStyle,
     ArrowMode,
@@ -58,7 +60,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 39] = [
+    pub const ORDER: [Attr; 41] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -77,6 +79,7 @@ impl Attr {
         Attr::ArcType,
         Attr::FlipAxis,
         Attr::MeasureOnly,
+        Attr::AxesArrows,
         Attr::TrimScope,
         Attr::SmartLinks,
         Attr::LineWidth,
@@ -85,6 +88,7 @@ impl Attr {
         Attr::FilletRadius,
         Attr::MarkSize,
         Attr::BraceTip,
+        Attr::AxesAngle,
         Attr::JoinStyle,
         Attr::CapStyle,
         Attr::ArrowMode,
@@ -122,6 +126,7 @@ impl Attr {
             Attr::ArcType => ("Arc", "Type"),
             Attr::FlipAxis => ("Flip", "Axis"),
             Attr::MeasureOnly => ("Measure", "Only"),
+            Attr::AxesArrows => ("Axes", "Arrows"),
             Attr::TrimScope => ("Trim", "Scope"),
             Attr::SmartLinks => ("Smart", "Links"),
             Attr::LineWidth => ("Line", "Width"),
@@ -130,6 +135,7 @@ impl Attr {
             Attr::FilletRadius => ("Fillet", "Radius"),
             Attr::MarkSize => ("Mark", "Size"),
             Attr::BraceTip => ("Brace", "Tip"),
+            Attr::AxesAngle => ("Axes", "Angle"),
             Attr::JoinStyle => ("Join", "Style"),
             Attr::CapStyle => ("Cap", "Style"),
             Attr::ArrowMode => ("Arrow", "Mode"),
@@ -186,6 +192,7 @@ impl Attr {
             Attr::TrimScope | Attr::FilletRadius => "trim.md",
             Attr::MarkSize => "mark.md",
             Attr::BraceTip => "brace.md",
+            Attr::AxesArrows | Attr::AxesAngle => "axes.md",
             Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
         }
@@ -221,6 +228,7 @@ impl Attr {
             | Attr::ArcType
             | Attr::FlipAxis
             | Attr::MeasureOnly
+            | Attr::AxesArrows
             | Attr::TrimScope
             | Attr::SmartLinks
             | Attr::LineStyle
@@ -237,7 +245,7 @@ impl Attr {
             Attr::FontSize => 64.0,
             Attr::ArrowSize => 68.0,
             Attr::TextFlags | Attr::TangentLength => 90.0,
-            Attr::FilletRadius | Attr::MarkSize | Attr::BraceTip => 72.0,
+            Attr::FilletRadius | Attr::MarkSize | Attr::BraceTip | Attr::AxesAngle => 72.0,
             Attr::TextAngle => 104.0,
             Attr::Font => 170.0,
         }
@@ -268,6 +276,7 @@ impl Attr {
                 | Attr::FilletRadius
                 | Attr::MarkSize
                 | Attr::BraceTip
+                | Attr::AxesAngle
         )
     }
 }
@@ -303,6 +312,13 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ],
         // A mark's pen, depth and size (V16): marks are solid and filled.
         ToolKind::Mark => &[MIN2, &[LineWidth, PenColor, Depth, MarkSize]],
+        // The axes' line, arrowheads, label size, arrows and 3D angle (V16).
+        ToolKind::Axes => &[
+            MIN2,
+            &[
+                LineWidth, PenColor, Depth, ArrowType, ArrowSize, FontSize, AxesArrows, AxesAngle,
+            ],
+        ],
         // A brace's line and its tip (V16): braces are not filled.
         ToolKind::Brace => &[
             MIN2,
@@ -394,6 +410,8 @@ fn mode_own(a: Attr) -> bool {
             | Attr::FilletRadius
             | Attr::MarkSize
             | Attr::BraceTip
+            | Attr::AxesAngle
+            | Attr::AxesArrows
             | Attr::BoxRadius
             | Attr::DimLine
             | Attr::TextStep
@@ -1023,6 +1041,8 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::FilletRadius => format!("{:.2}", ind.fillet_radius),
         Attr::MarkSize => format!("{:.2}", ind.mark_size),
         Attr::BraceTip => format!("{:.0} %", ind.brace_tip),
+        Attr::AxesAngle => format!("{:.0}°", ind.axes_angle),
+        Attr::AxesArrows => if ind.axes_arrows { "on" } else { "off" }.into(),
         Attr::Font => match &ind.local_font {
             Some(n) => n.clone(),
             None => font_name(ind.font, ind.postscript),
@@ -1175,6 +1195,11 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             let v = (ind.brace_tip + 5.0 * f64::from(dir)).round();
             set(app, json!({"brace_tip": v.clamp(0.0, 100.0)}));
         }
+        Attr::AxesAngle => {
+            let v = (ind.axes_angle + 15.0 * f64::from(dir)).round().rem_euclid(360.0);
+            set(app, json!({ "axes_angle": v }));
+        }
+        Attr::AxesArrows => set(app, json!({"axes_arrows": !ind.axes_arrows})),
         Attr::Font => {
             let count = if ind.postscript {
                 rustfig_text::PS_FONT_COUNT
@@ -2108,6 +2133,13 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 find_preview(app, json!({ "area_fill": f }));
             }
         }
+        Attr::AxesArrows => {
+            for (on, text) in [(true, "on: arrowheads at the tips"), (false, "off: plain lines")] {
+                if ui.selectable_label(ind.axes_arrows == on, text).clicked() {
+                    set(app, json!({ "axes_arrows": on }));
+                }
+            }
+        }
         Attr::MeasureOnly => {
             for (on, text) in [(false, "off: draw the dimension"), (true, "on: show the value only")] {
                 if ui.selectable_label(ind.measure_only == on, text).clicked() {
@@ -2475,6 +2507,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         | Attr::FilletRadius
         | Attr::MarkSize
         | Attr::BraceTip
+        | Attr::AxesAngle
         | Attr::TextStep => value_entry(app, ui, &ind, a),
         // Opens its own window instead of a pop-up (`dimline_panel`).
         Attr::DimLine => {}
@@ -2624,6 +2657,10 @@ pub(crate) mod spec {
         .speed(1.0)
         .slider(0.0, 100.0)
         .chips(&[0.0, 25.0, 50.0, 75.0, 100.0]);
+    pub const AXES_ANGLE: NumSpec = NumSpec::new(0.0, 360.0)
+        .speed(1.0)
+        .slider(0.0, 360.0)
+        .chips(&[180.0, 200.0, 210.0, 225.0, 240.0]);
     pub const FONT_SIZE: NumSpec = TEXT_SIZE;
 }
 
@@ -2918,6 +2955,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::FilletRadius => ("fillet_radius", ind.fillet_radius, spec::FILLET),
         Attr::MarkSize => ("mark_size", ind.mark_size, spec::MARK),
         Attr::BraceTip => ("brace_tip", ind.brace_tip, spec::BRACE_TIP),
+        Attr::AxesAngle => ("axes_angle", ind.axes_angle, spec::AXES_ANGLE),
         _ => return,
     };
     let integer = sp.integer;
