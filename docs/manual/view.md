@@ -14,10 +14,11 @@
 
 ## Edit bounding box
 
-The bounding box is the area every export covers: File > Export, `rustfig-cli convert`, printing and the AI assistants' render. View > Bounding box has three entries:
+The bounding box is the area every export covers: File > Export, `rustfig-cli convert`, printing and the AI assistants' render. View > Bounding box has four entries:
 
-- **Standard (page)** (checked while it applies): the box is the page, as paper size and orientation give it. Nothing is saved in the file.
+- **Standard** (checked while it applies): as in xfig, an export's page fits the drawing (lines with half their width), plus the export's margin. Nothing is saved in the file, and the canvas shows no frame.
+- **Page** (checked while it applies): the box becomes the page, as paper size and orientation give it, so an export covers the whole paper. It stays when paper or orientation change; choose Page again to follow them.
 - **Fit to drawing**: the box becomes the drawing's present bounds: lines with half their width, and LaTeX texts at their typeset size where TeX is installed (also the numbers and labels of a plot). The box then stays where it is when the drawing changes.
 - **Edit bounding box**: a mode without a button in the mode panel. The box is framed with eight handles. The left button drags a corner or an edge to move that side, or the inside to move the whole box (indicator: “drag side/corner/box”; while dragging, “place side”). The sides snap as points do (Point Posn), and each drag is one undo step. The middle and right buttons do nothing; Escape or another mode ends it.
 
-A box of the figure's own is framed in dashed purple on the canvas, and whatever lies outside the box is grayed out, because exports cut it off: PDF, EPS, SVG, PNG and the other bitmaps, and TikZ. The other LaTeX languages only take the box as their picture size. The box is saved as the file's first comment line, `# RustFigBoundingBox x1 y1 x2 y2` in Fig units. xfig and fig2dev keep that line without using it, so the `fig2dev` program still writes what C fig2dev writes. Copy as picture keeps fitting the copied objects, and a figure in multiple-page mode with the standard box exports all its pages as before.
+A box of the figure's own is framed in dashed purple on the canvas, and whatever lies outside the box is grayed out, because exports cut it off: PDF, EPS, SVG, PNG and the other bitmaps, and TikZ. The other LaTeX languages only take the box as their picture size. The box is saved as the file's first comment line, `# RustFigBoundingBox x1 y1 x2 y2` in Fig units. xfig and fig2dev keep that line without using it, so the `fig2dev` program still writes what C fig2dev writes. Copy as picture keeps fitting the copied objects, and a figure in multiple-page mode with the standard box exports all its pages as before. In Edit bounding box mode the standard box starts as the drawing's bounds.

@@ -120,9 +120,10 @@ fn eps_options_reach_fig2dev() {
     set(&mut e, "eps", json!({"border": 0, "preview": 1, "background": 4}));
     let epsi = text(&mut e, json!({"format": "eps", "panel": true}));
     assert!(epsi.contains("%%BeginPreview"), "no preview");
-    // Color 4 is red; the page is filled with it.
+    // Color 4 is red; the figure's box is filled with it, as C fig2dev
+    // fills it (the page only with a page box of the figure's own).
     assert!(
-        epsi.contains("1 0 0 setrgbcolor\n0 0 792 612 rectfill"),
+        epsi.contains("1 0 0 setrgbcolor\n0 0 145.44 73.44 rectfill"),
         "no red background"
     );
     set(
@@ -368,4 +369,15 @@ fn saved_versions_are_kept_pruned_and_restorable() {
         .execute("file.restore_version", &json!({"id": "../x", "path": path}))
         .is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn offset_unit_follows_the_figures_units() {
+    // xfig's create_export_panel: inches or cm, as the figure is.
+    let mut e = drawing();
+    let s = rustfig_engine::export_panel::settings_for(&e, "pdf");
+    assert_eq!((s.x_unit, s.y_unit), (0, 0));
+    e.execute("doc.set_units", &json!({"units": "metric"})).unwrap();
+    let s = rustfig_engine::export_panel::settings_for(&e, "pdf");
+    assert_eq!((s.x_unit, s.y_unit), (1, 1));
 }

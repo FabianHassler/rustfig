@@ -10,7 +10,7 @@ pub mod color;
 mod compound;
 mod digitize;
 mod dimline;
-mod doc;
+pub(crate) mod doc;
 mod edit;
 mod export_panel;
 pub(crate) mod file;

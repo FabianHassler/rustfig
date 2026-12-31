@@ -30,7 +30,7 @@ RustFig is xfig: the same modes, mouse buttons, panels, keys and `.fig` files. T
 
 - **Every fig2dev export built in**, without fig2dev installed, with a **preview** and settings kept per language, **typeset LaTeX in PDF, SVG, EPS and PNG**, and **Asymptote** (`asy`) beyond fig2dev's languages ([Export](export.md)).
 - **Export on save**: a figure keeps its export up to date every time you save it ([Export](export.md)).
-- **The figure's bounding box**: the area every export covers, the page or a box you draw ([Zoom and view](view.md)).
+- **The figure's bounding box**: the area every export covers: as in xfig the drawing's bounds, or the page or a box you draw ([Zoom and view](view.md)).
 - **PDF and SVG import**: open them as editable objects, or a PDF picture's content as objects ([Files](files.md)).
 - **Recovery and saved versions**: autosave copies after a crash, and older versions of a file to go back to ([Files](files.md)).
 - **Copy as Picture**: the selection on the clipboard as a vector picture for other programs ([Menus](menus.md)).

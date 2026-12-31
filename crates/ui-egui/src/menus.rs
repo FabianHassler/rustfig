@@ -633,6 +633,7 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                     "Bounding box",
                     &[
                         Own("doc.bounding_box_standard"),
+                        Own("doc.bounding_box_page"),
                         Own("doc.bounding_box_content"),
                         Own("tool.bounding_box"),
                     ],
@@ -894,6 +895,10 @@ fn checked(app: &App, id: &str) -> Option<bool> {
     match id {
         "view.toggle_page_border" => Some(app.engine.show_page_border),
         "doc.bounding_box_standard" => Some(app.engine.doc().bounding_box.is_none()),
+        "doc.bounding_box_page" => {
+            let d = app.engine.doc();
+            Some(d.bounding_box == Some(d.page_box()))
+        }
         "tool.bounding_box" => Some(app.engine.tool() == rustfig_engine::ToolKind::BoundingBox),
         "view.toggle_latex_preview" => Some(app.engine.prefs.rustfig.latex_preview.unwrap_or(true)),
         "app.toggle_depths" => Some(app.show_depths),

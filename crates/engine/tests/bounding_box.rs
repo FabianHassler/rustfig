@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! F11: the figure's bounding box. Standard is the page; a box of the
-//! figure's own is saved as a `# RustFigBoundingBox` comment, edited by
-//! commands or by dragging in Bounding box mode, and every export covers it.
+//! F11: the figure's bounding box. Standard fits the objects, as xfig
+//! exports (issue #2); a box of the figure's own (the page among them) is
+//! saved as a `# RustFigBoundingBox` comment, edited by commands or by
+//! dragging in Bounding box mode, and every export covers it.
 
 use rustfig_engine::Engine;
 use serde_json::json;
@@ -36,24 +37,86 @@ fn bbox_line(eps: &str) -> &str {
     eps.lines().find(|l| l.starts_with("%%BoundingBox:")).unwrap()
 }
 
+/// The figure of issue #2: metric, A4 landscape, 136 % magnification.
+const ISSUE_2: &str = "#FIG 3.2  Produced by RustFig
+#encoding: UTF-8
+Landscape
+Center
+Metric
+A4
+136.00
+Single
+-2
+# encoding: UTF-8
+1200 2
+2 2 0 1 0 7 52 -1 18 0.000 0 0 -1 0 0 5
+\t450 5580 2700 5580 2700 6120 450 6120 450 5580
+2 2 0 1 0 7 50 -1 -1 0.000 0 0 -1 0 0 5
+\t7110 3510 8190 3510 8190 4950 7110 4950 7110 3510
+4 0 0 50 -1 18 10 0.0000 4 122 797 90 180 Some text\\001
+";
+
+/// The `/MediaBox` of a one-page PDF.
+fn media_box(pdf: &[u8]) -> String {
+    let text = String::from_utf8_lossy(pdf);
+    let at = text.find("/MediaBox [").unwrap() + "/MediaBox [".len();
+    text[at..].split(']').next().unwrap().trim().to_string()
+}
+
 #[test]
-fn standard_box_is_the_page() {
-    let dir = temp_dir("page");
+fn standard_box_fits_the_objects_as_in_xfig() {
+    let dir = temp_dir("standard");
     let mut e = engine();
     assert!(e.doc().bounding_box.is_none());
+    // The rectangle with half its line width around it, not the page.
+    let out = eps(&mut e, &dir, "standard.eps");
+    assert_eq!(bbox_line(&out), "%%BoundingBox: 0 0 74 38");
+    let info = e.execute("doc.info", &json!({})).unwrap();
+    assert_eq!(info["bounding_box"]["standard"], true);
+    assert!(info["bounding_box"]["x2"].as_i64().unwrap() < 2420, "{info}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn issue_2_pdf_is_the_size_xfig_exports() {
+    // C fig2dev -L pdf makes this figure 697 by 522 points (xfig's own
+    // export 697 by 527: it measures the text on screen); the page (A4
+    // landscape at 136 %) would be 1146 by 810. The text's width and height
+    // follow the fonts at hand (the built-in ones give 525), hence the
+    // tolerance.
+    let dir = temp_dir("issue2");
+    let fig = dir.join("issue2.fig");
+    std::fs::write(&fig, ISSUE_2).unwrap();
+    let mut e = Engine::new();
+    e.execute("file.open", &json!({"path": fig.to_str().unwrap()})).unwrap();
+    let pdf = dir.join("issue2.pdf");
+    e.execute("file.export", &json!({"path": pdf.to_str().unwrap()}))
+        .unwrap();
+    let mb = media_box(&std::fs::read(&pdf).unwrap());
+    let size: Vec<f64> = mb.split_whitespace().map(|v| v.parse().unwrap()).collect();
+    assert_eq!(size.len(), 4, "{mb}");
+    let (w, h) = (size[2] - size[0], size[3] - size[1]);
+    assert!((w - 697.0).abs() <= 2.0 && (h - 522.0).abs() <= 4.0, "{mb}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn page_box_is_the_paper() {
+    let dir = temp_dir("page");
+    let mut e = engine();
+    let r = e.execute("doc.bounding_box_page", &json!({})).unwrap();
+    assert_eq!(
+        r,
+        json!({"standard": false, "x1": 0, "y1": 0, "x2": 13200, "y2": 10200})
+    );
     // Letter, landscape: 11 by 8.5 inches.
-    let out = eps(&mut e, &dir, "page.eps");
-    assert_eq!(bbox_line(&out), "%%BoundingBox: 0 0 792 612");
-    // Portrait turns the page.
+    assert_eq!(bbox_line(&eps(&mut e, &dir, "page.eps")), "%%BoundingBox: 0 0 792 612");
+    // The box stays when the orientation changes; Page again takes the new one.
     e.execute("doc.toggle_orientation", &json!({})).unwrap();
+    e.execute("doc.bounding_box_page", &json!({})).unwrap();
     assert_eq!(
         bbox_line(&eps(&mut e, &dir, "portrait.eps")),
         "%%BoundingBox: 0 0 612 792"
-    );
-    let info = e.execute("doc.info", &json!({})).unwrap();
-    assert_eq!(
-        info["bounding_box"],
-        json!({"standard": true, "x1": 0, "y1": 0, "x2": 10200, "y2": 13200})
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -79,7 +142,7 @@ fn own_box_sizes_and_clips_every_export() {
         .unwrap();
     let svg = std::fs::read_to_string(svg).unwrap();
     assert!(svg.contains("viewBox=\"0 0 2400 1200\""), "{svg}");
-    // Undo goes back to the page.
+    // Undo goes back to the standard box.
     e.execute("edit.undo", &json!({})).unwrap();
     assert!(e.doc().bounding_box.is_none());
     let _ = std::fs::remove_dir_all(&dir);
@@ -151,26 +214,32 @@ fn saved_as_the_first_comment_and_read_back() {
 fn dragging_the_frame_is_one_undo_step() {
     let mut e = engine();
     e.execute("tool.bounding_box", &json!({})).unwrap();
-    // Point positioning snaps to 1/16 inch (75 Fig units). The page's
-    // bottom-right corner (landscape Letter: 13200 by 10200)
-    // dragged up and left.
+    // The standard box is the drawing's bounds; its bottom-right corner
+    // dragged right and down. Point positioning snaps to 1/16 inch (75
+    // Fig units).
+    let from = e.shown_bounding_box();
     let ev = |e: &mut Engine, t: &str, x: f64, y: f64| {
         e.execute("tool.event", &json!({"type": t, "x": x, "y": y})).unwrap();
     };
-    ev(&mut e, "press", 13200.0, 10200.0);
+    ev(&mut e, "press", f64::from(from.x2), f64::from(from.y2));
     ev(&mut e, "move", 6000.0, 4050.0);
-    assert_eq!(e.shown_bounding_box().x2, 6000, "the frame follows the pointer");
+    let shown = e.shown_bounding_box();
+    assert!((shown.x2 - 6000).abs() < 75, "the frame follows the pointer: {shown:?}");
     assert!(e.doc().bounding_box.is_none(), "nothing committed during the drag");
     ev(&mut e, "release", 6000.0, 4050.0);
     let b = e.doc().bounding_box.unwrap();
-    assert_eq!((b.x1, b.y1, b.x2, b.y2), (0, 0, 6000, 4050));
+    assert_eq!(b, shown);
+    assert_eq!((b.x1, b.y1), (from.x1, from.y1), "only the corner moved");
     // Inside the box: the whole box moves.
     ev(&mut e, "press", 3000.0, 2100.0);
     ev(&mut e, "release", 3600.0, 2700.0);
-    let b = e.doc().bounding_box.unwrap();
-    assert_eq!((b.x1, b.y1, b.x2, b.y2), (600, 600, 6600, 4650));
+    let m = e.doc().bounding_box.unwrap();
+    assert_eq!(
+        (m.x1, m.y1, m.x2, m.y2),
+        (b.x1 + 600, b.y1 + 600, b.x2 + 600, b.y2 + 600)
+    );
     e.execute("edit.undo", &json!({})).unwrap();
-    assert_eq!(e.doc().bounding_box.unwrap().x1, 0);
+    assert_eq!(e.doc().bounding_box.unwrap().x1, from.x1);
     e.execute("edit.undo", &json!({})).unwrap();
     assert!(e.doc().bounding_box.is_none());
 }
@@ -182,10 +251,11 @@ fn copy_as_picture_and_multiple_pages_keep_the_objects_bounds() {
         .unwrap();
     let doc = e.doc().clone();
     assert!(doc.export_bounds().is_some());
-    let mut multi = doc.clone();
-    multi.bounding_box = None;
-    multi.settings.multiple_pages = true;
-    assert_eq!(multi.export_bounds(), None);
+    let mut standard = doc.clone();
+    standard.bounding_box = None;
+    assert_eq!(standard.export_bounds(), None);
+    standard.settings.multiple_pages = true;
+    assert_eq!(standard.export_bounds(), None);
 }
 
 #[test]

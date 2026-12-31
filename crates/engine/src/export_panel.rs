@@ -220,7 +220,10 @@ pub fn rows(id: &str) -> Rows {
 
 /// The settings kept for `id` (the defaults when none).
 pub fn settings_for(e: &Engine, id: &str) -> PanelSettings {
-    // Without kept values, xfig's `export_margin` resource gives the border.
+    // Without kept values, xfig's `export_margin` resource gives the border
+    // and the figure's units the offsets' unit (xfig's `create_export_panel`:
+    // inches or cm).
+    let unit = u8::from(e.doc().settings.units == Units::Metric);
     e.prefs
         .rustfig
         .export
@@ -228,6 +231,8 @@ pub fn settings_for(e: &Engine, id: &str) -> PanelSettings {
         .cloned()
         .unwrap_or_else(|| PanelSettings {
             border: e.prefs.int("export_margin").map_or(0.0, |m| m.clamp(0, 10_000) as f64),
+            x_unit: unit,
+            y_unit: unit,
             ..PanelSettings::default()
         })
         .sanitized()

@@ -199,7 +199,7 @@ pub struct Document {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub latex_preamble: String,
     /// The figure's own export box (plan F11); `None` is the standard box,
-    /// the page ([`Document::export_box`]). Saved in Fig files as a
+    /// fitting the objects as in xfig. Saved in Fig files as a
     /// `# RustFigBoundingBox x1 y1 x2 y2` comment line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bounding_box: Option<BoundingBox>,
@@ -527,36 +527,30 @@ impl Document {
         }
     }
 
-    /// The box exports cover (plan F11): the figure's own
-    /// [`Document::bounding_box`], else the page (the paper at the origin,
-    /// as the canvas draws it).
-    pub fn export_box(&self) -> BoundingBox {
-        self.bounding_box.unwrap_or_else(|| {
-            let (w, h) = self.page_size();
-            let px = |v: f64| {
-                if v.is_finite() {
-                    v.round().clamp(1.0, 1.0e9) as i32
-                } else {
-                    1
-                }
-            };
-            BoundingBox {
-                x1: 0,
-                y1: 0,
-                x2: px(w),
-                y2: px(h),
+    /// The page as a box: the paper at the origin, as the canvas draws it
+    /// (View > Bounding box > Page sets the figure's own box to it).
+    pub fn page_box(&self) -> BoundingBox {
+        let (w, h) = self.page_size();
+        let px = |v: f64| {
+            if v.is_finite() {
+                v.round().clamp(1.0, 1.0e9) as i32
+            } else {
+                1
             }
-        })
+        };
+        BoundingBox {
+            x1: 0,
+            y1: 0,
+            x2: px(w),
+            y2: px(h),
+        }
     }
 
-    /// The box exports use as their page: [`Document::export_box`], except
-    /// for a figure printed on multiple pages without a box of its own,
-    /// which keeps fig2dev's bounds of its objects (`None`).
+    /// The box exports use as their page (plan F11): the figure's own
+    /// [`Document::bounding_box`]; `None` for the standard one, where the
+    /// page fits the objects as fig2dev and xfig make it (issue #2).
     pub fn export_bounds(&self) -> Option<BoundingBox> {
-        match self.bounding_box {
-            None if self.settings.multiple_pages => None,
-            _ => Some(self.export_box()),
-        }
+        self.bounding_box
     }
 
     /// Translate a point from Fig units to the given units (inches or cm).

@@ -83,7 +83,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 ## View and drawing area
 
 - `view.set_integer_zoom`: the indicator's Zoom button with Integer zoom. `app.unit_panel` opens the Unit/Scale panel.
-- `doc.set_bounding_box` (`x1`, `y1`, `x2`, `y2` in Fig units), `doc.bounding_box_standard`, `doc.bounding_box_content` and `tool.bounding_box`: the figure's own bounding box. `doc.info` reports the box. Fit to drawing covers what is drawn, lines with half their width; LaTeX texts count at their typeset size where TeX is installed (inside plots too). Exports cover the box exactly; `file.export`'s `margin` (Fig units) adds a border on every side, in SVG too.
+- `doc.set_bounding_box` (`x1`, `y1`, `x2`, `y2` in Fig units), `doc.bounding_box_standard`, `doc.bounding_box_page`, `doc.bounding_box_content` and `tool.bounding_box`: the figure's own bounding box. The standard box fits the objects, as xfig exports; `doc.info` reports the box (for the standard one, the drawing's bounds). Fit to drawing covers what is drawn, lines with half their width; LaTeX texts count at their typeset size where TeX is installed (inside plots too). Exports cover the box exactly; `file.export`'s `margin` (Fig units) adds a border on every side, in SVG too.
 
 ## Libraries
 

@@ -8,13 +8,14 @@ use serde_json::{json, Value};
 /// Largest bounding-box coordinate (Fig units, about 14 km at 1200 per inch).
 const MAX_COORD: f64 = 1.0e9;
 
-/// Set the figure's bounding box (`None`: the standard one, the page);
+/// Set the figure's bounding box (`None`: the standard one, fitting the
+/// objects as in xfig);
 /// the box as the result.
 fn set_box(e: &mut Engine, b: Option<BoundingBox>) -> CmdResult {
     if e.doc().bounding_box != b {
         e.doc_mut().bounding_box = b;
     }
-    let shown = e.doc().export_box();
+    let shown = e.export_box();
     Ok(json!({
         "standard": b.is_none(),
         "x1": shown.x1, "y1": shown.y1, "x2": shown.x2, "y2": shown.y2,
@@ -177,7 +178,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Set bounding box",
             menu: "",
             shortcut: "",
-            params: "{\"x1\", \"y1\", \"x2\", \"y2\": Fig units}  — the figure's own export box (plan F11): every export (File > Export, rustfig-cli convert, printing, rustfig_render) covers exactly this box and cuts off what lies outside; saved in the .fig as a `# RustFigBoundingBox` comment. doc.bounding_box_standard goes back to the page",
+            params: "{\"x1\", \"y1\", \"x2\", \"y2\": Fig units}  — the figure's own export box (plan F11): every export (File > Export, rustfig-cli convert, printing, rustfig_render) covers exactly this box and cuts off what lies outside; saved in the .fig as a `# RustFigBoundingBox` comment. doc.bounding_box_standard goes back to the standard box, which fits the objects as in xfig",
             mutates: true,
             enabled: always,
             run: |e, p| {
@@ -197,13 +198,26 @@ pub(super) fn commands() -> Vec<Command> {
         },
         Command {
             id: "doc.bounding_box_standard",
-            label: "Standard (page)",
+            label: "Standard",
             menu: "View",
             shortcut: "",
-            params: "{}  — the standard bounding box: exports cover the page (paper size and orientation); nothing is saved in the .fig",
+            params: "{}  — the standard bounding box, as in xfig: an export's page fits the objects (plus the export's margin); nothing is saved in the .fig",
             mutates: true,
             enabled: always,
             run: |e, _| set_box(e, None),
+        },
+        Command {
+            id: "doc.bounding_box_page",
+            label: "Page",
+            menu: "View",
+            shortcut: "",
+            params: "{}  — the bounding box becomes the page (paper size and orientation, at the origin, as the canvas draws it): exports cover the whole page",
+            mutates: true,
+            enabled: always,
+            run: |e, _| {
+                let b = e.doc().page_box();
+                set_box(e, Some(b))
+            },
         },
         Command {
             id: "doc.bounding_box_content",
@@ -364,7 +378,7 @@ fn info(e: &mut Engine, _: &Value) -> CmdResult {
     let d = e.doc();
     let s = &d.settings;
     let bb = e.doc_bounds();
-    let bx = d.export_box();
+    let bx = e.export_box();
     Ok(json!({
         "path": e.path(),
         "modified": e.is_modified(),

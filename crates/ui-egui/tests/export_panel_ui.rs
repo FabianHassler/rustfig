@@ -86,6 +86,8 @@ fn preview_keep_reset_and_fit() {
         .unwrap()
         .contains("[rustfig.export.png]"));
     // They go back to xfig's with the reset button.
+    // The preview follows the border (the figure's box with it): let it settle.
+    h.run_steps(5);
     h.get_by_label("Reset to xfig defaults").click();
     h.run_steps(3);
     assert_eq!(h.state().dialogs.export.settings.border, 0.0);

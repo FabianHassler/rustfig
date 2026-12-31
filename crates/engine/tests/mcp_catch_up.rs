@@ -212,6 +212,9 @@ fn crop_exports_the_content_bounds_and_leaves_the_figure_alone() {
             .collect();
         (v[2], v[3])
     };
+    // A page box of the figure's own (the standard box fits the drawing).
+    e.execute("doc.bounding_box_page", &json!({})).unwrap();
+    let own = e.doc().bounding_box;
     let page = size(&mut e, false);
     let cropped = size(&mut e, true);
     assert!(
@@ -219,5 +222,5 @@ fn crop_exports_the_content_bounds_and_leaves_the_figure_alone() {
         "{page:?} {cropped:?}"
     );
     assert!(cropped.0 > cropped.1, "a 2:1 rectangle");
-    assert!(e.doc().bounding_box.is_none());
+    assert_eq!(e.doc().bounding_box, own, "crop leaves the figure's box alone");
 }

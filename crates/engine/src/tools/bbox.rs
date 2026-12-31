@@ -2,7 +2,8 @@
 //! with eight handles. The left button drags a corner or an edge (that
 //! side follows the pointer) or, inside the frame, the whole box; the
 //! release commits it with `doc.set_bounding_box`, one undo step. Starting
-//! from the standard box (the page) turns it into the figure's own.
+//! from the standard box (the drawing's bounds, as xfig exports) turns it
+//! into the figure's own.
 
 use super::{Button, ToolEvent, ToolState};
 use crate::{Engine, EngineError};
@@ -81,7 +82,7 @@ impl Engine {
                 button: Button::Left,
                 ..
             } if pos.is_finite() => {
-                let from = self.doc().export_box();
+                let from = self.export_box();
                 let tol = self.pick_tol();
                 let grip = handles(&from)
                     .into_iter()
@@ -131,8 +132,8 @@ impl Engine {
         }
     }
 
-    /// The box the frame shows now: the one being dragged, else the
-    /// figure's export box.
+    /// The box the frame shows now: the one being dragged, else
+    /// [`Engine::export_box`].
     pub fn shown_bounding_box(&self) -> BoundingBox {
         match &self.tool_state {
             ToolState::BoxDrag {
@@ -141,8 +142,18 @@ impl Engine {
                 start,
                 cursor,
             } => dragged(from, *grip, *cursor - *start).unwrap_or(*from),
-            _ => self.doc().export_box(),
+            _ => self.export_box(),
         }
+    }
+
+    /// The box exports cover: the figure's own, else (the standard box)
+    /// the drawing's bounds as fig2dev takes them, else, for an empty
+    /// drawing, the page.
+    pub fn export_box(&self) -> BoundingBox {
+        self.doc()
+            .bounding_box
+            .or_else(|| crate::cmd::doc::content_box(self).ok())
+            .unwrap_or_else(|| self.doc().page_box())
     }
 }
 
