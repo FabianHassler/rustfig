@@ -429,40 +429,46 @@ impl ToolKind {
     /// Edit, Rotate clockwise, Picture) are in the UI's xfig keymap, since
     /// Ctrl+S, Ctrl+C, … are the platform's on Windows and Linux.
     pub fn shortcut(self) -> &'static str {
+        // The 1.0 key map (V16 step 8; plan 2026-12-29, reviewed 2026-12-31):
+        // a plain letter for the modes used most, Shift+letter for the
+        // same letter's companion mode, never Ctrl or Cmd (those are the
+        // commands'; xfig's Control mode keys stay with "xfig keys" on).
+        // Merged modes (Polygon, closed splines, Break, Open compound,
+        // Delete point) have no key; Go to mode (Ctrl+J) finds every mode.
         match self {
             ToolKind::CircleRadius => "C",
+            ToolKind::Arc => "Shift+C",
             ToolKind::EllipseRadii => "E",
-            ToolKind::CircleDiameter => "Shift+C",
-            ToolKind::EllipseDiameter => "Shift+E",
-            ToolKind::SplineApprox => "S",
-            ToolKind::SplineApproxClosed => "Shift+S",
-            ToolKind::SplineInterp => "I",
-            ToolKind::SplineInterpClosed => "Shift+I",
-            ToolKind::Polygon => "P",
-            ToolKind::Polyline => "L",
             ToolKind::Box => "B",
             ToolKind::ArcBox => "Shift+B",
-            ToolKind::RegularPolygon => "Shift+P",
-            ToolKind::Arc => "R",
+            ToolKind::Polyline => "L",
+            ToolKind::RegularPolygon => "Shift+L",
+            ToolKind::SplineApprox => "S",
+            ToolKind::SplineInterp => "I",
+            ToolKind::Picture => "Shift+I",
             ToolKind::Text => "T",
-            ToolKind::Glue => "G",
-            ToolKind::Break => "Shift+G",
-            ToolKind::OpenCompound => "O",
-            ToolKind::JoinSplit => "J",
-            ToolKind::Trim => "w",
-            ToolKind::Align => "A",
+            ToolKind::Dimension => "Shift+T",
+            ToolKind::Mark => ".",
+            ToolKind::Connect => "K",
+            ToolKind::Brace => "[",
+            ToolKind::Plot => "P",
+            ToolKind::Axes => "Shift+P",
             ToolKind::Move => "M",
-            ToolKind::MovePoint => "Shift+M",
-            ToolKind::DeletePoint => "Shift+D",
-            ToolKind::Delete => "D",
-            ToolKind::Update => "U",
+            ToolKind::Array => "Shift+M",
+            ToolKind::RotateCcw => "R",
+            ToolKind::Scale => "Shift+R",
             ToolKind::FlipV => "F",
-            ToolKind::RotateCcw => "Shift+R",
-            ToolKind::Convert => "V",
+            ToolKind::Delete => "D",
+            ToolKind::Edit => "Shift+E",
+            ToolKind::Update => "U",
+            ToolKind::Align => "A",
             ToolKind::Arrow => "Shift+A",
-            ToolKind::Derive => "n",
-            ToolKind::Dimension => "Shift+D",
-            ToolKind::Plot => "y",
+            ToolKind::Glue => "G",
+            ToolKind::JoinSplit => "J",
+            ToolKind::Trim => "X",
+            ToolKind::MovePoint => "N",
+            ToolKind::Convert => "V",
+            ToolKind::Derive => "O",
             _ => "",
         }
     }
@@ -4742,6 +4748,24 @@ pub(super) fn constrain_45(from: Point, p: Point) -> Point {
 
 #[cfg(test)]
 mod tests {
+    /// The 1.0 key map: every mode key unique, a plain key or Shift and
+    /// a key, never Ctrl, Cmd or Alt (those are the commands').
+    #[test]
+    fn mode_keys_are_unique_and_plain() {
+        let mut seen = std::collections::BTreeSet::new();
+        for t in ToolKind::ALL {
+            let k = t.shortcut();
+            if k.is_empty() {
+                continue;
+            }
+            assert!(
+                !k.contains("Ctrl") && !k.contains("Alt") && !k.contains("Cmd"),
+                "{t:?}: {k}"
+            );
+            assert!(seen.insert(k.to_ascii_uppercase()), "{k} used twice");
+        }
+    }
+
     use super::*;
 
     fn press(e: &mut Engine, x: f64, y: f64) {

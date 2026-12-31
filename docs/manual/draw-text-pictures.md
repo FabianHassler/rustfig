@@ -61,7 +61,7 @@ Set the **TeX** flag (the Fig format calls it the *special* flag, as do xfig's m
 
 ## Picture
 
-Key Ctrl+P with the Control key itself (xfig's): always on a Mac (⌃ P); on Windows and Linux only with xfig's keys on, since Ctrl+P is Print there. Places an image file in a box.
+Key `Shift+I` (xfig's Ctrl+P with the Control key itself still works on a Mac, and on Windows and Linux with xfig's keys on). Places an image file in a box.
 
 - Left, “corner point”: drag a box for the picture; then a file dialog asks for the image. The picture is fitted to the box.
 - Middle, “from the center”: draw the box from its center (Shift+middle: a square).

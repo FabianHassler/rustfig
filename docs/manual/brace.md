@@ -2,7 +2,7 @@
 
 ## Brace
 
-Draws a brace or a bracket over a span: to group lines of an equation, a part of a diagram or a range on an axis. The button you start with chooses the kind:
+Key `[`. Draws a brace or a bracket over a span: to group lines of an equation, a part of a diagram or a range on an axis. The button you start with chooses the kind:
 
 - Left, “curly brace”.
 - Middle, “square bracket”.

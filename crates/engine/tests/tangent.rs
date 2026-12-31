@@ -408,7 +408,7 @@ fn the_mode_buttons() {
     e.execute("tool.move", &json!({})).unwrap();
     e.execute("tool.tangent", &json!({})).unwrap();
     assert_eq!(e.tool(), ToolKind::Derive);
-    assert_eq!(ToolKind::Derive.shortcut(), "n");
+    assert_eq!(ToolKind::Derive.shortcut(), "O");
 }
 
 #[test]

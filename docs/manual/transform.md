@@ -4,7 +4,7 @@ All of these act on the object you click; a compound is one object. With [Smart 
 
 ## Scale
 
-Key Ctrl+S with the Control key itself (xfig's): always on a Mac (⌃ S); on Windows and Linux only with xfig's keys on, since Ctrl+S is Save there. Resizes an object in proportion.
+Key `Shift+R` (xfig's Ctrl+S with the Control key itself still works on a Mac, and on Windows and Linux with xfig's keys on). Resizes an object in proportion.
 
 - Left, “scale”: press on the object, drag, release (or click, click). The click picks the nearest of the eight handles of the bounding box. At a corner the fixed point is the opposite corner and the object grows in proportion: the factor is the larger of the width and height ratios of the drag (xfig's `adjust_box_pos`), so the corner may end up away from the pointer on the shorter side. At the middle of an edge only the size across that edge changes (the width for the left and right edges, the height for the top and bottom edges), about the opposite edge (xfig's one-dimension box scale).
 - Middle, “copy & scale”: the same on a copy; the original stays.
@@ -30,7 +30,7 @@ Key `F`. Mirrors an object about a line through the clicked point: a horizontal 
 
 ## Rotate
 
-Key `Shift+R`. Rotates the clicked object by the indicator's Rotn Angle: a positive angle turns counter-clockwise, a negative one clockwise (xfig had a mode for each way; its Ctrl+R, rotate clockwise, chooses Rotate with the angle made negative).
+Key `R` (xfig: `Shift+R`). Rotates the clicked object by the indicator's Rotn Angle: a positive angle turns counter-clockwise, a negative one clockwise (xfig had a mode for each way; its Ctrl+R, rotate clockwise, chooses Rotate with the angle made negative).
 
 - Left, “rotate object”.
 - Middle, “copy & rotate”: rotates a copy. The indicator's Num Copies (`num_copies`, 1 to 99) makes that many copies, the first turned by the angle, the second by twice the angle and so on, all about the same center. The Num Copies button appears in Rotate mode (xfig's `I_ROTATE`): click it for a number field, right button increases, middle button decreases.

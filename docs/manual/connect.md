@@ -2,7 +2,7 @@
 
 ## Connect
 
-Draws a link: a line from one object to another that follows them. Move, scale, turn or edit either object and the link is drawn again to it, in the same undo step. Use it for flow charts, block diagrams and graphs. The button you start with chooses the kind:
+Key `K`. Draws a link: a line from one object to another that follows them. Move, scale, turn or edit either object and the link is drawn again to it, in the same undo step. Use it for flow charts, block diagrams and graphs. The button you start with chooses the kind:
 
 - Left, “straight link”: a straight line.
 - Middle, “elbow link”: horizontal and vertical segments, leaving each object from the side that faces the other one.

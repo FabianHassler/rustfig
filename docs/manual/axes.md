@@ -2,7 +2,7 @@
 
 ## Axes
 
-Draws schematic axes for a diagram: a sketch of a function, a phase diagram, a coordinate system. They are lines, not a plot: for axes with ticks and numbers scaled to data use [Plot](plot.md). The button you start with chooses the kind and goes on with it:
+Key `Shift+P`. Draws schematic axes for a diagram: a sketch of a function, a phase diagram, a coordinate system. They are lines, not a plot: for axes with ticks and numbers scaled to data use [Plot](plot.md). The button you start with chooses the kind and goes on with it:
 
 - Left, “x/y axes”: click the origin, then the point that sets the tips (“axes' tips”): the x axis runs from the origin horizontally to the pointer's x, the y axis vertically to the pointer's y. Click again, or press at the origin and drag.
 - Middle, “crossing axes”: two corners of a box (“box corner”, or a drag): the axes cross at its center, each spanning the box.

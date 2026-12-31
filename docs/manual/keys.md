@@ -12,35 +12,43 @@ The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's wh
 
 ## Mode keys
 
-Every mode with a key; the letters are xfig's and always work. Mode keys do nothing while a menu is open or while you type text. Modes without a key: Library (its button in the mode panel), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the middle button. X-spline, which has no button, is found by name in Go to mode (Ctrl+J).
+Every mode with a key. One rule (since 1.0): a plain letter for the modes used most, Shift and the same letter for its companion mode (C Circle, Shift+C Arc; L Polyline, Shift+L Regular polygon; P Plot, Shift+P Axes; R Rotate, Shift+R Scale), never Ctrl or Cmd, which belong to the commands. xfig's letters were partly different (Arc R, Rotate Shift+R, Trim W, Derive N); xfig's Control keys for modes still work as below. Mode keys always work, but do nothing while a menu is open or while you type text. Modes without a key: Library (the side panel's Library tab), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the middle button. X-spline, which has no button, is found by name in Go to mode (Ctrl+J).
 
 | Mode | Key |
 |---|---|
 | Circle | C |
+| Arc | Shift+C |
 | Ellipse | E |
-| Smooth spline | S |
-| Through-points spline | I |
-| Polyline | L |
 | Box | B |
 | Rounded box | Shift+B |
-| Regular polygon | Shift+P |
-| Arc | R |
+| Polyline | L |
+| Regular polygon | Shift+L |
+| Smooth spline | S |
+| Through-points spline | I |
+| Picture | Shift+I |
 | Text | T |
-| Dimension | Shift+D |
-| Plot | Y |
+| Dimension | Shift+T |
+| Mark | . |
+| Connect | K |
+| Brace | [ |
+| Plot | P |
+| Axes | Shift+P |
+| Move | M |
+| Array | Shift+M |
+| Rotate | R |
+| Scale | Shift+R |
+| Flip | F |
+| Delete | D |
+| Edit object | Shift+E |
+| Update attributes | U |
+| Align | A |
+| Arrow | Shift+A |
 | Group | G |
 | Join/split lines and splines | J |
-| Trim | W |
-| Align | A |
-| Move | M |
-| Points | Shift+M |
-| Delete | D |
-| Update attributes | U |
-| Flip | F |
-| Rotate | Shift+R |
+| Trim | X |
+| Points | N |
 | Convert | V |
-| Arrow | Shift+A |
-| Derive | N |
+| Derive | O |
 
 xfig puts nine more modes on the Control key:
 
@@ -84,7 +92,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | ⌘ Z, ⇧⌘ Z | Undo, Redo |
 | ⌘ V | Paste objects (the cut buffer) |
 | ⌘ =, ⌘ -, ⌘ 0, ⌘ 1 | Zoom in, out, to fit, actual size |
-| ⌘ ', ⌘ B | Show grid, show page border |
+| ⌘ ', ⇧⌘ B | Show grid, show page border |
 | ⌘ F | Search/Replace |
 | ⌘ P | Print |
 | ⌘ K | Enter point |
@@ -92,8 +100,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | \\ | Fold or unfold the side panel |
 | ⇧⌘ L | Redraw |
 | ⇧⌘ M | Character map |
-| ⇧⌘ K | Command search |
-| ⇧⌘ P | Plot curve |
+| ⇧⌘ P | Command search |
 <!-- os: linux windows -->
 | Key | Action |
 |---|---|
@@ -102,7 +109,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | Ctrl+Z, Ctrl+Shift+Z | Undo, Redo |
 | Ctrl+V | Paste objects (the cut buffer) |
 | Ctrl+=, Ctrl+-, Ctrl+0, Ctrl+1 | Zoom in, out, to fit, actual size |
-| Ctrl+', Ctrl+B | Show grid, show page border |
+| Ctrl+', Ctrl+Shift+B | Show grid, show page border |
 | Ctrl+F | Search/Replace |
 | Ctrl+P | Print |
 | Ctrl+K | Enter point |
@@ -110,8 +117,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | \\ | Fold or unfold the side panel |
 | Ctrl+Shift+L | Redraw |
 | Ctrl+Shift+M | Character map |
-| Ctrl+Shift+K | Command search |
-| Ctrl+Shift+P | Plot curve |
+| Ctrl+Shift+P | Command search |
 <!-- os: end -->
 
 ## xfig's menu keys

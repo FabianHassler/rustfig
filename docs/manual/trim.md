@@ -2,7 +2,7 @@
 
 ## Trim
 
-Key `w` (`x`, xfig's Chop key, chooses it at all intersections). Trim acts on the object you click, using every other object in the drawing as the cutting edges, like a knife along a ruler. It holds xfig's Chop mode. The bar shows Point Posn, Arc Type (a cut arc becomes open or pie pieces), **Trim Scope** and **Fillet Radius** (both tinted: the mode's own).
+Key `X`. Trim acts on the object you click, using every other object in the drawing as the cutting edges, like a knife along a ruler. It holds xfig's Chop mode. The bar shows Point Posn, Arc Type (a cut arc becomes open or pie pieces), **Trim Scope** and **Fillet Radius** (both tinted: the mode's own).
 
 - Left, “trim piece”: removes the piece you click, the part of the object between its crossings with the other objects. The rest stays as separate pieces. If the object has no piece between two crossings, nothing happens and the message line says so. With Trim Scope **all crossings** (“split at intersections”) the object is cut at every crossing and nothing is removed: xfig's Chop, with every other object an axe.
 - Middle, “extend end”: lengthens the end of the line nearest to the click, along its last segment, to the first other object it meets.

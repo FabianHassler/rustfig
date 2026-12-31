@@ -2,7 +2,7 @@
 
 ## Derive
 
-Key `n`. Derive makes new objects from the one you click. It holds xfig's Tangent mode: a short line touching a curve (a tangent) or crossing it at a right angle (a normal) at the point you click, useful for marking slopes and construction lines.
+Key `O` (xfig: `n`). Derive makes new objects from the one you click. It holds xfig's Tangent mode: a short line touching a curve (a tangent) or crossing it at a right angle (a normal) at the point you click, useful for marking slopes and construction lines.
 
 - Left, “offset (not yet)”: the parallel offset of the object clicked comes here; for now the message line says so.
 - Middle, “add tangent”: click a point on the curve; a line along the tangent is added, centered on that point.

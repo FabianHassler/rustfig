@@ -347,7 +347,7 @@ pub(super) fn commands() -> Vec<Command> {
             id: "view.toggle_page_border",
             label: "Show Page Border",
             menu: "View",
-            shortcut: "Ctrl+B",
+            shortcut: "Ctrl+Shift+B",
             params: "{}",
             mutates: false,
             enabled: always,

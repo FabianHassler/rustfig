@@ -14,7 +14,7 @@ Key `U`. Gives an object the current attributes of the [indicator panel](attribu
 
 ## Edit object
 
-Key Ctrl+E with the Control key itself (xfig's): always on a Mac (⌃ E); on Windows and Linux only with xfig's keys on, since Ctrl+E is Export there.
+Key `Shift+E` (xfig's Ctrl+E with the Control key itself still works on a Mac, and on Windows and Linux with xfig's keys on).
 
 - Left, “edit in the bar”: click an object. The bar at the bottom names it (“Editing Box #12 · Done (Esc)”, in the accent color) and shows its attributes; every change in the bar applies to the object at once, each one an undo step, and only the attributes you change. Escape, a left click on empty canvas or another mode ends it, and the bar shows the attributes for new objects again, as they were.
 - Middle, “full dialog”: opens the edit panel described below. On empty canvas it edits the figure's own comment and its LaTeX preamble (RustFig's addition, see [LaTeX text](draw-text-pictures.md)). Shift+middle on an object shows its comments in the status line.

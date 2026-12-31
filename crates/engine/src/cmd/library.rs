@@ -16,7 +16,7 @@ pub(super) fn commands() -> Vec<Command> {
             id: "library.panel",
             label: "Library",
             menu: "",
-            shortcut: "Shift+L",
+            shortcut: "",
             params: "{}  — xfig's library mode button: open the library panel (Load a Library, object list or icons, preview, comments, Select object); a front end without one does nothing",
             mutates: false,
             enabled: always,

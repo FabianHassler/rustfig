@@ -35,7 +35,7 @@ fn count(e: &Engine) -> usize {
 fn the_mode_has_its_command_key_and_hints() {
     let e = engine();
     assert_eq!(ToolKind::Trim.id(), "tool.trim");
-    assert_eq!(ToolKind::Trim.shortcut(), "w");
+    assert_eq!(ToolKind::Trim.shortcut(), "X");
     let h = e.mouse_hints();
     assert_eq!([h.left, h.middle, h.right], ["trim piece", "extend end", "fillet"]);
     assert!(ToolKind::Trim.locates());

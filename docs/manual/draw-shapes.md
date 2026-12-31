@@ -60,7 +60,7 @@ Key `Shift+B`. A rectangle with rounded corners; the radius is the indicator's B
 
 ## Regular polygon
 
-Key `Shift+P`. A polygon with equal sides; the number of sides is the indicator's Num Sides.
+Key `Shift+L`. A polygon with equal sides; the number of sides is the indicator's Num Sides.
 
 - Left, “by one side”: press at one end of a side and drag to the other end.
 - Middle, “center, corner”: press at the center, drag to a corner.
@@ -68,7 +68,7 @@ Key `Shift+P`. A polygon with equal sides; the number of sides is the indicator'
 
 ## Arc
 
-Key `R`. A circular arc. The indicator's Arc Type chooses open or pie-wedge, and Arrow Mode adds arrowheads.
+Key `Shift+C` (xfig: `R`). A circular arc. The indicator's Arc Type chooses open or pie-wedge, and Arrow Mode adds arrowheads.
 
 - Left, “first point”: click three points on the arc (first, middle, final).
 - Middle, “center point”: first the center, then the start point, a direction point and the end angle ("first point", "direction", "final angle" in the indicator).

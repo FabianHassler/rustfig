@@ -21,7 +21,7 @@ pub(super) fn commands() -> Vec<Command> {
             id: "plot.panel",
             label: "Plot curve...",
             menu: "Tools",
-            shortcut: "Ctrl+Shift+P",
+            shortcut: "",
             params: "{}  — open the Plot dialog for a new plot at the origin (the Plot mode button places it where you drag)",
             mutates: false,
             enabled: always,

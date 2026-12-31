@@ -4,7 +4,7 @@ These modes edit the points of lines, polygons and splines (a box, arc-box or pi
 
 ## Points
 
-Key `Shift+M`. One mode for the points of lines, polygons and splines (a box, rounded box or picture has four corner points); xfig's Move point, Add point and Delete point modes are its three buttons since 1.0.
+Key `N` (xfig: `Shift+M`). One mode for the points of lines, polygons and splines (a box, rounded box or picture has four corner points); xfig's Move point, Add point and Delete point modes are its three buttons since 1.0.
 
 - Left, “move point”: press on a point, drag, release (or click, click; “new posn”). The line follows. Shift keeps the point horizontal or vertical from where it was.
 - Middle, “add point”: click on a segment; the new point follows the pointer, with the line drawn through it, until you click again with the middle button (“place new point”). On an end point of an open line or spline the new point goes beyond that end. Pressing, dragging and releasing does the same in one move.

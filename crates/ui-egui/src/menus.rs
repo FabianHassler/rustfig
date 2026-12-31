@@ -58,7 +58,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     UiCommand {
         id: "help.command_search",
         label: "Command search…",
-        shortcut: "Ctrl+Shift+K",
+        shortcut: "Ctrl+Shift+P",
         params: "{}  — a small window to find any command or menu entry by label, id or menu path; shows its keys, grays out the ones not available now, Enter runs it (Ctrl+K is xfig's Enter point)",
     },
     UiCommand {

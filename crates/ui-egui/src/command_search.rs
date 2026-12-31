@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn the_search_key_is_free() {
         let s = menus::find_ui("help.command_search").unwrap().shortcut;
-        assert_eq!(s, "Ctrl+Shift+K");
+        assert_eq!(s, "Ctrl+Shift+P");
         let others = cmd::all().iter().map(|c| c.shortcut).chain(
             UI_COMMANDS
                 .iter()

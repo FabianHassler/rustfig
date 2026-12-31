@@ -39,7 +39,7 @@ pub(super) fn commands() -> Vec<Command> {
         id: "tool.chop",
         label: "Chop (Trim mode)",
         menu: "",
-        shortcut: "x",
+        shortcut: "",
         params: "{}  — chooses Trim mode with Trim Scope at all intersections: its left button splits the object clicked where every other object crosses it (xfig's Chop, merged into Trim in 1.0)",
         mutates: false,
         enabled: always,

@@ -2,7 +2,7 @@
 
 ## Mark
 
-Marks a point: a vertex dot, an open circle or a cross, centered on the point you click. The point snaps as everywhere (to the grid, or to points of objects with object snapping on), so a mark lands exactly on a vertex, a crossing or a point on a curve. Useful for the vertices of graphs and Feynman diagrams, points on plots and construction points.
+Key `.`. Marks a point: a vertex dot, an open circle or a cross, centered on the point you click. The point snaps as everywhere (to the grid, or to points of objects with object snapping on), so a mark lands exactly on a vertex, a crossing or a point on a curve. Useful for the vertices of graphs and Feynman diagrams, points on plots and construction points.
 
 - Left, “vertex dot”: a dot filled in the pen color.
 - Middle, “open circle”: a circle in the pen color, filled white, so it covers the lines it sits on.
