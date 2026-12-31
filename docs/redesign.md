@@ -40,7 +40,7 @@ One strip per job, as in xfig:
 |---|---|
 | Menu | File, Edit, View, Figure, Help (no Snap menu), with the figure tabs in the same row |
 | Tabs | several figures per window, each with its own undo, size and palette; a tab dragged out becomes a window |
-| Mode panel (left) | the 36 modes as icons (xfig's pictures at full size on 38 × 34 pt buttons, without the words under them; owner 2026-12-31) in eight groups, two columns, a group following the previous one in the same row; a line above Move separates drawing from editing; name, key and group in the tooltip |
+| Mode panel (left) | the 36 modes as icons (xfig's pictures at full size on 38 × 30 pt buttons, without the words under them; owner 2026-12-31) in eight titled groups, two columns (owner 2026-12-31: 30-pt buttons so the titles fit a laptop's height), a group following the previous one in the same row; a line above Move separates drawing from editing; name, key and group in the tooltip |
 | Mouse and keys strip (above the canvas) | the mode and its key, what Left, Middle and Right do now (a mouse outline with the meant button filled), the keys that work now; hovering a mode button previews it |
 | Canvas | the figure frame (or the automatic export area), outside dimmed, unlimited, rulers from the frame's corner |
 | Side panel (right) | Figure (size, margin, units, export scale, palette, styles, preamble), Depths with Renumber, Library; folds to an icon rail (key `\`) |

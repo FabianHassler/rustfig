@@ -1831,7 +1831,7 @@ fn mode_panel_scrolls_on_a_small_screen() {
         .build_state(|ctx, app: &mut App| app.ui(ctx), app());
     h.run_steps(3);
     let first = h.get_by_label(ToolKind::CircleRadius.label()).rect();
-    assert!((first.height() - 34.0).abs() < 0.5, "{first:?}");
+    assert!((first.height() - 30.0).abs() < 0.5, "{first:?}");
     let mid = egui::pos2(first.center().x, 300.0);
     for _ in 0..6 {
         wheel_at(&mut h, mid, -400.0, egui::Modifiers::NONE);

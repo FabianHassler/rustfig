@@ -187,16 +187,22 @@ pub(crate) fn tip_text(t: ToolKind, mac: bool) -> String {
     tip_for_os(&tip, mac)
 }
 
-/// Width of the mode panel: two columns of buttons, the frame's margin and
+/// Width of the mode panel: `COLUMNS` columns of buttons, the frame's margin and
 /// stroke (nothing is clipped).
 pub const MODE_PANEL_MARGIN: f32 = 3.0;
-pub const MODE_PANEL_WIDTH: f32 = 2.0 * SLOT.x + 2.0 + 2.0 * MODE_PANEL_MARGIN + 2.0;
+pub const MODE_PANEL_WIDTH: f32 = GRID_WIDTH + 2.0 * MODE_PANEL_MARGIN + 2.0;
+
+/// Buttons per row (owner 2026-12-31: two, not three).
+const COLUMNS: usize = 2;
+
+/// Width of the button grid: `COLUMNS` buttons with 2 points between.
+const GRID_WIDTH: f32 = COLUMNS as f32 * SLOT.x + (COLUMNS as f32 - 1.0) * 2.0;
 
 /// xfig's mode panel: its icons (`w_icons.c`, 36×32), two columns, the
 /// active mode shown sunken.
 pub fn mode_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     let size = SLOT;
-    // A floating scroll bar takes no width from the 2-column grid.
+    // A floating scroll bar takes no width from the button grid.
     ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
     // The finder and the Favorites strip stay on top while the buttons scroll.
     crate::mode_finder::show(app, ui, tk);
@@ -206,7 +212,8 @@ pub fn mode_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            group_grids(app, ui, tk, "mode_tools", 0..GROUPS.len(), size);
+            // Each group's title above its buttons (owner 2026-12-31).
+            group_grids(app, ui, tk, "mode_tools", 0..GROUPS.len(), size, true);
         });
 }
 
@@ -255,9 +262,17 @@ pub fn mode_popup(app: &mut App, ctx: &egui::Context, tk: &Tokens) {
                 let title = if drawing { "Drawing modes" } else { "Editing modes" };
                 ui.label(RichText::new(title).small().color(tk.muted));
                 if drawing {
-                    group_grids(app, ui, tk, "popup_draw_tools", 0..FIRST_EDITING_GROUP, SLOT);
+                    group_grids(app, ui, tk, "popup_draw_tools", 0..FIRST_EDITING_GROUP, SLOT, true);
                 } else {
-                    group_grids(app, ui, tk, "popup_edit_tools", FIRST_EDITING_GROUP..GROUPS.len(), SLOT);
+                    group_grids(
+                        app,
+                        ui,
+                        tk,
+                        "popup_edit_tools",
+                        FIRST_EDITING_GROUP..GROUPS.len(),
+                        SLOT,
+                        true,
+                    );
                 }
             });
         })
@@ -277,8 +292,8 @@ pub fn mode_popup(app: &mut App, ctx: &egui::Context, tk: &Tokens) {
 
 /// A mode button: 38 × 34 points with xfig's picture at full size (owner
 /// 2026-12-31: V15's 34-point buttons with 22-point pictures were small).
-const SLOT: egui::Vec2 = vec2(38.0, 34.0);
-const ICON: f32 = 30.0;
+const SLOT: egui::Vec2 = vec2(38.0, 30.0);
+const ICON: f32 = 26.0;
 /// Where a mode picture goes in its button: xfig's 36×32 pictures carry a
 /// blank margin, so a box of 26 points leaves a drawing of about `ICON`.
 fn icon_rect(button: egui::Rect) -> egui::Rect {
@@ -289,10 +304,36 @@ fn icon_rect(button: egui::Rect) -> egui::Rect {
 /// The space between two groups.
 const GROUP_GAP: f32 = 5.0;
 
-/// The groups `range` of the panel in two columns, each group starting a
+/// The height of a group's title line (small muted text above its
+/// buttons); with titles, the title takes the place of the gap.
+const TITLE_H: f32 = 12.0;
+
+/// The height of the groups `range` as `group_grids` lays them out.
+#[cfg(test)]
+fn groups_height(range: std::ops::Range<usize>, size: egui::Vec2, titled: bool) -> f32 {
+    let first = range.start;
+    let mut h = 0.0;
+    for (i, (_, slots)) in GROUPS.iter().enumerate().skip(first).take(range.len()) {
+        let rows = slots.len().div_ceil(COLUMNS) as f32;
+        h += rows * size.y + (rows - 1.0).max(0.0) * 2.0;
+        if titled {
+            h += TITLE_H;
+        }
+        if i > first {
+            h += if titled { 2.0 } else { GROUP_GAP };
+            if i == FIRST_EDITING_GROUP {
+                h += 1.0 + GROUP_GAP;
+            }
+        }
+    }
+    h
+}
+
+/// The groups `range` of the panel in `COLUMNS` columns, each group starting a
 /// row, with a little space between groups and a faint plate behind every
 /// other one, so the groups can be told apart (owner 2026-12-31); a line
-/// above the first editing group parts them from the drawing groups.
+/// above the first editing group parts them from the drawing groups. With
+/// `titled`, each group's name above its buttons (owner 2026-12-31).
 fn group_grids(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -300,15 +341,19 @@ fn group_grids(
     _id: &str,
     range: std::ops::Range<usize>,
     size: egui::Vec2,
+    titled: bool,
 ) {
     let first = range.start;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
         for (i, (name, slots)) in GROUPS.iter().enumerate().skip(first).take(range.len()) {
             if i > first {
-                ui.add_space(GROUP_GAP - 2.0);
+                // A title parts the groups; without one, a gap does.
+                if !titled {
+                    ui.add_space(GROUP_GAP - 2.0);
+                }
                 if i == FIRST_EDITING_GROUP {
-                    let w = 2.0 * size.x + 2.0;
+                    let w = COLUMNS as f32 * size.x + (COLUMNS as f32 - 1.0) * 2.0;
                     let (r, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
                     ui.painter()
                         .hline(r.x_range(), r.center().y, Stroke::new(1.0_f32, tk.muted));
@@ -319,7 +364,20 @@ fn group_grids(
             // size known once the rows are laid out.
             let plate = ui.painter().add(egui::Shape::Noop);
             let top = ui.cursor().top();
-            for pair in slots.chunks(2) {
+            if titled {
+                let (r, _) = ui.allocate_exact_size(
+                    vec2(COLUMNS as f32 * size.x + (COLUMNS as f32 - 1.0) * 2.0, TITLE_H - 2.0),
+                    Sense::hover(),
+                );
+                ui.painter().text(
+                    egui::pos2(r.left() + 3.0, r.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    *name,
+                    egui::FontId::proportional(10.0),
+                    tk.muted,
+                );
+            }
+            for pair in slots.chunks(COLUMNS) {
                 ui.horizontal(|ui| {
                     for slot in pair {
                         match slot {
@@ -332,7 +390,10 @@ fn group_grids(
                 let left = ui.min_rect().left();
                 let r = egui::Rect::from_min_max(
                     egui::pos2(left, top),
-                    egui::pos2(left + 2.0 * size.x + 2.0, ui.cursor().top() - 2.0),
+                    egui::pos2(
+                        left + COLUMNS as f32 * size.x + (COLUMNS as f32 - 1.0) * 2.0,
+                        ui.cursor().top() - 2.0,
+                    ),
                 )
                 .expand(2.0);
                 let fill = ui.visuals().faint_bg_color;
@@ -918,6 +979,15 @@ pub fn standard_colors() -> &'static [Rgb; 32] {
 #[cfg(test)]
 mod tests {
     use super::tip_for_os;
+
+    /// The titled panel fits a laptop window (about 830 points high: the
+    /// panel has some 700 below the mode finder) without scrolling.
+    #[test]
+    fn titled_panel_fits_a_laptop() {
+        let n = super::GROUPS.len();
+        let h = super::groups_height(0..n, super::SLOT, true);
+        assert!(h <= 690.0, "{h}");
+    }
 
     #[test]
     fn mode_tips_use_the_mac_key_symbols() {
