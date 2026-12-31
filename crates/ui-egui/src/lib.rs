@@ -224,10 +224,8 @@ pub struct App {
     /// previews it), as the previous frame found it, and this frame's.
     pub hover_mode: Option<rustfig_engine::ToolKind>,
     pub hover_mode_next: Option<rustfig_engine::ToolKind>,
-    /// The first sliding field the bar shows, and the wheel turned over it
-    /// since its last step (V15).
-    pub bar_offset: usize,
-    pub bar_wheel: f32,
+    /// How far the bar's sliding strip is scrolled, in points (V15).
+    pub bar_scroll: f32,
     pub pending: Option<Pending>,
     /// Files the system asked us to open that wait their turn (P3).
     system_open_queue: Vec<std::path::PathBuf>,
@@ -314,8 +312,7 @@ impl App {
             strip: window::StripState::default(),
             hover_mode: None,
             hover_mode_next: None,
-            bar_offset: 0,
-            bar_wheel: 0.0,
+            bar_scroll: 0.0,
             unit_panel_open: false,
             styles: styles::StylesWindow::default(),
             charmap: charmap::CharMap::default(),

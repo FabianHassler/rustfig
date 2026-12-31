@@ -222,8 +222,10 @@ impl Attr {
         }
     }
 
-    /// Button width: xfig's NARROW/DEF/WIDE/XWIDE/FONT widths (58, 76, 90,
-    /// 104, 170), narrowed where the label and the value need less (W19).
+    /// Button width: room for the short label above and the value below
+    /// (owner 2026-12-31: the bar more compact; xfig's NARROW/DEF/WIDE/
+    /// XWIDE/FONT widths were 58, 76, 90, 104, 170, with the label beside
+    /// the value).
     fn width(self) -> f32 {
         match self {
             Attr::Zoom
@@ -232,9 +234,23 @@ impl Attr {
             | Attr::NumCopies
             | Attr::NumXCopies
             | Attr::NumYCopies
-            | Attr::TextStep => 58.0,
-            Attr::DimLine => 104.0,
-            // A two-line label beside a 32-point picture.
+            | Attr::TextStep => 48.0,
+            Attr::DimLine | Attr::TextFlags => 80.0,
+            Attr::BoxRadius | Attr::TangentLength => 58.0,
+            Attr::ArrowSize => 66.0,
+            Attr::LineWidth
+            | Attr::RotnAngle
+            | Attr::FontSize
+            | Attr::TextAngle
+            | Attr::FilletRadius
+            | Attr::MarkSize
+            | Attr::BraceTip
+            | Attr::AxesAngle
+            | Attr::AxesTicks
+            | Attr::ArrayAngle => 52.0,
+            Attr::PenColor | Attr::FillColor => 68.0,
+            Attr::Font => 116.0,
+            // A picture under the label.
             Attr::Grid
             | Attr::PointPosn
             | Attr::VAlign
@@ -255,23 +271,60 @@ impl Attr {
             | Attr::CapStyle
             | Attr::ArrowMode
             | Attr::ArrowType
-            | Attr::TextJust => 68.0,
-            Attr::BoxRadius => 84.0,
-            Attr::LineWidth => 72.0,
-            Attr::RotnAngle => 76.0,
-            Attr::PenColor | Attr::FillColor => 82.0,
-            // A one-line label, the value on the line below.
-            Attr::FontSize => 64.0,
-            Attr::ArrowSize => 68.0,
-            Attr::TextFlags | Attr::TangentLength => 90.0,
-            Attr::FilletRadius
-            | Attr::MarkSize
-            | Attr::BraceTip
-            | Attr::AxesAngle
-            | Attr::AxesTicks
-            | Attr::ArrayAngle => 72.0,
-            Attr::TextAngle => 104.0,
-            Attr::Font => 170.0,
+            | Attr::TextJust => 54.0,
+        }
+    }
+
+    /// The short label on the button, above its value (the full name,
+    /// [`Attr::name`], is in the tooltip).
+    pub fn short(self) -> &'static str {
+        match self {
+            Attr::Zoom => "Zoom",
+            Attr::Grid => "Grid",
+            Attr::PointPosn => "Points",
+            Attr::Depth => "Depth",
+            Attr::RotnAngle => "Angle",
+            Attr::NumSides => "Sides",
+            Attr::NumCopies => "Copies",
+            Attr::NumXCopies => "Columns",
+            Attr::NumYCopies => "Rows",
+            Attr::DimLine => "Dimension",
+            Attr::VAlign => "Vertical",
+            Attr::HAlign => "Horiz.",
+            Attr::AngleGeom => "Angles",
+            Attr::PenColor => "Pen",
+            Attr::FillColor => "Fill",
+            Attr::FillStyle => "Pattern",
+            Attr::ArcType => "Arc",
+            Attr::FlipAxis => "Axis",
+            Attr::MeasureOnly => "Measure",
+            Attr::AxesArrows => "Arrows",
+            Attr::AxesNumbers => "Numbers",
+            Attr::ArrayRotate => "Rotate",
+            Attr::ArrayGroup => "Group",
+            Attr::TrimScope => "Scope",
+            Attr::SmartLinks => "Links",
+            Attr::LineWidth => "Width",
+            Attr::LineStyle => "Line",
+            Attr::TangentLength => "Length",
+            Attr::FilletRadius => "Fillet",
+            Attr::MarkSize => "Mark",
+            Attr::BraceTip => "Tip",
+            Attr::AxesAngle => "Angle",
+            Attr::AxesTicks => "Ticks",
+            Attr::ArrayAngle => "Angle",
+            Attr::JoinStyle => "Join",
+            Attr::CapStyle => "Cap",
+            Attr::ArrowMode => "Arrows",
+            Attr::ArrowType => "Head",
+            Attr::ArrowSize => "Head size",
+            Attr::BoxRadius => "Corner",
+            Attr::TextJust => "Align",
+            Attr::TextAngle => "Angle",
+            Attr::TextFlags => "Flags",
+            Attr::FontSize => "Size",
+            Attr::TextStep => "Spacing",
+            Attr::Font => "Font",
         }
     }
 
@@ -423,7 +476,7 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
 /// `draw_mousefun_ind`).
 pub const BUTTON_HINTS: (&str, &str, &str) = ("Menu", "Dec/Prev", "Inc/Next");
 
-const BUTTON_HEIGHT: f32 = 34.0;
+const BUTTON_HEIGHT: f32 = 38.0;
 
 /// Update mode and Find mode (whose Update button acts by the same flags)
 /// show the update boxes, Update Control and the "Update will change" line.
@@ -481,7 +534,14 @@ pub fn bar_fields(tool: ToolKind) -> (Vec<Attr>, Vec<Attr>, Vec<Attr>) {
         .copied()
         .filter(|a| tool == ToolKind::None || all.contains(a))
         .collect();
-    let own: Vec<Attr> = all.iter().copied().filter(|a| mode_own(*a)).collect();
+    // Update and Find list every attribute an object carries: none of them
+    // is the mode's own (Arc Type and Box Curve stayed fixed there, owner
+    // 2026-12-31).
+    let own: Vec<Attr> = all
+        .iter()
+        .copied()
+        .filter(|a| mode_own(*a) && !shows_update_boxes(tool))
+        .collect();
     let sliding = all
         .into_iter()
         .filter(|a| !pinned.contains(a) && !own.contains(a))
@@ -525,9 +585,9 @@ fn axes_to_plot(app: &App) -> Option<rustfig_engine::model::ObjectId> {
 
 /// The bar (V15; the indicator panel of xfig, rearranged): what its values
 /// apply to, then pen, fill, width and depth pinned, then the other
-/// attributes in a strip that slides a field at a time (‹ ›, or the wheel
-/// over the bar; a dot on › while a field out of view is not at its
-/// default), then the mode's own fields, tinted.
+/// mode's own fields, tinted, then the other attributes in a strip that
+/// slides a field at a time (‹ ›, or the wheel over the bar; a dot on ›
+/// while a field out of view is not at its default).
 pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
     let tool = app.engine.tool();
     let (pinned, sliding, own) = bar_fields(tool);
@@ -567,49 +627,81 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
         for a in &pinned {
             hovered |= button(app, ui, tk, *a);
         }
-        // The mode's own fields and the arrows keep their room; the strip
-        // gets the rest.
-        let arrows_w = 2.0 * 18.0 + 8.0;
-        let own_w: f32 = own.iter().map(|a| a.width() + 2.0).sum();
-        let room = (ui.available_width() - own_w - arrows_w).max(0.0);
-        // Slides no further than to show the last field: the strip stays
-        // full (it slid on to one field and the rest jumped, owner 2026-12-31).
-        app.bar_offset = app.bar_offset.min(last_offset(&sliding, room));
-        let mut shown = 0;
-        let mut used = 0.0;
-        for a in sliding.iter().skip(app.bar_offset) {
-            if used + a.width() + 2.0 > room && shown > 0 {
-                break;
-            }
-            used += a.width() + 2.0;
-            shown += 1;
-        }
-        let first = app.bar_offset;
-        let end = first + shown;
-        let back = first > 0;
-        let more = end < sliding.len();
-        if back || more {
-            let resp = slide_button(ui, tk, "‹", back);
-            if resp.on_hover_text("Slide the bar back").clicked() {
-                app.bar_offset = app.bar_offset.saturating_sub(1);
-            }
-        }
-        for a in sliding.get(first..end).unwrap_or(&[]) {
+        // The mode's own fields, tinted, next to the pinned ones: every
+        // fixed field on the left, the sliding strip at the right end, so
+        // nothing after it moves (owner 2026-12-31).
+        for a in &own {
+            let r = ui.available_rect_before_wrap();
+            let tint = egui::Rect::from_min_size(r.min, vec2(a.width(), BUTTON_HEIGHT));
+            ui.painter()
+                .rect_filled(tint.expand(1.0), 3.0, tk.accent.gamma_multiply(0.18));
             hovered |= button(app, ui, tk, *a);
         }
-        if back || more {
-            // The strip keeps its whole room, so › and the mode's fields
-            // stay in place while it slides.
-            let pad = room - used - ui.spacing().item_spacing.x;
-            if pad > 0.0 {
-                ui.add_space(pad);
+        // The strip at the right end scrolls smoothly (the wheel, a
+        // sideways swipe, ‹ ›); fields at its edges show in part (owner
+        // 2026-12-31: it slid a field at a time and the rest jumped).
+        let arrows_w = 2.0 * 18.0 + 8.0;
+        let room = (ui.available_width() - arrows_w).max(0.0);
+        let total: f32 = sliding.iter().map(|a| a.width() + 2.0).sum();
+        let max_scroll = (total - room).max(0.0);
+        let scrolls = max_scroll > 0.5;
+        app.bar_scroll = app.bar_scroll.clamp(0.0, max_scroll);
+        let back = scrolls && app.bar_scroll > 0.5;
+        let more = scrolls && app.bar_scroll < max_scroll - 0.5;
+        let step = 120.0;
+        if scrolls {
+            let resp = slide_button(ui, tk, "‹", back);
+            if resp.on_hover_text("Slide the bar back").clicked() {
+                app.bar_scroll = (app.bar_scroll - step).max(0.0);
             }
-            let hidden: Vec<String> = sliding
-                .iter()
-                .enumerate()
-                .filter(|(i, a)| (*i < first || *i >= end) && !at_default(app, **a))
-                .map(|(_, a)| a.name())
-                .collect();
+        }
+        // Eased towards the target, so a click or a notch slides smoothly.
+        let shown = ui
+            .ctx()
+            .animate_value_with_time(egui::Id::new("bar_scroll"), app.bar_scroll, 0.12);
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("bar_strip_wheel"), true));
+        // A box of the fields' height, so the strip lines up with them.
+        let out = ui
+            .allocate_ui_with_layout(
+                vec2(room, BUTTON_HEIGHT),
+                egui::Layout::left_to_right(egui::Align::Min),
+                |ui| {
+                    egui::ScrollArea::horizontal()
+                        .id_salt("bar strip")
+                        .max_width(room)
+                        .auto_shrink([false, false])
+                        .scroll_source(egui::scroll_area::ScrollSource::NONE)
+                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                        .horizontal_scroll_offset(shown)
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                                let mut h = false;
+                                for a in &sliding {
+                                    h |= button(app, ui, tk, *a);
+                                }
+                                h
+                            })
+                            .inner
+                        })
+                },
+            )
+            .inner;
+        ui.data_mut(|d| d.remove::<bool>(egui::Id::new("bar_strip_wheel")));
+        hovered |= out.inner;
+        let strip_rect = out.inner_rect;
+        if scrolls {
+            // Fields out of view that are not at their defaults.
+            let (from, to) = (shown, shown + room);
+            let mut x = 0.0;
+            let mut hidden: Vec<String> = Vec::new();
+            for a in &sliding {
+                let w = a.width() + 2.0;
+                if (x < from - 1.0 || x + w > to + 1.0) && !at_default(app, *a) {
+                    hidden.push(a.name());
+                }
+                x += w;
+            }
             let resp = slide_button(ui, tk, "›", more);
             if !hidden.is_empty() {
                 let c = resp.rect.right_top() + vec2(-4.0, 5.0);
@@ -620,37 +712,19 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
             } else {
                 format!("Slide the bar on. Out of view and changed: {}", hidden.join(", "))
             };
-            if resp.on_hover_text(tip).clicked() && more {
-                app.bar_offset += 1;
+            if resp.on_hover_text(tip).clicked() {
+                app.bar_scroll = (app.bar_scroll + step).min(max_scroll);
             }
         }
-        // The mode's own fields, tinted.
-        for a in &own {
-            let r = ui.available_rect_before_wrap();
-            let tint = egui::Rect::from_min_size(r.min, vec2(a.width(), BUTTON_HEIGHT));
-            ui.painter()
-                .rect_filled(tint.expand(1.0), 3.0, tk.accent.gamma_multiply(0.18));
-            hovered |= button(app, ui, tk, *a);
-        }
-        (more, back)
+        (scrolls, strip_rect, max_scroll)
     });
-    // The wheel over the bar slides it, a field per notch; over a field
-    // the wheel steps that field instead (both at once made the bar jump,
-    // owner 2026-12-31).
-    let (more, back) = bar.inner;
-    if !hovered && (bar.response.hovered() || ui.rect_contains_pointer(bar.response.rect)) {
-        let dy = ui.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x);
-        app.bar_wheel += dy;
-        if app.bar_wheel <= -30.0 {
-            app.bar_wheel = 0.0;
-            if more {
-                app.bar_offset += 1;
-            }
-        } else if app.bar_wheel >= 30.0 {
-            app.bar_wheel = 0.0;
-            if back {
-                app.bar_offset = app.bar_offset.saturating_sub(1);
-            }
+    // The wheel (or a sideways swipe) over the strip slides it smoothly;
+    // over the fixed fields it steps the field under the pointer.
+    let (scrolls, strip_rect, max_scroll) = bar.inner;
+    if scrolls && ui.rect_contains_pointer(strip_rect) {
+        let d = ui.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x);
+        if d != 0.0 {
+            app.bar_scroll = (app.bar_scroll - d).clamp(0.0, max_scroll);
         }
     }
     if update_mode {
@@ -683,21 +757,6 @@ pub fn zoom_field(app: &mut App, ui: &mut Ui, tk: &Tokens) {
     let summary = format!("Zoom: {}", value_text(app, Attr::Zoom));
     resp.on_hover_text("Click: type a zoom · middle button: zoom out · right button: zoom in")
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, summary.clone()));
-}
-
-/// The largest offset of the sliding strip that still fills `room`: the
-/// fields from it to the end fit, one more before it would not.
-fn last_offset(sliding: &[Attr], room: f32) -> usize {
-    let mut used = 0.0;
-    let mut first = sliding.len();
-    for (i, a) in sliding.iter().enumerate().rev() {
-        used += a.width() + 2.0;
-        if used > room && first < sliding.len() {
-            break;
-        }
-        first = i;
-    }
-    first.min(sliding.len().saturating_sub(1))
 }
 
 /// ‹ or › at the ends of the sliding strip.
@@ -809,48 +868,19 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
     crate::bevel::paint(ui.painter(), rect, tk, crate::bevel::State::of(&resp, false, open));
     let p = ui.painter();
     let text = ui.visuals().text_color();
-    let font = egui::FontId::proportional(11.0);
-    let (l1, l2) = a.label();
+    // The short label on top, quieter than the value under it.
     p.text(
-        rect.left_top() + vec2(4.0, 3.0),
+        rect.left_top() + vec2(4.0, 2.0),
         egui::Align2::LEFT_TOP,
-        l1,
-        font.clone(),
-        text,
+        a.short(),
+        egui::FontId::proportional(11.0),
+        tk.muted,
     );
-    if !l2.is_empty() {
-        p.text(
-            rect.left_top() + vec2(4.0, 17.0),
-            egui::Align2::LEFT_TOP,
-            l2,
-            font,
-            text,
-        );
-    }
-    // The value picture fills the right part of the button.
-    let label_w = [l1, l2]
-        .iter()
-        .map(|s| {
-            p.layout_no_wrap(s.to_string(), egui::FontId::proportional(11.0), text)
-                .size()
-                .x
-        })
-        .fold(0.0_f32, f32::max)
-        .min(a.width() - 24.0);
+    let _ = text;
     let value_rect = Rect::from_min_max(
-        pos2(rect.left() + label_w + 8.0, rect.top() + 3.0),
-        pos2(rect.right() - 3.0, rect.bottom() - 3.0),
+        pos2(rect.left() + 4.0, rect.top() + 16.0),
+        pos2(rect.right() - 4.0, rect.bottom() - 3.0),
     );
-    let one_line = l2.is_empty();
-    // A one-line label leaves the second line for the value.
-    let value_rect = if one_line {
-        Rect::from_min_max(
-            pos2(rect.left() + 4.0, rect.top() + 16.0),
-            rect.right_bottom() - vec2(3.0, 2.0),
-        )
-    } else {
-        value_rect
-    };
     draw_value(app, ui, p, value_rect, rect, tk, a);
     // In Update mode the small upper-right box toggles the attribute's
     // update flag; when it is clicked it owns the click, so the button's
@@ -870,7 +900,9 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
             step(app, a, if ui.input(|i| i.modifiers.alt) { -1 } else { 1 });
         } else if resp.middle_clicked() {
             step(app, a, -1);
-        } else if resp.hovered() {
+        } else if resp.hovered() && !ui.data(|d| d.get_temp::<bool>(egui::Id::new("bar_strip_wheel")).unwrap_or(false))
+        {
+            // (In the sliding strip the wheel slides the strip instead.)
             // xfig's wheel (`Fig*ind_panel*Command.translations`): up is the
             // middle button, down the right one; one step per wheel notch.
             let dy = ui.input(|i| i.raw_scroll_delta.y);
@@ -1844,13 +1876,15 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
     let text_right = |s: &str| {
         p.text(r.right_center(), egui::Align2::RIGHT_CENTER, s, small.clone(), ink);
     };
+    let _ = button;
     if let Some(icon) = value_icon(app, a) {
-        // xfig's 32×32 picture, the full height of the button.
-        let tall = Rect::from_min_max(
-            pos2(r.left(), button.top() + 1.0),
-            pos2(r.right(), button.bottom() - 1.0),
+        // xfig's 32×32 picture, a little taller than the value line.
+        let side = (r.height() + 4.0).min(r.width());
+        let sq = Rect::from_center_size(
+            r.center() - vec2(0.0, 1.0),
+            vec2(side * 1.4, side).min(r.size() + vec2(0.0, 4.0)),
         );
-        icon.paint(ui, tall, ink);
+        icon.paint(ui, sq, ink);
         return;
     }
     match a {
@@ -1864,8 +1898,8 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
             text_right(&num);
             let w = p.layout_no_wrap(num, small.clone(), ink).size().x;
             let pic = Rect::from_min_max(
-                pos2(r.left(), button.top() + 2.0),
-                pos2((r.right() - w - 3.0).max(r.left() + 8.0), button.bottom() - 2.0),
+                pos2(r.left(), r.top() - 1.0),
+                pos2((r.right() - w - 3.0).max(r.left() + 8.0), r.bottom() + 1.0),
             );
             box_curve_face(ui, ind, pic, ink);
         }
@@ -1875,17 +1909,20 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
             } else {
                 ind.fill_color
             };
-            let sw = Rect::from_min_size(pos2(r.right() - 16.0, r.center().y - 8.0), vec2(16.0, 16.0));
-            p.rect_filled(sw, 1.0, color32(doc, c));
-            p.rect_stroke(sw, 1.0, Stroke::new(1.0_f32, tk.muted), egui::StrokeKind::Inside);
-            // The name goes on the label's second line, like xfig.
-            p.text(
-                button.left_top() + vec2(4.0, 17.0),
-                egui::Align2::LEFT_TOP,
-                color_name(doc, c),
-                small,
-                ink,
-            );
+            let side = r.height().min(16.0);
+            let sw = Rect::from_min_size(pos2(r.right() - side, r.center().y - side / 2.0), vec2(side, side));
+            p.rect_filled(sw, 2.0, color32(doc, c));
+            p.rect_stroke(sw, 2.0, Stroke::new(1.0_f32, tk.muted), egui::StrokeKind::Inside);
+            // The name left of the swatch, cut with "…" when long.
+            let mut job = egui::text::LayoutJob::simple_singleline(color_name(doc, c), small, ink);
+            job.wrap = egui::text::TextWrapping {
+                max_width: (sw.left() - r.left() - 3.0).max(1.0),
+                max_rows: 1,
+                break_anywhere: true,
+                overflow_character: Some('…'),
+            };
+            let g = p.layout_job(job);
+            p.galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, ink);
         }
         Attr::FillStyle => {
             let sw = Rect::from_center_size(r.center(), vec2(r.height().min(26.0), r.height().min(26.0)));
@@ -3217,18 +3254,6 @@ fn nval_buttons(ui: &mut Ui) -> (bool, bool) {
 
 #[cfg(test)]
 mod tests {
-    /// The strip slides no further than to show the last field, and a
-    /// room too small for one field still shows the last one.
-    #[test]
-    fn last_offset_keeps_the_strip_full() {
-        use super::Attr;
-        let f = [Attr::LineStyle, Attr::JoinStyle, Attr::CapStyle, Attr::ArrowMode];
-        let w = |a: &[Attr]| a.iter().map(|a| a.width() + 2.0).sum::<f32>();
-        assert_eq!(super::last_offset(&f, w(&f) + 1.0), 0);
-        assert_eq!(super::last_offset(&f, w(&f[2..]) + 1.0), 2);
-        assert_eq!(super::last_offset(&f, 1.0), 3);
-        assert_eq!(super::last_offset(&[], 100.0), 0);
-    }
     use super::*;
 
     #[test]

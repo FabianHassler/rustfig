@@ -56,7 +56,7 @@ The drawing area with the page (page borders can be shown or hidden, View menu) 
 
 ## The bar (bottom, or on top)
 
-What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view (with no mode too, so they can be set first), then line style, arrows, font and so on in a strip that slides when the window is narrow, then the mode's own fields. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
+What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view (with no mode too, so they can be set first), then the mode's own fields, then line style, arrows, font and so on in a strip at the right end that slides when the window is narrow. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
 
 ## Side panel (right)
 

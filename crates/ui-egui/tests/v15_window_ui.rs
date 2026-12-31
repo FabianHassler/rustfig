@@ -53,10 +53,10 @@ fn pen_fill_width_and_depth_stay_in_view_and_the_rest_slides() {
     let on = h.get_by_label("Slide on");
     assert!(!on.accesskit_node().is_disabled(), "fields out of view");
     assert!(h.get_by_label("Slide back").accesskit_node().is_disabled());
-    let before = h.state().bar_offset;
+    let before = h.state().bar_scroll;
     h.get_by_label("Slide on").click();
     h.run_steps(2);
-    assert_eq!(h.state().bar_offset, before + 1, "one field at a time");
+    assert!(h.state().bar_scroll > before, "slides on");
     assert!(!h.get_by_label("Slide back").accesskit_node().is_disabled());
     // The pinned fields are still there.
     for pinned in ["PenColor: ", "FillColor: ", "Line Width: ", "Depth: "] {
@@ -64,7 +64,7 @@ fn pen_fill_width_and_depth_stay_in_view_and_the_rest_slides() {
     }
     h.get_by_label("Slide back").click();
     h.run_steps(2);
-    assert_eq!(h.state().bar_offset, before);
+    assert_eq!(h.state().bar_scroll, before);
 }
 
 #[test]
