@@ -525,14 +525,47 @@ fn mode_own(a: Attr) -> bool {
     )
 }
 
+/// The attributes one bar field carries besides its main one (V15, owner
+/// 2026-12-31): Fill is the fill color and its pattern, Line the dashes,
+/// join and cap, Arrows the ends, head and head size. The field's picture
+/// shows them together, its pop-up sets each; stepping changes only the
+/// main value. Keys, commands and MCP keep them apart.
+pub fn companions(a: Attr) -> &'static [Attr] {
+    match a {
+        Attr::FillColor => &[Attr::FillStyle],
+        Attr::LineStyle => &[Attr::JoinStyle, Attr::CapStyle],
+        Attr::ArrowMode => &[Attr::ArrowType, Attr::ArrowSize],
+        _ => &[],
+    }
+}
+
+/// The companions of `a` that `tool` has: a field merges only what the
+/// mode sets (Axes has a head without the ends, so Head stays a field).
+pub fn merged_with(tool: ToolKind, a: Attr) -> Vec<Attr> {
+    let all = attributes_for(tool);
+    // No mode shows the pinned four alone (see `bar_fields`).
+    if tool == ToolKind::None {
+        return Vec::new();
+    }
+    companions(a)
+        .iter()
+        .copied()
+        .filter(|c| all.contains(c) && all.contains(&a))
+        .collect()
+}
+
 /// The bar's fields for `tool`: the pinned ones, the sliding ones and the
 /// mode's own (V15). Zoom is in the status line.
 pub fn bar_fields(tool: ToolKind) -> (Vec<Attr>, Vec<Attr>, Vec<Attr>) {
     // Zoom, Grid and Point Posn are in the status line: drawing aids, not
-    // attributes of objects (owner 2026-12-31).
-    let all: Vec<Attr> = attributes_for(tool)
-        .into_iter()
-        .filter(|a| !matches!(a, Attr::Zoom | Attr::Grid | Attr::PointPosn))
+    // attributes of objects (owner 2026-12-31); a merged field's
+    // companions are inside it.
+    let listed = attributes_for(tool);
+    let inside = |a: &Attr| tool != ToolKind::None && listed.iter().any(|m| companions(*m).contains(a));
+    let all: Vec<Attr> = listed
+        .iter()
+        .copied()
+        .filter(|a| !matches!(a, Attr::Zoom | Attr::Grid | Attr::PointPosn) && !inside(a))
         .collect();
     // No mode: the pinned four all the same (review 2026-12-31), so new
     // objects' looks can be set before a mode is chosen.
@@ -639,7 +672,7 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
         // nothing after it moves (owner 2026-12-31).
         for a in &own {
             let r = ui.available_rect_before_wrap();
-            let tint = egui::Rect::from_min_size(r.min, vec2(a.width(), BUTTON_HEIGHT));
+            let tint = egui::Rect::from_min_size(r.min, vec2(field_width(*a, &merged_with(tool, *a)), BUTTON_HEIGHT));
             ui.painter()
                 .rect_filled(tint.expand(1.0), 3.0, tk.accent.gamma_multiply(0.18));
             hovered |= button(app, ui, tk, *a);
@@ -649,7 +682,8 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
         // 2026-12-31: it slid a field at a time and the rest jumped).
         let arrows_w = 2.0 * 18.0 + 8.0;
         let room = (ui.available_width() - arrows_w).max(0.0);
-        let total: f32 = sliding.iter().map(|a| a.width() + 2.0).sum();
+        let width = |a: &Attr| field_width(*a, &merged_with(tool, *a)) + 2.0;
+        let total: f32 = sliding.iter().map(width).sum();
         let max_scroll = (total - room).max(0.0);
         let scrolls = max_scroll > 0.5;
         app.bar_scroll = app.bar_scroll.clamp(0.0, max_scroll);
@@ -703,7 +737,7 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
             let mut x = 0.0;
             let mut hidden: Vec<String> = Vec::new();
             for a in &sliding {
-                let w = a.width() + 2.0;
+                let w = width(a);
                 if (x < from - 1.0 || x + w > to + 1.0) && !at_default(app, *a) {
                     hidden.push(a.name());
                 }
@@ -908,9 +942,21 @@ fn update_box(app: &mut App, ui: &mut Ui, button: Rect, a: Attr, flag: UpdateFla
     clicked
 }
 
+/// A field's width: a merged field has room for its companions' pictures.
+fn field_width(a: Attr, merged: &[Attr]) -> f32 {
+    if merged.is_empty() {
+        return a.width();
+    }
+    match a {
+        Attr::LineStyle | Attr::ArrowMode => 86.0,
+        _ => a.width(),
+    }
+}
+
 /// One attribute button; returns whether the pointer is over it.
 fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(a.width(), BUTTON_HEIGHT), Sense::click());
+    let merged = merged_with(app.engine.tool(), a);
+    let (rect, resp) = ui.allocate_exact_size(vec2(field_width(a, &merged), BUTTON_HEIGHT), Sense::click());
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
     if resp.hovered() {
         app.context_help.hovered = Some(a.help_topic());
@@ -931,7 +977,11 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
         pos2(rect.left() + 4.0, rect.top() + 16.0),
         pos2(rect.right() - 4.0, rect.bottom() - 3.0),
     );
-    draw_value(app, ui, p, value_rect, rect, tk, a);
+    if merged.is_empty() {
+        draw_value(app, ui, p, value_rect, rect, tk, a);
+    } else {
+        draw_merged(app, ui, p, value_rect, rect, tk, a);
+    }
     // In Update mode the small upper-right box toggles the attribute's
     // update flag; when it is clicked it owns the click, so the button's
     // pop-up and wheel/right/middle actions stay closed and unchanged.
@@ -943,7 +993,10 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
     } else {
         false
     };
-    let summary = format!("{}: {}", a.name(), value_text(app, a));
+    let mut summary = format!("{}: {}", a.name(), value_text(app, a));
+    for c in &merged {
+        summary.push_str(&format!(", {}: {}", c.name(), value_text(app, *c)));
+    }
     // xfig: Alt + right button is the middle button (`sel_ind_but`).
     if !flag_clicked {
         if resp.secondary_clicked() {
@@ -969,7 +1022,7 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
                 }
             }
         }
-        let close = if a.is_choice() {
+        let close = if a.is_choice() && merged.is_empty() {
             egui::PopupCloseBehavior::CloseOnClick
         } else {
             egui::PopupCloseBehavior::CloseOnClickOutside
@@ -983,7 +1036,23 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
             egui::Popup::from_toggle_button_response(&resp)
                 .align(egui::RectAlign::TOP_START)
                 .close_behavior(close)
-                .show(|ui| choice_panel(app, ui, tk, a));
+                .show(|ui| {
+                    choice_panel(app, ui, tk, a);
+                    // The companions' sections, each with its own Update
+                    // box in Update and Find mode.
+                    for c in &merged {
+                        ui.separator();
+                        if shows_update_boxes(app.engine.tool()) {
+                            if let Some(flag) = c.update_flag() {
+                                let mut on = app.engine.indicator.updates(flag);
+                                if ui.checkbox(&mut on, format!("Update {}", c.name())).changed() {
+                                    app.run("indicator.set_update_flag", json!({ "attr": flag.name(), "on": on }));
+                                }
+                            }
+                        }
+                        choice_panel(app, ui, tk, *c);
+                    }
+                });
         }
     }
     let hovered = resp.hovered();
@@ -1143,7 +1212,10 @@ fn value_text(app: &App, a: Attr) -> String {
 /// Whether a field shows its default value (a new figure's): the bar's ›
 /// marks fields out of view that are not.
 fn at_default(app: &App, a: Attr) -> bool {
-    value_text_of(&Indicator::default(), app, a) == value_text(app, a)
+    let tool = app.engine.tool();
+    std::iter::once(a)
+        .chain(merged_with(tool, a))
+        .all(|a| value_text_of(&Indicator::default(), app, a) == value_text(app, a))
 }
 
 fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
@@ -1985,6 +2057,70 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
             p.line_segment([pos2(r.left(), y), pos2(r.right() - 16.0, y)], Stroke::new(w, ink));
         }
         _ => text_right(&value_text(app, a)),
+    }
+}
+
+/// A merged field's value (see [`companions`]): Fill's swatch shows the
+/// pattern in the fill color (struck through when not filled); Line shows
+/// the dashes, then join and cap; Arrows the ends, then the head.
+fn draw_merged(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Tokens, a: Attr) {
+    let ind = &app.engine.indicator;
+    let doc = app.engine.doc();
+    let ink = ui.visuals().text_color();
+    let pic = |pic: Option<Pic>, at: Rect| {
+        if let Some(icon) = pic {
+            icon.paint(ui, at, ink);
+        }
+    };
+    match a {
+        Attr::FillColor => {
+            let side = r.height().min(16.0);
+            let sw = Rect::from_min_size(pos2(r.right() - side, r.center().y - side / 2.0), vec2(side, side));
+            if ind.area_fill < 0 {
+                // The color, struck through: set, but nothing filled.
+                p.rect_filled(sw, 2.0, color32(doc, ind.fill_color));
+                p.line_segment([sw.left_bottom(), sw.right_top()], Stroke::new(1.5_f32, tk.muted));
+            } else {
+                fill_swatch(p, sw, doc, (ind.pen_color, ind.fill_color), ind.area_fill, ink, tk);
+            }
+            p.rect_stroke(sw, 2.0, Stroke::new(1.0_f32, tk.muted), egui::StrokeKind::Inside);
+            let name = if ind.area_fill < 0 {
+                "no fill".to_string()
+            } else {
+                color_name(doc, ind.fill_color)
+            };
+            let mut job = egui::text::LayoutJob::simple_singleline(name, egui::FontId::proportional(11.0), ink);
+            job.wrap = egui::text::TextWrapping {
+                max_width: (sw.left() - r.left() - 3.0).max(1.0),
+                max_rows: 1,
+                break_anywhere: true,
+                overflow_character: Some('…'),
+            };
+            let g = p.layout_job(job);
+            p.galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, ink);
+        }
+        Attr::LineStyle | Attr::ArrowMode => {
+            // The main picture in the left half, the companions' smaller
+            // ones after it.
+            let main = Rect::from_min_max(
+                r.min - vec2(0.0, 2.0),
+                pos2(r.left() + r.width() * 0.5, r.bottom() + 2.0),
+            );
+            draw_value(app, ui, p, main, button, tk, a);
+            let comps: Vec<Attr> = companions(a)
+                .iter()
+                .copied()
+                .filter(|c| *c != Attr::ArrowSize)
+                .collect();
+            let n = comps.len().max(1) as f32;
+            let w = (r.right() - main.right() - 2.0) / n;
+            for (i, c) in comps.iter().enumerate() {
+                let x = main.right() + 2.0 + w * i as f32;
+                let at = Rect::from_center_size(pos2(x + w / 2.0, r.center().y - 1.0), vec2(w, r.height() + 2.0));
+                pic(value_icon(app, *c), at);
+            }
+        }
+        _ => draw_value(app, ui, p, r, button, tk, a),
     }
 }
 

@@ -460,7 +460,8 @@ fn attribute_panel_shows_the_modes_attributes() {
     };
     select(&mut h, ToolKind::Polyline);
     h.get_by_label("Line Width: 1");
-    h.get_by_label("Arrow Mode: none");
+    // Arrows is one field: the ends, the head and its size (V15).
+    h.get_by_label_contains("Arrow Mode: none, Arrow Type: ");
     // The zoom is in the status line (V15).
     h.get_by_label_contains("Zoom: ");
     assert!(h.query_by_label_contains("Text Size").is_none());
@@ -481,16 +482,14 @@ fn arrow_mode_middle_choice() {
     let mut h = harness(app());
     h.state_mut().engine.set_tool(ToolKind::Polyline);
     h.run_steps(2);
-    h.get_by_label("Arrow Mode: none").click();
+    h.get_by_label_contains("Arrow Mode: none").click();
     h.run_steps(3);
     h.get_by_label("middle").click();
     h.run_steps(3);
     assert!(h.state().engine.indicator.mid_arrow);
     assert!(!h.state().engine.indicator.forward_arrow);
-    h.get_by_label("Arrow Mode: middle");
-    // Another choice turns it off again.
-    h.get_by_label("Arrow Mode: middle").click();
-    h.run_steps(3);
+    h.get_by_label_contains("Arrow Mode: middle");
+    // Another choice turns it off again (the merged pop-up stays open).
     h.get_by_label("forward").click();
     h.run_steps(3);
     assert!(!h.state().engine.indicator.mid_arrow && h.state().engine.indicator.forward_arrow);
@@ -573,11 +572,20 @@ fn attribute_buttons_step_and_choose() {
     // Hovering shows xfig's button functions in the mouse indicator.
     h.get_by_label_contains("Left: Menu; middle: Dec/Prev; right: Inc/Next");
     // Left click opens the choice panel; pick a line style.
-    h.get_by_label("Line Style: solid").click();
+    h.get_by_label_contains("Line Style: solid").click();
     h.run_steps(2);
     h.get_by_label("dashed").click();
     h.run_steps(2);
     assert_eq!(h.state().engine.indicator.line, rustfig_model::LineKind::Dashed);
+    // Line is one field: join and cap are in the same pop-up (V15).
+    // ("round" is a join and a cap: the join comes first.)
+    h.get_all_by_label("round").next().expect("a round join").click();
+    h.run_steps(2);
+    assert_eq!(h.state().engine.indicator.join, rustfig_model::JoinStyle::Round);
+    // Close it (a click outside), then the head in the Arrows field.
+    let at = h.get_by_label_contains("Line Width: ").rect().center();
+    click_button(&mut h, at, egui::PointerButton::Primary, egui::Modifiers::NONE);
+    h.run_steps(2);
     h.get_by_label_contains("Arrow Type: ").click();
     h.run_steps(2);
     h.get_by_label("solid type 1").click();
@@ -1354,8 +1362,7 @@ fn arrow_types_up_to_14() {
         h.run_steps(2);
         let a = h.state().engine.indicator.arrow;
         assert_eq!((a.kind, a.style), (13, 0), "arrow");
-        h.get_by_label_contains("Arrow Type: ").click();
-        h.run_steps(2);
+        // The Arrows pop-up stays open for the next choice.
         h.get_by_label("solid type 14").click();
         h.run_steps(2);
         let a = h.state().engine.indicator.arrow;
@@ -4686,7 +4693,9 @@ fn arrow_size_and_box_curve_faces_are_drawn_live() {
     h.state_mut().run("indicator.set", json!({"box_radius": 3}));
     h.run_steps(3);
     assert_ne!(tex(&h, "box_curve").unwrap(), a, "the face follows the radius");
-    h.state_mut().engine.set_tool(ToolKind::Polyline);
+    // Arrow mode has Head size as a field of its own (no Arrows to merge
+    // it into).
+    h.state_mut().engine.set_tool(ToolKind::Arrow);
     h.run_steps(3);
     assert!(tex(&h, "arrow_size").is_some(), "the Arrow Size face is drawn");
 }

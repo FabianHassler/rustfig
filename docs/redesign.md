@@ -47,7 +47,7 @@ One strip per job, as in xfig:
 | Bar (bottom; top as a setting) | see below |
 | Status line | messages (history on click), snapping, coordinates, zoom |
 
-**The bar** starts with what its values apply to: "New objects", or in Edit mode the object clicked ("Editing Box #12 · Done (Esc)", the bar edited live). Then pen, fill, width, depth (pinned), dash, arrows, sketch, text, the mode's own fields and the style. When the fields do not fit, the rest slides a field at a time (‹ ›, or the wheel); a dot on › says that a field out of view is not at its default.
+**The bar** starts with what its values apply to: "New objects", or in Edit mode the object clicked ("Editing Box #12 · Done (Esc)", the bar edited live). Then pen, fill (color + pattern), width, depth (pinned), line (dashes + join + cap), arrows (ends + head + size; owner 2026-12-31), sketch, text, the mode's own fields and the style. When the fields do not fit, the rest slides a field at a time (‹ ›, or the wheel); a dot on › says that a field out of view is not at its default.
 
 Gone from xfig's window: the message strip at the top, the separate mouse box, the 25-button indicator row, the zoom and grid buttons, xfig's Snap Mode box.
 
