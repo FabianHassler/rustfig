@@ -110,6 +110,9 @@ pub struct App {
     pub dialogs: dialogs::Dialogs,
     /// The latest message.
     pub message: Option<Message>,
+    /// The status line's text and since when it shows (an information
+    /// goes after [`window::MESSAGE_SECONDS`]).
+    pub message_since: Option<(String, f64)>,
     /// Message history, oldest first.
     pub messages: Vec<Message>,
     /// The side panel unfolded (V15; the setting kept xfig's name for the
@@ -203,9 +206,6 @@ pub struct App {
     pub find: find_dialog::FindState,
     /// F1 context help notes (W18).
     pub context_help: context_help::ContextHelp,
-    /// Which text flag the Text Flags button shows (xfig's `cur_flagshown`:
-    /// hidden, TeX, rigid; the right and middle buttons cycle).
-    pub flag_shown: usize,
     /// The mouse cheat sheet (W18).
     pub mouse_sheet: help_pages::MouseSheet,
     /// The "What's new" window (W18).
@@ -275,6 +275,7 @@ impl App {
             canvas: canvas::CanvasState::default(),
             dialogs: dialogs::Dialogs::default(),
             message: None,
+            message_since: None,
             messages: Vec::new(),
             show_depths: true,
             side: side_panel::SideState::default(),
@@ -284,7 +285,8 @@ impl App {
             capture: capture::Capture::default(),
             theme: "system".to_string(),
             ui_scale: 1.0,
-            button_3d: true,
+            // Flat by default (review 2026-12-31); 3D in Global settings.
+            button_3d: false,
             apply_immediately: false,
             mode_popup: None,
             mode_finder: mode_finder::ModeFinder::default(),
@@ -323,7 +325,6 @@ impl App {
             command_search: command_search::CommandSearch::default(),
             find: find_dialog::FindState::default(),
             context_help: context_help::ContextHelp::default(),
-            flag_shown: 0,
             mouse_sheet: help_pages::MouseSheet::default(),
             whats_new_open: false,
             open_url: None,

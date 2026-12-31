@@ -503,13 +503,13 @@ fn text_boxed_flag_and_anchor() {
     let mut h = harness(app());
     h.state_mut().engine.set_tool(ToolKind::Text);
     h.run_steps(2);
-    h.get_by_label("Text Flags: hidden=off").click();
+    h.get_by_label("Text Flags: plain").click();
     h.run_steps(3);
     h.get_by_label("Boxed").click();
     h.run_steps(3);
     assert!(h.state().engine.indicator.text_boxed);
     h.get_by_label("Margin");
-    h.get_by_label("Text Flags: hidden=off").click();
+    h.get_by_label("Text Flags: boxed").click();
     h.run_steps(3);
     h.get_by_label("Text Just: left").click();
     h.run_steps(3);
@@ -1774,30 +1774,30 @@ fn button_style_switches_and_persists() {
     let path = settings_file("buttons");
     {
         let mut h = harness(app_with_settings(&path));
-        assert!(h.state().button_3d, "3D is the default");
-        h.state_mut().run("app.button_style", json!({"style": "flat"}));
+        assert!(!h.state().button_3d, "flat is the default");
+        h.state_mut().run("app.button_style", json!({"style": "3d"}));
         h.run_steps(2);
-        assert!(!h.state().button_3d);
+        assert!(h.state().button_3d);
         assert!(h
             .state_mut()
             .run("app.button_style", json!({"style": "round"}))
             .is_none());
         h.state_mut().run("app.button_style", json!({}));
-        assert!(h.state().button_3d, "toggles when omitted");
-        h.state_mut().run("app.button_style", json!({"style": "flat"}));
+        assert!(!h.state().button_3d, "toggles when omitted");
+        h.state_mut().run("app.button_style", json!({"style": "3d"}));
         h.run_steps(2);
     }
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("button_style = \"flat\""), "{text}");
-    assert!(!app_with_settings(&path).button_3d);
+    assert!(text.contains("button_style = \"3d\""), "{text}");
+    assert!(app_with_settings(&path).button_3d);
     // The Global settings window offers both.
     let mut h = harness(app());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    h.get_by_label("Flat");
-    h.get_by_label("3D").click();
+    h.get_by_label("3D");
+    h.get_by_label("Flat").click();
     h.run_steps(2);
-    assert!(h.state().button_3d);
+    assert!(!h.state().button_3d);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 

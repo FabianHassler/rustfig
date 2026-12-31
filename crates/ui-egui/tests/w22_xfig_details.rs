@@ -128,18 +128,20 @@ fn open_message_names_the_file_only() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// W22-15: indicator labels as xfig: "hidden=off", the size with two decimals.
+/// W22-15: the size with two decimals as xfig; the flags that are on
+/// (review 2026-12-31: xfig showed one at a time, "hidden=off").
 #[test]
 fn indicator_labels_as_xfig() {
     let mut h = harness(app());
     h.state_mut().run("tool.text", json!({}));
     h.run_steps(2);
     h.get_by_label("Text Size: 12.00");
-    h.get_by_label("Text Flags: hidden=off");
-    // The right button shows the next flag.
-    h.get_by_label("Text Flags: hidden=off").click_secondary();
+    h.get_by_label("Text Flags: plain");
+    // The right button switches LaTeX text.
+    h.get_by_label("Text Flags: plain").click_secondary();
     h.run_steps(2);
-    h.get_by_label("Text Flags: TeX=off");
+    h.get_by_label("Text Flags: LaTeX");
+    assert!(h.state().engine.indicator.special_text);
 }
 
 /// W22-11: Comments is the first row of the edit panel.

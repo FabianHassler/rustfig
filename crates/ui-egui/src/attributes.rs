@@ -474,7 +474,13 @@ fn mode_own(a: Attr) -> bool {
 /// mode's own (V15). Zoom is in the status line.
 pub fn bar_fields(tool: ToolKind) -> (Vec<Attr>, Vec<Attr>, Vec<Attr>) {
     let all: Vec<Attr> = attributes_for(tool).into_iter().filter(|a| *a != Attr::Zoom).collect();
-    let pinned: Vec<Attr> = PINNED.iter().copied().filter(|a| all.contains(a)).collect();
+    // No mode: the pinned four all the same (review 2026-12-31), so new
+    // objects' looks can be set before a mode is chosen.
+    let pinned: Vec<Attr> = PINNED
+        .iter()
+        .copied()
+        .filter(|a| tool == ToolKind::None || all.contains(a))
+        .collect();
     let own: Vec<Attr> = all.iter().copied().filter(|a| mode_own(*a)).collect();
     let sliding = all
         .into_iter()
@@ -566,7 +572,9 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
         let arrows_w = 2.0 * 18.0 + 8.0;
         let own_w: f32 = own.iter().map(|a| a.width() + 2.0).sum();
         let room = (ui.available_width() - own_w - arrows_w).max(0.0);
-        app.bar_offset = app.bar_offset.min(sliding.len().saturating_sub(1));
+        // Slides no further than to show the last field: the strip stays
+        // full (it slid on to one field and the rest jumped, owner 2026-12-31).
+        app.bar_offset = app.bar_offset.min(last_offset(&sliding, room));
         let mut shown = 0;
         let mut used = 0.0;
         for a in sliding.iter().skip(app.bar_offset) {
@@ -590,6 +598,12 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
             hovered |= button(app, ui, tk, *a);
         }
         if back || more {
+            // The strip keeps its whole room, so › and the mode's fields
+            // stay in place while it slides.
+            let pad = room - used - ui.spacing().item_spacing.x;
+            if pad > 0.0 {
+                ui.add_space(pad);
+            }
             let hidden: Vec<String> = sliding
                 .iter()
                 .enumerate()
@@ -620,9 +634,11 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
         }
         (more, back)
     });
-    // The wheel over the bar slides it, a field per notch.
+    // The wheel over the bar slides it, a field per notch; over a field
+    // the wheel steps that field instead (both at once made the bar jump,
+    // owner 2026-12-31).
     let (more, back) = bar.inner;
-    if bar.response.hovered() || ui.rect_contains_pointer(bar.response.rect) {
+    if !hovered && (bar.response.hovered() || ui.rect_contains_pointer(bar.response.rect)) {
         let dy = ui.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x);
         app.bar_wheel += dy;
         if app.bar_wheel <= -30.0 {
@@ -667,6 +683,21 @@ pub fn zoom_field(app: &mut App, ui: &mut Ui, tk: &Tokens) {
     let summary = format!("Zoom: {}", value_text(app, Attr::Zoom));
     resp.on_hover_text("Click: type a zoom · middle button: zoom out · right button: zoom in")
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, summary.clone()));
+}
+
+/// The largest offset of the sliding strip that still fills `room`: the
+/// fields from it to the end fit, one more before it would not.
+fn last_offset(sliding: &[Attr], room: f32) -> usize {
+    let mut used = 0.0;
+    let mut first = sliding.len();
+    for (i, a) in sliding.iter().enumerate().rev() {
+        used += a.width() + 2.0;
+        if used > room && first < sliding.len() {
+            break;
+        }
+        first = i;
+    }
+    first.min(sliding.len().saturating_sub(1))
 }
 
 /// ‹ or › at the ends of the sliding strip.
@@ -1098,14 +1129,22 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::BoxRadius => ind.box_radius.to_string(),
         Attr::TextJust => format!("{:?}", ind.justify).to_lowercase(),
         Attr::TextAngle => format!("{:.1}", ind.text_angle),
-        // xfig's `show_flags`: one flag at a time, "hidden=off".
+        // The flags that are on, LaTeX first (xfig's `show_flags` showed
+        // one flag at a time, "hidden=off"; review 2026-12-31).
         Attr::TextFlags => {
-            let on = |b: bool| if b { "on" } else { "off" };
-            match app.flag_shown % 4 {
-                0 => format!("hidden={}", on(ind.hidden_text)),
-                1 => format!("TeX={}", on(ind.special_text)),
-                2 => format!("rigid={}", on(ind.rigid_text)),
-                _ => format!("boxed={}", on(ind.text_boxed)),
+            let on: Vec<&str> = [
+                (ind.special_text, "LaTeX"),
+                (ind.hidden_text, "hidden"),
+                (ind.rigid_text, "rigid"),
+                (ind.text_boxed, "boxed"),
+            ]
+            .into_iter()
+            .filter_map(|(b, n)| b.then_some(n))
+            .collect();
+            if on.is_empty() {
+                "plain".into()
+            } else {
+                on.join(", ")
             }
         }
         Attr::FontSize => format!("{:.2}", ind.font_size),
@@ -1302,8 +1341,9 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             };
             set(app, json!({"font": (ind.font + dir).rem_euclid(count.max(1))}));
         }
-        // `inc_flags` / `dec_flags`: show the next / previous flag.
-        Attr::TextFlags => app.flag_shown = (app.flag_shown + 4).wrapping_add_signed(dir as isize) % 4,
+        // Middle and right switch LaTeX text, the flag used most (xfig's
+        // `inc_flags` / `dec_flags` showed the next / previous flag).
+        Attr::TextFlags => set(app, json!({"special_text": !ind.special_text})),
         // Opens a panel only.
         Attr::ArrowSize => {}
     }
@@ -2556,7 +2596,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
             for (field, name, on) in [
                 ("hidden_text", "Hidden", ind.hidden_text),
                 ("rigid_text", "Rigid", ind.rigid_text),
-                ("special_text", "TeX", ind.special_text),
+                ("special_text", "LaTeX (TeX special)", ind.special_text),
             ] {
                 let mut v = on;
                 if ui.checkbox(&mut v, name).changed() {
@@ -3176,6 +3216,18 @@ fn nval_buttons(ui: &mut Ui) -> (bool, bool) {
 
 #[cfg(test)]
 mod tests {
+    /// The strip slides no further than to show the last field, and a
+    /// room too small for one field still shows the last one.
+    #[test]
+    fn last_offset_keeps_the_strip_full() {
+        use super::Attr;
+        let f = [Attr::LineStyle, Attr::JoinStyle, Attr::CapStyle, Attr::ArrowMode];
+        let w = |a: &[Attr]| a.iter().map(|a| a.width() + 2.0).sum::<f32>();
+        assert_eq!(super::last_offset(&f, w(&f) + 1.0), 0);
+        assert_eq!(super::last_offset(&f, w(&f[2..]) + 1.0), 2);
+        assert_eq!(super::last_offset(&f, 1.0), 3);
+        assert_eq!(super::last_offset(&[], 100.0), 0);
+    }
     use super::*;
 
     #[test]

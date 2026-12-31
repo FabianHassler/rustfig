@@ -27,7 +27,7 @@ The rows of xfig's panel are spread over the tabs: **Window** has the display sw
 RustFig's own rows (Window tab, except as noted):
 
 - **xfig keyboard shortcuts in menus**: off by default; xfig's Meta and Ctrl keys ([Keys](keys.md)).
-- **Button style**: 3D (xfig's bevelled buttons) or flat.
+- **Button style**: flat (the default) or 3D (xfig's bevelled buttons).
 - **Theme**: System (follows the system's light or dark setting), Light or Dark. The drawing's paper stays white in every theme.
 - **UI scale**: 75 % to 200 % (a slider in steps of 5), for small or large screens. Both are kept for every start.
 - **New drawings: units and page**: units (inches or metric), paper and orientation of new drawings, kept for the next start; an empty, unchanged drawing follows at once. The buttons "Set units…" and "Page setup…" change only the open drawing (its file keeps them).

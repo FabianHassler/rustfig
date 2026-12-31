@@ -24,11 +24,11 @@ Each area is described below.
 
 ## Mouse and keys
 
-The highlighted strip right above the canvas says what the mouse does now, so nobody has to remember it: the mode's icon, name and key, then three cells for Left, Middle and Right, each with a small picture of a mouse (the button meant filled) and what that button does in the current mode and step. The cells always sit in the same place, close together, so one glance takes in all three; a button with nothing to do shows a quiet "—". When a button's meaning changes (after the first click of a line, say), its cell lights up briefly. Hold Shift to see the Shift meanings. Pointing at a mode button shows that mode here before you pick it. At the right end are the keys that work now: Shift and what it constrains, Esc to cancel, ⌫ (Backspace) to remove the last point while drawing, F1 for help. Hovering the strip shows the same as text. See [The mouse](mouse.md) for examples.
+The highlighted strip right above the canvas says what the mouse does now, so nobody has to remember it: the mode's icon, name and key, then three cells for Left, Middle and Right, each with a small picture of a mouse (the button meant filled) and what that button does in the current mode and step. The cells always sit in the same place, close together, so one glance takes in all three; a button with nothing to do shows only an outline. With no mode the strip shows "Pick a mode on the left or press its key" in place of the cells; it keeps the same height in every mode. When a button's meaning changes (after the first click of a line, say), its cell lights up briefly. Hold Shift to see the Shift meanings. Pointing at a mode button shows that mode here before you pick it. At the right end are the keys that work now: Shift and what it constrains, Esc to cancel, ⌫ (Backspace) to remove the last point while drawing, F1 for help. Hovering the strip shows the same as text. See [The mouse](mouse.md) for examples.
 
 ## Status line
 
-- **Message**: what to do next, errors and information. Click it to see the history of messages (also Help > Message history...).
+- **Message**: what to do next, errors and information. Information goes after eight seconds; warnings and errors stay until the next message. Click it to see the history of messages (also Help > Message history...).
   - Each message has a level: information, warning (for example the notes after opening a file) or error (red). The window's **Info**, **Warning** and **Error** check boxes choose which levels are listed, **Copy** puts the listed messages on the clipboard one per line (warnings and errors start with their level), **Clear** empties the history and **Dismiss** (or Return) closes the window, as in xfig.
 - **Snap**: what the next point snaps to (None, or the armed object snap, with HOLD while it is held). Click it for the snap choices; see [Snapping and the grid](snap-grid.md).
 - **Position**: the pointer's coordinates in the figure's units.
@@ -56,7 +56,7 @@ The drawing area with the page (page borders can be shown or hidden, View menu) 
 
 ## The bar (bottom, or on top)
 
-What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view, then line style, arrows, font and so on in a strip that slides when the window is narrow, then the mode's own fields. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
+What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view (with no mode too, so they can be set first), then line style, arrows, font and so on in a strip that slides when the window is narrow, then the mode's own fields. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
 
 ## Side panel (right)
 
@@ -68,7 +68,7 @@ Three tabs at its top: **Figure**, **Depths** and **Library**. The panel icon at
 
 ### Depths
 
-Lists the depths in use with check boxes to show or hide them.
+Lists the depths in use with check boxes to show or hide them, and how many objects each holds. The depth new objects get is marked "new objects"; the right button on a depth makes it that depth (as in xfig).
 
 **Renumber…** gives the depths in use new numbers in the same order: the first gets **Start**, each next one **Step** more (0, 10, 20, … by default). Objects that shared a depth keep sharing one, so the drawing looks the same; depths that were off stay off. Edit > Undo takes it back. Saving as Fig 3.2 renumbers a figure with depths past 999 the same way (start 0, the widest step that fits).
 

@@ -279,7 +279,15 @@ fn ruler(app: &mut App, ui: &mut Ui, tk: &Tokens, canvas: Rect, r: Rect, horizon
         if horizontal {
             let x = canvas.left() + d;
             p.line_segment([pos2(x, r.bottom() - 1.0), pos2(x, r.bottom() - 1.0 - t.len)], line);
-            if let Some(l) = &t.label {
+            // A label whose tick is out of view goes (it showed as a cut
+            // "n"); one at the ends stays whole.
+            if let Some(l) = t.label.as_ref().filter(|_| r.x_range().contains(x)) {
+                let w = p.layout_no_wrap(l.clone(), font.clone(), ink).size().x;
+                let x = if r.x_range().contains(x) && r.width() > w + 2.0 {
+                    x.clamp(r.left() + w / 2.0 + 1.0, r.right() - w / 2.0 - 1.0)
+                } else {
+                    x
+                };
                 p.text(
                     pos2(x, r.bottom() - INCH_MARK - 3.0),
                     egui::Align2::CENTER_BOTTOM,
@@ -291,7 +299,13 @@ fn ruler(app: &mut App, ui: &mut Ui, tk: &Tokens, canvas: Rect, r: Rect, horizon
         } else {
             let y = canvas.top() + d;
             p.line_segment([pos2(r.left(), y), pos2(r.left() + t.len, y)], line);
-            if let Some(l) = &t.label {
+            if let Some(l) = t.label.as_ref().filter(|_| r.y_range().contains(y)) {
+                let h = p.layout_no_wrap(l.clone(), font.clone(), ink).size().y;
+                let y = if r.y_range().contains(y) && r.height() > h + 2.0 {
+                    y.clamp(r.top() + h / 2.0 + 1.0, r.bottom() - h / 2.0 - 1.0)
+                } else {
+                    y
+                };
                 p.text(
                     pos2(r.left() + INCH_MARK + 3.0, y),
                     egui::Align2::LEFT_CENTER,
@@ -479,7 +493,13 @@ const DRAG_START: f32 = 4.0;
 fn units_box(app: &mut App, ui: &mut Ui, tk: &Tokens, r: Rect) {
     let resp = ui.interact(r, ui.id().with("units box"), Sense::click());
     let p = ui.painter_at(r);
-    crate::bevel::paint(&p, r, tk, crate::bevel::State::of(&resp, false, app.unit_panel_open));
+    // A plain label until the pointer is on it (it read as a button,
+    // review 2026-12-31).
+    if resp.hovered() || app.unit_panel_open {
+        crate::bevel::paint(&p, r, tk, crate::bevel::State::of(&resp, false, app.unit_panel_open));
+    } else {
+        p.rect_filled(r, 0.0, ui.visuals().panel_fill);
+    }
     let label = app.engine.unit_label();
     p.text(
         r.center(),

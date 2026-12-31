@@ -705,6 +705,7 @@ pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             ui.label(RichText::new("No objects").color(tk.muted));
         }
         let text = ui.visuals().text_color();
+        let new_depth = app.engine.indicator.depth;
         for (d, n) in counts {
             let shown = !app.engine.hidden_depths.contains(&d);
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
@@ -735,13 +736,23 @@ pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             }
             let color = if shown { text } else { tk.muted };
             let font = egui::FontId::proportional(13.0);
-            p.text(
+            let label = p.text(
                 egui::pos2(bx.right() + 6.0, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 d.to_string(),
                 font.clone(),
                 color,
             );
+            // The depth new objects get (review 2026-12-31).
+            if d == new_depth {
+                p.text(
+                    egui::pos2(label.right() + 6.0, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    "new objects",
+                    egui::FontId::proportional(11.0),
+                    tk.accent,
+                );
+            }
             p.text(
                 egui::pos2(rect.right() - 4.0, rect.center().y),
                 egui::Align2::RIGHT_CENTER,
@@ -750,7 +761,11 @@ pub fn depth_panel(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                 tk.muted,
             );
             let objects = if n == 1 { "object" } else { "objects" };
-            resp.on_hover_text(format!("Depth {d}: {n} {objects}")).widget_info(|| {
+            let new = if d == new_depth { " · new objects get it" } else { "" };
+            resp.on_hover_text(format!(
+                "Depth {d}: {n} {objects}{new}\nClick: show or hide · right: new objects get it"
+            ))
+            .widget_info(|| {
                 egui::WidgetInfo::selected(
                     egui::WidgetType::Checkbox,
                     true,

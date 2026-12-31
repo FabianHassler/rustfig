@@ -121,11 +121,14 @@ fn finder(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         }
     }
     let before = f.text.clone();
+    // The field's key in its hint (review 2026-12-31: it was easy to miss).
+    let mac = crate::platform::Os::current(&ctx) == crate::platform::Os::Mac;
+    let hint = format!("Go to mode  {}", crate::menus::key_label_for("Ctrl+J", mac));
     let resp = ui.add(
         TextEdit::singleline(&mut f.text)
             .id(id)
-            .hint_text("Go to mode")
-            .font(FontId::proportional(11.0))
+            .hint_text(hint)
+            .font(FontId::proportional(12.0))
             .margin(vec2(3.0, 2.0))
             .desired_width(ui.available_width()),
     );

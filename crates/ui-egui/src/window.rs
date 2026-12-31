@@ -166,7 +166,7 @@ const MODE_ICON: f32 = 22.0;
 
 /// Width of a mouse button's cell: room for the longest hints, and the
 /// three close together so they read as one group.
-const CELL_W: f32 = 150.0;
+const CELL_W: f32 = 190.0;
 
 /// How long a cell whose hint just changed keeps its accent tint (seconds).
 const CHANGED_FADE: f64 = 1.2;
@@ -196,6 +196,12 @@ fn mode_column_width(ui: &egui::Ui, font: &egui::FontId) -> f32 {
     (MODE_ICON + 4.0 + widest + 4.0 + 22.0 + 12.0).min(MODE_COL_MAX)
 }
 
+/// A mouse cell's height, which is the strip's in every mode (owner
+/// 2026-12-31: the strip lower in no mode looked unsteady).
+fn cell_height(ui: &egui::Ui) -> f32 {
+    (MOUSE_H + 4.0).max(ui.spacing().interact_size.y - 2.0)
+}
+
 /// One mouse button's cell: a tinted rounded box with the mouse picture
 /// (button `lit` filled) and the hint, cut with "…" when it doesn't fit;
 /// an empty hint leaves the cell quiet. `glow` (0..1) tints it with the
@@ -210,7 +216,7 @@ fn mouse_cell(
     tk: &Tokens,
     glow: f32,
 ) -> egui::Rect {
-    let h = (MOUSE_H + 8.0).max(ui.spacing().interact_size.y - 2.0);
+    let h = cell_height(ui);
     let (cell, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
     let p = ui.painter();
     let ink = ui.visuals().text_color();
@@ -223,7 +229,13 @@ fn mouse_cell(
     } else {
         base
     };
-    p.rect_filled(cell, 5.0, fill);
+    if empty && glow <= 0.0 {
+        // A button with nothing to do now: an outline only, so it doesn't
+        // read as a control (review 2026-12-31).
+        p.rect_stroke(cell, 5.0, Stroke::new(1.0_f32, fill), egui::StrokeKind::Inside);
+    } else {
+        p.rect_filled(cell, 5.0, fill);
+    }
     if glow > 0.0 {
         let a = (glow * 255.0) as u8;
         let edge = egui::Color32::from_rgba_unmultiplied(tk.accent.r(), tk.accent.g(), tk.accent.b(), a);
@@ -240,7 +252,7 @@ fn mouse_cell(
     };
     mouse_picture(p, pic, lit, pic_ink, pic_fill);
     let text_left = pic.right() + 6.0;
-    let (text, color) = if empty { ("—", tk.muted) } else { (hint, ink) };
+    let (text, color) = if empty { ("", tk.muted) } else { (hint, ink) };
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
     job.wrap = egui::text::TextWrapping {
         max_width: (cell.right() - 6.0 - text_left).max(1.0),
@@ -382,21 +394,36 @@ pub fn mouse_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             ui.add_space(col_w - used);
         }
         // Room kept for the keys, so a key coming or going never resizes the cells.
-        let cell_w = ((ui.available_width() - 340.0) / 3.0 - 6.0).clamp(100.0, CELL_W);
-        // The three cells close together (2 points apart), each of a fixed
-        // width, so they stay put while the hints change.
-        ui.spacing_mut().item_spacing.x = 2.0;
-        for (k, name) in ["left", "middle", "right"].into_iter().enumerate() {
-            let hint = hints.get(k).map_or("", String::as_str);
-            let g = glow.get(k).copied().unwrap_or(0.0);
-            let r = mouse_cell(ui, cell_w, k, hint, body.clone(), tk, g);
-            // Located by `cargo xtask movie`, which lights up the pressed button.
-            crate::inject::mark_area(ui.ctx(), &format!("Mouse button: {name}"), r);
-        }
-        ui.spacing_mut().item_spacing.x = 4.0;
-        if t == ToolKind::None {
+        let cell_w = ((ui.available_width() - 240.0) / 3.0 - 6.0).clamp(100.0, CELL_W);
+        if t == ToolKind::None && hints.iter().all(String::is_empty) {
+            // No mode: the hint where the buttons go, not three empty cells.
+            // Their places stay known (`cargo xtask movie` lights them up).
+            let x0 = ui.cursor().left();
+            let y = ui.max_rect().center().y;
+            let ch = cell_height(ui);
+            for (k, name) in ["left", "middle", "right"].into_iter().enumerate() {
+                let r = egui::Rect::from_min_size(
+                    egui::pos2(x0 + k as f32 * (cell_w + 2.0), y - ch / 2.0),
+                    vec2(cell_w, ch),
+                );
+                crate::inject::mark_area(ui.ctx(), &format!("Mouse button: {name}"), r);
+            }
             ui.add_space(6.0);
-            painted(ui, "pick a mode on the left or press its key", body.clone(), tk.muted);
+            painted(ui, "Pick a mode on the left or press its key", body.clone(), tk.muted);
+            // The strip keeps the cells' height, so it doesn't change with the mode.
+            ui.allocate_exact_size(vec2(0.0, ch), Sense::hover());
+        } else {
+            // The three cells close together (2 points apart), each of a
+            // fixed width, so they stay put while the hints change.
+            ui.spacing_mut().item_spacing.x = 2.0;
+            for (k, name) in ["left", "middle", "right"].into_iter().enumerate() {
+                let hint = hints.get(k).map_or("", String::as_str);
+                let g = glow.get(k).copied().unwrap_or(0.0);
+                let r = mouse_cell(ui, cell_w, k, hint, body.clone(), tk, g);
+                // Located by `cargo xtask movie`, which lights up the pressed button.
+                crate::inject::mark_area(ui.ctx(), &format!("Mouse button: {name}"), r);
+            }
+            ui.spacing_mut().item_spacing.x = 4.0;
         }
         // The keys at the right end (right to left: the last key first).
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -425,16 +452,39 @@ pub fn mouse_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, summary.clone()));
 }
 
+/// How long an information stays on the status line (seconds).
+pub const MESSAGE_SECONDS: f64 = 8.0;
+
 /// The status line: the last message (a click shows the history), the
 /// snap label (a click opens the snap choices), the pointer's coordinates
 /// and the zoom (Fit and 100 % clickable).
 pub fn status_line(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
+    // An information goes after a while (warnings and errors stay); the
+    // history keeps it (review 2026-12-31).
+    let now = ui.input(|i| i.time);
+    let stale = match &app.message {
+        Some(m) if m.level == crate::messages::Level::Info => {
+            let since = match &app.message_since {
+                Some((t, at)) if *t == m.text => *at,
+                _ => {
+                    app.message_since = Some((m.text.clone(), now));
+                    now
+                }
+            };
+            let left = MESSAGE_SECONDS - (now - since);
+            if left > 0.0 {
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+            }
+            left <= 0.0
+        }
+        _ => false,
+    };
     ui.horizontal(|ui| {
         let right_w = 330.0;
         let msg_w = (ui.available_width() - right_w).max(120.0);
         let (text, color) = match &app.message {
-            Some(m) => (m.text.clone(), tk.message_color(m.level, ui.visuals().text_color())),
-            None => (String::new(), tk.muted),
+            Some(m) if !stale => (m.text.clone(), tk.message_color(m.level, ui.visuals().text_color())),
+            _ => (String::new(), tk.muted),
         };
         let r = ui
             .allocate_ui(vec2(msg_w, ui.spacing().interact_size.y), |ui| {
