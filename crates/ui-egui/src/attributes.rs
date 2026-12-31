@@ -230,6 +230,11 @@ impl Attr {
     /// XWIDE/FONT widths were 58, 76, 90, 104, 170, with the label beside
     /// the value).
     fn width(self) -> f32 {
+        (self.compact_width() * BAR_SCALE).round()
+    }
+
+    /// The widths of the compact bar, before [`BAR_SCALE`].
+    fn compact_width(self) -> f32 {
         match self {
             Attr::Zoom
             | Attr::Depth
@@ -479,7 +484,15 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
 /// `draw_mousefun_ind`).
 pub const BUTTON_HINTS: (&str, &str, &str) = ("Menu", "Dec/Prev", "Inc/Next");
 
-const BUTTON_HEIGHT: f32 = 38.0;
+/// The bar's fields, a little wider than the compact bar of 2026-12-31
+/// so its 12- and 13-point text reads well (owner 2026-12-31).
+const BAR_SCALE: f32 = 1.15;
+
+/// The label (top) and value (below) text sizes of a field.
+const LABEL_SIZE: f32 = 12.0;
+const VALUE_SIZE: f32 = 13.0;
+
+const BUTTON_HEIGHT: f32 = 42.0;
 
 /// Update mode and Find mode (whose Update button acts by the same flags)
 /// show the update boxes, Update Control and the "Update will change" line.
@@ -866,14 +879,14 @@ fn slide_button(ui: &mut Ui, tk: &Tokens, text: &str, enabled: bool) -> egui::Re
 /// xfig's "Update Control" box, shown in Update and Find mode: a caption and
 /// three small buttons that set, clear and toggle every update flag.
 fn update_control(app: &mut App, ui: &mut Ui, tk: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(vec2(76.0, BUTTON_HEIGHT), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2((76.0 * BAR_SCALE).round(), BUTTON_HEIGHT), Sense::hover());
     crate::bevel::paint(ui.painter(), rect, tk, crate::bevel::State::Normal);
     let text = ui.visuals().text_color();
     ui.painter().text(
         rect.center_top() + vec2(0.0, 2.0),
         egui::Align2::CENTER_TOP,
         "Update Control",
-        egui::FontId::proportional(10.0),
+        egui::FontId::proportional(LABEL_SIZE),
         text,
     );
     let buttons = [
@@ -883,7 +896,7 @@ fn update_control(app: &mut App, ui: &mut Ui, tk: &Tokens) {
     ];
     for (i, (tip, all, kind)) in buttons.into_iter().enumerate() {
         let r = Rect::from_min_size(
-            pos2(rect.left() + 12.0 + 20.0 * i as f32, rect.top() + 16.0),
+            pos2(rect.left() + 14.0 + 22.0 * i as f32, rect.top() + 20.0),
             vec2(14.0, 14.0),
         );
         let resp = ui.interact(r, ui.id().with(("update_control", i)), Sense::click());
@@ -948,7 +961,7 @@ fn field_width(a: Attr, merged: &[Attr]) -> f32 {
         return a.width();
     }
     match a {
-        Attr::LineStyle | Attr::ArrowMode => 86.0,
+        Attr::LineStyle | Attr::ArrowMode => (86.0 * BAR_SCALE).round(),
         _ => a.width(),
     }
 }
@@ -969,12 +982,12 @@ fn button(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) -> bool {
         rect.left_top() + vec2(4.0, 2.0),
         egui::Align2::LEFT_TOP,
         a.short(),
-        egui::FontId::proportional(11.0),
+        egui::FontId::proportional(LABEL_SIZE),
         tk.muted,
     );
     let _ = text;
     let value_rect = Rect::from_min_max(
-        pos2(rect.left() + 4.0, rect.top() + 16.0),
+        pos2(rect.left() + 4.0, rect.top() + 18.0),
         pos2(rect.right() - 4.0, rect.bottom() - 3.0),
     );
     if merged.is_empty() {
@@ -1994,7 +2007,7 @@ fn draw_value(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Token
     let ind = &app.engine.indicator;
     let doc = app.engine.doc();
     let ink = ui.visuals().text_color();
-    let small = egui::FontId::proportional(11.0);
+    let small = egui::FontId::proportional(VALUE_SIZE);
     let text_right = |s: &str| {
         p.text(r.right_center(), egui::Align2::RIGHT_CENTER, s, small.clone(), ink);
     };
@@ -2089,7 +2102,7 @@ fn draw_merged(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Toke
             } else {
                 color_name(doc, ind.fill_color)
             };
-            let mut job = egui::text::LayoutJob::simple_singleline(name, egui::FontId::proportional(11.0), ink);
+            let mut job = egui::text::LayoutJob::simple_singleline(name, egui::FontId::proportional(VALUE_SIZE), ink);
             job.wrap = egui::text::TextWrapping {
                 max_width: (sw.left() - r.left() - 3.0).max(1.0),
                 max_rows: 1,
@@ -2103,10 +2116,10 @@ fn draw_merged(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Toke
             // The main picture in the left half, the companions' smaller
             // ones after it.
             let main = Rect::from_min_max(
-                r.min - vec2(0.0, 2.0),
-                pos2(r.left() + r.width() * 0.5, r.bottom() + 2.0),
+                r.min - vec2(0.0, 4.0),
+                pos2(r.left() + r.width() * 0.5, r.bottom() + 4.0),
             );
-            draw_value(app, ui, p, main, button, tk, a);
+            pic(bar_pic(app, a), main);
             let comps: Vec<Attr> = companions(a)
                 .iter()
                 .copied()
@@ -2117,10 +2130,31 @@ fn draw_merged(app: &App, ui: &Ui, p: &Painter, r: Rect, button: Rect, tk: &Toke
             for (i, c) in comps.iter().enumerate() {
                 let x = main.right() + 2.0 + w * i as f32;
                 let at = Rect::from_center_size(pos2(x + w / 2.0, r.center().y - 1.0), vec2(w, r.height() + 2.0));
-                pic(value_icon(app, *c), at);
+                pic(bar_pic(app, *c), at);
             }
         }
         _ => draw_value(app, ui, p, r, button, tk, a),
+    }
+}
+
+/// A merged field's pictures: the dashes and arrows heavier than in the
+/// pop-ups' cells, so they read at the bar's size.
+fn bar_pic(app: &App, a: Attr) -> Option<Pic> {
+    let ind = &app.engine.indicator;
+    match a {
+        Attr::LineStyle => Some(Pic::Vector(VIcon::BarLine(ind.line))),
+        Attr::ArrowType => {
+            let (kind, style) = arrow_choice(arrow_choice_of(ind.arrow.kind, ind.arrow.style));
+            Some(Pic::Vector(VIcon::BarArrow(kind, style)))
+        }
+        Attr::ArrowMode => Some(Pic::Vector(match arrow_mode(ind) {
+            4 => VIcon::BarArrowMid,
+            m => VIcon::BarArrowMode {
+                backward: m == 2 || m == 3,
+                forward: m == 1 || m == 2,
+            },
+        })),
+        _ => value_icon(app, a),
     }
 }
 

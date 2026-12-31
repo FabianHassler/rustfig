@@ -32,6 +32,16 @@ pub enum VIcon {
     },
     /// Arrow mode "middle": one head in the middle of the line.
     ArrowMid,
+    /// The bar's heavier pictures of a merged field (owner 2026-12-31:
+    /// the dashes and arrows stronger): the same drawing with thicker
+    /// lines and larger heads.
+    BarLine(LineKind),
+    BarArrow(i32, i32),
+    BarArrowMode {
+        backward: bool,
+        forward: bool,
+    },
+    BarArrowMid,
     Arc {
         pie: bool,
     },
@@ -68,6 +78,22 @@ fn px(x: f64, y: f64) -> Point {
 fn line(st: Style, pts: &[(f64, f64)]) -> Object {
     let p = Polyline::new(PolyKind::Polyline, st, pts.iter().map(|&(x, y)| px(x, y)).collect());
     Object::new(ObjectKind::Polyline(p))
+}
+
+/// `objects` with their lines `line` times as thick and their arrowheads
+/// `head` times as large.
+fn heavier(mut objects: Vec<Object>, line: f64, head: f64) -> Vec<Object> {
+    for o in &mut objects {
+        if let ObjectKind::Polyline(p) = &mut o.kind {
+            p.style.thickness = rustfig_model::LineWidth::from_units(p.style.thickness.units() * line);
+            for a in [&mut p.forward_arrow, &mut p.backward_arrow].into_iter().flatten() {
+                a.thickness *= line;
+                a.width *= head;
+                a.height *= head;
+            }
+        }
+    }
+    objects
 }
 
 fn arrow(kind: i32, style: i32) -> Arrow {
@@ -146,6 +172,10 @@ fn drawing(icon: VIcon) -> Vec<Object> {
             .map(|a| vec![Object::new(ObjectKind::Arc(a))])
             .unwrap_or_default(),
         VIcon::Traced(name) => crate::mode_icons::drawing(name).unwrap_or_default(),
+        VIcon::BarLine(k) => heavier(drawing(VIcon::Line(k)), 1.6, 1.0),
+        VIcon::BarArrow(k, st) => heavier(drawing(VIcon::Arrow(k, st)), 2.2, 1.2),
+        VIcon::BarArrowMode { backward, forward } => heavier(drawing(VIcon::ArrowMode { backward, forward }), 2.2, 1.4),
+        VIcon::BarArrowMid => heavier(drawing(VIcon::ArrowMid), 2.2, 1.4),
         VIcon::Justify(j) => {
             // Lines of text of different lengths, aligned as `j` aligns them.
             let st = style(3);
