@@ -1,6 +1,6 @@
 # RustFig roadmap
 
-**Status (2026-12-24):** Stage **0.9.0** (released 2026-12-24 after the public pre-releases 0.9.0-beta.1 to beta.12: 0.9, 0.99 and 0.999 are the last versions compatible with xfig's Fig 3.2; 1.0 introduces a new data format). Overall xfig parity **≈95 %** (94.7)
+**Status (2026-12-31):** Stage **0.9.1** (bug-fix release of 2026-12-31: exports sized like xfig's, issue #2; 0.9.0 released 2026-12-24 after the public pre-releases 0.9.0-beta.1 to beta.12: 0.9, 0.99 and 0.999 are the last versions compatible with xfig's Fig 3.2; 1.0 introduces a new data format). Overall xfig parity **≈95 %** (94.7)
 ([assessment](docs/target-app-parity.md)). The native app draws, edits,
 saves and exports. The web build runs in the browser with file I/O (`cargo xtask web`); its checks in browsers other than the headless one are still done by hand.
 
@@ -93,7 +93,7 @@ The phased plan is [docs/plan.md](docs/plan.md); every shortfall is ranked in
 
 | Date | Change |
 |------|--------|
-| 2026-12-31 | **Fix, issue #2** (0.9 line): exports sized like xfig's. The standard bounding box no longer is the page: an export's page fits the objects, as C fig2dev and xfig make it (the issue's figure: 697 × 522 pt, was A4 landscape × 1.36 = 1146 × 810). View > Bounding box > Page sets the paper as the figure's own box; the canvas veils and frames only a box of the figure's own. The Export panel's offsets start in cm for a metric figure, as xfig's. Tests: the issue's figure in `bounding_box.rs`, the offset unit in `export_panel.rs`. Not carried to `main`: 1.0 decides its own standard box. |
+| 2026-12-31 | **v0.9.1**, **fix of issue #2** (0.9 line): exports sized like xfig's. The standard bounding box no longer is the page: an export's page fits the objects, as C fig2dev and xfig make it (the issue's figure: 697 × 522 pt, was A4 landscape × 1.36 = 1146 × 810). View > Bounding box > Page sets the paper as the figure's own box; the canvas veils and frames only a box of the figure's own. The Export panel's offsets start in cm for a metric figure, as xfig's. Tests: the issue's figure in `bounding_box.rs`, the offset unit in `export_panel.rs`. Not carried to `main`: 1.0 decides its own standard box. |
 | 2026-12-26 | `.rustfig` removed before the 0.9.0 release (tag moved): nothing saves or opens the JSON format any more (Save, `file.save_data`, the web build, the CLI, MCP's `rustfig_document`, the Open panel's mask, the Linux MIME type); the recovery folder keeps its lossless copies as `ID.recovery` (earlier `ID.rustfig` copies are still offered). |
 | 2026-12-24 | R5: manual topic What's new (what RustFig adds to xfig, by area), opened by Help > What's new and once after an update; the ROADMAP's features beyond xfig rewritten, a test keeps the two in step. |
 | 2026-12-24 | P10: release-check steps 2 (corpus sample against the previous tag), 3 (fig2dev's suite, byte-identical counts), 4 (perf and bench), 5 (the release app over the control channel: examples, every object kind and a box drawn with the mouse, undo and redo, .fig/.fig.gz, 80 exports in 41 languages, RustFig's own PDF/SVG/PNG opened again, library, settings through Cancel, Ok and a restart), 8 (MCP: every command, round trips, render, the AI examples, hostile messages) and 10 (the site and the web app in headless Chrome, `?selftest`); every step is now written. |
