@@ -394,6 +394,7 @@ tool_runs!(
     OpenClose,
     Arrow,
     Derive,
+    Array,
     Mark,
     Connect,
     Brace,

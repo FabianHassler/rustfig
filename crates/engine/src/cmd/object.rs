@@ -207,7 +207,7 @@ pub(super) fn commands() -> Vec<Command> {
     ]
 }
 
-fn group(e: &mut Engine, p: &Value) -> CmdResult {
+pub(super) fn group(e: &mut Engine, p: &Value) -> CmdResult {
     let ids = e.target_ids(p)?;
     if ids.len() < 2 {
         return Err(EngineError::bad_params("select at least two objects to group"));

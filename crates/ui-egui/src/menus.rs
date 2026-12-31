@@ -1974,10 +1974,9 @@ mod tests {
         ("find.", "Find mode: the Find Properties window and a click on an object; scripting API"),
         ("text.spell_check", "scripting API; Spell Check... runs it"),
         ("edit.paste_text", "the middle button of the Text tool"),
-        (
-            "edit.copy_array",
-            "the middle button while a copy is placed (Num X / Num Y Copies)",
-        ),
+        ("edit.copy_array", "Array mode's left button (Num X / Num Y Copies)"),
+        ("edit.array_polar", "Array mode's middle button; scripting API"),
+        ("edit.array_path", "Array mode's right button; scripting API"),
         ("arrange.align_canvas", "the middle button of the Align tool"),
         (
             "object.recompute_dimension",

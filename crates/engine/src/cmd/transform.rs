@@ -254,7 +254,7 @@ fn scale(e: &mut Engine, p: &Value) -> CmdResult {
 }
 
 /// Whether `o` is or holds a picture.
-fn has_picture(o: &rustfig_model::Object) -> bool {
+pub(super) fn has_picture(o: &rustfig_model::Object) -> bool {
     match &o.kind {
         rustfig_model::ObjectKind::Polyline(pl) => pl.kind == rustfig_model::PolyKind::Picture,
         rustfig_model::ObjectKind::Compound(c) => c.objects.iter().any(has_picture),

@@ -36,6 +36,8 @@ pub enum Attr {
     MeasureOnly,
     AxesArrows,
     AxesNumbers,
+    ArrayRotate,
+    ArrayGroup,
     TrimScope,
     SmartLinks,
     LineWidth,
@@ -46,6 +48,7 @@ pub enum Attr {
     BraceTip,
     AxesAngle,
     AxesTicks,
+    ArrayAngle,
     JoinStyle,
     CapStyle,
     ArrowMode,
@@ -62,7 +65,7 @@ pub enum Attr {
 }
 
 impl Attr {
-    pub const ORDER: [Attr; 43] = [
+    pub const ORDER: [Attr; 46] = [
         Attr::Zoom,
         Attr::Grid,
         Attr::PointPosn,
@@ -83,6 +86,8 @@ impl Attr {
         Attr::MeasureOnly,
         Attr::AxesArrows,
         Attr::AxesNumbers,
+        Attr::ArrayRotate,
+        Attr::ArrayGroup,
         Attr::TrimScope,
         Attr::SmartLinks,
         Attr::LineWidth,
@@ -93,6 +98,7 @@ impl Attr {
         Attr::BraceTip,
         Attr::AxesAngle,
         Attr::AxesTicks,
+        Attr::ArrayAngle,
         Attr::JoinStyle,
         Attr::CapStyle,
         Attr::ArrowMode,
@@ -132,6 +138,8 @@ impl Attr {
             Attr::MeasureOnly => ("Measure", "Only"),
             Attr::AxesArrows => ("Axes", "Arrows"),
             Attr::AxesNumbers => ("Axes", "Numbers"),
+            Attr::ArrayRotate => ("Rotate", "Copies"),
+            Attr::ArrayGroup => ("Glue", "Group"),
             Attr::TrimScope => ("Trim", "Scope"),
             Attr::SmartLinks => ("Smart", "Links"),
             Attr::LineWidth => ("Line", "Width"),
@@ -142,6 +150,7 @@ impl Attr {
             Attr::BraceTip => ("Brace", "Tip"),
             Attr::AxesAngle => ("Axes", "Angle"),
             Attr::AxesTicks => ("Axes", "Ticks"),
+            Attr::ArrayAngle => ("Total", "Angle"),
             Attr::JoinStyle => ("Join", "Style"),
             Attr::CapStyle => ("Cap", "Style"),
             Attr::ArrowMode => ("Arrow", "Mode"),
@@ -199,6 +208,7 @@ impl Attr {
             Attr::MarkSize => "mark.md",
             Attr::BraceTip => "brace.md",
             Attr::AxesArrows | Attr::AxesAngle | Attr::AxesTicks | Attr::AxesNumbers => "axes.md",
+            Attr::ArrayAngle | Attr::ArrayRotate | Attr::ArrayGroup => "array.md",
             Attr::DimLine | Attr::MeasureOnly => "measure.md",
             _ => "attributes.md",
         }
@@ -236,6 +246,8 @@ impl Attr {
             | Attr::MeasureOnly
             | Attr::AxesArrows
             | Attr::AxesNumbers
+            | Attr::ArrayRotate
+            | Attr::ArrayGroup
             | Attr::TrimScope
             | Attr::SmartLinks
             | Attr::LineStyle
@@ -252,7 +264,12 @@ impl Attr {
             Attr::FontSize => 64.0,
             Attr::ArrowSize => 68.0,
             Attr::TextFlags | Attr::TangentLength => 90.0,
-            Attr::FilletRadius | Attr::MarkSize | Attr::BraceTip | Attr::AxesAngle | Attr::AxesTicks => 72.0,
+            Attr::FilletRadius
+            | Attr::MarkSize
+            | Attr::BraceTip
+            | Attr::AxesAngle
+            | Attr::AxesTicks
+            | Attr::ArrayAngle => 72.0,
             Attr::TextAngle => 104.0,
             Attr::Font => 170.0,
         }
@@ -285,6 +302,7 @@ impl Attr {
                 | Attr::BraceTip
                 | Attr::AxesAngle
                 | Attr::AxesTicks
+                | Attr::ArrayAngle
         )
     }
 }
@@ -335,6 +353,12 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
                 AxesTicks,
                 AxesNumbers,
             ],
+        ],
+        // Array (V16): the grid's columns and rows, the copies round a
+        // center or along a path, their turn and the glue.
+        ToolKind::Array => &[
+            MIN2,
+            &[NumXCopies, NumYCopies, NumCopies, ArrayAngle, ArrayRotate, ArrayGroup],
         ],
         // A link's line and arrowheads (V16): links are not filled.
         ToolKind::Connect => &[
@@ -437,6 +461,9 @@ fn mode_own(a: Attr) -> bool {
             | Attr::AxesArrows
             | Attr::AxesTicks
             | Attr::AxesNumbers
+            | Attr::ArrayAngle
+            | Attr::ArrayRotate
+            | Attr::ArrayGroup
             | Attr::BoxRadius
             | Attr::DimLine
             | Attr::TextStep
@@ -1092,6 +1119,9 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::AxesTicks if ind.axes_ticks <= 0.0 => "off".into(),
         Attr::AxesTicks => format!("{:.2}", ind.axes_ticks),
         Attr::AxesNumbers => if ind.axes_numbers { "on" } else { "off" }.into(),
+        Attr::ArrayAngle => format!("{:.0}°", ind.array_angle),
+        Attr::ArrayRotate => if ind.array_rotate { "on" } else { "off" }.into(),
+        Attr::ArrayGroup => if ind.array_group { "on" } else { "off" }.into(),
         Attr::Font => match &ind.local_font {
             Some(n) => n.clone(),
             None => font_name(ind.font, ind.postscript),
@@ -1254,6 +1284,16 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             set(app, json!({"axes_ticks": v.clamp(0.0, 10.0)}));
         }
         Attr::AxesNumbers => set(app, json!({"axes_numbers": !ind.axes_numbers})),
+        Attr::ArrayAngle => {
+            // 15 degree steps, skipping 0 (no turn).
+            let mut v = (ind.array_angle + 15.0 * f64::from(dir)).clamp(-360.0, 360.0);
+            if v.abs() < 1e-6 {
+                v = 15.0 * f64::from(dir);
+            }
+            set(app, json!({ "array_angle": v }));
+        }
+        Attr::ArrayRotate => set(app, json!({"array_rotate": !ind.array_rotate})),
+        Attr::ArrayGroup => set(app, json!({"array_group": !ind.array_group})),
         Attr::Font => {
             let count = if ind.postscript {
                 rustfig_text::PS_FONT_COUNT
@@ -2194,6 +2234,23 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 }
             }
         }
+        Attr::ArrayRotate => {
+            for (on, text) in [
+                (true, "on: the copies turn"),
+                (false, "off: they keep their orientation"),
+            ] {
+                if ui.selectable_label(ind.array_rotate == on, text).clicked() {
+                    set(app, json!({ "array_rotate": on }));
+                }
+            }
+        }
+        Attr::ArrayGroup => {
+            for (on, text) in [(true, "on: glued into one compound"), (false, "off: separate objects")] {
+                if ui.selectable_label(ind.array_group == on, text).clicked() {
+                    set(app, json!({ "array_group": on }));
+                }
+            }
+        }
         Attr::AxesNumbers => {
             for (on, text) in [(true, "on: numbers at the ticks"), (false, "off: ticks only")] {
                 if ui.selectable_label(ind.axes_numbers == on, text).clicked() {
@@ -2570,6 +2627,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         | Attr::BraceTip
         | Attr::AxesAngle
         | Attr::AxesTicks
+        | Attr::ArrayAngle
         | Attr::TextStep => value_entry(app, ui, &ind, a),
         // Opens its own window instead of a pop-up (`dimline_panel`).
         Attr::DimLine => {}
@@ -2727,6 +2785,10 @@ pub(crate) mod spec {
         .speed(1.0)
         .slider(0.0, 360.0)
         .chips(&[180.0, 200.0, 210.0, 225.0, 240.0]);
+    pub const ARRAY_ANGLE: NumSpec = NumSpec::new(-360.0, 360.0)
+        .speed(1.0)
+        .slider(-360.0, 360.0)
+        .chips(&[360.0, 180.0, 90.0, -90.0, -360.0]);
     pub const FONT_SIZE: NumSpec = TEXT_SIZE;
 }
 
@@ -3023,6 +3085,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::BraceTip => ("brace_tip", ind.brace_tip, spec::BRACE_TIP),
         Attr::AxesAngle => ("axes_angle", ind.axes_angle, spec::AXES_ANGLE),
         Attr::AxesTicks => ("axes_ticks", ind.axes_ticks, spec::AXES_TICKS),
+        Attr::ArrayAngle => ("array_angle", ind.array_angle, spec::ARRAY_ANGLE),
         _ => return,
     };
     let integer = sp.integer;

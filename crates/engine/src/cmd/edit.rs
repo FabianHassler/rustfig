@@ -97,7 +97,7 @@ pub(super) fn commands() -> Vec<Command> {
             label: "Copy as array",
             menu: "",
             shortcut: "",
-            params: "{\"ids\"?: [id], \"dx\", \"dy\", \"nx\"?: columns (indicator num_x_copies), \"ny\"?: rows (indicator num_y_copies)}  — xfig's array placement (u_drag.c): copies at i*dx, j*dy; with one column or row only: the copy at dx (columns) and/or at dy (rows); 0 and 0 is a plain copy",
+            params: "{\"ids\"?: [id], \"dx\", \"dy\", \"nx\"?: columns (indicator num_x_copies), \"ny\"?: rows (indicator num_y_copies)}  — xfig's array placement (u_drag.c): copies at i*dx, j*dy; with one column or row only: the copy at dx (columns) and/or at dy (rows); 0 and 0 is a plain copy; \"group\"?: glue the originals and the copies into one compound (default false; Array mode passes the indicator's array_group)",
             mutates: true,
             enabled: always,
             run: copy_array,
@@ -531,6 +531,7 @@ fn copy_array(e: &mut Engine, p: &Value) -> CmdResult {
             "the array would make more than {MAX_ARRAY_OBJECTS} objects"
         )));
     }
+    let group = super::opt_bool(p, "group")?.unwrap_or(false);
     let mut all = Vec::new();
     for (ox, oy) in array_offsets(nx, ny, dx, dy) {
         for mut o in originals.iter().cloned() {
@@ -538,12 +539,17 @@ fn copy_array(e: &mut Engine, p: &Value) -> CmdResult {
             all.push(e.add_object(o));
         }
     }
+    if group {
+        let mut ids: Vec<_> = originals.iter().map(|o| o.id).collect();
+        ids.extend(&all);
+        return super::array::finish(e, ids, &all, true);
+    }
     e.set_selection(all.clone());
     Ok(json!({"count": all.len(), "ids": ids_value(&all)}))
 }
 
 /// The objects `o` holds: itself, or a compound's members at any depth.
-fn leaves(o: &rustfig_model::Object) -> usize {
+pub(super) fn leaves(o: &rustfig_model::Object) -> usize {
     match &o.kind {
         rustfig_model::ObjectKind::Compound(c) => c.objects.iter().map(leaves).sum::<usize>().max(1),
         _ => 1,
@@ -551,7 +557,7 @@ fn leaves(o: &rustfig_model::Object) -> usize {
 }
 
 /// Most objects one Copy array makes (as an import may: `import::pdf::MAX_OBJECTS`).
-const MAX_ARRAY_OBJECTS: usize = crate::import::pdf::MAX_OBJECTS;
+pub(super) const MAX_ARRAY_OBJECTS: usize = crate::import::pdf::MAX_OBJECTS;
 
 fn opt_count(p: &Value, key: &str) -> Result<Option<u32>, EngineError> {
     match super::opt_num(p, key)? {

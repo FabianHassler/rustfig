@@ -119,7 +119,7 @@ pub fn mode_mask(tool: ToolKind, rotate_angle: f64) -> ObjMask {
     match tool {
         T::Text => ObjMask::TEXT_NORMAL,
         // Align (V16) also aligns a single object to the page.
-        T::Glue | T::Move | T::Copy | T::Delete | T::Update | T::Edit | T::Find | T::Align => ObjMask::ALL,
+        T::Glue | T::Move | T::Array | T::Copy | T::Delete | T::Update | T::Edit | T::Find | T::Align => ObjMask::ALL,
         T::RotateCw | T::RotateCcw => {
             let a = rotate_angle.abs();
             if a == 90.0 || a == 180.0 {

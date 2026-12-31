@@ -4347,7 +4347,7 @@ fn mode_finder_picks_a_mode_with_the_keyboard() {
     let mut h = harness(app());
     h.get_by_label("Go to mode").click();
     h.run_steps(2);
-    h.get_by_label("Go to mode").type_text("ARR");
+    h.get_by_label("Go to mode").type_text("ARRO");
     h.run_steps(2);
     h.get_by_label("Go to mode result Arrow");
     press_key(&mut h, egui::Key::Enter, egui::Modifiers::NONE);

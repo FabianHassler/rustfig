@@ -39,6 +39,7 @@ pub const TOPICS: &[Topic] = &[
     topic!("draw-text-pictures.md"),
     topic!("select-move.md"),
     topic!("transform.md"),
+    topic!("array.md"),
     topic!("points.md"),
     topic!("compounds.md"),
     topic!("join-split.md"),

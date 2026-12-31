@@ -16,6 +16,7 @@ mod find;
 mod mode_messages;
 mod textedit;
 pub use cursor::CursorKind;
+mod array;
 pub(crate) mod axes;
 mod brace;
 mod compound;
@@ -70,6 +71,9 @@ pub enum ToolKind {
     Scale,
     Align,
     Move,
+    /// Arrays of copies (V16, rule 4): a grid (left), round a center
+    /// (middle), along a path (right).
+    Array,
     Copy,
     MovePoint,
     AddPoint,
@@ -168,7 +172,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 35] = [
+    pub const ALL: [ToolKind; 36] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -187,6 +191,7 @@ impl ToolKind {
         ToolKind::Scale,
         ToolKind::Align,
         ToolKind::Move,
+        ToolKind::Array,
         ToolKind::MovePoint,
         ToolKind::Delete,
         ToolKind::Update,
@@ -236,6 +241,7 @@ impl ToolKind {
             ToolKind::Scale => "tool.scale",
             ToolKind::Align => "tool.align",
             ToolKind::Move => "tool.move",
+            ToolKind::Array => "tool.array",
             ToolKind::Copy => "tool.copy",
             ToolKind::MovePoint => "tool.points",
             ToolKind::AddPoint => "tool.add_point",
@@ -392,6 +398,7 @@ impl ToolKind {
             ToolKind::Dimension => "Dimension",
             ToolKind::Mark => "Mark",
             ToolKind::Connect => "Connect",
+            ToolKind::Array => "Array",
             ToolKind::Brace => "Brace",
             ToolKind::Axes => "Axes",
             ToolKind::AngleMeasure => "Measure angle",
@@ -785,6 +792,13 @@ pub(crate) enum ToolState {
     Axes {
         kind: crate::cmd::axes::AxesKind,
         pts: Vec<Point>,
+        cursor: Point,
+    },
+    /// Array mode: the objects to copy, where the press was, the pointer.
+    Array {
+        kind: crate::cmd::array::ArrayKind,
+        ids: Vec<ObjectId>,
+        start: Point,
         cursor: Point,
     },
     /// Connect mode: the first end, where the press was, the pointer.
@@ -1470,6 +1484,7 @@ impl Engine {
             ToolKind::Dimension => self.dimension_event(ev),
             ToolKind::Mark => self.mark_event(ev),
             ToolKind::Connect => self.connect_event(ev),
+            ToolKind::Array => self.array_event(ev),
             ToolKind::Brace => self.brace_event(ev),
             ToolKind::Axes => self.axes_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
@@ -4120,6 +4135,11 @@ impl Engine {
                     h(next, "", "cancel")
                 }
             }
+            ToolState::Array { kind, .. } => match kind {
+                crate::cmd::array::ArrayKind::Grid => h("place", "", ""),
+                crate::cmd::array::ArrayKind::Polar => h("", "center", ""),
+                crate::cmd::array::ArrayKind::Path => h("", "", "path"),
+            },
             // The button that started the link ends it.
             ToolState::Connect { kind, .. } => match kind {
                 rustfig_model::annotation::LinkKind::Straight => h("other end", "", ""),
@@ -4244,6 +4264,7 @@ impl Engine {
                     ToolKind::Dimension => ("dimension line", "angle mark", "radius or area"),
                     ToolKind::Mark => ("vertex dot", "open circle", "cross"),
                     ToolKind::Connect => ("straight link", "elbow link", "curved link"),
+                    ToolKind::Array => ("row or grid", "around a center", "along a path"),
                     ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::Axes => ("x/y axes", "crossing axes", "3D axes"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
@@ -4272,6 +4293,12 @@ impl Engine {
             ToolState::Brace { kind, pts, cursor } => self.brace_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Axes { kind, pts, cursor } => self.axes_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Connect { kind, from, cursor, .. } => self.connect_overlay(*kind, from, *cursor, &mut ov),
+            ToolState::Array {
+                kind,
+                ids,
+                start,
+                cursor,
+            } => self.array_overlay(*kind, ids, *start, *cursor, &mut ov),
             ToolState::Angle { pts, cursor } => {
                 // The rubber band: the lines from the first point through
                 // the second to the pointer (`elastic_line`).

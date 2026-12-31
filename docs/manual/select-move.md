@@ -12,7 +12,7 @@ Key `M`. Moves one object, or a compound as a whole; the middle button moves a c
 - On empty canvas, a left press-drag (or two clicks) marks a region: every object completely inside moves, placed with the next click; with the middle button the objects inside are copied (a middle press-drag draws a free lasso).
 - Hold Shift on the placing click to keep the move horizontal or vertical, whichever is greater.
 
-With [Smart links](smart-links.md) on, lines attached to a moved shape follow (a copy copies the attached lines). Grid and object snaps apply. Rows and grids of copies are the Array mode's job (xfig's Copy array placement; Edit menu commands for scripts: `edit.copy_array`).
+With [Smart links](smart-links.md) on, lines attached to a moved shape follow (a copy copies the attached lines). Grid and object snaps apply. Rows and grids of copies are the [Array](array.md) mode's job (xfig's Copy array placement; Edit menu commands for scripts: `edit.copy_array`).
 
 ## Delete
 

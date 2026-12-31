@@ -301,7 +301,15 @@ pub const TRACED: &[&Xbm] = &[
 
 /// Mode icons RustFig draws itself: no xfig bitmap to trace, so a blank
 /// bitmap carries the name and size.
-pub const ORIGINAL: &[&Xbm] = &[&xi::TRIM, &xi::PLOT, &xi::MARK, &xi::BRACE, &xi::AXES, &xi::CONNECT];
+pub const ORIGINAL: &[&Xbm] = &[
+    &xi::TRIM,
+    &xi::PLOT,
+    &xi::MARK,
+    &xi::BRACE,
+    &xi::AXES,
+    &xi::CONNECT,
+    &xi::ARRAY,
+];
 
 /// The traced bitmap called `name`.
 pub fn bitmap(name: &str) -> Option<&'static Xbm> {
@@ -894,6 +902,16 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .fill_polygon(&[(23.0, 24.0), (18.5, 21.5), (18.5, 26.5)])
             .done(),
         // Axes (RustFig's own): x, y and an oblique z, arrowheads at the tips.
+        // Array (RustFig's own): a grid of three by two squares, the
+        // original filled.
+        "array" => Ic::new(&xi::ARRAY)
+            .fill_polygon(&[(4.0, 6.0), (11.0, 6.0), (11.0, 13.0), (4.0, 13.0)])
+            .polygon(&[(15.0, 6.0), (22.0, 6.0), (22.0, 13.0), (15.0, 13.0)])
+            .polygon(&[(26.0, 6.0), (33.0, 6.0), (33.0, 13.0), (26.0, 13.0)])
+            .polygon(&[(4.0, 19.0), (11.0, 19.0), (11.0, 26.0), (4.0, 26.0)])
+            .polygon(&[(15.0, 19.0), (22.0, 19.0), (22.0, 26.0), (15.0, 26.0)])
+            .polygon(&[(26.0, 19.0), (33.0, 19.0), (33.0, 26.0), (26.0, 26.0)])
+            .done(),
         "axes" => Ic::new(&xi::AXES)
             .wide(&[(12.0, 20.0), (32.0, 20.0)])
             .fill_polygon(&[(33.0, 20.0), (28.0, 17.5), (28.0, 22.5)])

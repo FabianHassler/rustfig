@@ -40,4 +40,4 @@ Key `Shift+R`. Rotates the clicked object by the indicator's Rotn Angle: a posit
 
 ## Array copies
 
-In Copy mode the indicator shows **Num X Copies** and **Num Y Copies** (0 to 99; right button increases, middle decreases). With the middle button (“copy array”) the copy is placed in that many columns and rows, spaced by the distance between the two clicked points.
+Rows and grids of copies, copies round a center and along a path are [Array](array.md) mode's (xfig's array placement in Copy mode moved there).

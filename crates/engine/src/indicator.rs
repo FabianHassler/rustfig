@@ -376,6 +376,14 @@ pub struct Indicator {
     pub axes_ticks: f64,
     /// Axes mode numbers its ticks 1, 2, 3 ... (V16, start on).
     pub axes_numbers: bool,
+    /// Array mode's total angle round a center, in degrees counter-clockwise
+    /// (V16: -360 to 360, start 360: evenly round).
+    pub array_angle: f64,
+    /// Array mode's copies turn round the center or to the path's direction
+    /// (V16, start on); off they keep their orientation.
+    pub array_rotate: bool,
+    /// Array mode glues what it made into one compound (V16, start on).
+    pub array_group: bool,
     /// Trim mode's left button splits the object at all its intersections
     /// and removes nothing (V16: xfig's Chop) rather than cutting away the
     /// piece clicked.
@@ -453,6 +461,9 @@ impl Default for Indicator {
             axes_angle: 225.0,
             axes_ticks: 0.0,
             axes_numbers: true,
+            array_angle: 360.0,
+            array_rotate: true,
+            array_group: true,
             trim_all: false,
             update_off: BTreeSet::new(),
             // xfig's `cur_linkmode` starts SMART_OFF (mode.c).

@@ -4,6 +4,7 @@
 
 mod annotate;
 mod arrange;
+pub(crate) mod array;
 pub(crate) mod axes;
 pub(crate) mod brace;
 mod chop;
@@ -101,6 +102,7 @@ pub fn all() -> &'static [Command] {
         v.extend(compound::commands());
         v.extend(chop::commands());
         v.extend(fillet::commands());
+        v.extend(array::commands());
         v.extend(mark::commands());
         v.extend(brace::commands());
         v.extend(axes::commands());
