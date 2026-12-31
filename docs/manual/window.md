@@ -38,7 +38,9 @@ The **units box** in the rulers' corner shows the units (inches or centimeters, 
 
 ## Mode panel (left)
 
-One button per mode, in eight groups of two columns, separated by a little space: **Shapes** (circles and ellipses, arcs, regular polygons, boxes), **Lines** (polylines, polygons, splines), **Annotate** (text, dimensions, marks, links, braces), **Insert** (pictures, the library, plots, axes); a line, then **Transform** (move, copy, arrays, rotate, flip, scale), **Object** (edit, update, points, convert, arrows, delete), **Arrange** (align, join/split, compounds) and **Construct** (trim, derive). The groups above the line make objects, those below change them. Hover for the name, key and group. The same modes are available as keys, see [Keys](keys.md). The mode is highlighted while it is active. On a small screen the panel scrolls vertically (mouse wheel over it); the buttons keep their size.
+One button per mode, in two columns, in eight groups, each starting a row, with a little space between groups and a faint plate behind every other one: **Shapes** (circles and ellipses, arcs, regular polygons, boxes), **Lines** (polylines, polygons, splines, links), **Annotate** (text, dimensions, marks, braces), **Insert** (axes, plots, pictures); a line, then **Basics** (move and copy, edit, delete, update), **Transform** (rotate, flip, scale, arrays), **Reshape** (points, convert, join/split, trim, derive) and **Arrange** (align, compounds, arrows). The groups above the line make objects, those below change them. Hover for the name, key and group. The same modes are available as keys, see [Keys](keys.md). The mode is highlighted while it is active. On a small screen the panel scrolls vertically (mouse wheel over it); the buttons keep their size.
+
+Menus, the bar, the panels and dialogs are set in the system's UI font: San Francisco on macOS, Segoe UI on Windows, Noto Sans, Cantarell, Ubuntu or DejaVu Sans on Linux, whichever is installed; in the browser, the built-in font. On screen the paper is a light gray rather than white, so the canvas is not brighter than the window around it; exports and prints are not affected.
 
 At the top of the panel, which stays in place while the buttons scroll, is the **Go to mode** field. Type part of a mode's name (upper or lower case; the name and xfig's long text are searched, so `arr` finds Arrow) and a short list shows the matches with each mode's icon at the left and its key at the right, to learn them. Up and Down move in the list (pointing at a row with the mouse moves there too), Return or a click picks the mode exactly as its button does, Escape clears the field. Ctrl+J (⌘ J on macOS; Edit › Go to mode…) puts the caret in the field from anywhere.
 
@@ -62,7 +64,7 @@ Three tabs at its top: **Figure**, **Depths** and **Library**. The panel icon at
 
 - **Figure**: the figure's paper, orientation, magnification and LaTeX preamble (as Figure › Page setup), its units, and buttons for Set units, User colors and Manage Styles.
 - **Depths**: the depths in use, see below. View › Show depth manager shows this tab, or folds the panel when it is already showing.
-- **Library**: the library, see [Libraries](libraries.md). The library button and `Shift+L` open this tab; once an object is selected (or on Cancel) the panel goes back to the tab it showed before.
+- **Library**: the library, see [Libraries](libraries.md). `Shift+L` opens this tab; once an object is selected (or on Cancel) the panel goes back to the tab it showed before.
 
 ### Depths
 

@@ -59,6 +59,8 @@ pub fn read_fig4(src: &[u8]) -> Result<(Document, Vec<String>), FormatError> {
         last: (None, false),
     };
     r.doc.settings.units = Units::Metric;
+    // Fig 4 has no paper size: the page is A4 (owner 2026-12-31).
+    r.doc.settings.paper = rustfig_model::PaperSize::A4;
     let mut rest: &[Node] = &nodes;
     if let Some((first, tail)) = nodes.split_first() {
         if first.name == "figure" {

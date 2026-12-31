@@ -1270,15 +1270,15 @@ fn plot_mode_button_opens_dialog_and_draw_adds_a_compound() {
     h.get_by_label("Plot").click();
     h.run_steps(3);
     assert_eq!(h.state().engine.tool(), ToolKind::Plot);
-    // In the Insert group below Picture and the library button (V15), both of normal size.
-    let lib = h.get_by_label("Library").rect();
+    // In the Insert group beside Axes (owner 2026-12-31), both of normal size.
+    let axes = h.get_by_label("Axes").rect();
     let plot = h
         .query_all_by_label("Plot")
         .map(|n| n.rect())
-        .find(|r| (r.width() - lib.width()).abs() < 1.0)
-        .expect("a Plot button the size of the library button");
-    assert!(plot.center().y > lib.center().y, "the row below");
-    assert!((lib.width() - plot.width()).abs() < 1.0, "same size");
+        .find(|r| (r.width() - axes.width()).abs() < 1.0)
+        .expect("a Plot button the size of the Axes button");
+    assert!((plot.center().y - axes.center().y).abs() < 1.0, "the same row");
+    assert!(plot.center().x > axes.center().x, "right of Axes");
     for (ty, x, y) in [("press", 600, 600), ("move", 3000, 2400)] {
         h.state_mut().run("tool.event", json!({"type": ty, "x": x, "y": y}));
     }
@@ -3481,8 +3481,7 @@ fn library_panel_places_an_object() {
         "prefs.set",
         json!({"resource": "library_dir", "value": user.to_string_lossy()}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     assert!(h.state().library.open);
     h.get_by_label("Load a Library");
@@ -3522,8 +3521,7 @@ fn library_panel_search_picks_a_result_from_another_library() {
         "prefs.set",
         json!({"resource": "library_dir", "value": user.to_string_lossy()}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     h.state_mut().library.load("Optics");
     h.run_steps(2);
@@ -3592,8 +3590,7 @@ fn library_panel_stop_ends_icon_loading() {
     );
     h.state_mut()
         .run("prefs.set", json!({"resource": "library_icon_size", "value": 40}));
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(2);
     assert!(h.state().library.open);
     h.state_mut().library.load("(Toplevel Directory)");
@@ -3633,8 +3630,7 @@ fn library_panel_uses_a_library_list_file() {
         "prefs.set",
         json!({"resource": "library_dir", "value": d.join("nowhere").to_string_lossy()}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     h.get_by_label("Library source");
     h.state_mut().library.source = d.join("libs.txt").to_string_lossy().into_owned();
@@ -4018,8 +4014,7 @@ fn library_copy_empties_the_name_and_picks_the_figure() {
         "shape.rectangle",
         json!({"x": 600, "y": 600, "width": 1200, "height": 600}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     h.get_by_label("Copy to library").click();
     h.run_steps(3);
@@ -4174,8 +4169,7 @@ fn library_panel_favorites_row_picks_figures_from_any_library() {
         "prefs.set",
         json!({"resource": "library_dir", "value": user.to_string_lossy()}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     h.state_mut().library.load("Computers");
     let i = h
@@ -4234,8 +4228,7 @@ fn library_chooser_lists_favorite_libraries_first() {
         "prefs.set",
         json!({"resource": "library_dir", "value": user.to_string_lossy()}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     h.state_mut().library.load("Optics");
     h.run_steps(2);
@@ -4266,8 +4259,7 @@ fn library_chooser_hides_libraries_and_shows_them_again() {
         "prefs.set",
         json!({"resource": "library_dir", "value": user.to_string_lossy()}),
     );
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     h.state_mut().library.load("Optics");
     h.state_mut().run("library.hide_library", json!({"library": "Optics"}));
@@ -4324,8 +4316,7 @@ fn library_panel_opens_on_a_favorite_or_the_first_visible_library() {
     set_dir(&mut h);
     h.state_mut()
         .run("library.favorite_library", json!({"library": "Optics"}));
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     assert_eq!(h.state().library.current.as_deref(), Some("Optics"));
     // No favorite: the first one, or the next when it is hidden.
@@ -4333,8 +4324,7 @@ fn library_panel_opens_on_a_favorite_or_the_first_visible_library() {
     set_dir(&mut h);
     h.state_mut()
         .run("library.hide_library", json!({"library": first.clone()}));
-    h.get_by_label("Library").scroll_to_me();
-    h.get_by_label("Library").click();
+    h.state_mut().run("library.panel", json!({}));
     h.run_steps(3);
     let cur = h.state().library.current.clone();
     assert!(cur.is_some() && cur.as_deref() != Some(first.as_str()));
@@ -4710,7 +4700,8 @@ fn new_drawing_units_are_kept_as_preferences() {
     h.run_steps(3);
     h.get_by_label("Window").click();
     h.run_steps(3);
-    h.get_by_label("Metric").click();
+    // Metric is the start value (owner 2026-12-31): choose inches.
+    h.get_by_label("Inches").click();
     h.run_steps(3);
     h.get_by_label("Portrait").click();
     h.run_steps(3);
@@ -4719,10 +4710,10 @@ fn new_drawing_units_are_kept_as_preferences() {
     h.get_by_label("Ok").click();
     h.run_steps(3);
     let e = &h.state().engine;
-    assert_eq!(e.prefs.bool("inches"), Some(false));
+    assert_eq!(e.prefs.bool("inches"), Some(true));
     assert_eq!(e.prefs.bool("landscape"), Some(false));
     // The empty start drawing follows at once.
-    assert_eq!(e.doc().settings.units, rustfig_model::Units::Metric);
+    assert_eq!(e.doc().settings.units, rustfig_model::Units::Inches);
 }
 
 /// The open drawing's units are set in Set units only; Page setup has the
@@ -4826,22 +4817,23 @@ fn new_drawing_page_survives_ok_and_a_restart() {
         h.run_steps(3);
         h.get_by_label("Window").click();
         h.run_steps(3);
-        h.get_by_label("Metric").click();
+        // Metric and A4 are the start values (owner 2026-12-31).
+        h.get_by_label("Inches").click();
         h.run_steps(3);
         h.get_by_label("Paper of new drawings").click();
         h.run_steps(3);
-        h.get_by_label("A4").click();
+        h.get_by_label("Letter").click();
         h.run_steps(3);
         h.get_by_label("Ok").click();
         h.run_steps(4);
         assert!(!h.state().dialogs.global_open);
     }
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("paper_size = \"A4\""), "{text}");
-    assert!(text.contains("inches = false"), "{text}");
+    assert!(text.contains("paper_size = \"Letter\""), "{text}");
+    assert!(text.contains("inches = true"), "{text}");
     let a = app_with_settings(&path);
-    assert_eq!(a.engine.doc().settings.paper.name(), "A4");
-    assert_eq!(a.engine.doc().settings.units, rustfig_model::Units::Metric);
+    assert_eq!(a.engine.doc().settings.paper.name(), "Letter");
+    assert_eq!(a.engine.doc().settings.units, rustfig_model::Units::Inches);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 

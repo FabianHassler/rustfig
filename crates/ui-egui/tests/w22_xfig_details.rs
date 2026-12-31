@@ -102,7 +102,7 @@ fn trim_and_rotate_buttons_have_their_groups() {
     let order = editing_tools();
     assert_eq!(order.first(), Some(&ToolKind::Move));
     assert_eq!(group_of(ToolKind::Chop), None, "Chop is Trim's scope");
-    assert_eq!(group_of(ToolKind::Trim), Some("Construct"));
+    assert_eq!(group_of(ToolKind::Trim), Some("Reshape"));
     let at = |t| order.iter().position(|x| *x == t);
     assert_eq!(group_of(ToolKind::RotateCcw), Some("Transform"));
     assert_eq!(at(ToolKind::FlipV), at(ToolKind::RotateCcw).map(|i| i + 1));

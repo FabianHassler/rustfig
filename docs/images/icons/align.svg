@@ -4,69 +4,13 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<ellipse cx="398" cy="143" rx="90" ry="90"
+<ellipse cx="398" cy="233" rx="90" ry="90"
 	stroke="#000000" stroke-width="15px"/>
-<polygon points=" 128,128 173,233 83,233"
+<polygon points=" 128,218 173,323 83,323"
 	stroke="#000000" stroke-width="15px"/>
-<rect x="218" y="143" width="45" height="90"
+<rect x="218" y="233" width="45" height="90"
 	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 38,248 488,248"
+<polyline points=" 38,338 488,338"
 	stroke="#000000" stroke-width="15px" stroke-dasharray="10 10"/>
-<rect x="105" y="270" width="30" height="15" fill="#000000"/>
-<rect x="180" y="270" width="30" height="15" fill="#000000"/>
-<rect x="90" y="285" width="15" height="15" fill="#000000"/>
-<rect x="135" y="285" width="15" height="15" fill="#000000"/>
-<rect x="195" y="285" width="15" height="15" fill="#000000"/>
-<rect x="255" y="285" width="15" height="15" fill="#000000"/>
-<rect x="75" y="300" width="15" height="15" fill="#000000"/>
-<rect x="150" y="300" width="15" height="15" fill="#000000"/>
-<rect x="195" y="300" width="15" height="15" fill="#000000"/>
-<rect x="75" y="315" width="15" height="15" fill="#000000"/>
-<rect x="150" y="315" width="15" height="15" fill="#000000"/>
-<rect x="195" y="315" width="15" height="15" fill="#000000"/>
-<rect x="240" y="315" width="30" height="15" fill="#000000"/>
-<rect x="315" y="315" width="30" height="15" fill="#000000"/>
-<rect x="360" y="315" width="15" height="15" fill="#000000"/>
-<rect x="390" y="315" width="15" height="15" fill="#000000"/>
-<rect x="420" y="315" width="30" height="15" fill="#000000"/>
-<rect x="75" y="330" width="15" height="15" fill="#000000"/>
-<rect x="150" y="330" width="15" height="15" fill="#000000"/>
-<rect x="195" y="330" width="15" height="15" fill="#000000"/>
-<rect x="255" y="330" width="15" height="15" fill="#000000"/>
-<rect x="300" y="330" width="15" height="15" fill="#000000"/>
-<rect x="345" y="330" width="15" height="15" fill="#000000"/>
-<rect x="390" y="330" width="30" height="15" fill="#000000"/>
-<rect x="450" y="330" width="15" height="15" fill="#000000"/>
-<rect x="75" y="345" width="90" height="15" fill="#000000"/>
-<rect x="195" y="345" width="15" height="15" fill="#000000"/>
-<rect x="255" y="345" width="15" height="15" fill="#000000"/>
-<rect x="300" y="345" width="15" height="15" fill="#000000"/>
-<rect x="345" y="345" width="15" height="15" fill="#000000"/>
-<rect x="390" y="345" width="15" height="15" fill="#000000"/>
-<rect x="450" y="345" width="15" height="15" fill="#000000"/>
-<rect x="75" y="360" width="15" height="15" fill="#000000"/>
-<rect x="150" y="360" width="15" height="15" fill="#000000"/>
-<rect x="195" y="360" width="15" height="15" fill="#000000"/>
-<rect x="255" y="360" width="15" height="15" fill="#000000"/>
-<rect x="315" y="360" width="30" height="15" fill="#000000"/>
-<rect x="390" y="360" width="15" height="15" fill="#000000"/>
-<rect x="450" y="360" width="15" height="15" fill="#000000"/>
-<rect x="75" y="375" width="15" height="15" fill="#000000"/>
-<rect x="150" y="375" width="15" height="15" fill="#000000"/>
-<rect x="195" y="375" width="15" height="15" fill="#000000"/>
-<rect x="255" y="375" width="15" height="15" fill="#000000"/>
-<rect x="300" y="375" width="15" height="15" fill="#000000"/>
-<rect x="390" y="375" width="15" height="15" fill="#000000"/>
-<rect x="450" y="375" width="15" height="15" fill="#000000"/>
-<rect x="75" y="390" width="15" height="15" fill="#000000"/>
-<rect x="150" y="390" width="15" height="15" fill="#000000"/>
-<rect x="180" y="390" width="45" height="15" fill="#000000"/>
-<rect x="240" y="390" width="45" height="15" fill="#000000"/>
-<rect x="315" y="390" width="45" height="15" fill="#000000"/>
-<rect x="390" y="390" width="15" height="15" fill="#000000"/>
-<rect x="450" y="390" width="15" height="15" fill="#000000"/>
-<rect x="300" y="405" width="15" height="15" fill="#000000"/>
-<rect x="360" y="405" width="15" height="15" fill="#000000"/>
-<rect x="315" y="420" width="45" height="15" fill="#000000"/>
 </g>
 </svg>

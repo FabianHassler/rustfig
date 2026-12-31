@@ -847,7 +847,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         let tl = view.to_screen(old.to_fig(Point::ZERO));
         let br = view.to_screen(old.to_fig(Point::new(old.size.0, old.size.1)));
         let r = Rect::from_min_max(to_pos(tl, origin), to_pos(br, origin));
-        painter.image(tex.id(), r, uv, Color32::WHITE);
+        painter.image(tex.id(), r, uv, tk.ink(255));
     }
 
     // Dragged objects (Move, Copy): one image, slid by the pointer.
@@ -973,7 +973,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                     rect.min + vec2(dx - mx, dy - my),
                     vec2(rect.width() + 2.0 * mx, rect.height() + 2.0 * my),
                 );
-                painter.image(l.tex.id(), r, uv, Color32::from_white_alpha(230));
+                painter.image(l.tex.id(), r, uv, tk.ink(230));
             }
         }
     }
@@ -1023,7 +1023,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             app.canvas.ov_key = Some((ov_cmp, key));
         }
         if let Some(tex) = &app.canvas.ov_tex {
-            painter.image(tex.id(), rect, uv, Color32::from_white_alpha(230));
+            painter.image(tex.id(), rect, uv, tk.ink(230));
         }
     }
 

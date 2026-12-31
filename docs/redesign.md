@@ -40,7 +40,7 @@ One strip per job, as in xfig:
 |---|---|
 | Menu | File, Edit, View, Figure, Help (no Snap menu), with the figure tabs in the same row |
 | Tabs | several figures per window, each with its own undo, size and palette; a tab dragged out becomes a window |
-| Mode panel (left) | the 36 modes as icons (22 px on 34 px buttons) in eight groups, two columns; a line above Move separates drawing from editing; name, key and group in the tooltip |
+| Mode panel (left) | the 36 modes as icons (xfig's pictures at full size on 38 × 34 pt buttons, without the words under them; owner 2026-12-31) in eight groups, two columns, a group following the previous one in the same row; a line above Move separates drawing from editing; name, key and group in the tooltip |
 | Mouse and keys strip (above the canvas) | the mode and its key, what Left, Middle and Right do now (a mouse outline with the meant button filled), the keys that work now; hovering a mode button previews it |
 | Canvas | the figure frame (or the automatic export area), outside dimmed, unlimited, rulers from the frame's corner |
 | Side panel (right) | Figure (size, margin, units, export scale, palette, styles, preamble), Depths with Renumber, Library; folds to an icon rail (key `\`) |
@@ -60,13 +60,15 @@ Settings: the bar's place and every key.
 | Group | Modes |
 |---|---|
 | Shapes | Circle, Ellipse, Arc, Regular polygon, Box, Rounded box |
-| Lines | Polyline, Smooth spline, Through-points spline, Bézier |
-| Annotate | Text, Dimension, Mark, Connect, Brace, Axes |
-| Insert | Picture/library, Plot |
-| Transform | Move, Rotate, Flip, Scale |
-| Object | Edit, Update, Points, Convert, Arrow, Delete |
-| Arrange | Align, Array, Group, Join/Split |
-| Construct | Trim, Derive, Fill region, Guide |
+| Lines | Polyline, Smooth spline, Through-points spline, Connect (Bézier to come) |
+| Annotate | Text, Dimension, Mark, Brace |
+| Insert | Axes, Plot, Picture, Guide |
+| Basics | Move, Edit, Delete, Update |
+| Transform | Rotate, Flip, Scale, Array |
+| Reshape | Points, Convert, Join/Split, Trim, Derive, Fill region |
+| Arrange | Align, Group, Arrow |
+
+Reordered 2026-12-31 (the owner, after three reviews): the editing modes used most first, every group an even number where it can be, each group starting a row; no library button (the side panel's Library tab).
 
 Merged from xfig: Copy into Move, Polygon into Polyline, Label into Text, Chop into Trim, the measure modes into Dimension, tangent/normal into Derive.
 

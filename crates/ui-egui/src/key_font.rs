@@ -92,6 +92,66 @@ pub fn add_system_fallbacks(fonts: &mut egui::FontDefinitions) {
     let _ = fonts;
 }
 
+/// The system's UI font files, best first, by platform (owner 2026-12-31:
+/// egui's built-in Ubuntu Light reads worse than the system font). Read
+/// from the installed system, never bundled.
+#[cfg(not(target_arch = "wasm32"))]
+const UI_FONT_FILES: &[&str] = if cfg!(target_os = "macos") {
+    &[
+        "/System/Library/Fonts/SFNS.ttf",
+        "/System/Library/Fonts/HelveticaNeue.ttc",
+        "/System/Library/Fonts/LucidaGrande.ttc",
+    ]
+} else if cfg!(target_os = "windows") {
+    &["C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\tahoma.ttf"]
+} else {
+    &[]
+};
+
+/// On Linux the UI font is found by family among the installed fonts.
+#[cfg(not(target_arch = "wasm32"))]
+const UI_FONT_FAMILIES: &[&str] = &["Noto Sans", "Cantarell", "Ubuntu", "DejaVu Sans", "Liberation Sans"];
+
+/// Name of the system UI font in egui's font data.
+pub const UI_FONT_NAME: &str = "System UI font";
+
+/// Put the system's UI font first in the proportional family (native
+/// builds; egui's own font stays as the fallback). Nothing with the
+/// built-in fonts (tests, the web), so the look there does not depend on
+/// the machine.
+pub fn add_system_ui_font(fonts: &mut egui::FontDefinitions) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if rustfig_text::builtin_fonts() || fonts.font_data.contains_key(UI_FONT_NAME) {
+            return;
+        }
+        let from_file = UI_FONT_FILES.iter().find_map(|f| std::fs::read(f).ok().map(|b| (b, 0)));
+        let found = from_file.or_else(|| {
+            let installed: Vec<String> = rustfig_text::local_faces()
+                .into_iter()
+                .filter(|f| f.name == f.family)
+                .map(|f| f.family)
+                .collect();
+            pick_family(&installed, UI_FONT_FAMILIES).and_then(rustfig_text::local_font_bytes)
+        });
+        let Some((bytes, index)) = found else {
+            return;
+        };
+        let mut data = egui::FontData::from_owned(bytes);
+        data.index = index;
+        fonts
+            .font_data
+            .insert(UI_FONT_NAME.to_owned(), std::sync::Arc::new(data));
+        fonts
+            .families
+            .entry(egui::FontFamily::Proportional)
+            .or_default()
+            .insert(0, UI_FONT_NAME.to_owned());
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = fonts;
+}
+
 /// Install egui's default fonts plus the key-symbol font into `ctx`; does nothing the
 /// second time. (The app sets no other fonts; `ctx.fonts` can't be read before the first
 /// frame, so the definitions start from the defaults.)
@@ -101,6 +161,7 @@ pub fn install(ctx: &egui::Context) {
         return;
     }
     let mut fonts = egui::FontDefinitions::default();
+    add_system_ui_font(&mut fonts);
     add_to(&mut fonts);
     add_system_fallbacks(&mut fonts);
     ctx.set_fonts(fonts);

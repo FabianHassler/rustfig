@@ -2544,7 +2544,8 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
 /// discards them.
 fn new_drawing_settings(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft) {
     let flag = |d: &GlobalDraft, name: &str| d.adv.get(name).is_none_or(|v| v.trim() != "false");
-    let inches = flag(d, "inches");
+    // Unset: metric (owner 2026-12-31).
+    let inches = d.adv.get("inches").is_some_and(|v| v.trim() == "true");
     let landscape = flag(d, "landscape");
     let paper = d
         .adv

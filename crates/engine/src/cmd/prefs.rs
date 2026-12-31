@@ -132,7 +132,7 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
         // value back (the attribute panel, the zoom) when one setting changes.
         let mut only = e.prefs.clone();
         only.xfig.retain(|k, _| k.eq_ignore_ascii_case(r.name));
-        only.apply(e)
+        only.apply_only_set(e)
     } else {
         Vec::new()
     };

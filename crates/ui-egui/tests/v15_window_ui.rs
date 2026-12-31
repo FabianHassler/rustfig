@@ -118,7 +118,7 @@ fn the_status_line_zoom_opens_the_zoom_panel() {
 }
 
 /// Step 3: the mode panel's eight groups, each mode once, the drawing groups
-/// above the line and 34-point square buttons; the group name in the tooltip.
+/// above the line and 38 × 34 point buttons; the group name in the tooltip.
 #[test]
 fn the_mode_panel_shows_eight_groups() {
     use rustfig_ui_egui::panels::{editing_tools, group_of, panel_tools};
@@ -140,22 +140,24 @@ fn the_mode_panel_shows_eight_groups() {
             "Lines",
             "Annotate",
             "Insert",
+            "Basics",
             "Transform",
-            "Object",
-            "Arrange",
-            "Construct"
+            "Reshape",
+            "Arrange"
         ]
     );
     assert_eq!(editing_tools().first(), Some(&ToolKind::Move));
     assert!(!editing_tools().contains(&ToolKind::Text));
     let h = harness(app(), 1600.0);
     let b = h.get_by_label("Box").rect();
-    assert_eq!((b.width(), b.height()), (34.0, 34.0));
+    assert_eq!((b.width(), b.height()), (38.0, 34.0));
     // Groups follow one another downwards, Move below the drawing groups.
     let top = |t: ToolKind| h.get_by_label(t.label()).rect().top();
     assert!(top(ToolKind::CircleRadius) < top(ToolKind::Polyline));
     assert!(top(ToolKind::Plot) < top(ToolKind::Move));
-    assert!(top(ToolKind::Move) < top(ToolKind::Edit));
+    // Move and Edit share the first editing row, Delete below (2026-12-31).
+    assert_eq!(top(ToolKind::Move), top(ToolKind::Edit));
+    assert!(top(ToolKind::Move) < top(ToolKind::Delete));
     assert!(h.query_by_label("Drawing").is_none());
 }
 

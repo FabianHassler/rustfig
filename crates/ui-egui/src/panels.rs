@@ -20,14 +20,13 @@ use serde_json::json;
 #[derive(Clone, Copy)]
 enum Slot {
     Tool(ToolKind, &'static xfig_icons::Xbm),
-    /// A button that runs a command (the library panel): icon, command id, balloon.
-    Command(&'static xfig_icons::Xbm, &'static str, &'static str),
 }
 
 /// The mode panel's eight groups (V15, `docs/redesign.md` §6) with today's
 /// modes: the four drawing groups, then (below a line, as xfig's two panels)
 /// the four editing groups. The circle buttons draw ellipses with the middle
-/// button as xfig does; the library button runs a command.
+/// button as xfig does. No library button: the side panel's Library tab is the
+/// way in (owner 2026-12-31).
 const GROUPS: [(&str, &[Slot]); 8] = [
     (
         "Shapes",
@@ -45,10 +44,12 @@ const GROUPS: [(&str, &[Slot]); 8] = [
         "Lines",
         &[
             // Rule 2 (V16): the right button finishes each closed, so the
-            // polygon and closed spline modes are gone.
+            // polygon and closed spline modes are gone. Connect draws lines
+            // too (links).
             Slot::Tool(ToolKind::Polyline, &xfig_icons::LINE),
             Slot::Tool(ToolKind::SplineApprox, &xfig_icons::SPL),
             Slot::Tool(ToolKind::SplineInterp, &xfig_icons::INTSPL),
+            Slot::Tool(ToolKind::Connect, &xfig_icons::CONNECT),
         ],
     ),
     (
@@ -58,62 +59,60 @@ const GROUPS: [(&str, &[Slot]); 8] = [
             // Dimension holds xfig's three Measure modes (V16).
             Slot::Tool(ToolKind::Dimension, &xfig_icons::LENMEAS),
             Slot::Tool(ToolKind::Mark, &xfig_icons::MARK),
-            Slot::Tool(ToolKind::Connect, &xfig_icons::CONNECT),
             Slot::Tool(ToolKind::Brace, &xfig_icons::BRACE),
         ],
     ),
     (
         "Insert",
         &[
-            Slot::Tool(ToolKind::Picture, &xfig_icons::PICOBJ),
-            Slot::Command(
-                &xfig_icons::LIBRARY,
-                "library.panel",
-                "PLACE a library element   (Shift-l)",
-            ),
-            Slot::Tool(ToolKind::Plot, &xfig_icons::PLOT),
             Slot::Tool(ToolKind::Axes, &xfig_icons::AXES),
+            Slot::Tool(ToolKind::Plot, &xfig_icons::PLOT),
+            // Guide (step 7) pairs with Picture.
+            Slot::Tool(ToolKind::Picture, &xfig_icons::PICOBJ),
+        ],
+    ),
+    (
+        "Basics",
+        &[
+            // The editing modes used most, first (owner 2026-12-31). Copy
+            // is Move's middle button (V16).
+            Slot::Tool(ToolKind::Move, &xfig_icons::MOVE),
+            Slot::Tool(ToolKind::Edit, &xfig_icons::EDIT),
+            Slot::Tool(ToolKind::Delete, &xfig_icons::DELETE),
+            Slot::Tool(ToolKind::Update, &xfig_icons::UPDATE),
         ],
     ),
     (
         "Transform",
         &[
-            // Copy is Move's middle button; Rotate's angle sign and Flip's
-            // axis choose what xfig had two modes for (V16).
-            Slot::Tool(ToolKind::Move, &xfig_icons::MOVE),
-            Slot::Tool(ToolKind::Array, &xfig_icons::ARRAY),
+            // Rotate's angle sign and Flip's axis choose what xfig had two
+            // modes for (V16).
             Slot::Tool(ToolKind::RotateCcw, &xfig_icons::ROTCCW),
             Slot::Tool(ToolKind::FlipV, &xfig_icons::FLIP_Y),
             Slot::Tool(ToolKind::Scale, &xfig_icons::SCALE),
+            Slot::Tool(ToolKind::Array, &xfig_icons::ARRAY),
         ],
     ),
     (
-        "Object",
+        "Reshape",
         &[
-            Slot::Tool(ToolKind::Edit, &xfig_icons::EDIT),
-            Slot::Tool(ToolKind::Update, &xfig_icons::UPDATE),
             // Points has Move, Add and Delete point; Convert opens and
             // closes (rule 4, V16).
             Slot::Tool(ToolKind::MovePoint, &xfig_icons::MOVEPT),
             Slot::Tool(ToolKind::Convert, &xfig_icons::CONVERT),
-            Slot::Tool(ToolKind::Arrow, &xfig_icons::AUTOARROW),
-            Slot::Tool(ToolKind::Delete, &xfig_icons::DELETE),
+            Slot::Tool(ToolKind::JoinSplit, &xfig_icons::JOIN_SPLIT),
+            Slot::Tool(ToolKind::Trim, &xfig_icons::TRIM),
+            // Fill region (step 7) pairs with Derive.
+            Slot::Tool(ToolKind::Derive, &xfig_icons::TANGENT),
         ],
     ),
     (
         "Arrange",
         &[
             Slot::Tool(ToolKind::Align, &xfig_icons::ALIGN),
-            Slot::Tool(ToolKind::JoinSplit, &xfig_icons::JOIN_SPLIT),
             // Group tags, glues and breaks (V16).
             Slot::Tool(ToolKind::Glue, &xfig_icons::GLUE),
-        ],
-    ),
-    (
-        "Construct",
-        &[
-            Slot::Tool(ToolKind::Trim, &xfig_icons::TRIM),
-            Slot::Tool(ToolKind::Derive, &xfig_icons::TANGENT),
+            Slot::Tool(ToolKind::Arrow, &xfig_icons::AUTOARROW),
         ],
     ),
 ];
@@ -127,9 +126,8 @@ fn slots() -> impl Iterator<Item = &'static Slot> {
 
 fn tools_of<'a>(slots: impl Iterator<Item = &'a Slot>) -> Vec<ToolKind> {
     slots
-        .filter_map(|s| match s {
-            Slot::Tool(t, _) => Some(*t),
-            Slot::Command(..) => None,
+        .map(|s| match s {
+            Slot::Tool(t, _) => *t,
         })
         .collect()
 }
@@ -277,9 +275,10 @@ pub fn mode_popup(app: &mut App, ctx: &egui::Context, tk: &Tokens) {
     }
 }
 
-/// A mode button: 34 px square with a 22 px picture (`docs/redesign.md` §5).
-const SLOT: egui::Vec2 = vec2(34.0, 34.0);
-const ICON: f32 = 22.0;
+/// A mode button: 38 × 34 points with xfig's picture at full size (owner
+/// 2026-12-31: V15's 34-point buttons with 22-point pictures were small).
+const SLOT: egui::Vec2 = vec2(38.0, 34.0);
+const ICON: f32 = 30.0;
 /// Where a mode picture goes in its button: xfig's 36×32 pictures carry a
 /// blank margin, so a box of 26 points leaves a drawing of about `ICON`.
 fn icon_rect(button: egui::Rect) -> egui::Rect {
@@ -290,48 +289,57 @@ fn icon_rect(button: egui::Rect) -> egui::Rect {
 /// The space between two groups.
 const GROUP_GAP: f32 = 5.0;
 
-/// The groups `range` of the panel, two columns each, separated by space; a
-/// line above the first editing group parts them from the drawing groups.
+/// The groups `range` of the panel in two columns, each group starting a
+/// row, with a little space between groups and a faint plate behind every
+/// other one, so the groups can be told apart (owner 2026-12-31); a line
+/// above the first editing group parts them from the drawing groups.
 fn group_grids(
     app: &mut App,
     ui: &mut egui::Ui,
     tk: &Tokens,
-    id: &str,
+    _id: &str,
     range: std::ops::Range<usize>,
     size: egui::Vec2,
 ) {
     let first = range.start;
-    for (i, (name, slots)) in GROUPS.iter().enumerate().skip(first).take(range.len()) {
-        if i > first {
-            ui.add_space(GROUP_GAP - 2.0);
-            if i == FIRST_EDITING_GROUP {
-                let w = 2.0 * size.x + 2.0;
-                let (r, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
-                ui.painter()
-                    .hline(r.x_range(), r.center().y, Stroke::new(1.0_f32, tk.muted));
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        for (i, (name, slots)) in GROUPS.iter().enumerate().skip(first).take(range.len()) {
+            if i > first {
                 ui.add_space(GROUP_GAP - 2.0);
+                if i == FIRST_EDITING_GROUP {
+                    let w = 2.0 * size.x + 2.0;
+                    let (r, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
+                    ui.painter()
+                        .hline(r.x_range(), r.center().y, Stroke::new(1.0_f32, tk.muted));
+                    ui.add_space(GROUP_GAP - 2.0);
+                }
+            }
+            // The plate goes under the buttons: its place is kept, its
+            // size known once the rows are laid out.
+            let plate = ui.painter().add(egui::Shape::Noop);
+            let top = ui.cursor().top();
+            for pair in slots.chunks(2) {
+                ui.horizontal(|ui| {
+                    for slot in pair {
+                        match slot {
+                            Slot::Tool(t, icon) => tool_button(app, ui, tk, *t, icon, name, size),
+                        }
+                    }
+                });
+            }
+            if i % 2 == 1 {
+                let left = ui.min_rect().left();
+                let r = egui::Rect::from_min_max(
+                    egui::pos2(left, top),
+                    egui::pos2(left + 2.0 * size.x + 2.0, ui.cursor().top() - 2.0),
+                )
+                .expand(2.0);
+                let fill = ui.visuals().faint_bg_color;
+                ui.painter().set(plate, egui::Shape::rect_filled(r, 4.0, fill));
             }
         }
-        slot_grid(app, ui, tk, &format!("{id}_{name}"), name, slots, size);
-    }
-}
-
-fn slot_grid(app: &mut App, ui: &mut egui::Ui, tk: &Tokens, id: &str, group: &str, slots: &[Slot], size: egui::Vec2) {
-    egui::Grid::new(id)
-        .spacing(vec2(2.0, 2.0))
-        .min_col_width(size.x)
-        .max_col_width(size.x)
-        .show(ui, |ui| {
-            for (i, slot) in slots.iter().enumerate() {
-                match slot {
-                    Slot::Command(icon, id, tip) => command_button(app, ui, tk, icon, id, tip, group),
-                    Slot::Tool(t, icon) => tool_button(app, ui, tk, *t, icon, group, size),
-                }
-                if i % 2 == 1 {
-                    ui.end_row();
-                }
-            }
-        });
+    });
 }
 
 fn tool_button(
@@ -403,48 +411,6 @@ pub(crate) fn paint_mode_icon(ui: &egui::Ui, icon: &'static xfig_icons::Xbm, rec
         crate::vector_icons::paint(ui, crate::vector_icons::VIcon::Traced(icon.name), rect, ink);
     } else {
         xfig_icons::paint(ui, icon, rect, ink);
-    }
-}
-
-/// A mode button that runs a command: xfig's library mode button opens the
-/// library panel (and shows pressed while the panel is open or an object is
-/// in hand).
-fn command_button(
-    app: &mut App,
-    ui: &mut egui::Ui,
-    tk: &Tokens,
-    icon: &'static xfig_icons::Xbm,
-    id: &str,
-    tip: &str,
-    group: &str,
-) {
-    let (rect, resp) = ui.allocate_exact_size(SLOT, Sense::click());
-    let active = app.library.open || app.engine.library_in_hand().is_some();
-    let state = crate::bevel::State::of(&resp, active, false);
-    crate::bevel::paint(ui.painter(), rect, tk, state);
-    let ink = if active { tk.icon_active } else { tk.icon };
-    let sunk = matches!(state, crate::bevel::State::Selected | crate::bevel::State::Pressed) && tk.bevel;
-    let mut inner = icon_rect(if sunk { rect.translate(vec2(1.0, 1.0)) } else { rect });
-    // The library picture is twice as wide as the others: keep its
-    // proportions in a normal sized button, and let its drawing (columns
-    // 11–61 of 73, rows 3–28 of 32) rather than the whole bitmap fill the
-    // button; the blank margin may reach past the button's edge.
-    if icon.width > 40 {
-        const INK_WIDTH: f32 = 51.0;
-        let w = inner.width() * 0.9 * icon.width as f32 / INK_WIDTH;
-        let h = w * icon.height as f32 / icon.width as f32;
-        inner = egui::Rect::from_center_size(inner.center(), vec2(w, h));
-    }
-    paint_mode_icon(ui, icon, inner, ink);
-    let label = rustfig_engine::cmd::find(id).map_or("Library", |c| c.label);
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, label));
-    if resp.hovered() {
-        app.context_help.hovered = Some(crate::context_help::LIBRARY_TOPIC);
-    }
-    let tip = tip_for_os(tip, crate::platform::Os::current(ui.ctx()) == crate::platform::Os::Mac);
-    let tip = format!("{tip}\n{group}");
-    if resp.on_hover_text(tip).clicked() {
-        app.run(id, json!({}));
     }
 }
 

@@ -2049,7 +2049,7 @@ mod tests {
         ),
         (
             "library.",
-            "the library mode button (Shift+L) and the library panel; scripting API",
+            "Shift+L and the side panel's Library tab; scripting API",
         ),
         (
             "preview.",

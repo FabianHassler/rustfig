@@ -4,7 +4,7 @@ A library is a folder of figures (`.fig` files) you can place in your drawing: e
 
 ## Library mode
 
-Library button (in the Insert group of the mode panel) or `Shift+L`. The side panel shows its Library tab ([The window](window.md)).
+The side panel's Library tab, or `Shift+L`, which opens it. (The mode panel has no library button since 2026-12-31: the tab is always at hand.) ([The window](window.md)).
 
 1. **Load a Library**: choose a library in the *Library* menu (`Electronic / Schematic / Classic` is the library `Classic` in `Schematic` in `Electronic`). The *Status* line says how many objects it holds.
 2. Click an object: its icon or name is picked, its name shows next to *Selected object*, and its comments (the text xfig shows under *Object comments*) appear below with a preview.

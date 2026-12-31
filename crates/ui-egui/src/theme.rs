@@ -5,6 +5,8 @@ use egui::Color32;
 #[derive(Debug, Clone, Copy)]
 pub struct Tokens {
     pub canvas_bg: Color32,
+    /// The paper on screen: a little darker than white so the canvas does
+    /// not shine (owner 2026-12-31); exports are not affected.
     pub paper: Color32,
     pub page_border: Color32,
     /// The figure's bounding box (plan F11): its frame, and the veil over
@@ -64,6 +66,14 @@ impl Tokens {
         }
     }
 
+    /// The tint a raster of the drawing is shown with: white becomes the
+    /// paper's color, so the canvas is not brighter than the window (owner
+    /// 2026-12-31), black stays black; `alpha` as egui's tint.
+    pub fn ink(&self, alpha: u8) -> Color32 {
+        let k = |c: u8| ((u16::from(c) * u16::from(alpha)) / 255) as u8;
+        Color32::from_rgba_premultiplied(k(self.paper.r()), k(self.paper.g()), k(self.paper.b()), alpha)
+    }
+
     /// The mouse-and-keys strip's background: the panel's color with a
     /// little of the accent, so it stands out without a strong color.
     pub fn strip_fill(&self, panel: Color32) -> Color32 {
@@ -82,7 +92,7 @@ impl Tokens {
         if dark {
             Tokens {
                 canvas_bg: Color32::from_rgb(58, 60, 66),
-                paper: Color32::WHITE,
+                paper: Color32::from_gray(218),
                 page_border: Color32::from_rgb(110, 160, 230),
                 bounding_box: Color32::from_rgb(200, 90, 200),
                 outside_box: Color32::from_rgba_unmultiplied(58, 60, 66, 150),
@@ -118,7 +128,7 @@ impl Tokens {
         } else {
             Tokens {
                 canvas_bg: Color32::from_rgb(200, 203, 208),
-                paper: Color32::WHITE,
+                paper: Color32::from_gray(242),
                 page_border: Color32::from_rgb(70, 130, 220),
                 bounding_box: Color32::from_rgb(170, 40, 170),
                 outside_box: Color32::from_rgba_unmultiplied(200, 203, 208, 160),

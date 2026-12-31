@@ -169,7 +169,39 @@ fn drawing(icon: VIcon) -> Vec<Object> {
 /// vanish).
 pub fn image(icon: VIcon, scale: f32) -> Option<egui::ColorImage> {
     let (w, h) = icon.size();
-    render_objects(drawing(icon), w, h, scale)
+    let mut objs = drawing(icon);
+    if matches!(icon, VIcon::Traced(_)) {
+        // On a high-density screen one-pixel lines look thin and the
+        // two-pixel lines of RustFig's own pictures fat, so the strokes
+        // are evened out (owner 2026-12-31).
+        objs.iter_mut().for_each(bolder);
+    }
+    render_objects(objs, w, h, scale)
+}
+
+/// Icon pixels a one-pixel stroke of a mode icon gains on screen.
+const BOLDER: f64 = 0.3;
+/// What a wider stroke (two pixels: the axes, plot and brace pictures)
+/// keeps of its width on screen, so all pictures look about as heavy.
+const WIDE_KEEP: f64 = 0.8;
+
+/// `o` with its strokes evened out on screen (owner 2026-12-31: one-pixel
+/// lines looked thin, two-pixel lines fat): thin ones `BOLDER` icon pixels
+/// wider, wide ones `WIDE_KEEP` of their width; members of a compound too;
+/// fills and lines of thickness 0 stay as they are.
+fn bolder(o: &mut Object) {
+    if let ObjectKind::Compound(c) = &mut o.kind {
+        c.objects.iter_mut().for_each(bolder);
+        return;
+    }
+    if let Some(st) = o.style_mut() {
+        if !st.thickness.is_zero() {
+            let drawn = rustfig_geom::stroke_width(st.thickness.units()) / U;
+            let shown = if drawn < 1.5 { drawn + BOLDER } else { drawn * WIDE_KEEP };
+            // Thicker than 2, a width of t draws t - 1 pixels.
+            st.thickness = rustfig_model::LineWidth::from_units(shown + 1.0);
+        }
+    }
 }
 
 /// The picture as SVG (the website's manual shows the mode icons beside the

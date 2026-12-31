@@ -6,7 +6,7 @@
 use rustfig_engine::Engine;
 use serde_json::{json, Value};
 
-const FIG: &str = "#FIG 3.2\nLandscape\nCenter\nInches\nLetter\n100.00\nSingle\n-2\n1200 2\n\
+const FIG: &str = "#FIG 3.2\nLandscape\nCenter\nInches\nA4\n100.00\nSingle\n-2\n1200 2\n\
 4 0 0 50 -1 0 12 0.0000 2 135 300 1200 1200 $x\\\\in\\\\R$\\001\n";
 
 fn export(e: &mut Engine, format: &str, options: Value) -> String {

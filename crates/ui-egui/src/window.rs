@@ -10,7 +10,7 @@ use rustfig_engine::ToolKind;
 use serde_json::json;
 
 /// Height of the mouse pictures in the strip.
-const MOUSE_H: f32 = 14.0;
+const MOUSE_H: f32 = 20.0;
 
 /// The menu row: the five menus, then the figure tabs (name, an orange
 /// dot while unsaved; a click on the current one renames the file).
@@ -140,21 +140,29 @@ fn mouse_picture(p: &egui::Painter, rect: egui::Rect, lit: usize, ink: Color32, 
         },
         _ => egui::CornerRadius::ZERO,
     };
+    // Mostly the three buttons, a short body under them (owner 2026-12-31).
+    let buttons = r.height() * BUTTONS_PART;
     for k in 0..3 {
-        let b = egui::Rect::from_min_size(egui::pos2(r.left() + k as f32 * w, r.top()), vec2(w, r.height() * 0.6));
+        let b = egui::Rect::from_min_size(egui::pos2(r.left() + k as f32 * w, r.top()), vec2(w, buttons));
         if k == lit {
             p.rect_filled(b, rounding(k), fill);
         }
         p.rect_stroke(b, rounding(k), stroke, egui::StrokeKind::Inside);
     }
     // The body below the buttons, open at the bottom.
-    let y = r.top() + r.height() * 0.6;
+    let y = r.top() + buttons;
     p.line_segment([egui::pos2(r.left(), y), egui::pos2(r.left(), r.bottom())], stroke);
     p.line_segment([egui::pos2(r.right(), y), egui::pos2(r.right(), r.bottom())], stroke);
 }
 
+/// The part of the mouse picture's height its buttons take.
+const BUTTONS_PART: f32 = 0.78;
+
 /// The mode column's widest.
 const MODE_COL_MAX: f32 = 170.0;
+
+/// The mode's picture at the strip's left end.
+const MODE_ICON: f32 = 22.0;
 
 /// Width of a mouse button's cell: room for the longest hints, and the
 /// three close together so they read as one group.
@@ -185,7 +193,7 @@ fn mode_column_width(ui: &egui::Ui, font: &egui::FontId) -> f32 {
         .fold(0.0_f32, f32::max);
     // Icon, name, key chip, gaps.
     // Capped: a longer name is cut with "…" (its tooltip and the panel have it whole).
-    (18.0 + 4.0 + widest + 4.0 + 22.0 + 12.0).min(MODE_COL_MAX)
+    (MODE_ICON + 4.0 + widest + 4.0 + 22.0 + 12.0).min(MODE_COL_MAX)
 }
 
 /// One mouse button's cell: a tinted rounded box with the mouse picture
@@ -223,7 +231,7 @@ fn mouse_cell(
     }
     let pic = egui::Rect::from_min_size(
         egui::pos2(cell.left() + 7.0, cell.center().y - MOUSE_H / 2.0),
-        vec2(MOUSE_H * 0.9, MOUSE_H),
+        vec2(MOUSE_H * 1.2, MOUSE_H),
     );
     let (pic_ink, pic_fill) = if empty {
         (tk.muted, Color32::TRANSPARENT)
@@ -359,11 +367,11 @@ pub fn mouse_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             painted(ui, "No mode", strong.clone(), text);
         } else {
             if let Some(icon) = crate::panels::icon_of(t) {
-                let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(MODE_ICON, MODE_ICON), Sense::hover());
                 crate::panels::paint_mode_icon(ui, icon, r, text);
             }
             let key = (!t.shortcut().is_empty()).then(|| crate::menus::key_label_for(t.shortcut(), mac));
-            let room = col_w - 22.0 - if key.is_some() { 30.0 } else { 0.0 };
+            let room = col_w - MODE_ICON - 4.0 - if key.is_some() { 30.0 } else { 0.0 };
             elided(ui, t.label(), strong.clone(), text, room);
             if let Some(key) = key {
                 key_chip(ui, tk, &key, "");
@@ -375,14 +383,17 @@ pub fn mouse_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         }
         // Room kept for the keys, so a key coming or going never resizes the cells.
         let cell_w = ((ui.available_width() - 340.0) / 3.0 - 6.0).clamp(100.0, CELL_W);
+        // The three cells close together (2 points apart), each of a fixed
+        // width, so they stay put while the hints change.
+        ui.spacing_mut().item_spacing.x = 2.0;
         for (k, name) in ["left", "middle", "right"].into_iter().enumerate() {
             let hint = hints.get(k).map_or("", String::as_str);
             let g = glow.get(k).copied().unwrap_or(0.0);
             let r = mouse_cell(ui, cell_w, k, hint, body.clone(), tk, g);
             // Located by `cargo xtask movie`, which lights up the pressed button.
             crate::inject::mark_area(ui.ctx(), &format!("Mouse button: {name}"), r);
-            ui.add_space(2.0);
         }
+        ui.spacing_mut().item_spacing.x = 4.0;
         if t == ToolKind::None {
             ui.add_space(6.0);
             painted(ui, "pick a mode on the left or press its key", body.clone(), tk.muted);

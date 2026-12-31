@@ -146,7 +146,7 @@ pub const RESOURCES: &[Resource] = &[
     r("hiddentext", Bool, "false", "-hiddentext", Applied),
     r("icon_view", Bool, "true", "-icon_view, -list_view", Applied),
     r("image_editor", Str, SYSTEM_OPEN, "-image_editor", Applied),
-    r("inches", Bool, "true", "-inches, -imperial, -metric, -centimeters", Applied),
+    r("inches", Bool, "false", "-inches, -imperial, -metric, -centimeters", Applied),
     r("jpeg_quality", Int, "75", "-jpeg_quality", Planned("B6")),
     r("justify", Bool, "false", "-left, -right", Applied),
     r("keyFile", Str, "CompKeyDB", "-keyFile", Planned("D11")),
@@ -161,7 +161,7 @@ pub const RESOURCES: &[Resource] = &[
     r("pdf_viewer", Str, SYSTEM_OPEN, "-pdf_viewer", Planned("D11")),
     r("overlap", Bool, "true", "-overlap, -nooverlap", Planned("B4")),
     r("pageborder", Str, "lightblue", "-pageborder", Planned("E9")),
-    r("paper_size", Str, "Letter", "-paper_size", Applied),
+    r("paper_size", Str, "A4", "-paper_size", Applied),
     r("pheight", Float, "8.5", "-pheight", Planned("B4")),
     r("pwidth", Float, "11", "-pwidth", Planned("B4")),
     r("rigidtext", Bool, "false", "-rigidtext", Applied),
@@ -657,8 +657,19 @@ impl Prefs {
     }
 
     /// Apply the drawing-related resources that are set; returns warnings
-    /// for values RustFig can't use.
+    /// for values RustFig can't use. Units and paper that are not set are
+    /// metric and A4 (owner 2026-12-31; xfig: inches and Letter).
     pub fn apply(&self, e: &mut Engine) -> Vec<String> {
+        self.apply_set(e, true)
+    }
+
+    /// [`Prefs::apply`] for the resources set only: after one setting
+    /// changed, the others keep what the drawing has.
+    pub fn apply_only_set(&self, e: &mut Engine) -> Vec<String> {
+        self.apply_set(e, false)
+    }
+
+    fn apply_set(&self, e: &mut Engine, defaults: bool) -> Vec<String> {
         let mut warn = Vec::new();
         self.apply_latex(e);
         // `-scale_factor`: files are scaled as they are read (xfig's main.c:
@@ -669,7 +680,7 @@ impl Prefs {
         // The drawing's settings (for the empty start drawing and, as
         // file.new keeps them, every new one).
         let mut s = e.doc().settings.clone();
-        if let Some(i) = self.bool("inches") {
+        if let Some(i) = self.bool("inches").or(defaults.then_some(false)) {
             s.units = if i { Units::Inches } else { Units::Metric };
         }
         if let Some(m) = self.float("magnification").filter(|m| (0.1..=100_000.0).contains(m)) {
@@ -688,7 +699,7 @@ impl Prefs {
         if let Some(m) = self.bool("multiple") {
             s.multiple_pages = m;
         }
-        if let Some(p) = self.str("paper_size") {
+        if let Some(p) = self.str("paper_size").or_else(|| defaults.then(|| "A4".to_string())) {
             match PaperSize::from_name(&p) {
                 Some(ps) => s.paper = ps,
                 None => warn.push(format!("paper_size: unknown paper {p:?}")),
