@@ -2551,7 +2551,8 @@ fn new_drawing_settings(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft) {
         .adv
         .get("paper_size")
         .and_then(|n| PaperSize::from_name(n.trim()))
-        .unwrap_or_else(|| app.engine.doc().settings.paper);
+        // Unset: A4 (owner 2026-12-31), not the open drawing's paper.
+        .unwrap_or(PaperSize::A4);
     let mut set: Option<(&'static str, String)> = None;
     ui.label("New drawings: units and page");
     egui::Grid::new("new_drawing_grid").num_columns(2).show(ui, |ui| {
