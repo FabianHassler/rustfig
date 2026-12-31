@@ -16,7 +16,7 @@ Goal (the owner): "a clear, clean, great drawing program". Habits change where a
 |---|---|---|---|---|---|
 | Circle | C | two points of a diameter | center, radius | through three points | 3 |
 | Ellipse | E | bounding box corners | center, radii | tilted: center, axis end (sets the angle), other radius | 3 |
-| Arc | R | three points on it | center, start, end | elliptical arc | 3 |
+| Arc | R | three points on it | center, start, end | elliptical arc (1.1, Q11) | 3 |
 | Regular polygon | ⇧P | by one side | center, corner | center, edge middle | 3 |
 | Box | B | corner to corner | from the center | tilted: two corners of one edge (sets the angle), then the height | 3 |
 | Rounded box | ⇧B | corner to corner | from the center | tilted, as Box | 3 |

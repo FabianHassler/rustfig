@@ -157,7 +157,7 @@ group name="detector" { ... }
 | `circle` | cx cy r | — |
 | `ellipse` | cx cy rx ry | `angle` |
 | `arc` | x1 y1 x2 y2 x3 y3 | `pie`; the center and direction are computed |
-| `elliptic-arc` | cx cy rx ry | `from`, `to` (degrees), `angle`, `pie` |
+| `elliptic-arc` | cx cy rx ry | `from`, `to` (parameter angles, degrees), `angle`, `pie`; see below the table (1.1, Q11) |
 | `box` | x1 y1 x2 y2 | `radius` (Fig units; rounded box), `angle` (about the center) |
 | `polygon` | cx cy x y | `sides` (regular polygon; stays regular when edited) |
 | `polyline` | x y … (≥ 2 points) | `closed` |
@@ -169,6 +169,8 @@ group name="detector" { ... }
 | `mark` | x y | `kind=dot\|circle\|cross` (default dot), `size` (the whole width, Fig units), `angle` (degrees; a cross shows it); `pen`, `width`, `depth` as section 4 (a dot is filled in the pen color, a circle white) |
 | `group` | — (children are the members) | `name`; `clip=#true`: the first member (a closed object) clips the others (added 2026-12-26); groups nest |
 | `path` | — (child `sub` nodes, each `x y …` with `closed=` and `corners`/Bézier points as in `bezier`) | `fill-rule=even-odd\|nonzero` (default even-odd): an area with holes, made by Fill region and the boolean operations (added 2026-12-26); Save as Fig 3.2 writes its subpaths as polygons |
+
+**`elliptic-arc`** (1.1, plan Q11; decided 2026-12-31). The arc is part of the ellipse with center `cx cy`, semi-axes `rx` (along the ellipse's own x axis) and `ry`, turned by `angle` (degrees, counter-clockwise on screen, as for `ellipse`). `from` and `to` are **parameter angles** in degrees, not angles measured from the center: the point at parameter p is center + R(angle)·(rx·cos p, −ry·sin p) in Fig units (y grows downwards, so a growing p turns counter-clockwise on screen, as every angle in this format). The arc runs from `from` to `to` counter-clockwise on screen; to run the other way, swap them (the arrows follow: forward at `to`). Values are taken modulo 360; `from` equal to `to` (modulo 360) is an error, as are `rx` or `ry` of 0 or less. A point clicked on the canvas gives its parameter in the ellipse's own frame (x along `angle`, y up): p = atan2(y/ry, x/rx). `pie=#true` closes the arc through the center (a wedge); arrows as for `arc`. When the radii change, the arc keeps its parameters, so it keeps the same part of the ellipse. Fig 3.2 has no elliptical arc: written for xfig it becomes an X-spline along the arc (a true Fig arc when `rx` equals `ry`); circular arcs stay `arc` (three points, as Fig 3.2 stores them).
 
 Annotation objects keep what defines them, so they stay editable and follow what they are attached to; exports draw them from that:
 
