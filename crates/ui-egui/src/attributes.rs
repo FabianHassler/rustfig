@@ -3018,7 +3018,8 @@ fn arrow_size_face(ui: &Ui, ind: &Indicator, rect: Rect, tint: Color32) {
     let (t, w, l) = if ind.arrow_absolute {
         (ind.arrow.thickness, ind.arrow.width / u, ind.arrow.height / u)
     } else {
-        (ind.arrow_mult.0 * lw, ind.arrow_mult.1 * lw, ind.arrow_mult.2 * lw)
+        let size = rustfig_engine::arrow_unit(ind.thickness.units());
+        (ind.arrow_mult.0 * lw, ind.arrow_mult.1 * size, ind.arrow_mult.2 * size)
     };
     let sane = |v: f64| if v.is_finite() { v.clamp(0.0, 1000.0) } else { 0.0 };
     let (t, w, l) = (sane(t), sane(w), sane(l));

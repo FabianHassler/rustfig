@@ -163,11 +163,11 @@ fn arrow_size_multiple_of_line_width_is_the_start_state() {
     )
     .unwrap();
     let a = arrow_of_new_line(&mut e);
-    // xfig: 1, 4, 8 times the line width (in 1/80 inch, 15 Fig units each).
-    assert_eq!(
-        (a.thickness, a.width, a.height),
-        (3.0, 4.0 * 3.0 * 15.0, 8.0 * 3.0 * 15.0)
-    );
+    // 1, 4.8, 8 times the arrow unit of the line (xfig: 1, 4, 8 times the
+    // line width), in 1/80 inch, 15 Fig units each, to two decimals.
+    let u = rustfig_engine::arrow_unit(3.0) * 15.0;
+    let r2 = |v: f64| (v * 100.0).round() / 100.0;
+    assert_eq!((a.thickness, a.width, a.height), (3.0, r2(4.8 * u), r2(8.0 * u)));
 }
 
 #[test]
@@ -187,10 +187,9 @@ fn arrow_size_absolute_and_multiple_values_are_both_settable() {
     )
     .unwrap();
     let b = arrow_of_new_line(&mut e);
-    assert_eq!(
-        (b.thickness, b.width, b.height),
-        (4.0, 5.0 * 2.0 * 15.0, 6.0 * 2.0 * 15.0)
-    );
+    let u = rustfig_engine::arrow_unit(2.0) * 15.0;
+    let r2 = |v: f64| (v * 100.0).round() / 100.0;
+    assert_eq!((b.thickness, b.width, b.height), (4.0, r2(5.0 * u), r2(6.0 * u)));
     // Out of range values are brought into 0.1 to 10000.
     e.execute("indicator.set", &json!({"arrow_mult": [0.0, 20000.0, 1.0]}))
         .unwrap();

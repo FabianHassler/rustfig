@@ -302,7 +302,8 @@ pub struct Indicator {
     /// of the line width ("Multiple of Line Width", xfig's start state).
     pub arrow_absolute: bool,
     /// The multiples of the line width: thickness, width, length
-    /// (`cur_arrow_multthick`, `_multwidth`, `_multheight`: 1, 4, 8).
+    /// (xfig's `cur_arrow_multthick`, `_multwidth`, `_multheight`: 1, 4,
+    /// 8; RustFig 1, 4.8, 8 of [`arrow_unit`]).
     pub arrow_mult: (f64, f64, f64),
     pub font: i32,
     pub font_size: f64,
@@ -416,14 +417,15 @@ impl Default for Indicator {
             forward_arrow: false,
             backward_arrow: false,
             mid_arrow: false,
-            // xfig's startarrowtype 0: the stick arrow.
+            // The filled triangle (owner 2026-12-31; xfig's startarrowtype
+            // 0 was the open stick).
             arrow: Arrow {
-                kind: 0,
-                style: 0,
+                kind: 1,
+                style: 1,
                 ..Arrow::default()
             },
             arrow_absolute: false,
-            arrow_mult: (1.0, 4.0, 8.0),
+            arrow_mult: (1.0, 4.8, 8.0),
             font: 0,
             font_size: 12.0,
             local_font: None,
@@ -505,10 +507,14 @@ impl Indicator {
         }
         let line = self.thickness.units().max(1.0);
         let unit = rustfig_geom::FIG_PER_STYLE_UNIT;
+        let size = arrow_unit(self.thickness.units());
+        // Two decimals, as the Fig writers keep them, so a saved arrow
+        // reads back the same.
+        let r2 = |v: f64| (v * 100.0).round() / 100.0;
         Arrow {
             thickness: self.arrow_mult.0 * line,
-            width: self.arrow_mult.1 * line * unit,
-            height: self.arrow_mult.2 * line * unit,
+            width: r2(self.arrow_mult.1 * size * unit),
+            height: r2(self.arrow_mult.2 * size * unit),
             ..self.arrow
         }
     }
@@ -901,6 +907,22 @@ pub fn arrow_choice_of(kind: i32, style: i32) -> i32 {
     }
 }
 
+/// What "Multiple of Line Width" multiplies for an arrowhead's width and
+/// length, in 1/80 inch: a base plus a share of the line as drawn, so the
+/// default 8 × gives 4 pt + 4.5 × the drawn line (TikZ's and LaTeX's
+/// arrowheads grow so). xfig multiplied the width number itself, so heads
+/// grew much faster than the drawn line (owner 2026-12-31).
+pub fn arrow_unit(thickness: f64) -> f64 {
+    let t = if thickness.is_finite() {
+        thickness.clamp(0.0, 10_000.0)
+    } else {
+        1.0
+    };
+    let drawn_pt = rustfig_base::geom::stroke_width(t) * 72.0 / rustfig_geom::FIG_PER_INCH;
+    let pt_per_unit = 72.0 / 80.0;
+    (0.5 + 0.5625 * drawn_pt) / pt_per_unit
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -935,7 +957,9 @@ mod tests {
         let i = Indicator::default();
         assert_eq!(i.snap, SnapMode::Fine, "startposnmode 1 (magnet)");
         assert_eq!(i.grid, None, "startgridmode 0");
-        assert_eq!((i.arrow.kind, i.arrow.style), (0, 0), "startarrowtype 0");
+        // RustFig's filled triangle (owner 2026-12-31; xfig's startarrowtype 0).
+        assert_eq!((i.arrow.kind, i.arrow.style), (1, 1), "the filled triangle");
+        assert_eq!(i.arrow_mult, (1.0, 4.8, 8.0));
         assert_eq!((i.arrow.width, i.arrow.height), (60.0, 120.0), "DEF_ARROW_WID/HT 4, 8");
         assert_eq!((i.style_val, i.dot_gap), (4.0, 3.0), "DEF_DASHLENGTH, DEF_DOTGAP");
         assert_eq!(i.text_step, 1.0, "cur_textstep (the man page's 1.2 is wrong)");
@@ -955,6 +979,18 @@ mod tests {
             crate::AngleGeom::Unconstrained,
             "cur_anglegeom L_UNCONSTRAINED"
         );
+    }
+
+    /// Multiple of Line Width (owner 2026-12-31): 8 × the arrow unit is
+    /// 4 pt + 4.5 × the line as drawn, so heads grow gently with the line.
+    #[test]
+    fn arrow_heads_follow_the_drawn_line() {
+        let pt = |fig: f64| fig * 72.0 / 1200.0;
+        let len = |t: f64| pt(8.0 * arrow_unit(t) * rustfig_geom::FIG_PER_STYLE_UNIT);
+        assert!((len(1.0) - (4.0 + 4.5 * 0.45)).abs() < 1e-9);
+        assert!((len(3.0) - (4.0 + 4.5 * 1.8)).abs() < 1e-9);
+        assert!((len(0.0) - 4.0).abs() < 1e-9);
+        assert!(arrow_unit(f64::NAN).is_finite() && arrow_unit(1e300).is_finite())
     }
 
     #[test]

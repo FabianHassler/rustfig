@@ -139,7 +139,7 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
     let fix = |v: f64, default: f64| if v.is_finite() { v.clamp(0.1, 10_000.0) } else { default };
     ind.arrow_mult = (
         fix(ind.arrow_mult.0, 1.0),
-        fix(ind.arrow_mult.1, 4.0),
+        fix(ind.arrow_mult.1, 4.8),
         fix(ind.arrow_mult.2, 8.0),
     );
     ind.arrow.thickness = fix(ind.arrow.thickness, 1.0);
