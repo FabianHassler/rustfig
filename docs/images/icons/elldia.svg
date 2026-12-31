@@ -4,15 +4,12 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<ellipse cx="278" cy="233" rx="195" ry="135"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 248,233 308,233"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 98,233 218,233"
-	stroke="#000000" stroke-width="15px" stroke-dasharray="10 10"/>
-<polyline points=" 338,233 458,233"
-	stroke="#000000" stroke-width="15px" stroke-dasharray="10 10"/>
-<polyline points=" 278,113 278,353"
-	stroke="#000000" stroke-width="15px" stroke-dasharray="10 10"/>
+<ellipse cx="270" cy="240" rx="210" ry="128"
+	stroke="#000000" stroke-width="30px"/>
+<ellipse cx="270" cy="240" rx="30" ry="30" fill="#000000"/>
+<polyline points=" 270,240 480,240"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 270,240 270,113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

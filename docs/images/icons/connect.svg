@@ -4,13 +4,13 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<polyline points=" 53,68 203,68 203,188 53,188 53,68"
-	stroke="#000000" stroke-width="30px"/>
-<polyline points=" 353,308 503,308 503,428 353,428 353,308"
-	stroke="#000000" stroke-width="30px"/>
-<polyline points=" 203,128 278,128 278,368 293,368"
-	stroke="#000000" stroke-width="30px"/>
-<polygon points=" 353,368 285,330 285,405" fill="#000000"
-	stroke="#000000" stroke-width="15px"/>
+<rect x="68" y="68" width="135" height="105"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="338" y="308" width="135" height="105"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 203,120 270,120 270,360 338,360"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 289,325 338,360 289,395"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

@@ -15,6 +15,6 @@
  293,393 282,395 270,397 259,398 248,398 237,397 226,395 216,393 205,390 194,387
  184,384 174,380 165,375 157,368 149,360 140,348 131,335 122,322 116,313 113,309
  113,308"
-	stroke="#000000" stroke-width="15px" stroke-linejoin="bevel"/>
+	stroke="#000000" stroke-width="30px" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
 </svg>

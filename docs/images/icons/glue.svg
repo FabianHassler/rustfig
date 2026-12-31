@@ -4,29 +4,19 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<path d="M 368,233 A 85 85 0 0 1 368 383"
-	stroke="#000000" stroke-width="15px"/>
-<ellipse cx="338" cy="143" rx="60" ry="45"
-	stroke="#000000" stroke-width="15px"/>
-<rect x="68" y="68" width="390" height="360"
-	stroke="#000000" stroke-width="15px"/>
-<rect x="45" y="45" width="45" height="45" fill="#000000"/>
-<rect x="435" y="45" width="45" height="45" fill="#000000"/>
-<rect x="45" y="405" width="45" height="45" fill="#000000"/>
-<rect x="435" y="405" width="45" height="45" fill="#000000"/>
-<polyline points=" 263,278 353,278"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 308,278 308,383"
-	stroke="#000000" stroke-width="15px"/>
-<rect x="128" y="323" width="105" height="60"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 233,143 233,142 230,137 227,130 223,124 218,120 213,118 207,116
- 200,115 193,114 186,113 180,113 174,114 167,115 160,117 154,119 148,122 143,125
- 138,130 135,136 131,143 129,149 128,155 129,160 133,164 137,168 141,172 146,176
- 151,178 156,180 162,182 168,184 174,186 180,188 186,191 193,193 200,196 207,199
- 213,203 218,206 223,210 226,215 230,220 232,225 233,230 232,235 230,240 226,245
- 223,249 218,253 213,255 207,258 200,260 193,261 186,263 180,263 174,262 167,261
- 160,259 154,257 148,255 143,253 139,249 136,244 133,238 131,234 131,233"
-	stroke="#000000" stroke-width="15px" stroke-linejoin="bevel"/>
+<ellipse cx="210" cy="203" rx="75" ry="75"
+	stroke="#000000" stroke-width="30px"/>
+<rect x="83" y="83" width="375" height="315"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="26 26"/>
+<polygon points=" 240,225 390,225 390,345 240,345" fill="#ffffff"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points=" 50,50 116,50 116,116 50,116" fill="#ffffff"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points=" 425,50 491,50 491,116 425,116" fill="#ffffff"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points=" 50,365 116,365 116,431 50,431" fill="#ffffff"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points=" 425,365 491,365 491,431 425,431" fill="#ffffff"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

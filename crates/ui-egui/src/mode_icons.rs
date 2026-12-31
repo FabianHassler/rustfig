@@ -1,16 +1,19 @@
-//! xfig's mode panel icons redrawn as vectors (plan W9 b): each is a small
-//! Fig drawing traced from xfig's bitmap (`w_icons.c`), rendered by
-//! RustFig's rasterizer at the screen's density. Geometry (lines, curves,
-//! ellipses, arcs) is smooth at any scale; tiny lettering and pictures that
-//! are pixel art by nature are copied from the bitmap as one square per
-//! pixel, so they stay crisp at whole-number scales and match xfig at 1×.
+//! The mode panel's icons as vectors (plan W9 b): each is a small Fig
+//! drawing, rendered by RustFig's rasterizer at the screen's density, smooth
+//! at any scale. The panel's own icons (`ORIGINAL`) are drawn for RustFig:
+//! outlines of one weight with round ends, at most one small filled detail,
+//! dashes only for ghost copies and bounding boxes, no lettering. The
+//! pictures of other xfig bitmaps (grids, alignment arrows, the unused
+//! modes) are still traced from `w_icons.c`; tiny lettering and pixel art
+//! among them are copied as one square per pixel.
 //
-// Traced from xfig src/w_icons.c (xfig license, see LICENSE-xfig).
+// The traced pictures: xfig src/w_icons.c (xfig license, see LICENSE-xfig).
 
 use crate::xfig_icons::{self as xi, Xbm};
 use rustfig_geom::Point;
 use rustfig_model::{
-    Arc, Color, Ellipse, EllipseKind, LineKind, Object, ObjectKind, PolyKind, Polyline, Spline, SplineKind, Style,
+    Arc, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, LineKind, Object, ObjectKind, PolyKind, Polyline, Spline,
+    SplineKind, Style,
 };
 
 /// Fig units per icon pixel.
@@ -33,10 +36,38 @@ fn pen(thickness: i32) -> Style {
 /// One-pixel ink: thickness 2 is drawn 1/80 inch wide, one icon pixel.
 const PX: i32 = 2;
 
+/// Thickness of the panel icons' outlines: two icon pixels (drawn 1.6).
+const W: i32 = 3;
+
+/// Radius of the dot marking a point.
+const DOT: f64 = 2.0;
+
+/// Length of a dash and of the gap after it, in icon pixels.
+const DASH: f64 = 2.6;
+
+/// `v` as a unit vector (the x axis for a zero vector).
+fn unit(v: (f64, f64)) -> (f64, f64) {
+    let l = v.0.hypot(v.1);
+    if l > 1e-9 {
+        (v.0 / l, v.1 / l)
+    } else {
+        (1.0, 0.0)
+    }
+}
+
+/// `a` moved `k` along the unit vector `d`.
+fn along(a: (f64, f64), d: (f64, f64), k: f64) -> (f64, f64) {
+    (a.0 + d.0 * k, a.1 + d.1 * k)
+}
+
 /// A drawing in icon pixel coordinates.
 struct Ic {
     bitmap: &'static Xbm,
     objs: Vec<Object>,
+    /// Thickness of the outlines (`PX`: one pixel; `W`: the panel icons').
+    w: i32,
+    /// Round caps and joins (the panel icons').
+    round: bool,
 }
 
 impl Ic {
@@ -44,6 +75,26 @@ impl Ic {
         Ic {
             bitmap,
             objs: Vec::new(),
+            w: PX,
+            round: false,
+        }
+    }
+
+    /// A drawing for RustFig's panel: one stroke weight, round caps and joins.
+    fn bold(bitmap: &'static Xbm) -> Ic {
+        Ic {
+            w: W,
+            round: true,
+            ..Ic::new(bitmap)
+        }
+    }
+
+    /// The outline style of this drawing.
+    fn st(&self) -> Style {
+        Style {
+            cap: if self.round { CapStyle::Round } else { CapStyle::Butt },
+            join: if self.round { JoinStyle::Round } else { JoinStyle::Miter },
+            ..pen(self.w)
         }
     }
 
@@ -59,7 +110,8 @@ impl Ic {
 
     /// An open polyline through pixel centers.
     fn line(&mut self, pts: &[(f64, f64)]) -> &mut Ic {
-        self.poly(PolyKind::Polyline, pen(PX), pts)
+        let st = self.st();
+        self.poly(PolyKind::Polyline, st, pts)
     }
 
     /// A two-pixel-wide polyline (thickness 3).
@@ -78,7 +130,8 @@ impl Ic {
     }
 
     fn polygon(&mut self, pts: &[(f64, f64)]) -> &mut Ic {
-        self.poly(PolyKind::Polygon, pen(PX), pts)
+        let st = self.st();
+        self.poly(PolyKind::Polygon, st, pts)
     }
 
     /// A polygon filled black: arrowheads.
@@ -93,12 +146,13 @@ impl Ic {
 
     /// A box through the centers of its corner pixels.
     fn rect(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) -> &mut Ic {
-        self.poly(PolyKind::Box, pen(PX), &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        let st = self.st();
+        self.poly(PolyKind::Box, st, &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
     }
 
     fn round_rect(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, radius: i32) -> &mut Ic {
         let pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| c(x, y)).to_vec();
-        let mut b = Polyline::new(PolyKind::ArcBox, pen(PX), pts);
+        let mut b = Polyline::new(PolyKind::ArcBox, self.st(), pts);
         b.radius = radius;
         self.push(ObjectKind::Polyline(b))
     }
@@ -120,21 +174,12 @@ impl Ic {
     }
 
     fn ellipse(&mut self, cx: f64, cy: f64, rx: f64, ry: f64) -> &mut Ic {
-        self.ellipse_styled(pen(PX), cx, cy, rx, ry)
+        self.ellipse_styled(self.st(), cx, cy, rx, ry)
     }
 
     /// A two-pixel-wide ellipse.
     fn wide_ellipse(&mut self, cx: f64, cy: f64, rx: f64, ry: f64) -> &mut Ic {
         self.ellipse_styled(pen(3), cx, cy, rx, ry)
-    }
-
-    fn dotted_ellipse(&mut self, cx: f64, cy: f64, rx: f64, ry: f64) -> &mut Ic {
-        let st = Style {
-            line: LineKind::Dotted,
-            style_val: 1.0,
-            ..pen(PX)
-        };
-        self.ellipse_styled(st, cx, cy, rx, ry)
     }
 
     fn dotted_rect(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) -> &mut Ic {
@@ -169,6 +214,81 @@ impl Ic {
         self.push(ObjectKind::Polyline(Polyline::new(PolyKind::Box, st, pts)))
     }
 
+    /// A dashed line through the points (ghost copies, bounding boxes).
+    fn dashed(&mut self, pts: &[(f64, f64)]) -> &mut Ic {
+        let st = Style {
+            line: LineKind::Dashed,
+            style_val: DASH,
+            ..self.st()
+        };
+        self.poly(PolyKind::Polyline, st, pts)
+    }
+
+    /// A dashed rectangle.
+    fn dashed_rect(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) -> &mut Ic {
+        let st = Style {
+            line: LineKind::Dashed,
+            style_val: DASH,
+            ..self.st()
+        };
+        self.poly(PolyKind::Box, st, &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+    }
+
+    /// A closed polygon filled white: it hides what lies under it.
+    fn solid_polygon(&mut self, pts: &[(f64, f64)]) -> &mut Ic {
+        let st = Style {
+            area_fill: 20,
+            fill_color: Color::WHITE,
+            ..self.st()
+        };
+        self.poly(PolyKind::Polygon, st, pts)
+    }
+
+    /// A small hollow square handle centered on (x, y).
+    fn handle(&mut self, x: f64, y: f64, half: f64) -> &mut Ic {
+        self.solid_polygon(&[
+            (x - half, y - half),
+            (x + half, y - half),
+            (x + half, y + half),
+            (x - half, y + half),
+        ])
+    }
+
+    /// A round dot: the one filled detail of an icon.
+    fn dot(&mut self, x: f64, y: f64) -> &mut Ic {
+        self.fill_ellipse(x, y, DOT, DOT, false)
+    }
+
+    /// An open arrowhead (two strokes) at `tip`, the line coming in along
+    /// `dir` (the direction the arrow points).
+    fn chevron(&mut self, tip: (f64, f64), dir: (f64, f64), len: f64) -> &mut Ic {
+        let (dx, dy) = unit(dir);
+        let (s, c) = (0.62_f64.sin(), 0.62_f64.cos());
+        let wing = |k: f64| {
+            (
+                tip.0 + len * (-dx * c + k * dy * s),
+                tip.1 + len * (-k * dx * s - dy * c),
+            )
+        };
+        self.line(&[wing(1.0), tip, wing(-1.0)])
+    }
+
+    /// A line from `a` to `b` with an open arrowhead at `b`.
+    fn arrow(&mut self, a: (f64, f64), b: (f64, f64), len: f64) -> &mut Ic {
+        self.line(&[a, b]);
+        self.chevron(b, (b.0 - a.0, b.1 - a.1), len)
+    }
+
+    /// An arc of the circle around (cx, cy), from angle `a0` to `a1`
+    /// degrees (y grows downwards, so growing angles turn clockwise).
+    fn circle_arc(&mut self, cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> &mut Ic {
+        let p = |a: f64| {
+            let t = a.to_radians();
+            (cx + r * t.cos(), cy + r * t.sin())
+        };
+        self.arc(p(a0), p((a0 + a1) / 2.0), p(a1))
+    }
+
     fn ellipse_styled(&mut self, style: Style, cx: f64, cy: f64, rx: f64, ry: f64) -> &mut Ic {
         self.push(ObjectKind::Ellipse(Ellipse {
             kind: EllipseKind::EllipseRadii,
@@ -183,7 +303,7 @@ impl Ic {
     }
 
     fn arc(&mut self, a: (f64, f64), b: (f64, f64), e: (f64, f64)) -> &mut Ic {
-        if let Some(arc) = Arc::through(pen(PX), c(a.0, a.1), c(b.0, b.1), c(e.0, e.1), false) {
+        if let Some(arc) = Arc::through(self.st(), c(a.0, a.1), c(b.0, b.1), c(e.0, e.1), false) {
             self.push(ObjectKind::Arc(arc));
         }
         self
@@ -195,7 +315,7 @@ impl Ic {
         self.push(ObjectKind::Spline(Spline::new(
             SplineKind::Interpolated,
             closed,
-            pen(PX),
+            self.st(),
             pts,
         )))
     }
@@ -259,48 +379,21 @@ impl Ic {
     }
 }
 
-/// xfig's bitmaps traced so far (mode icons and attribute pictures); the
-/// others keep their bitmap.
+/// xfig's bitmaps traced so far (attribute pictures and modes without a
+/// button); the others keep their bitmap.
 pub const TRACED: &[&Xbm] = &[
-    &xi::ELLRAD,
-    &xi::ELLDIA,
     &xi::CIRRAD,
     &xi::CIRDIA,
     &xi::C_SPL,
-    &xi::SPL,
     &xi::C_INTSPL,
-    &xi::INTSPL,
     &xi::POLYGON,
-    &xi::LINE,
-    &xi::BOX,
-    &xi::ARC_BOX,
-    &xi::REGPOLY,
-    &xi::ARC,
-    &xi::PICOBJ,
-    &xi::TEXT,
-    &xi::GLUE,
     &xi::BREAK,
-    &xi::SCALE,
-    &xi::ALIGN,
-    &xi::MOVE,
     &xi::COPY,
     &xi::ADDPT,
-    &xi::EDIT,
-    &xi::FLIP_Y,
-    &xi::CONVERT,
-    &xi::AUTOARROW,
-    &xi::TANGENT,
-    &xi::LENMEAS,
     &xi::C_XSPL,
     &xi::XSPL,
-    &xi::DELETE,
-    &xi::UPDATE,
-    &xi::MOVEPT,
     &xi::FLIP_X,
-    &xi::ROTCW,
-    &xi::ROTCCW,
     &xi::OPEN_COMP,
-    &xi::JOIN_SPLIT,
     &xi::ANGLEMEAS,
     &xi::DELETEPT,
     &xi::CHOP,
@@ -321,9 +414,36 @@ pub const TRACED: &[&Xbm] = &[
     &xi::HALIGNR,
 ];
 
-/// Mode icons RustFig draws itself: no xfig bitmap to trace, so a blank
-/// bitmap carries the name and size.
+/// Mode icons RustFig draws itself (the panel's): no bitmap to trace, so the
+/// xfig bitmap only carries the name and size.
 pub const ORIGINAL: &[&Xbm] = &[
+    &xi::ELLRAD,
+    &xi::ELLDIA,
+    &xi::ARC,
+    &xi::REGPOLY,
+    &xi::BOX,
+    &xi::ARC_BOX,
+    &xi::LINE,
+    &xi::SPL,
+    &xi::INTSPL,
+    &xi::PICOBJ,
+    &xi::TEXT,
+    &xi::GLUE,
+    &xi::SCALE,
+    &xi::ALIGN,
+    &xi::MOVE,
+    &xi::EDIT,
+    &xi::FLIP_Y,
+    &xi::CONVERT,
+    &xi::AUTOARROW,
+    &xi::TANGENT,
+    &xi::LENMEAS,
+    &xi::DELETE,
+    &xi::UPDATE,
+    &xi::MOVEPT,
+    &xi::ROTCW,
+    &xi::ROTCCW,
+    &xi::JOIN_SPLIT,
     &xi::TRIM,
     &xi::PLOT,
     &xi::MARK,
@@ -415,16 +535,6 @@ fn glue_contents(ic: &mut Ic) -> &mut Ic {
     .arc((24.0, 15.0), (27.0, 20.0), (24.0, 25.0))
 }
 
-/// The rotate icons: a curved band ending in an arrowhead; `mirror` for
-/// counter-clockwise (x mirrored about the icon's center).
-fn rotate(ic: &mut Ic, mirror: bool) -> &mut Ic {
-    let m = |(x, y): (f64, f64)| if mirror { (36.0 - x, y) } else { (x, y) };
-    ic.arc(m((19.0, 5.0)), m((11.0, 12.0)), m((24.0, 15.5)))
-        .arc(m((19.0, 8.5)), m((14.0, 12.0)), m((21.0, 15.0)))
-        .line(&[m((21.0, 12.0)), m((25.0, 12.0)), m((25.0, 14.0))])
-        .polygon(&[m((19.0, 2.0)), m((23.0, 6.5)), m((19.0, 11.0))])
-}
-
 /// A grid picture: vertical lines at `xs` from `y.0` to `y.1`, horizontal
 /// lines at `ys` from `x.0` to `x.1`.
 fn grid(b: &'static Xbm, xs: &[f64], ys: &[f64], x: (f64, f64), y: (f64, f64)) -> Vec<Object> {
@@ -438,24 +548,316 @@ fn grid(b: &'static Xbm, xs: &[f64], ys: &[f64], x: (f64, f64), y: (f64, f64)) -
     ic.done()
 }
 
+/// A pencil from its `tip` to its `tail`: a body with a sharpened end.
+fn pencil(ic: &mut Ic, tip: (f64, f64), tail: (f64, f64), hw: f64) {
+    let d = unit((tail.0 - tip.0, tail.1 - tip.1));
+    let n = (-d.1, d.0);
+    let s = along(tip, d, 5.0);
+    let (a, b) = (along(s, n, hw), along(s, n, -hw));
+    ic.solid_polygon(&[tip, a, along(tail, n, hw), along(tail, n, -hw), b]);
+    ic.line(&[a, b]);
+}
+
+/// A paintbrush from its `tip` to the end of its handle: bristles, the
+/// ferrule and a thin handle.
+fn brush(ic: &mut Ic, tip: (f64, f64), end: (f64, f64), hw: f64) {
+    let d = unit((end.0 - tip.0, end.1 - tip.1));
+    let n = (-d.1, d.0);
+    let (b0, b1) = (along(tip, d, 8.0), along(tip, d, 12.0));
+    ic.polygon(&[tip, along(b0, n, hw), along(b0, n, -hw)]);
+    ic.solid_polygon(&[along(b0, n, hw), along(b1, n, hw), along(b1, n, -hw), along(b0, n, -hw)]);
+    ic.line(&[b1, end]);
+}
+
+/// The sine of the Plot icon and the hump of Derive's, as samples.
+fn samples(n: usize, f: impl Fn(f64) -> (f64, f64)) -> Vec<(f64, f64)> {
+    (0..=n).map(|i| f(i as f64 / n as f64)).collect()
+}
+
+/// The icons drawn for RustFig's panel (owner 2026-12-31: modern and
+/// clear, no lettering): outlines of one weight with round ends, one small
+/// filled detail at most, dashes only for ghosts and bounding boxes, each
+/// about 29×25 pixels around the middle of the 36×32 box.
+fn redrawn(name: &str) -> Option<Vec<Object>> {
+    Some(match name {
+        // Circle: the circle, one radius and its center.
+        "ellrad" => Ic::bold(&xi::ELLRAD)
+            .ellipse(17.5, 15.5, 12.0, 12.0)
+            .line(&[(17.5, 15.5), (26.0, 24.0)])
+            .dot(17.5, 15.5)
+            .done(),
+        // Ellipse: its two semi-axes, of different lengths.
+        "elldia" => Ic::bold(&xi::ELLDIA)
+            .ellipse(17.5, 15.5, 14.0, 8.5)
+            .line(&[(17.5, 15.5), (31.5, 15.5)])
+            .line(&[(17.5, 15.5), (17.5, 7.0)])
+            .dot(17.5, 15.5)
+            .done(),
+        // Arc: a quarter circle with dots at both ends and the middle.
+        "arc" => Ic::bold(&xi::ARC)
+            .circle_arc(6.5, 4.5, 22.0, 0.0, 90.0)
+            .dot(28.5, 4.5)
+            .dot(22.06, 20.06)
+            .dot(6.5, 26.5)
+            .done(),
+        "regpoly" => Ic::bold(&xi::REGPOLY)
+            .polygon(&[
+                (31.5, 15.5),
+                (24.5, 27.6),
+                (10.5, 27.6),
+                (3.5, 15.5),
+                (10.5, 3.4),
+                (24.5, 3.4),
+            ])
+            .dot(17.5, 15.5)
+            .done(),
+        "box" => Ic::bold(&xi::BOX).rect(3.5, 7.5, 31.5, 23.5).done(),
+        "arc_box" => Ic::bold(&xi::ARC_BOX).round_rect(3.5, 7.5, 31.5, 23.5, 6).done(),
+        "line" => Ic::bold(&xi::LINE)
+            .line(&[(4.0, 24.0), (11.5, 6.5), (19.5, 21.5), (25.5, 8.5), (31.5, 15.5)])
+            .done(),
+        // Splines: an S, and the same with dots on the points it goes through.
+        "spl" => Ic::bold(&xi::SPL).curve(false, ESS).done(),
+        "intspl" => Ic::bold(&xi::INTSPL)
+            .curve(false, ESS)
+            .dot(9.0, 5.5)
+            .dot(17.0, 13.0)
+            .dot(22.0, 25.0)
+            .done(),
+        // Connect: two boxes and an elbow link with an arrowhead.
+        "connect" => {
+            let mut ic = Ic::bold(&xi::CONNECT);
+            ic.rect(4.0, 4.0, 13.0, 11.0)
+                .rect(22.0, 20.0, 31.0, 27.0)
+                .line(&[(13.0, 7.5), (17.5, 7.5), (17.5, 23.5), (22.0, 23.5)])
+                .chevron((22.0, 23.5), (1.0, 0.0), 4.0)
+                .done()
+        }
+        // Text: a T drawn with strokes and the text cursor.
+        "text" => Ic::bold(&xi::TEXT)
+            .line(&[(4.0, 5.5), (22.0, 5.5)])
+            .line(&[(13.0, 5.5), (13.0, 26.5)])
+            .line(&[(29.5, 5.0), (29.5, 26.5)])
+            .line(&[(27.0, 5.0), (32.0, 5.0)])
+            .line(&[(27.0, 26.5), (32.0, 26.5)])
+            .done(),
+        // Dimension: a line with arrowheads between two extension lines.
+        "lenmeas" => Ic::bold(&xi::LENMEAS)
+            .line(&[(5.0, 5.0), (5.0, 26.0)])
+            .line(&[(30.0, 5.0), (30.0, 26.0)])
+            .line(&[(5.0, 17.0), (30.0, 17.0)])
+            .chevron((5.0, 17.0), (-1.0, 0.0), 4.5)
+            .chevron((30.0, 17.0), (1.0, 0.0), 4.5)
+            .done(),
+        // Mark: a crosshair with a gap in the middle.
+        "mark" => Ic::bold(&xi::MARK)
+            .line(&[(4.0, 15.5), (13.0, 15.5)])
+            .line(&[(22.0, 15.5), (31.0, 15.5)])
+            .line(&[(17.5, 4.0), (17.5, 11.0)])
+            .line(&[(17.5, 20.0), (17.5, 27.0)])
+            .dot(17.5, 15.5)
+            .done(),
+        // Brace: a curly brace opening upwards.
+        "brace" => {
+            let pts: Vec<(f64, f64)> = [
+                (3.0, 9.0),
+                (3.4, 11.3),
+                (4.5, 13.2),
+                (6.1, 14.5),
+                (8.0, 15.0),
+                (13.0, 15.0),
+                (14.9, 15.5),
+                (16.5, 16.8),
+                (17.6, 18.7),
+                (18.0, 21.0),
+                (18.4, 18.7),
+                (19.5, 16.8),
+                (21.1, 15.5),
+                (23.0, 15.0),
+                (28.0, 15.0),
+                (29.9, 14.5),
+                (31.5, 13.2),
+                (32.6, 11.3),
+                (33.0, 9.0),
+            ]
+            .iter()
+            .map(|&(x, y)| (x - 0.5, 15.5 + (y - 15.0) * 1.5))
+            .collect();
+            Ic::bold(&xi::BRACE).line(&pts).done()
+        }
+        // Axes: x, y and an oblique z.
+        "axes" => Ic::bold(&xi::AXES)
+            .arrow((11.5, 19.5), (32.0, 19.5), 4.5)
+            .arrow((11.5, 19.5), (11.5, 3.5), 4.5)
+            .arrow((11.5, 19.5), (3.5, 27.5), 4.5)
+            .done(),
+        // Plot: two axes and a sine wave.
+        "plot" => Ic::bold(&xi::PLOT)
+            .line(&[(4.0, 4.0), (4.0, 27.0), (31.0, 27.0)])
+            .curve(
+                false,
+                &samples(8, |t| (8.0 + 22.0 * t, 15.5 - 8.0 * (std::f64::consts::TAU * t).sin())),
+            )
+            .done(),
+        // Picture: a frame with a mountain and the sun.
+        "picobj" => Ic::bold(&xi::PICOBJ)
+            .rect(5.5, 4.5, 29.5, 26.5)
+            .line(&[(8.5, 23.0), (14.0, 14.5), (18.5, 20.5), (21.5, 16.5), (26.5, 23.0)])
+            .dot(23.5, 9.5)
+            .done(),
+        // Move: arrows in four directions.
+        "move" => Ic::bold(&xi::MOVE)
+            .arrow((17.5, 15.5), (30.0, 15.5), 4.2)
+            .arrow((17.5, 15.5), (5.0, 15.5), 4.2)
+            .arrow((17.5, 15.5), (17.5, 4.0), 4.2)
+            .arrow((17.5, 15.5), (17.5, 27.0), 4.2)
+            .done(),
+        // Edit: a pencil over a small rectangle.
+        "edit" => {
+            let mut ic = Ic::bold(&xi::EDIT);
+            ic.rect(4.5, 8.5, 22.5, 26.5);
+            pencil(&mut ic, (14.5, 19.5), (28.0, 6.0), 2.8);
+            ic.done()
+        }
+        // Delete: a trash can.
+        "delete" => Ic::bold(&xi::DELETE)
+            .line(&[(6.5, 8.0), (28.5, 8.0)])
+            .line(&[(13.5, 8.0), (13.5, 4.5), (21.5, 4.5), (21.5, 8.0)])
+            .polygon(&[(9.0, 11.5), (10.5, 27.0), (24.5, 27.0), (26.0, 11.5)])
+            .line(&[(15.0, 15.0), (15.0, 23.5)])
+            .line(&[(20.0, 15.0), (20.0, 23.5)])
+            .done(),
+        // Update: a brush paints a shape.
+        "update" => {
+            let mut ic = Ic::bold(&xi::UPDATE);
+            ic.ellipse(10.0, 20.0, 7.0, 7.0);
+            brush(&mut ic, (15.5, 15.5), (30.5, 3.5), 3.6);
+            ic.done()
+        }
+        // Rotate: one long arc with an arrowhead around a small square.
+        "rotCCW" | "rotCW" => {
+            let mirror = name == "rotCW";
+            let m = |(x, y): (f64, f64)| (if mirror { 35.0 - x } else { x }, y);
+            let p = |a: f64| {
+                let t = a.to_radians();
+                m((17.5 + 12.0 * t.cos(), 15.5 + 12.0 * t.sin()))
+            };
+            let end = p(-300.0);
+            let dir = (if mirror { -0.866 } else { 0.866 }, -0.5);
+            Ic::bold(if mirror { &xi::ROTCW } else { &xi::ROTCCW })
+                .arc(p(-30.0), p(-165.0), end)
+                .chevron(end, dir, 4.5)
+                .rect(13.5, 11.5, 21.5, 19.5)
+                .done()
+        }
+        // Flip: a triangle and its mirror image across a dashed axis.
+        "flip_y" => Ic::bold(&xi::FLIP_Y)
+            .polygon(&[(8.0, 12.0), (8.0, 4.0), (27.0, 12.0)])
+            .polygon(&[(8.0, 19.0), (8.0, 27.0), (27.0, 19.0)])
+            .dashed(&[(3.5, 15.5), (31.5, 15.5)])
+            .done(),
+        // Scale: a small square in a larger one, a two-headed arrow at the corner.
+        "scale" => Ic::bold(&xi::SCALE)
+            .rect(6.0, 8.0, 26.0, 27.0)
+            .rect(6.0, 18.0, 15.0, 27.0)
+            .line(&[(21.5, 12.5), (30.5, 3.5)])
+            .chevron((21.5, 12.5), (-1.0, 1.0), 3.8)
+            .chevron((30.5, 3.5), (1.0, -1.0), 3.8)
+            .done(),
+        // Array: the original and its dashed copies in a grid.
+        "array" => {
+            let mut ic = Ic::bold(&xi::ARRAY);
+            for (row, y) in [4.5, 19.5].into_iter().enumerate() {
+                for (col, x) in [3.5, 14.25, 25.0].into_iter().enumerate() {
+                    if row == 0 && col == 0 {
+                        ic.rect(x, y, x + 7.5, y + 7.5);
+                    } else {
+                        ic.dashed_rect(x, y, x + 7.5, y + 7.5);
+                    }
+                }
+            }
+            ic.done()
+        }
+        // Points: a polyline with a handle at each of its points.
+        "movept" => {
+            let pts = [(6.5, 23.5), (14.0, 8.0), (22.0, 21.0), (29.5, 7.5)];
+            let mut ic = Ic::bold(&xi::MOVEPT);
+            ic.line(&pts);
+            for (x, y) in pts {
+                ic.handle(x, y, 2.5);
+            }
+            ic.done()
+        }
+        // Convert: an open polyline and the same closed, a two-way arrow between.
+        "convert" => Ic::bold(&xi::CONVERT)
+            .line(&[(4.5, 9.0), (9.0, 3.5), (26.0, 3.5), (30.5, 9.0)])
+            .polygon(&[(4.5, 27.5), (9.0, 22.0), (26.0, 22.0), (30.5, 27.5)])
+            .line(&[(17.5, 11.5), (17.5, 19.5)])
+            .chevron((17.5, 11.5), (0.0, -1.0), 3.3)
+            .chevron((17.5, 19.5), (0.0, 1.0), 3.3)
+            .done(),
+        // Join or split: a line in two pieces and in one, a two-way arrow between.
+        "join_split" => Ic::bold(&xi::JOIN_SPLIT)
+            .line(&[(4.0, 5.5), (14.0, 5.5)])
+            .line(&[(21.0, 5.5), (31.0, 5.5)])
+            .line(&[(4.0, 25.5), (31.0, 25.5)])
+            .line(&[(17.5, 11.0), (17.5, 20.0)])
+            .chevron((17.5, 11.0), (0.0, -1.0), 3.5)
+            .chevron((17.5, 20.0), (0.0, 1.0), 3.5)
+            .done(),
+        // Trim: a cutting line across a line whose far part is dashed.
+        "trim" => Ic::bold(&xi::TRIM)
+            .line(&[(13.0, 27.5), (22.0, 3.5)])
+            .line(&[(3.5, 15.5), (17.5, 15.5)])
+            .dashed(&[(17.5, 15.5), (31.5, 15.5)])
+            .done(),
+        // Derive: a curve, its tangent and the point where they touch.
+        "tangent" => {
+            let hump = |t: f64| (4.0 + 27.0 * t, 26.0 - 16.0 * (std::f64::consts::PI * t).sin());
+            let t = 0.7;
+            let p = hump(t);
+            let slope = -16.0 * std::f64::consts::PI * (std::f64::consts::PI * t).cos() / 27.0;
+            let d = unit((1.0, slope));
+            Ic::bold(&xi::TANGENT)
+                .curve(false, &samples(6, hump))
+                .line(&[along(p, d, -9.5), along(p, d, 9.5)])
+                .dot(p.0, p.1)
+                .done()
+        }
+        // Align: three bars against a guide line.
+        "align" => Ic::bold(&xi::ALIGN)
+            .line(&[(4.0, 3.0), (4.0, 28.0)])
+            .rect(8.0, 4.0, 26.0, 9.0)
+            .rect(8.0, 13.0, 32.0, 18.0)
+            .rect(8.0, 22.0, 20.0, 27.0)
+            .done(),
+        // Group: two shapes in a dashed box with handles at its corners.
+        "glue" => {
+            let mut ic = Ic::bold(&xi::GLUE);
+            ic.dashed_rect(5.0, 5.0, 30.0, 26.0)
+                .ellipse(13.5, 13.0, 5.0, 5.0)
+                .solid_polygon(&[(15.5, 14.5), (25.5, 14.5), (25.5, 22.5), (15.5, 22.5)]);
+            for (x, y) in [(5.0, 5.0), (30.0, 5.0), (5.0, 26.0), (30.0, 26.0)] {
+                ic.handle(x, y, 2.2);
+            }
+            ic.done()
+        }
+        // Arrow: a line with a filled arrowhead.
+        "autoarrow" => Ic::bold(&xi::AUTOARROW)
+            .line(&[(4.5, 26.5), (25.0, 10.5)])
+            .fill_polygon(&[(31.0, 5.5), (22.5, 8.5), (27.5, 15.0)])
+            .done(),
+        _ => return None,
+    })
+}
+
 /// The vector drawing of xfig's mode icon `name` (`Xbm::name`), if it has
 /// been traced; others keep their bitmap.
 pub fn drawing(name: &str) -> Option<Vec<Object>> {
+    if let Some(d) = redrawn(name) {
+        return Some(d);
+    }
     Some(match name {
-        // Ellipse by radii: the ellipse, its center cross and dotted radii.
-        "ellrad" => Ic::new(&xi::ELLRAD)
-            .ellipse(18.0, 15.0, 13.0, 9.0)
-            .line(&[(16.0, 15.0), (20.0, 15.0)])
-            .dotted(&[(22.0, 15.0), (30.0, 15.0)])
-            .dotted(&[(18.0, 7.0), (18.0, 23.0)])
-            .done(),
-        "elldia" => Ic::new(&xi::ELLDIA)
-            .ellipse(18.0, 15.0, 13.0, 9.0)
-            .line(&[(16.0, 15.0), (20.0, 15.0)])
-            .dotted(&[(6.0, 15.0), (14.0, 15.0)])
-            .dotted(&[(22.0, 15.0), (30.0, 15.0)])
-            .dotted(&[(18.0, 7.0), (18.0, 23.0)])
-            .done(),
         "cirrad" => Ic::new(&xi::CIRRAD)
             .ellipse(18.0, 15.5, 13.0, 12.5)
             .line(&[(16.0, 15.0), (20.0, 15.0)])
@@ -472,7 +874,6 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
         // Splines: a figure eight (closed) or an S (open); the interpolated
         // ones show their control points.
         "c_spl" => Ic::new(&xi::C_SPL).curve(true, EIGHT).done(),
-        "spl" => Ic::new(&xi::SPL).curve(false, ESS).done(),
         "c_intspl" => Ic::new(&xi::C_INTSPL)
             .curve(true, EIGHT)
             .marker(16.0, 4.0, 3.0)
@@ -482,16 +883,6 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .marker(29.0, 19.0, 3.0)
             .marker(6.0, 21.0, 3.0)
             .marker(15.0, 27.0, 3.0)
-            .done(),
-        "intspl" => Ic::new(&xi::INTSPL)
-            .curve(false, ESS)
-            .marker(17.0, 4.0, 3.0)
-            .marker(24.0, 6.0, 3.0)
-            .marker(8.0, 9.0, 3.0)
-            .marker(18.0, 13.0, 3.0)
-            .marker(29.0, 19.0, 3.0)
-            .marker(6.0, 21.0, 3.0)
-            .marker(15.0, 26.0, 3.0)
             .done(),
         "polygon" => Ic::new(&xi::POLYGON)
             .polygon(&[
@@ -505,80 +896,12 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
                 (8.0, 27.0),
             ])
             .done(),
-        "line" => Ic::new(&xi::LINE)
-            .line(&[
-                (5.0, 21.0),
-                (13.0, 5.0),
-                (18.0, 16.0),
-                (11.0, 23.0),
-                (18.5, 27.0),
-                (24.0, 18.0),
-                (26.0, 5.0),
-                (30.0, 16.0),
-            ])
-            .done(),
-        "box" => Ic::new(&xi::BOX).rect(7.0, 8.0, 28.0, 23.0).done(),
-        "arc_box" => Ic::new(&xi::ARC_BOX).round_rect(6.0, 7.0, 29.0, 24.0, 4).done(),
-        // A hexagon with its center and the radius drawn to a corner.
-        "regpoly" => Ic::new(&xi::REGPOLY)
-            .polygon(&[
-                (11.0, 3.0),
-                (23.0, 3.0),
-                (29.0, 14.0),
-                (23.0, 25.0),
-                (11.0, 25.0),
-                (5.0, 14.0),
-            ])
-            .marker(17.0, 14.0, 3.0)
-            .pixels(10, 10, 14, 18)
-            .pixels(26, 21, 33, 29)
-            .done(),
-        // A three-point arc with its numbered points.
-        "arc" => Ic::new(&xi::ARC)
-            .arc((12.0, 4.0), (23.0, 15.0), (12.0, 26.0))
-            .marker(12.0, 4.0, 3.0)
-            .marker(23.0, 15.0, 3.0)
-            .marker(12.0, 26.0, 3.0)
-            .pixels(4, 2, 9, 10)
-            .pixels(26, 11, 33, 19)
-            .pixels(4, 20, 9, 28)
-            .done(),
-        // Glue: the sample objects in a compound's frame with its corners.
-        "glue" => {
-            let mut ic = Ic::new(&xi::GLUE);
-            ic.rect(4.0, 4.0, 30.0, 28.0)
-                .marker(4.0, 4.0, 3.0)
-                .marker(30.0, 4.0, 3.0)
-                .marker(4.0, 28.0, 3.0)
-                .marker(30.0, 28.0, 3.0);
-            glue_contents(&mut ic).done()
-        }
         // Break: the same objects in a dotted frame.
         "break" => {
             let mut ic = Ic::new(&xi::BREAK);
             ic.dotted_rect(4.0, 4.0, 30.0, 28.0);
             glue_contents(&mut ic).done()
         }
-        "scale" => Ic::new(&xi::SCALE)
-            .polygon(&[(6.0, 6.0), (8.5, 11.0), (4.0, 11.0)])
-            .polygon(&[(26.0, 3.0), (32.0, 16.0), (20.0, 16.0)])
-            .line(&[(12.0, 8.0), (21.0, 8.0)])
-            .line(&[(14.0, 6.0), (12.0, 8.0), (14.0, 10.0)])
-            .line(&[(19.0, 6.0), (21.0, 8.0), (19.0, 10.0)])
-            .centered(),
-        "align" => Ic::new(&xi::ALIGN)
-            .polygon(&[(8.0, 8.0), (11.0, 15.0), (5.0, 15.0)])
-            .rect(14.0, 9.0, 17.0, 15.0)
-            .ellipse(26.0, 9.0, 6.0, 6.0)
-            .dotted(&[(2.0, 16.0), (32.0, 16.0)])
-            .centered(),
-        // Move: the dotted original, an arrow, the moved object.
-        "move" => Ic::new(&xi::MOVE)
-            .dotted_ellipse(7.5, 10.0, 3.5, 7.0)
-            .line(&[(14.0, 11.0), (21.0, 11.0)])
-            .line(&[(19.0, 9.0), (21.0, 11.0), (19.0, 13.0)])
-            .wide_ellipse(27.0, 10.5, 3.5, 7.0)
-            .centered(),
         // Copy: the object, an arrow, its copy.
         "copy" => Ic::new(&xi::COPY)
             .wide_ellipse(8.5, 9.5, 3.5, 7.0)
@@ -597,75 +920,6 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .line(&[(17.0, 15.0), (17.0, 22.0)])
             .line(&[(15.0, 16.0), (17.0, 14.0), (19.0, 16.0)])
             .dotted(&[(3.0, 25.0), (31.0, 25.0)])
-            .done(),
-        // Edit: an ellipse, a dotted pointer, the edit panel.
-        "edit" => Ic::new(&xi::EDIT)
-            .wide_ellipse(8.5, 8.0, 4.0, 3.5)
-            .dotted(&[(13.0, 13.0), (21.0, 17.0)])
-            .dotted(&[(13.0, 4.0), (22.0, 4.0)])
-            .rect(23.0, 4.0, 31.0, 17.0)
-            .pixels(24, 5, 30, 16)
-            .centered(),
-        // Flip up/down: a triangle, its mirror image, the axis, a turning arrow.
-        "flip_y" => Ic::new(&xi::FLIP_Y)
-            .polygon(&[(14.0, 4.0), (18.0, 13.0), (10.0, 13.0)])
-            .polygon(&[(10.0, 17.0), (18.0, 17.0), (14.0, 26.0)])
-            .dotted(&[(4.0, 15.0), (26.0, 15.0)])
-            .arc((26.0, 8.0), (31.0, 15.0), (26.0, 22.0))
-            .pixels(24, 6, 29, 10)
-            .pixels(24, 20, 29, 24)
-            .done(),
-        // Convert: a polyline and its spline, a box and its rounded form.
-        "convert" => Ic::new(&xi::CONVERT)
-            .curve(
-                false,
-                &[
-                    (7.0, 3.0),
-                    (4.0, 4.0),
-                    (3.0, 6.0),
-                    (4.0, 8.0),
-                    (6.5, 9.5),
-                    (8.0, 11.5),
-                    (7.5, 13.5),
-                    (4.0, 15.0),
-                ],
-            )
-            .line(&[(31.0, 3.0), (26.0, 8.0), (30.0, 12.0), (27.0, 15.0)])
-            .line(&[(10.0, 10.0), (24.0, 10.0)])
-            .line(&[(12.0, 8.0), (10.0, 10.0), (12.0, 12.0)])
-            .line(&[(22.0, 8.0), (24.0, 10.0), (22.0, 12.0)])
-            .rect(3.0, 18.0, 14.0, 27.0)
-            .round_rect(21.0, 18.0, 32.0, 27.0, 4)
-            .line(&[(9.0, 22.0), (26.0, 22.0)])
-            .line(&[(11.0, 20.0), (9.0, 22.0), (11.0, 24.0)])
-            .line(&[(24.0, 20.0), (26.0, 22.0), (24.0, 24.0)])
-            .done(),
-        // Arrows: a line given an arrowhead.
-        "autoarrow" => Ic::new(&xi::AUTOARROW)
-            .line(&[(10.0, 4.0), (10.0, 27.0)])
-            .polygon(&[(10.0, 6.0), (14.5, 18.0), (5.5, 18.0)])
-            .pixels(17, 4, 33, 28)
-            .done(),
-        // Tangent: a curve, its tangent and normal at a point.
-        "tangent" => Ic::new(&xi::TANGENT)
-            .arc((13.0, 4.0), (22.5, 15.0), (13.0, 26.0))
-            .line(&[(24.0, 3.0), (24.0, 28.0)])
-            .line(&[(3.0, 15.0), (29.0, 15.0)])
-            .marker(23.0, 15.0, 3.0)
-            .pixels(4, 9, 8, 13)
-            .pixels(25, 3, 31, 7)
-            .done(),
-        // Length: a curve over a ruler.
-        "lenmeas" => Ic::new(&xi::LENMEAS)
-            .pixels(2, 3, 33, 16)
-            .line(&[(3.0, 26.0), (33.0, 26.0)])
-            .line(&[(3.0, 23.0), (3.0, 26.0)])
-            .line(&[(8.0, 23.0), (8.0, 26.0)])
-            .line(&[(13.0, 23.0), (13.0, 26.0)])
-            .line(&[(18.0, 23.0), (18.0, 26.0)])
-            .line(&[(23.0, 23.0), (23.0, 26.0)])
-            .line(&[(28.0, 23.0), (28.0, 26.0)])
-            .line(&[(33.0, 23.0), (33.0, 26.0)])
             .done(),
         // X-splines: their control polygons, closed and open.
         "c_xspl" => Ic::new(&xi::C_XSPL)
@@ -704,73 +958,12 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
                 ],
             )
             .done(),
-        // Delete: a skull and crossbones.
-        "delete" => Ic::new(&xi::DELETE)
-            .fill_ellipse(16.5, 6.5, 4.6, 3.6, false)
-            .fill_rect(14.0, 6.0, 15.0, 7.0, true)
-            .fill_rect(18.0, 6.0, 19.0, 7.0, true)
-            .fill_rect(15.0, 9.0, 18.0, 13.0, false)
-            .curve(
-                false,
-                &[
-                    (10.0, 11.0),
-                    (11.0, 13.0),
-                    (13.5, 14.2),
-                    (16.5, 15.0),
-                    (19.5, 14.2),
-                    (22.0, 13.0),
-                    (23.5, 12.0),
-                ],
-            )
-            .curve(
-                false,
-                &[
-                    (10.0, 18.0),
-                    (11.5, 17.0),
-                    (14.0, 16.3),
-                    (16.5, 16.0),
-                    (19.5, 16.3),
-                    (22.5, 17.0),
-                    (23.0, 18.0),
-                ],
-            )
-            .centered(),
-        // Update: an object, its attributes copied into the indicator panel.
-        "update" => Ic::new(&xi::UPDATE)
-            .pixels(4, 3, 13, 11)
-            .rect(16.0, 3.0, 32.0, 11.0)
-            .pixels(17, 4, 31, 10)
-            .line(&[(8.0, 14.0), (8.0, 17.0), (24.0, 17.0), (24.0, 14.0)])
-            .line(&[(6.0, 15.0), (8.0, 13.0), (10.0, 15.0)])
-            .line(&[(22.0, 15.0), (24.0, 13.0), (26.0, 15.0)])
-            .centered(),
-        // Move point: the dotted original, the point and its two lines moved.
-        "movept" => Ic::new(&xi::MOVEPT)
-            .pixels(4, 3, 16, 29)
-            .line(&[(13.0, 6.0), (21.0, 6.0)])
-            .line(&[(19.0, 4.0), (21.0, 6.0), (19.0, 8.0)])
-            .poly(
-                PolyKind::Box,
-                pen(3),
-                &[(25.5, 3.5), (29.5, 3.5), (29.5, 7.5), (25.5, 7.5)],
-            )
-            .wide(&[(8.0, 28.0), (26.0, 10.0)])
-            .wide(&[(27.5, 9.0), (27.5, 28.5)])
-            .done(),
         // Flip left/right: the mirrored figure stays as pixels; its axis is a line.
         "flip_x" => Ic::new(&xi::FLIP_X)
             .pixels(3, 2, 16, 29)
             .pixels(18, 2, 33, 29)
             .dotted(&[(17.0, 2.0), (17.0, 29.0)])
             .done(),
-        "rotCW" => {
-            let mut ic = Ic::new(&xi::ROTCW);
-            rotate(&mut ic, false).centered()
-        }
-        "rotCCW" => {
-            let mut ic = Ic::new(&xi::ROTCCW);
-            rotate(&mut ic, true).centered()
-        }
         // Attribute pictures: no grid / any position (a framed word) …
         "none" => Ic::new(&xi::NONE)
             .rect(3.0, 4.0, 28.0, 27.0)
@@ -856,30 +1049,6 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
             .pixels(5, 7, 17, 17)
             .pixels(20, 19, 33, 29)
             .done(),
-        // Join or split: two lines and two curves meeting at a point.
-        "join_split" => Ic::new(&xi::JOIN_SPLIT)
-            .line(&[(3.0, 3.0), (9.0, 12.0), (11.0, 10.0)])
-            .fill_rect(11.0, 6.0, 14.0, 9.0, false)
-            .curve(
-                false,
-                &[(15.0, 4.0), (18.0, 5.0), (21.0, 7.0), (23.5, 9.0), (26.5, 11.0)],
-            )
-            .line(&[(32.0, 3.0), (28.0, 10.0), (26.5, 11.0)])
-            .line(&[(3.0, 19.0), (8.0, 27.0)])
-            .curve(
-                false,
-                &[
-                    (15.0, 20.0),
-                    (17.0, 21.0),
-                    (19.5, 22.5),
-                    (21.5, 24.0),
-                    (23.5, 26.0),
-                    (25.0, 27.0),
-                ],
-            )
-            .line(&[(32.0, 20.0), (28.0, 27.0), (26.5, 28.0)])
-            .pixels(16, 10, 20, 18)
-            .done(),
         // Angle: three numbered points, their rays and the arc between.
         "anglemeas" => Ic::new(&xi::ANGLEMEAS)
             .line(&[(11.0, 5.5), (18.0, 10.5)])
@@ -898,91 +1067,8 @@ pub fn drawing(name: &str) -> Option<Vec<Object>> {
         // library.
         "deletept" => Ic::new(&xi::DELETEPT).pixels(0, 0, 35, 31).done(),
         "chop" => Ic::new(&xi::CHOP).pixels(0, 0, 35, 31).done(),
-        // Trim, split and extend (RustFig's own): a solid line that ends at
-        // a cutting edge (the short cross-stroke) and goes on dotted, as
-        // the extension does.
-        "trim" => Ic::new(&xi::TRIM)
-            .wide(&[(3.0, 16.0), (17.0, 16.0)])
-            .wide(&[(19.0, 8.0), (19.0, 24.0)])
-            .marker(23.0, 15.5, 2.0)
-            .marker(27.0, 15.5, 2.0)
-            .marker(31.0, 15.5, 2.0)
-            .done(),
-        // Connect (RustFig's own): two boxes and the elbow link between
-        // them, an arrowhead at its end.
-        "connect" => Ic::new(&xi::CONNECT)
-            .wide(&[(3.0, 4.0), (13.0, 4.0), (13.0, 12.0), (3.0, 12.0), (3.0, 4.0)])
-            .wide(&[(23.0, 20.0), (33.0, 20.0), (33.0, 28.0), (23.0, 28.0), (23.0, 20.0)])
-            .wide(&[(13.0, 8.0), (18.0, 8.0), (18.0, 24.0), (19.0, 24.0)])
-            .fill_polygon(&[(23.0, 24.0), (18.5, 21.5), (18.5, 26.5)])
-            .done(),
-        // Axes (RustFig's own): x, y and an oblique z, arrowheads at the tips.
-        // Array (RustFig's own): a grid of three by two squares, the
-        // original filled.
-        "array" => Ic::new(&xi::ARRAY)
-            .fill_polygon(&[(4.0, 6.0), (11.0, 6.0), (11.0, 13.0), (4.0, 13.0)])
-            .polygon(&[(15.0, 6.0), (22.0, 6.0), (22.0, 13.0), (15.0, 13.0)])
-            .polygon(&[(26.0, 6.0), (33.0, 6.0), (33.0, 13.0), (26.0, 13.0)])
-            .polygon(&[(4.0, 19.0), (11.0, 19.0), (11.0, 26.0), (4.0, 26.0)])
-            .polygon(&[(15.0, 19.0), (22.0, 19.0), (22.0, 26.0), (15.0, 26.0)])
-            .polygon(&[(26.0, 19.0), (33.0, 19.0), (33.0, 26.0), (26.0, 26.0)])
-            .done(),
-        "axes" => Ic::new(&xi::AXES)
-            .wide(&[(12.0, 20.0), (32.0, 20.0)])
-            .fill_polygon(&[(33.0, 20.0), (28.0, 17.5), (28.0, 22.5)])
-            .wide(&[(12.0, 20.0), (12.0, 3.0)])
-            .fill_polygon(&[(12.0, 2.0), (9.5, 7.0), (14.5, 7.0)])
-            .wide(&[(12.0, 20.0), (4.0, 28.0)])
-            .fill_polygon(&[(3.0, 29.0), (4.4, 23.6), (8.4, 27.6)])
-            .done(),
-        // Brace (RustFig's own): a curly brace opening upwards.
-        "brace" => Ic::new(&xi::BRACE)
-            .wide(&[
-                (3.0, 9.0),
-                (3.4, 11.3),
-                (4.5, 13.2),
-                (6.1, 14.5),
-                (8.0, 15.0),
-                (13.0, 15.0),
-                (14.9, 15.5),
-                (16.5, 16.8),
-                (17.6, 18.7),
-                (18.0, 21.0),
-                (18.4, 18.7),
-                (19.5, 16.8),
-                (21.1, 15.5),
-                (23.0, 15.0),
-                (28.0, 15.0),
-                (29.9, 14.5),
-                (31.5, 13.2),
-                (32.6, 11.3),
-                (33.0, 9.0),
-            ])
-            .done(),
-        // Mark (RustFig's own): two lines meeting in a vertex dot.
-        "mark" => Ic::new(&xi::MARK)
-            .wide(&[(3.0, 27.0), (17.0, 9.0), (32.0, 27.0)])
-            .fill_ellipse(17.0, 9.0, 4.5, 4.5, false)
-            .done(),
-        // Plot a curve (RustFig's own): the two axes and a sine wave.
-        "plot" => Ic::new(&xi::PLOT)
-            .wide(&[(5.0, 4.0), (5.0, 27.0), (32.0, 27.0)])
-            .wide(&[
-                (7.0, 24.0),
-                (10.0, 14.0),
-                (13.0, 8.0),
-                (16.0, 10.0),
-                (19.0, 18.0),
-                (23.0, 24.0),
-                (26.0, 22.0),
-                (30.0, 12.0),
-            ])
-            .done(),
         "areameas" => Ic::new(&xi::AREAMEAS).pixels(0, 0, 35, 31).done(),
         "library" => Ic::new(&xi::LIBRARY).pixels(0, 0, 72, 31).done(),
-        // Pixel art in xfig: the camera and the serif T stay as pixels.
-        "picobj" => Ic::new(&xi::PICOBJ).pixels(0, 0, 35, 20).centered(),
-        "text" => Ic::new(&xi::TEXT).pixels(0, 0, 35, 31).done(),
         _ => return None,
     })
 }

@@ -4,17 +4,17 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<polygon points=" 68,98 173,98 173,203 68,203" fill="#000000"
-	stroke="#000000" stroke-width="15px"/>
-<polygon points=" 233,98 338,98 338,203 233,203"
-	stroke="#000000" stroke-width="15px"/>
-<polygon points=" 398,98 503,98 503,203 398,203"
-	stroke="#000000" stroke-width="15px"/>
-<polygon points=" 68,293 173,293 173,398 68,398"
-	stroke="#000000" stroke-width="15px"/>
-<polygon points=" 233,293 338,293 338,398 233,398"
-	stroke="#000000" stroke-width="15px"/>
-<polygon points=" 398,293 503,293 503,398 398,398"
-	stroke="#000000" stroke-width="15px"/>
+<rect x="60" y="75" width="113" height="113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="221" y="75" width="113" height="113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="26 26"/>
+<rect x="383" y="75" width="112" height="113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="26 26"/>
+<rect x="60" y="300" width="113" height="113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="26 26"/>
+<rect x="221" y="300" width="113" height="113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="26 26"/>
+<rect x="383" y="300" width="112" height="113"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="26 26"/>
 </g>
 </svg>

@@ -4,19 +4,15 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<ellipse cx="255" cy="180" rx="69" ry="54" fill="#000000"/>
-<rect x="210" y="165" width="30" height="30" fill="#ffffff"/>
-<rect x="270" y="165" width="30" height="30" fill="#ffffff"/>
-<rect x="225" y="210" width="60" height="75" fill="#000000"/>
-<polyline points=" 158,248 158,249 161,255 164,264 168,272 173,278 178,282 184,285
- 190,288 197,291 203,293 210,296 217,298 224,301 232,303 240,306 247,307 255,308
- 263,307 270,306 278,303 285,301 293,298 300,296 307,293 313,290 320,287 327,284
- 333,281 338,278 344,275 350,271 356,266 359,264 360,263"
-	stroke="#000000" stroke-width="15px" stroke-linejoin="bevel"/>
-<polyline points=" 158,353 159,352 162,349 168,345 174,341 180,338 185,336 192,334
- 198,332 205,330 212,328 218,327 224,326 230,325 236,324 242,324 248,323 255,323
- 262,323 269,324 277,324 285,325 292,326 300,327 308,328 316,330 324,332 332,334
- 340,336 345,338 348,340 351,344 352,347 353,351 353,353"
-	stroke="#000000" stroke-width="15px" stroke-linejoin="bevel"/>
+<polyline points=" 105,128 435,128"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 210,128 210,75 330,75 330,128"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points=" 143,180 165,413 375,413 398,180"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 233,233 233,360"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 308,233 308,360"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

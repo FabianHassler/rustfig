@@ -4,8 +4,7 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<polyline points=" 83,323 203,83 278,248 173,353 285,413 368,278 398,83 458,248
-"
-	stroke="#000000" stroke-width="15px"/>
+<polyline points=" 68,368 180,105 300,330 390,135 480,240"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

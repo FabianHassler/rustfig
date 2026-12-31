@@ -4,28 +4,15 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<path d="M 203,68 A 166 166 0 0 1 203 398"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 368,53 368,428"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 53,233 443,233"
-	stroke="#000000" stroke-width="15px"/>
-<rect x="330" y="210" width="45" height="45" fill="#000000"/>
-<rect x="60" y="135" width="15" height="15" fill="#000000"/>
-<rect x="120" y="135" width="15" height="15" fill="#000000"/>
-<rect x="60" y="150" width="30" height="15" fill="#000000"/>
-<rect x="120" y="150" width="15" height="15" fill="#000000"/>
-<rect x="60" y="165" width="15" height="15" fill="#000000"/>
-<rect x="90" y="165" width="15" height="15" fill="#000000"/>
-<rect x="120" y="165" width="15" height="15" fill="#000000"/>
-<rect x="60" y="180" width="15" height="15" fill="#000000"/>
-<rect x="105" y="180" width="30" height="15" fill="#000000"/>
-<rect x="60" y="195" width="15" height="15" fill="#000000"/>
-<rect x="120" y="195" width="15" height="15" fill="#000000"/>
-<rect x="390" y="45" width="75" height="15" fill="#000000"/>
-<rect x="420" y="60" width="15" height="15" fill="#000000"/>
-<rect x="420" y="75" width="15" height="15" fill="#000000"/>
-<rect x="420" y="90" width="15" height="15" fill="#000000"/>
-<rect x="420" y="105" width="15" height="15" fill="#000000"/>
+<ellipse cx="351" cy="203" rx="30" ry="30" fill="#000000"/>
+<polyline points=" 255,98 447,309"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 68,398 68,397 71,393 75,384 83,370 93,352 103,334 112,317 121,302
+ 128,289 135,278 142,268 149,258 155,249 162,239 169,230 176,221 183,212 189,204
+ 196,197 203,190 211,183 220,178 228,173 237,168 245,164 253,161 262,159 270,158
+ 278,159 287,161 295,164 304,168 313,173 321,178 330,183 338,190 345,197 351,204
+ 358,212 365,221 372,230 378,239 385,249 392,258 398,268 405,278 412,289 419,302
+ 428,316 438,334 448,352 458,369 465,383 470,392 473,396 473,397"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="bevel" stroke-linecap="round"/>
 </g>
 </svg>

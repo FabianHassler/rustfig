@@ -4,58 +4,13 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<rect x="90" y="135" width="75" height="15" fill="#000000"/>
-<rect x="75" y="150" width="30" height="15" fill="#000000"/>
-<rect x="120" y="150" width="15" height="15" fill="#000000"/>
-<rect x="150" y="150" width="30" height="15" fill="#000000"/>
-<rect x="60" y="165" width="30" height="15" fill="#000000"/>
-<rect x="105" y="165" width="15" height="15" fill="#000000"/>
-<rect x="135" y="165" width="15" height="15" fill="#000000"/>
-<rect x="165" y="165" width="30" height="15" fill="#000000"/>
-<rect x="60" y="180" width="15" height="15" fill="#000000"/>
-<rect x="90" y="180" width="15" height="15" fill="#000000"/>
-<rect x="120" y="180" width="15" height="15" fill="#000000"/>
-<rect x="150" y="180" width="15" height="15" fill="#000000"/>
-<rect x="180" y="180" width="30" height="15" fill="#000000"/>
-<rect x="60" y="195" width="30" height="15" fill="#000000"/>
-<rect x="105" y="195" width="15" height="15" fill="#000000"/>
-<rect x="135" y="195" width="15" height="15" fill="#000000"/>
-<rect x="165" y="195" width="15" height="15" fill="#000000"/>
-<rect x="195" y="195" width="15" height="15" fill="#000000"/>
-<rect x="60" y="210" width="15" height="15" fill="#000000"/>
-<rect x="90" y="210" width="15" height="15" fill="#000000"/>
-<rect x="120" y="210" width="15" height="15" fill="#000000"/>
-<rect x="150" y="210" width="15" height="15" fill="#000000"/>
-<rect x="180" y="210" width="30" height="15" fill="#000000"/>
-<rect x="60" y="225" width="30" height="15" fill="#000000"/>
-<rect x="105" y="225" width="15" height="15" fill="#000000"/>
-<rect x="135" y="225" width="15" height="15" fill="#000000"/>
-<rect x="165" y="225" width="15" height="15" fill="#000000"/>
-<rect x="195" y="225" width="15" height="15" fill="#000000"/>
-<rect x="75" y="240" width="30" height="15" fill="#000000"/>
-<rect x="120" y="240" width="15" height="15" fill="#000000"/>
-<rect x="150" y="240" width="15" height="15" fill="#000000"/>
-<rect x="180" y="240" width="30" height="15" fill="#000000"/>
-<rect x="90" y="255" width="105" height="15" fill="#000000"/>
-<rect x="248" y="143" width="240" height="120"
-	stroke="#000000" stroke-width="15px"/>
-<rect x="375" y="165" width="75" height="15" fill="#000000"/>
-<rect x="270" y="180" width="60" height="15" fill="#000000"/>
-<rect x="375" y="180" width="15" height="15" fill="#000000"/>
-<rect x="405" y="180" width="15" height="15" fill="#000000"/>
-<rect x="435" y="180" width="15" height="15" fill="#000000"/>
-<rect x="375" y="195" width="30" height="15" fill="#000000"/>
-<rect x="420" y="195" width="30" height="15" fill="#000000"/>
-<rect x="270" y="210" width="75" height="15" fill="#000000"/>
-<rect x="375" y="210" width="15" height="15" fill="#000000"/>
-<rect x="405" y="210" width="15" height="15" fill="#000000"/>
-<rect x="435" y="210" width="15" height="15" fill="#000000"/>
-<rect x="375" y="225" width="75" height="15" fill="#000000"/>
-<polyline points=" 128,308 128,353 368,353 368,308"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 98,323 128,293 158,323"
-	stroke="#000000" stroke-width="15px"/>
-<polyline points=" 338,323 368,293 398,323"
-	stroke="#000000" stroke-width="15px"/>
+<ellipse cx="158" cy="308" rx="105" ry="105"
+	stroke="#000000" stroke-width="30px"/>
+<polygon points=" 240,240 367,207 300,123"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points=" 367,207 414,170 347,85 300,123" fill="#ffffff"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points=" 381,128 465,60"
+	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>
