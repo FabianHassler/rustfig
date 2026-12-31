@@ -4,13 +4,12 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<ellipse cx="158" cy="308" rx="105" ry="105"
-	stroke="#000000" stroke-width="30px"/>
-<polygon points=" 240,240 367,207 300,123"
+<path d="M 234,119 A 120 120 0 1 1 372 315"
+	stroke="#000000" stroke-width="30px" stroke-linecap="round"/>
+<ellipse cx="435" cy="405" rx="42" ry="42" fill="#000000"/>
+<polygon points=" 234,119 372,315 167,414 72,279"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polygon points=" 367,207 414,170 347,85 300,123" fill="#ffffff"
-	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 381,128 465,60"
+<polygon points=" 398,323 396,392 462,372" fill="#ffffff"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

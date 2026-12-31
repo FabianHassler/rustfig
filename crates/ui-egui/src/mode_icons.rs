@@ -558,17 +558,6 @@ fn pencil(ic: &mut Ic, tip: (f64, f64), tail: (f64, f64), hw: f64) {
     ic.line(&[a, b]);
 }
 
-/// A paintbrush from its `tip` to the end of its handle: bristles, the
-/// ferrule and a thin handle.
-fn brush(ic: &mut Ic, tip: (f64, f64), end: (f64, f64), hw: f64) {
-    let d = unit((end.0 - tip.0, end.1 - tip.1));
-    let n = (-d.1, d.0);
-    let (b0, b1) = (along(tip, d, 8.0), along(tip, d, 12.0));
-    ic.polygon(&[tip, along(b0, n, hw), along(b0, n, -hw)]);
-    ic.solid_polygon(&[along(b0, n, hw), along(b1, n, hw), along(b1, n, -hw), along(b0, n, -hw)]);
-    ic.line(&[b1, end]);
-}
-
 /// The sine of the Plot icon and the hump of Derive's, as samples.
 fn samples(n: usize, f: impl Fn(f64) -> (f64, f64)) -> Vec<(f64, f64)> {
     (0..=n).map(|i| f(i as f64 / n as f64)).collect()
@@ -580,17 +569,19 @@ fn samples(n: usize, f: impl Fn(f64) -> (f64, f64)) -> Vec<(f64, f64)> {
 /// about 29×25 pixels around the middle of the 36×32 box.
 fn redrawn(name: &str) -> Option<Vec<Object>> {
     Some(match name {
-        // Circle: the circle, one radius and its center.
+        // Circle: the circle, one radius (dashed, a construction line) and
+        // its center.
         "ellrad" => Ic::bold(&xi::ELLRAD)
             .ellipse(17.5, 15.5, 12.0, 12.0)
-            .line(&[(17.5, 15.5), (26.0, 24.0)])
+            .dashed(&[(17.5, 15.5), (26.0, 24.0)])
             .dot(17.5, 15.5)
             .done(),
-        // Ellipse: its two semi-axes, of different lengths.
+        // Ellipse: its two semi-axes, of different lengths, dashed (not a
+        // pie chart).
         "elldia" => Ic::bold(&xi::ELLDIA)
             .ellipse(17.5, 15.5, 14.0, 8.5)
-            .line(&[(17.5, 15.5), (31.5, 15.5)])
-            .line(&[(17.5, 15.5), (17.5, 7.0)])
+            .dashed(&[(17.5, 15.5), (31.5, 15.5)])
+            .dashed(&[(17.5, 15.5), (17.5, 7.0)])
             .dot(17.5, 15.5)
             .done(),
         // Arc: a quarter circle with dots at both ends and the middle.
@@ -634,12 +625,12 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
                 .done()
         }
         // Text: a T drawn with strokes and the text cursor.
+        // Text: a T and the text cursor after it (a plain bar, so the two
+        // don't read as the letters TI).
         "text" => Ic::bold(&xi::TEXT)
-            .line(&[(4.0, 5.5), (22.0, 5.5)])
-            .line(&[(13.0, 5.5), (13.0, 26.5)])
-            .line(&[(29.5, 5.0), (29.5, 26.5)])
-            .line(&[(27.0, 5.0), (32.0, 5.0)])
-            .line(&[(27.0, 26.5), (32.0, 26.5)])
+            .line(&[(3.5, 5.5), (23.5, 5.5)])
+            .line(&[(13.5, 5.5), (13.5, 26.5)])
+            .line(&[(30.0, 9.0), (30.0, 27.5)])
             .done(),
         // Dimension: a line with arrowheads between two extension lines.
         "lenmeas" => Ic::bold(&xi::LENMEAS)
@@ -681,7 +672,7 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
                 (33.0, 9.0),
             ]
             .iter()
-            .map(|&(x, y)| (x - 0.5, 15.5 + (y - 15.0) * 1.5))
+            .map(|&(x, y)| (x - 0.5, 15.0 + (y - 15.0) * 0.9))
             .collect();
             Ic::bold(&xi::BRACE).line(&pts).done()
         }
@@ -728,11 +719,17 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
             .line(&[(20.0, 15.0), (20.0, 23.5)])
             .done(),
         // Update: a brush paints a shape.
+        // Update: a paint bucket tipped over (an upright one turned by
+        // 55°), its handle a loop across the mouth, a drop falling from the
+        // lower lip (the owner's choice over a brush, 2026-12-31).
         "update" => {
-            let mut ic = Ic::bold(&xi::UPDATE);
-            ic.ellipse(10.0, 20.0, 7.0, 7.0);
-            brush(&mut ic, (15.5, 15.5), (30.5, 3.5), 3.6);
-            ic.done()
+            let (lip_top, lip_low) = ((15.1, 7.4), (24.3, 20.5));
+            Ic::bold(&xi::UPDATE)
+                .polygon(&[lip_top, lip_low, (10.6, 27.1), (4.3, 18.1)])
+                .arc(lip_top, (26.3, 9.4), lip_low)
+                .fill_ellipse(28.5, 26.5, 2.8, 2.8, false)
+                .solid_polygon(&[(26.0, 21.0), (25.9, 25.6), (30.3, 24.3)])
+                .done()
         }
         // Rotate: one long arc with an arrowhead around a small square.
         "rotCCW" | "rotCW" => {
@@ -742,12 +739,21 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
                 let t = a.to_radians();
                 m((17.5 + 12.0 * t.cos(), 15.5 + 12.0 * t.sin()))
             };
-            let end = p(-300.0);
-            let dir = (if mirror { -0.866 } else { 0.866 }, -0.5);
+            // A 240° arc (not a closed ring: it read as @) around the
+            // square turned by 20°.
+            let end = p(-270.0);
+            let dir = (if mirror { -1.0 } else { 1.0 }, 0.0);
+            let sq: Vec<(f64, f64)> = [45.0f64, 135.0, 225.0, 315.0]
+                .iter()
+                .map(|a| {
+                    let t = (a - 20.0).to_radians();
+                    m((17.5 + 5.7 * t.cos(), 15.5 + 5.7 * t.sin()))
+                })
+                .collect();
             Ic::bold(if mirror { &xi::ROTCW } else { &xi::ROTCCW })
-                .arc(p(-30.0), p(-165.0), end)
+                .arc(p(-30.0), p(-150.0), end)
                 .chevron(end, dir, 4.5)
-                .rect(13.5, 11.5, 21.5, 19.5)
+                .polygon(&sq)
                 .done()
         }
         // Flip: a triangle and its mirror image across a dashed axis.
@@ -790,26 +796,27 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
         }
         // Convert: an open polyline and the same closed, a two-way arrow between.
         "convert" => Ic::bold(&xi::CONVERT)
-            .line(&[(4.5, 9.0), (9.0, 3.5), (26.0, 3.5), (30.5, 9.0)])
-            .polygon(&[(4.5, 27.5), (9.0, 22.0), (26.0, 22.0), (30.5, 27.5)])
-            .line(&[(17.5, 11.5), (17.5, 19.5)])
-            .chevron((17.5, 11.5), (0.0, -1.0), 3.3)
-            .chevron((17.5, 19.5), (0.0, 1.0), 3.3)
+            .line(&[(4.5, 7.5), (8.5, 3.5), (26.5, 3.5), (30.5, 7.5)])
+            .polygon(&[(4.5, 27.5), (8.5, 23.5), (26.5, 23.5), (30.5, 27.5)])
+            .line(&[(17.5, 10.0), (17.5, 21.0)])
+            .chevron((17.5, 10.0), (0.0, -1.0), 4.0)
+            .chevron((17.5, 21.0), (0.0, 1.0), 4.0)
             .done(),
         // Join or split: a line in two pieces and in one, a two-way arrow between.
         "join_split" => Ic::bold(&xi::JOIN_SPLIT)
             .line(&[(4.0, 5.5), (14.0, 5.5)])
             .line(&[(21.0, 5.5), (31.0, 5.5)])
             .line(&[(4.0, 25.5), (31.0, 25.5)])
-            .line(&[(17.5, 11.0), (17.5, 20.0)])
-            .chevron((17.5, 11.0), (0.0, -1.0), 3.5)
-            .chevron((17.5, 20.0), (0.0, 1.0), 3.5)
+            .line(&[(17.5, 10.0), (17.5, 21.0)])
+            .chevron((17.5, 10.0), (0.0, -1.0), 4.5)
+            .chevron((17.5, 21.0), (0.0, 1.0), 4.5)
             .done(),
-        // Trim: a cutting line across a line whose far part is dashed.
+        // Trim: a cutting edge across a line; the piece past it, dashed,
+        // falls away.
         "trim" => Ic::bold(&xi::TRIM)
-            .line(&[(13.0, 27.5), (22.0, 3.5)])
-            .line(&[(3.5, 15.5), (17.5, 15.5)])
-            .dashed(&[(17.5, 15.5), (31.5, 15.5)])
+            .line(&[(17.5, 4.0), (17.5, 27.5)])
+            .line(&[(3.5, 13.5), (17.5, 13.5)])
+            .dashed(&[(21.0, 15.5), (32.0, 21.0)])
             .done(),
         // Derive: a curve, its tangent and the point where they touch.
         "tangent" => {
@@ -1126,6 +1133,42 @@ mod tests {
             for y in 0..three.size[1] {
                 for x in 0..three.size[0] {
                     put(ox + 80 + x, oy + y, three.pixels[y * three.size[0] + x].a());
+                }
+            }
+        }
+        pm.save_png(&path).unwrap();
+    }
+
+    /// A review sheet of the panel's own icons (`ORIGINAL`, in that order,
+    /// four to a row): each at 1× and at 3×. `RUSTFIG_PANEL_SHEET=path.png
+    /// cargo test -p rustfig-ui-egui --lib panel_sheet -- --ignored`.
+    #[test]
+    #[ignore]
+    fn panel_sheet() {
+        let path = std::env::var("RUSTFIG_PANEL_SHEET").unwrap_or_else(|_| "panel_sheet.png".into());
+        let (cw, ch) = (36 * 4 + 24, 32 * 3 + 12);
+        let per_row = 4;
+        let (w, h) = (cw * per_row, ch * ORIGINAL.len().div_ceil(per_row));
+        let mut pm = rustfig_render::raster::Pixmap::new(w as u32, h as u32).unwrap();
+        pm.data_mut().fill(255);
+        let mut put = |x: usize, y: usize, v: u8| {
+            if x < w && y < h {
+                let o = (y * w + x) * 4;
+                let d = pm.data_mut();
+                d[o] = 255 - v;
+                d[o + 1] = 255 - v;
+                d[o + 2] = 255 - v;
+            }
+        };
+        for (i, b) in ORIGINAL.iter().enumerate() {
+            let (ox, oy) = ((i % per_row) * cw, (i / per_row) * ch);
+            let objs = drawing(b.name).unwrap();
+            for (scale, dx) in [(1.0, 0), (3.0, 40)] {
+                let img = render_objects(objs.clone(), b.width, b.height, scale).unwrap();
+                for y in 0..img.size[1] {
+                    for x in 0..img.size[0] {
+                        put(ox + dx + x, oy + y, img.pixels[y * img.size[0] + x].a());
+                    }
                 }
             }
         }

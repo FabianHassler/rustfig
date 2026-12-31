@@ -4,15 +4,11 @@
 	width="33pt" height="29pt"
 	viewBox="0 0 540 480">
 <g fill="none">
-<polyline points=" 68,90 338,90"
+<polyline points=" 60,90 360,90"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 203,90 203,405"
+<polyline points=" 210,90 210,405"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 450,83 450,405"
-	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 413,83 488,83"
-	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 413,405 488,405"
+<polyline points=" 458,143 458,420"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>

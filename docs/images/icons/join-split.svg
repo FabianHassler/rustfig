@@ -10,11 +10,11 @@
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points=" 68,390 473,390"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 270,173 270,308"
+<polyline points=" 270,158 270,323"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 239,215 270,173 301,215"
+<polyline points=" 231,212 270,158 309,212"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
-<polyline points=" 301,265 270,308 239,265"
+<polyline points=" 309,268 270,323 231,268"
 	stroke="#000000" stroke-width="30px" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 </svg>
