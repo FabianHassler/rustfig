@@ -65,53 +65,56 @@ pub enum Attr {
 }
 
 impl Attr {
+    /// One reading order in every mode (owner 2026-12-31, from a review):
+    /// colors, width and depth; fill; line; arrows; text; shape;
+    /// transform; axes; the mode's operation; the drawing aids.
     pub const ORDER: [Attr; 46] = [
         Attr::Zoom,
-        Attr::Grid,
-        Attr::PointPosn,
-        Attr::Depth,
-        Attr::RotnAngle,
-        Attr::NumSides,
-        Attr::NumCopies,
-        Attr::NumXCopies,
-        Attr::NumYCopies,
-        Attr::VAlign,
-        Attr::HAlign,
-        Attr::AngleGeom,
         Attr::PenColor,
         Attr::FillColor,
-        Attr::FillStyle,
-        Attr::ArcType,
-        Attr::FlipAxis,
-        Attr::MeasureOnly,
-        Attr::AxesArrows,
-        Attr::AxesNumbers,
-        Attr::ArrayRotate,
-        Attr::ArrayGroup,
-        Attr::TrimScope,
-        Attr::SmartLinks,
         Attr::LineWidth,
+        Attr::Depth,
+        Attr::FillStyle,
         Attr::LineStyle,
-        Attr::TangentLength,
-        Attr::FilletRadius,
-        Attr::MarkSize,
-        Attr::BraceTip,
-        Attr::AxesAngle,
-        Attr::AxesTicks,
-        Attr::ArrayAngle,
         Attr::JoinStyle,
         Attr::CapStyle,
         Attr::ArrowMode,
         Attr::ArrowType,
         Attr::ArrowSize,
-        Attr::BoxRadius,
-        Attr::DimLine,
+        Attr::Font,
+        Attr::FontSize,
         Attr::TextJust,
         Attr::TextAngle,
         Attr::TextFlags,
-        Attr::FontSize,
         Attr::TextStep,
-        Attr::Font,
+        Attr::BoxRadius,
+        Attr::ArcType,
+        Attr::NumSides,
+        Attr::AngleGeom,
+        Attr::FilletRadius,
+        Attr::TangentLength,
+        Attr::BraceTip,
+        Attr::MarkSize,
+        Attr::DimLine,
+        Attr::RotnAngle,
+        Attr::FlipAxis,
+        Attr::HAlign,
+        Attr::VAlign,
+        Attr::NumCopies,
+        Attr::NumXCopies,
+        Attr::NumYCopies,
+        Attr::ArrayAngle,
+        Attr::ArrayRotate,
+        Attr::ArrayGroup,
+        Attr::SmartLinks,
+        Attr::AxesAngle,
+        Attr::AxesArrows,
+        Attr::AxesTicks,
+        Attr::AxesNumbers,
+        Attr::TrimScope,
+        Attr::MeasureOnly,
+        Attr::PointPosn,
+        Attr::Grid,
     ];
 
     /// The button's label, one or two lines, as in xfig.
@@ -283,7 +286,7 @@ impl Attr {
             Attr::Grid => "Grid",
             Attr::PointPosn => "Points",
             Attr::Depth => "Depth",
-            Attr::RotnAngle => "Angle",
+            Attr::RotnAngle => "Rotation",
             Attr::NumSides => "Sides",
             Attr::NumCopies => "Copies",
             Attr::NumXCopies => "Columns",
@@ -310,9 +313,9 @@ impl Attr {
             Attr::FilletRadius => "Fillet",
             Attr::MarkSize => "Mark",
             Attr::BraceTip => "Tip",
-            Attr::AxesAngle => "Angle",
+            Attr::AxesAngle => "3D angle",
             Attr::AxesTicks => "Ticks",
-            Attr::ArrayAngle => "Angle",
+            Attr::ArrayAngle => "Sweep",
             Attr::JoinStyle => "Join",
             Attr::CapStyle => "Cap",
             Attr::ArrowMode => "Arrows",
@@ -519,14 +522,18 @@ fn mode_own(a: Attr) -> bool {
             | Attr::ArrayGroup
             | Attr::BoxRadius
             | Attr::DimLine
-            | Attr::TextStep
     )
 }
 
 /// The bar's fields for `tool`: the pinned ones, the sliding ones and the
 /// mode's own (V15). Zoom is in the status line.
 pub fn bar_fields(tool: ToolKind) -> (Vec<Attr>, Vec<Attr>, Vec<Attr>) {
-    let all: Vec<Attr> = attributes_for(tool).into_iter().filter(|a| *a != Attr::Zoom).collect();
+    // Zoom, Grid and Point Posn are in the status line: drawing aids, not
+    // attributes of objects (owner 2026-12-31).
+    let all: Vec<Attr> = attributes_for(tool)
+        .into_iter()
+        .filter(|a| !matches!(a, Attr::Zoom | Attr::Grid | Attr::PointPosn))
+        .collect();
     // No mode: the pinned four all the same (review 2026-12-31), so new
     // objects' looks can be set before a mode is chosen.
     let pinned: Vec<Attr> = PINNED
@@ -744,18 +751,61 @@ pub fn attribute_panel(app: &mut App, ui: &mut Ui, tk: &Tokens) {
 /// and right buttons and the wheel zoom out and in.
 pub fn zoom_field(app: &mut App, ui: &mut Ui, tk: &Tokens) {
     let text = format!("{:.0} %", app.engine.view.zoom * 100.0);
+    status_field(
+        app,
+        ui,
+        tk,
+        Attr::Zoom,
+        text,
+        "Click: type a zoom · middle button: zoom out · right button: zoom in",
+    );
+}
+
+/// Grid Mode and Point Posn in the status line (owner 2026-12-31; xfig's
+/// indicator buttons): the value as text; a click opens the choices, the
+/// middle and right buttons step.
+pub fn aid_fields(app: &mut App, ui: &mut Ui, tk: &Tokens) {
+    let shows_points = attributes_for(app.engine.tool()).contains(&Attr::PointPosn);
+    if shows_points {
+        let text = format!("Points: {}", value_text(app, Attr::PointPosn));
+        status_field(
+            app,
+            ui,
+            tk,
+            Attr::PointPosn,
+            text,
+            "Click: choose how points are placed · middle/right button: previous/next",
+        );
+    }
+    let text = format!("Grid: {}", value_text(app, Attr::Grid));
+    status_field(
+        app,
+        ui,
+        tk,
+        Attr::Grid,
+        text,
+        "Click: choose the grid · middle/right button: previous/next",
+    );
+}
+
+fn status_field(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr, text: String, tip: &str) {
     let resp = ui.add(egui::Button::new(egui::RichText::new(text).color(tk.muted)).frame(false));
     if resp.secondary_clicked() {
-        step(app, Attr::Zoom, 1);
+        step(app, a, 1);
     } else if resp.middle_clicked() {
-        step(app, Attr::Zoom, -1);
+        step(app, a, -1);
     }
+    let close = if a.is_choice() {
+        egui::PopupCloseBehavior::CloseOnClick
+    } else {
+        egui::PopupCloseBehavior::CloseOnClickOutside
+    };
     egui::Popup::from_toggle_button_response(&resp)
         .align(egui::RectAlign::TOP_END)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| choice_panel(app, ui, tk, Attr::Zoom));
-    let summary = format!("Zoom: {}", value_text(app, Attr::Zoom));
-    resp.on_hover_text("Click: type a zoom · middle button: zoom out · right button: zoom in")
+        .close_behavior(close)
+        .show(|ui| choice_panel(app, ui, tk, a));
+    let summary = format!("{}: {}", a.name(), value_text(app, a));
+    resp.on_hover_text(tip)
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, summary.clone()));
 }
 
@@ -3279,10 +3329,11 @@ mod tests {
         for t in [ToolKind::Box, ToolKind::CircleRadius, ToolKind::Arc, ToolKind::Move] {
             assert!(!attributes_for(t).contains(&Attr::AngleGeom), "{t:?}");
         }
-        // Between Horiz Align and PenColor, as in xfig's panel.
+        // In the shape group, after the arrows (one order everywhere,
+        // owner 2026-12-31; xfig had it between Horiz Align and PenColor).
         let a = attributes_for(ToolKind::Polyline);
         let i = a.iter().position(|x| *x == Attr::AngleGeom).unwrap();
-        assert_eq!(a.get(i + 1), Some(&Attr::PenColor));
+        assert_eq!(a.get(i - 1), Some(&Attr::ArrowSize));
     }
 
     #[test]

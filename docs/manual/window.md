@@ -13,7 +13,7 @@ RustFig keeps xfig's arrangement of the main window, one strip per job: the menu
 | Canvas and rulers | the drawing area; the units box in the rulers' corner |
 | Bar | what its values apply to, the attributes of new objects and the current mode's own fields |
 | Side panel | the figure's settings, the depths, the library; folds to a rail of icons |
-| Status line | the last message, what the next point snaps to, the pointer's position, the zoom |
+| Status line | the last message, how points are placed and the grid, what the next point snaps to, the pointer's position, the zoom |
 
 Each area is described below.
 
@@ -30,6 +30,7 @@ The highlighted strip right above the canvas says what the mouse does now, so no
 
 - **Message**: what to do next, errors and information. Information goes after eight seconds; warnings and errors stay until the next message. Click it to see the history of messages (also Help > Message history...).
   - Each message has a level: information, warning (for example the notes after opening a file) or error (red). The window's **Info**, **Warning** and **Error** check boxes choose which levels are listed, **Copy** puts the listed messages on the clipboard one per line (warnings and errors start with their level), **Clear** empties the history and **Dismiss** (or Return) closes the window, as in xfig.
+- **Points** and **Grid**: how points are placed and the grid (xfig's Point Posn and Grid Mode buttons); click for the choices, see [Snapping and the grid](snap-grid.md).
 - **Snap**: what the next point snaps to (None, or the armed object snap, with HOLD while it is held). Click it for the snap choices; see [Snapping and the grid](snap-grid.md).
 - **Position**: the pointer's coordinates in the figure's units.
 - **Zoom**: the zoom in percent; **Fit** fits the figure in the window, **100 %** shows it at its actual size.

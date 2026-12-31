@@ -480,7 +480,7 @@ pub fn status_line(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         _ => false,
     };
     ui.horizontal(|ui| {
-        let right_w = 330.0;
+        let right_w = 560.0;
         let msg_w = (ui.available_width() - right_w).max(120.0);
         let (text, color) = match &app.message {
             Some(m) if !stale => (m.text.clone(), tk.message_color(m.level, ui.visuals().text_color())),
@@ -510,6 +510,8 @@ pub fn status_line(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             }
             crate::attributes::zoom_field(app, ui, tk);
             ui.separator();
+            crate::attributes::aid_fields(app, ui, tk);
+            ui.separator();
             if let Some(c) = app.canvas.cursor {
                 let d = app.engine.doc();
                 ui.monospace(format!("{:>8.3} {:>8.3}", d.to_units(c.x), d.to_units(c.y)));
@@ -522,7 +524,7 @@ pub fn status_line(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
             let armed = snap != "None";
             let text = format!("Snap: {snap}{}", if held { " · HOLD" } else { "" });
             let color = if armed { tk.accent } else { tk.muted };
-            let resp = ui.add(egui::Button::new(RichText::new(text).small().color(color)).frame(false));
+            let resp = ui.add(egui::Button::new(RichText::new(text).color(color)).frame(false));
             crate::inject::mark_area(ui.ctx(), "Window area: Snap", resp.rect);
             let tip = if held {
                 "Snap held: stays on after each point; click and Release to stop"

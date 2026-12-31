@@ -44,7 +44,7 @@ fn the_bar_says_what_it_applies_to() {
 #[test]
 fn pen_fill_width_and_depth_stay_in_view_and_the_rest_slides() {
     // A narrow window: the strip cannot show every field of Polyline mode.
-    let mut h = harness(app(), 900.0);
+    let mut h = harness(app(), 640.0);
     h.state_mut().engine.set_tool(ToolKind::Polyline);
     h.run_steps(3);
     for pinned in ["PenColor: ", "FillColor: ", "Line Width: ", "Depth: "] {
