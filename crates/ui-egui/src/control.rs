@@ -240,10 +240,10 @@ pub fn handle(app: &mut App, method: &str, p: &Value) -> Result<Value, (&'static
         "engine.commands" => {
             let mut v: Vec<Value> = rustfig_engine::cmd::all()
                 .iter()
-                .map(|c| json!({"id": c.id, "label": c.label, "menu": c.menu, "shortcut": c.shortcut, "params": c.params, "mutates": c.mutates}))
+                .map(|c| json!({"id": c.id, "label": c.label, "menu": c.menu, "shortcut": crate::keymap::shortcut(c.id), "params": c.params, "mutates": c.mutates}))
                 .collect();
             v.extend(crate::menus::UI_COMMANDS.iter().map(|c| {
-                json!({"id": c.id, "label": c.label, "menu": "", "shortcut": c.shortcut, "params": c.params, "ui": true})
+                json!({"id": c.id, "label": c.label, "menu": "", "shortcut": crate::keymap::shortcut(c.id), "params": c.params, "ui": true})
             }));
             Ok(Value::Array(v))
         }

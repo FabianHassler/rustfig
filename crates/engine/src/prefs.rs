@@ -279,6 +279,9 @@ pub struct RustFigPrefs {
     /// E9: UI scale, 1.0 = 100 % (0.75 to 2.0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui_scale: Option<f32>,
+    /// V20: the keys the user changed, command id → key ("" = no key).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub keys: std::collections::BTreeMap<String, String>,
     /// V20: the modifiers (`alt`, `ctrl`, `cmd`) whose + click is the middle
     /// button; none: the system's default (Alt/Option).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -315,7 +318,7 @@ pub struct RustFigPrefs {
     pub library_favorites: Vec<LibRef>,
     /// Favorite modes (command ids such as `tool.box`, the mode panel's Favorites strip), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(alias = "mode_favorites")] // the British spelling of earlier versions
+    #[serde(alias = "mode_favourites")] // the British spelling of earlier versions
     pub mode_favorites: Vec<String>,
     /// W10-30: library figures placed lately, newest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]

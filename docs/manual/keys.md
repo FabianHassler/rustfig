@@ -10,6 +10,13 @@ RustFig has two sets of keys: the usual ones of your system and xfig's own (Meta
 The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's where the command has none, or xfig's for every entry when xfig's keys are on (for example `Alt+U / Ctrl+Z`). Modifiers are written Ctrl, Alt and Shift, and the key as its symbol (`Ctrl+'` is Ctrl and the apostrophe key, `Ctrl+-`, `Ctrl+=`). Alt with a letter never picks that letter's mode.
 <!-- os: end -->
 
+## Changing keys
+
+Every key can be changed in **Edit > Settings › Keys**. The list shows every command with its key. Click a key, then press the new one; Escape leaves it as it was. **×** takes a command's key away, **Reset** gives it its own key back. A key that two commands share is marked ⚠ with the other command; of the two, the one higher in the list runs. **Only shared keys** lists just those. **Preset** puts every key back: **RustFig** with xfig's keys off, **xfig-like** with them on. Changed keys are kept in the settings file and show in the menus, the tooltips, the mouse-and-keys strip and Help > Keys. The tables below list the keys RustFig starts with.
+<!-- os: mac -->
+On macOS a key with the Control key itself can't be given yet; use Cmd, Option or Shift.
+<!-- os: end -->
+
 ## Mode keys
 
 Every mode with a key. One rule (since 1.0): a plain letter for the modes used most, Shift and the same letter for its companion mode (C Circle, Shift+C Arc; L Polyline, Shift+L Regular polygon; P Plot, Shift+P Axes; R Rotate, Shift+R Scale), never Ctrl or Cmd, which belong to the commands. xfig's letters were partly different (Arc R, Rotate Shift+R, Trim W, Derive N); xfig's Control keys for modes still work as below. Mode keys always work, but do nothing while a menu is open or while you type text. Modes without a key: Library (the side panel's Library tab), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the middle button. X-spline, which has no button, is found by name in Go to mode (Ctrl+J).

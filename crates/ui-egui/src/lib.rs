@@ -32,6 +32,7 @@ pub mod help_pages;
 pub mod inject;
 pub mod input;
 pub mod key_font;
+pub mod keymap;
 pub mod keys_sheet;
 pub mod library;
 pub mod menus;
@@ -188,6 +189,12 @@ pub struct App {
     pub(crate) input_waiters: Vec<(std::sync::mpsc::Sender<String>, Value, Value, u64)>,
     /// xfig's keyboard accelerators (Meta menu keys, Ctrl mode keys).
     pub xfig_keys: bool,
+    /// Settings › Keys: the command whose next key press becomes its key.
+    pub key_capture: Option<&'static str>,
+    /// Settings › Keys: the search of the key list, and whether it shows
+    /// only keys two commands share.
+    pub keys_filter: String,
+    pub keys_only_conflicts: bool,
     /// A classic menu to pop up on the next frame (xfig's Meta-F/E/V/H).
     pub open_menu: Option<&'static str>,
     /// The Unit/Scale settings window (right click on the units box).
@@ -333,6 +340,9 @@ impl App {
             // The system's keys by default (decided 2026-11-01); xfig's keys
             // are a switch in Global settings.
             xfig_keys: false,
+            key_capture: None,
+            keys_filter: String::new(),
+            keys_only_conflicts: false,
             open_menu: None,
             pending: None,
             system_open_queue: Vec::new(),

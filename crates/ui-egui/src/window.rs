@@ -385,7 +385,8 @@ pub fn mouse_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                 let (r, _) = ui.allocate_exact_size(vec2(MODE_ICON, MODE_ICON), Sense::hover());
                 crate::panels::paint_mode_icon(ui, icon, r, text);
             }
-            let key = (!t.shortcut().is_empty()).then(|| crate::menus::key_label_for(t.shortcut(), mac));
+            let own = crate::keymap::shortcut(t.id());
+            let key = (!own.is_empty()).then(|| crate::menus::key_label_for(own, mac));
             let room = col_w - MODE_ICON - 4.0 - if key.is_some() { 30.0 } else { 0.0 };
             elided(ui, t.label(), strong.clone(), text, room);
             if let Some(key) = key {

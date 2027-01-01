@@ -41,7 +41,9 @@ The window has a **search** field at the top, the **sections** on the left (Gene
 
 **Keys**
 
+- **Preset**: every key back to RustFig's (**RustFig**), or RustFig's with xfig's keys on (**xfig-like**).
 - **xfig keyboard shortcuts in menus**: off by default; xfig's Meta and Ctrl keys ([Keys](keys.md)).
+- **Keyboard shortcuts**: every command with its key; click a key and press the new one, × removes it, a key two commands share is marked ⚠ ([Keys](keys.md), "Changing keys").
 
 **LaTeX and fonts**
 

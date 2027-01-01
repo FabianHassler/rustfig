@@ -1967,9 +1967,21 @@ const SETTING_ROWS: &[(Section, &str, &str, &str)] = &[
     ),
     (
         Section::Keys,
+        "Preset",
+        "Every key back to RustFig's, or RustFig's with xfig's keys added",
+        "keys preset xfig rustfig keymap shortcuts",
+    ),
+    (
+        Section::Keys,
         "xfig keyboard shortcuts in menus",
         "xfig's Meta keys (Alt, macOS Option) and Ctrl mode keys",
         "keys meta ctrl xfig shortcuts",
+    ),
+    (
+        Section::Keys,
+        "Keyboard shortcuts",
+        "Click a key to press a new one; keys two commands share are marked",
+        "keys shortcuts keymap bind rebind accelerator conflict",
     ),
     (
         Section::LatexFonts,
@@ -2088,6 +2100,9 @@ fn reset_look_row(app: &mut App, label: &str) {
         "UI scale" => {
             app.run("app.ui_scale", json!({ "percent": 100 }));
         }
+        "Keyboard shortcuts" => {
+            app.run("app.bind_key", json!({ "reset_all": true }));
+        }
         "Middle button" | "Right button" => {
             let def = crate::input::ClickMap::default();
             let (key, keys) = if label == "Middle button" {
@@ -2163,6 +2178,7 @@ fn row_changed(app: &App, d: &GlobalDraft, def: &GlobalDraft, label: &str) -> bo
         "Freehand drawing resolution" => d.freehand != def.freehand,
         "Allow negative coordinates" => d.negative_coords != def.negative_coords,
         "xfig keyboard shortcuts in menus" => app.xfig_keys,
+        "Keyboard shortcuts" => !crate::keymap::changes().is_empty(),
         "Middle button" => app.click_map.middle.is_some(),
         "Right button" => app.click_map.right.is_some(),
         "System fonts offered" => d.system_fonts != def.system_fonts,
@@ -2180,6 +2196,114 @@ fn check_box<'a>(slot: &'a mut bool, label: &'static str) -> impl FnOnce(&mut eg
     move |ui: &mut egui::Ui| {
         ui.checkbox(slot, label);
     }
+}
+
+/// Settings › Keys: every command with its key; a click on the key waits
+/// for the next key press (Escape cancels), × takes the key away, Reset
+/// gives the command its own key back; a key another command has too is
+/// marked with those commands.
+fn key_list(app: &mut App, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut app.keys_filter)
+                .hint_text("Search commands or keys")
+                .desired_width(220.0),
+        )
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search keys"));
+        ui.checkbox(&mut app.keys_only_conflicts, "Only shared keys");
+    });
+    let f = app.keys_filter.trim().to_lowercase();
+    let label_of = |id: &str| -> &'static str {
+        rustfig_engine::cmd::find(id)
+            .map(|c| c.label)
+            .or_else(|| menus::find_ui(id).map(|c| c.label))
+            .unwrap_or("?")
+    };
+    let rows: Vec<(&'static str, &'static str, Vec<&'static str>)> = crate::keymap::all()
+        .into_iter()
+        .map(|(id, key)| (id, key, crate::keymap::conflicts_of(id)))
+        .filter(|(id, key, shared)| {
+            (!app.keys_only_conflicts || !shared.is_empty())
+                && (f.is_empty()
+                    || id.contains(&f)
+                    || label_of(id).to_lowercase().contains(&f)
+                    || menus::display_shortcut(key).to_lowercase().contains(&f))
+        })
+        .collect();
+    egui::ScrollArea::vertical()
+        .id_salt("key_list_scroll")
+        .max_height(320.0)
+        .show(ui, |ui| {
+            egui::Grid::new("key_list_grid")
+                .num_columns(4)
+                .striped(true)
+                .show(ui, |ui| {
+                    for (id, key, shared) in rows {
+                        let name = label_of(id);
+                        ui.label(name).on_hover_text(id);
+                        let waiting = app.key_capture == Some(id);
+                        let text = if waiting {
+                            "Press a key\u{2026}".to_string()
+                        } else if key.is_empty() {
+                            "\u{2014}".to_string()
+                        } else {
+                            menus::display_shortcut(key)
+                        };
+                        let r = ui
+                            .add(
+                                egui::Button::new(text)
+                                    .selected(waiting)
+                                    .min_size(egui::vec2(110.0, 0.0)),
+                            )
+                            .on_hover_text("Click, then press the new key (Escape cancels)");
+                        r.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Key of {name}"))
+                        });
+                        if r.clicked() {
+                            app.key_capture = Some(id);
+                        }
+                        ui.horizontal(|ui| {
+                            if !key.is_empty() {
+                                let x = ui.small_button("\u{00d7}").on_hover_text("No key");
+                                x.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        true,
+                                        format!("No key for {name}"),
+                                    )
+                                });
+                                if x.clicked() {
+                                    app.run("app.bind_key", json!({ "id": id, "key": "" }));
+                                }
+                            }
+                            if crate::keymap::is_changed(id) {
+                                let b = ui.small_button("Reset").on_hover_text("Its own key back");
+                                b.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        true,
+                                        format!("Reset key of {name}"),
+                                    )
+                                });
+                                if b.clicked() {
+                                    app.run("app.bind_key", json!({ "id": id, "key": null }));
+                                }
+                            }
+                        });
+                        if shared.is_empty() {
+                            ui.label("");
+                        } else {
+                            let others: Vec<&str> = shared.iter().map(|o| label_of(o)).collect();
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                format!("\u{26a0} also {}", others.join(", ")),
+                            )
+                            .on_hover_text("These commands have the same key; the first in the list runs");
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
 }
 
 /// The check boxes of one button's modifiers (Settings › Mouse and
@@ -2302,6 +2426,27 @@ fn settings_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, section:
                 if keys != app.xfig_keys {
                     app.run("app.toggle_xfig_keys", json!({}));
                 }
+                r
+            }
+            "Preset" => pref_row(ui, label, help, false, text(label), |ui| {
+                for (preset, name) in [("rustfig", "RustFig"), ("xfig", "xfig-like")] {
+                    if ui
+                        .button(name)
+                        .on_hover_text(if preset == "xfig" {
+                            "Every key back to RustFig's, and xfig's Meta and Ctrl keys on"
+                        } else {
+                            "Every key back to RustFig's, xfig's keys off"
+                        })
+                        .clicked()
+                    {
+                        app.run("app.key_preset", json!({ "preset": preset }));
+                    }
+                }
+            }),
+            "Keyboard shortcuts" => {
+                let r = pref_row(ui, label, help, changed, text(label), |_| {});
+                ui.indent("key_list", |ui| key_list(app, ui));
+                ui.add_space(4.0);
                 r
             }
             "Middle button" | "Right button" => {
@@ -4880,7 +5025,7 @@ fn commands_dialog(app: &mut App, ctx: &egui::Context) {
                         }
                         ui.monospace(c.id);
                         ui.label(c.label);
-                        ui.label(menus::display_shortcut(c.shortcut));
+                        ui.label(menus::display_shortcut(crate::keymap::shortcut(c.id)));
                         ui.end_row();
                     }
                     for c in menus::UI_COMMANDS {
@@ -4889,7 +5034,7 @@ fn commands_dialog(app: &mut App, ctx: &egui::Context) {
                         }
                         ui.monospace(c.id);
                         ui.label(c.label);
-                        ui.label(menus::display_shortcut(c.shortcut));
+                        ui.label(menus::display_shortcut(crate::keymap::shortcut(c.id)));
                         ui.end_row();
                     }
                 });

@@ -181,8 +181,8 @@ pub(crate) fn favorite_menu(app: &mut App, resp: &egui::Response, t: ToolKind) {
 pub(crate) fn tip_text(t: ToolKind, mac: bool) -> String {
     let tip = match xfig_tip(t) {
         Some(tip) => tip.to_string(),
-        None if t.shortcut().is_empty() => t.label().to_string(),
-        None => format!("{} ({})", t.label(), t.shortcut()),
+        None if crate::keymap::shortcut(t.id()).is_empty() => t.label().to_string(),
+        None => format!("{} ({})", t.label(), crate::keymap::shortcut(t.id())),
     };
     tip_for_os(&tip, mac)
 }

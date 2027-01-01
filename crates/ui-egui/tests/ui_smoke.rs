@@ -303,7 +303,14 @@ fn global_settings_switch_the_xfig_shortcuts() {
     h.get_by_label_contains("Settings...").click();
     h.run_steps(4);
     settings_section(&mut h, "Keys");
-    h.get_by_label("xfig keyboard shortcuts in menus").click();
+    {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        // The check box (the key list has the command of that name too).
+        h.query_all_by_label("xfig keyboard shortcuts in menus")
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::CheckBox)
+            .expect("the check box")
+            .click();
+    }
     h.run_steps(2);
     assert_eq!(h.state().xfig_keys, !before);
     // W16/W17: no mouse scheme, layout or icon switch is left, and the
@@ -3247,6 +3254,80 @@ fn settings_mouse_modifiers() {
     assert!(h
         .state_mut()
         .try_run("app.click_modifiers", &json!({"middle": ["hyper"]}))
+        .is_err());
+}
+
+/// V20 step 3: Settings › Keys. A click on a command's key waits for the
+/// next key press, which becomes its key (kept in the settings, and the key
+/// runs the command); Escape cancels; a key two commands share is marked;
+/// × takes the key away; the RustFig preset brings every key back.
+#[test]
+fn settings_rebind_keys() {
+    use rustfig_ui_egui::keymap;
+    let mut h = harness(app());
+    h.state_mut().run("app.global_settings", json!({}));
+    h.run_steps(3);
+    settings_section(&mut h, "Keys");
+    h.state_mut().keys_filter = "undo".into();
+    h.run_steps(2);
+    h.get_by_label("Key of Undo").click();
+    h.run_steps(2);
+    assert_eq!(h.state().key_capture, Some("edit.undo"));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().key_capture, None);
+    assert!(h.state().dialogs.global_open, "Escape only cancelled the key");
+    assert_eq!(keymap::shortcut("edit.undo"), "Ctrl+Z");
+    h.get_by_label("Key of Undo").click();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::U);
+    h.run_steps(3);
+    assert_eq!(keymap::shortcut("edit.undo"), "Ctrl+Shift+U");
+    assert_eq!(
+        h.state().engine.prefs.rustfig.keys.get("edit.undo").map(String::as_str),
+        Some("Ctrl+Shift+U")
+    );
+    // The key runs the command.
+    h.state_mut().dialogs.global_open = false;
+    h.state_mut()
+        .engine
+        .execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 600, "height": 600}))
+        .unwrap();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::U);
+    h.run_steps(3);
+    assert!(h.state().engine.doc().objects.is_empty(), "Ctrl+Shift+U undid");
+    // Redo's key for Undo too: both are marked.
+    let redo = keymap::shortcut("edit.redo");
+    h.state_mut()
+        .run("app.bind_key", json!({"id": "edit.undo", "key": redo}));
+    assert_eq!(keymap::conflicts_of("edit.undo"), ["edit.redo"]);
+    h.state_mut().run("app.global_settings", json!({}));
+    h.run_steps(3);
+    settings_section(&mut h, "Keys");
+    assert!(h.query_by_label_contains("also Redo").is_some());
+    h.get_by_label("No key for Undo").click();
+    h.run_steps(2);
+    assert_eq!(keymap::shortcut("edit.undo"), "");
+    h.get_by_label("RustFig").click();
+    h.run_steps(3);
+    assert_eq!(keymap::shortcut("edit.undo"), "Ctrl+Z");
+    assert!(h.state().engine.prefs.rustfig.keys.is_empty());
+    assert!(h
+        .state_mut()
+        .try_run("app.bind_key", &json!({"id": "edit.undo", "key": "Ctrl+Nope"}))
+        .is_err());
+    for bad in [
+        json!({"key": "A"}),
+        json!({"id": "no.such", "key": "A"}),
+        json!({"id": "edit.undo", "key": 5}),
+        json!({"id": 3}),
+    ] {
+        assert!(h.state_mut().try_run("app.bind_key", &bad).is_err(), "{bad}");
+    }
+    assert!(h
+        .state_mut()
+        .try_run("app.key_preset", &json!({"preset": "emacs"}))
         .is_err());
 }
 

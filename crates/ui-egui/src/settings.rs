@@ -214,6 +214,9 @@ pub fn apply_ui(app: &mut App) {
     if let Some(s) = r.ui_scale {
         app.ui_scale = clamp_scale(s);
     }
+    for m in crate::keymap::load(&r.keys) {
+        app.error(m);
+    }
     let mut read = |names: &Option<Vec<String>>| match names.as_deref().map(crate::input::ModKeys::from_names) {
         Some(Ok(k)) => Some(k),
         Some(Err(e)) => {
@@ -250,6 +253,11 @@ pub fn collect_ui(app: &mut App) {
     }
     if r.apply_immediately.unwrap_or(false) != app.apply_immediately {
         r.apply_immediately = Some(app.apply_immediately);
+        changed = true;
+    }
+    let keys = crate::keymap::changes();
+    if r.keys != keys {
+        r.keys = keys;
         changed = true;
     }
     // The click map, stored only while it differs from the system's default.

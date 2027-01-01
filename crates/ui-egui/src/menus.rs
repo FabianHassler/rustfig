@@ -272,6 +272,18 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{\"theme\": \"light\"|\"dark\"|\"system\"}  — color theme (a choice in Settings › General; persists; the paper stays white)",
     },
     UiCommand {
+        id: "app.bind_key",
+        label: "Change a key",
+        shortcut: "",
+        params: "{\"id\": command id, \"key\"?: \"Ctrl+Shift+K\" | \"\" (no key) | null (its own key)} or {\"reset_all\": true}  — a command's keyboard shortcut (Settings › Keys; Ctrl is the system's command key; persists)",
+    },
+    UiCommand {
+        id: "app.key_preset",
+        label: "Key preset",
+        shortcut: "",
+        params: "{\"preset\": \"rustfig\" | \"xfig\"}  — every key back to RustFig's, or to RustFig's with xfig's Meta and Ctrl keys on (Settings › Keys; persists)",
+    },
+    UiCommand {
         id: "app.click_modifiers",
         label: "Mouse and trackpad",
         shortcut: "",
@@ -644,6 +656,29 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         }
         "app.theme" => {
             set_theme(app, p.get("theme").and_then(Value::as_str).unwrap_or(""))?;
+        }
+        "app.bind_key" => {
+            if p.get("reset_all").and_then(Value::as_bool) == Some(true) {
+                crate::keymap::reset_all();
+                return Ok(Value::Null);
+            }
+            let id = p.get("id").and_then(Value::as_str).ok_or("bind_key needs id")?;
+            let own = crate::keymap::default_shortcut(id).ok_or_else(|| format!("unknown command {id}"))?;
+            let key = match p.get("key") {
+                None | Some(Value::Null) => own,
+                Some(Value::String(s)) => s.as_str(),
+                Some(_) => return Err("key: a key such as \"Ctrl+Shift+K\", \"\" or null".into()),
+            };
+            crate::keymap::set(id, key)?;
+        }
+        "app.key_preset" => {
+            app.xfig_keys = match p.get("preset").and_then(Value::as_str) {
+                Some("rustfig") => false,
+                Some("xfig") => true,
+                _ => return Err("preset: \"rustfig\" or \"xfig\"".into()),
+            };
+            crate::keymap::reset_all();
+            app.key_capture = None;
         }
         "app.click_modifiers" => {
             let keys = |name: &str| -> Result<Option<crate::input::ModKeys>, String> {
@@ -1093,18 +1128,16 @@ fn checked(app: &App, id: &str) -> Option<bool> {
 }
 
 fn label_of(id: &str) -> (&'static str, &'static str) {
+    // The key as the user has it (Settings › Keys).
+    let shortcut = crate::keymap::shortcut(id);
     if let Some((_, l)) = MENU_LABELS.iter().find(|(i, _)| *i == id) {
-        let shortcut = cmd::find(id)
-            .map(|c| c.shortcut)
-            .or_else(|| find_ui(id).map(|c| c.shortcut))
-            .unwrap_or("");
         return (l, shortcut);
     }
     if let Some(c) = cmd::find(id) {
-        return (c.label, c.shortcut);
+        return (c.label, shortcut);
     }
     if let Some(c) = find_ui(id) {
-        return (c.label, c.shortcut);
+        return (c.label, shortcut);
     }
     ("?", "")
 }
@@ -1279,10 +1312,9 @@ pub(crate) fn xfig_key_always(spec: &str, id: &str, mac: bool) -> bool {
     if ctrl && !mac && matches!(key, egui::Key::A | egui::Key::C | egui::Key::V | egui::Key::X) {
         return false;
     }
-    let taken = cmd::all()
-        .iter()
-        .map(|c| c.shortcut)
-        .chain(UI_COMMANDS.iter().map(|c| c.shortcut))
+    let taken = crate::keymap::all()
+        .into_iter()
+        .map(|(_, s)| s)
         .filter_map(parse_shortcut)
         .any(|k| {
             k.logical_key == key
@@ -1509,6 +1541,8 @@ fn take_xfig_key(ctx: &egui::Context, spec: &str) -> bool {
                     && m.alt == alt
                     && m.shift == shift
                     && m.ctrl == ctrl
+                    // With the command key held it is another key (Cmd+Shift+U is not Shift+U).
+                    && (ctrl || !m.command)
                     && !(crate::platform::is_mac() && m.mac_cmd)
             }
             _ => false,
@@ -1649,8 +1683,46 @@ fn text_key(os: crate::platform::Os, key: egui::Key, m: egui::Modifiers) -> Opti
     }
 }
 
+/// The key press Settings › Keys waits for becomes command `id`'s key; every
+/// key event of the frame is taken, so nothing else acts on it.
+fn capture_key(app: &mut App, ctx: &egui::Context, id: &'static str) {
+    let press = ctx.input_mut(|i| {
+        let press = i.events.iter().find_map(|e| match e {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => Some((*key, *modifiers)),
+            _ => None,
+        });
+        if press.is_some() {
+            i.events
+                .retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)));
+        }
+        press
+    });
+    let Some((key, m)) = press else { return };
+    app.key_capture = None;
+    if key == egui::Key::Escape && m.is_none() {
+        return;
+    }
+    // The Control key itself on macOS has no key spec yet (Ctrl is Cmd there).
+    if crate::platform::is_mac() && m.ctrl && !m.mac_cmd {
+        app.error("Keys: Control keys can't be given on macOS; use Cmd, Option or Shift");
+        return;
+    }
+    let spec = crate::keymap::spec_of(m, key);
+    app.run("app.bind_key", json!({ "id": id, "key": spec }));
+}
+
 /// Keyboard handling: typing goes to the text tool; otherwise shortcuts run commands.
 pub fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
+    // Settings › Keys waits for a key: the next press is it, Escape cancels.
+    if let Some(id) = app.key_capture {
+        capture_key(app, ctx, id);
+        return;
+    }
     // Escape closes the command search first: egui drops the field's focus
     // on Escape before this runs, so it would reach `tool.escape` instead.
     if app.command_search.open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
@@ -1671,7 +1743,7 @@ pub fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
     }
     if app.engine.is_typing() {
         // The character map's key works while typing too.
-        if let Some(k) = find_ui("app.character_map").and_then(|c| parse_shortcut(c.shortcut)) {
+        if let Some(k) = parse_shortcut(crate::keymap::shortcut("app.character_map")) {
             if ctx.input_mut(|i| i.consume_shortcut(&k)) {
                 app.run("app.character_map", json!({}));
             }
@@ -1776,10 +1848,8 @@ pub fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
     }
 
     // Most specific shortcuts (more modifiers) first, so Ctrl+Shift+Z beats Ctrl+Z.
-    let mut all: Vec<(&'static str, egui::KeyboardShortcut)> = cmd::all()
-        .iter()
-        .map(|c| (c.id, c.shortcut))
-        .chain(UI_COMMANDS.iter().map(|c| (c.id, c.shortcut)))
+    let mut all: Vec<(&'static str, egui::KeyboardShortcut)> = crate::keymap::all()
+        .into_iter()
         .filter(|(_, s)| !s.is_empty())
         .filter_map(|(id, s)| parse_shortcut(s).map(|k| (id, k)))
         .collect();
@@ -1997,6 +2067,8 @@ mod tests {
         ("app.theme", "a choice in Settings › General"),
         ("app.ui_scale", "a choice in Settings › General"),
         ("app.click_modifiers", "check boxes in Settings › Mouse and trackpad"),
+        ("app.bind_key", "the key list in Settings › Keys"),
+        ("app.key_preset", "the Preset row in Settings › Keys"),
         ("print.", "the Print panel's buttons; Shift-Meta-P is print.quick"),
         ("app.export_now", "the Export panel's Export button and the E key"),
         ("app.cancel_export", "the Cancel button of the export progress window"),
