@@ -13,6 +13,7 @@ The window has a **search** field at the top, the **sections** on the left (Gene
 - **Theme**: System (follows the system's light or dark setting), Light or Dark. The drawing's paper stays white in every theme.
 - **UI scale**: 75 % to 200 % (a slider in steps of 5), for small or large screens.
 - **Reopen last figures**: on by default; when RustFig starts without a figure to open, the saved figures that were open at the last quit come back as tabs, the current one current again. Untitled figures and files that are gone are left out (an unsaved figure is offered from its recovery copy instead).
+- **Check for updates**: off by default. When on, RustFig asks GitHub once per start whether a newer release is out (with the system's `curl`; nothing about you is sent) and says so in the messages with the release's page. Without a connection it stays quiet. Not in the browser, which always runs the newest version.
 - **Recently used files**: 0 to 9 entries in File › Open recent (`max_recent_files`).
 - **Show info balloons** and the **balloon delay**: tooltips over buttons and fields, and how long the pointer rests before one shows.
 - **Autorefresh figure**: reload the figure when its file changes on disk (View > Autorefresh mode).

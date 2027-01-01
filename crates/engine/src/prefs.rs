@@ -176,6 +176,7 @@ pub const RESOURCES: &[Resource] = &[
     r("shownums", Bool, "false", "-shownums, -dontshownums", Applied),
     r("showpageborder", Bool, "true", "-showpageborder, -dontshowpageborder", Applied),
     r("pack_fonts", Str, "ask", "", Applied),
+    r("check_updates", Bool, "false", "", Applied),
     r("recovery_delay", Int, "3", "", Applied),
     r("reopen_figures", Bool, "true", "", Applied),
     r("save_packed", Bool, "false", "", Applied),

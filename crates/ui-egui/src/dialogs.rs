@@ -1702,6 +1702,8 @@ struct GlobalDraft {
     suggest_pack_kb: i64,
     /// V20: `reopen_figures`, `recovery_delay` (seconds, 0: none), `save_packed`.
     reopen_figures: bool,
+    /// V20: `check_updates` (off by default).
+    check_updates: bool,
     recovery_delay: i64,
     save_packed: bool,
     /// `pack_fonts`: `ask`, `always` or `never` (V5).
@@ -1746,6 +1748,7 @@ impl GlobalDraft {
         self.save_versions = num("save_versions");
         self.suggest_pack_kb = num("suggest_pack_kb");
         self.reopen_figures = on("reopen_figures");
+        self.check_updates = on("check_updates");
         self.recovery_delay = num("recovery_delay");
         self.save_packed = on("save_packed");
         self.pack_fonts = text("pack_fonts");
@@ -1786,6 +1789,7 @@ impl GlobalDraft {
             save_versions: int("save_versions", 5),
             suggest_pack_kb: int("suggest_pack_kb", 1000),
             reopen_figures: e.prefs.bool("reopen_figures").unwrap_or(true),
+            check_updates: e.prefs.bool("check_updates").unwrap_or(false),
             recovery_delay: int("recovery_delay", 3),
             save_packed: e.prefs.bool("save_packed").unwrap_or(false),
             pack_fonts: text("pack_fonts", "ask"),
@@ -1872,6 +1876,12 @@ const SETTING_ROWS: &[(Section, &str, &str, &str)] = &[
         "Reopen last figures",
         "At start, the saved figures open at the last quit come back as tabs",
         "reopen_figures restore session tabs start",
+    ),
+    (
+        Section::General,
+        "Check for updates",
+        "At start, ask GitHub whether a newer RustFig is out (nothing about you is sent)",
+        "check_updates update version release new network",
     ),
     (
         Section::General,
@@ -2177,6 +2187,7 @@ fn reset_row(app: &mut App, d: &mut GlobalDraft, def: &GlobalDraft, label: &str)
         "Saved versions kept" => d.save_versions = def.save_versions,
         "Suggest packing past (kB)" => d.suggest_pack_kb = def.suggest_pack_kb,
         "Reopen last figures" => d.reopen_figures = def.reopen_figures,
+        "Check for updates" => d.check_updates = def.check_updates,
         "Recovery copy after (s)" => d.recovery_delay = def.recovery_delay,
         "Save new figures packed (.figz)" => d.save_packed = def.save_packed,
         "Pack system fonts into packed figures" => d.pack_fonts = def.pack_fonts.clone(),
@@ -2216,6 +2227,7 @@ fn row_changed(app: &App, d: &GlobalDraft, def: &GlobalDraft, label: &str) -> bo
         "Saved versions kept" => d.save_versions != def.save_versions,
         "Suggest packing past (kB)" => d.suggest_pack_kb != def.suggest_pack_kb,
         "Reopen last figures" => d.reopen_figures != def.reopen_figures,
+        "Check for updates" => d.check_updates != def.check_updates,
         "Recovery copy after (s)" => d.recovery_delay != def.recovery_delay,
         "Save new figures packed (.figz)" => d.save_packed != def.save_packed,
         "Pack system fonts into packed figures" => !d.pack_fonts.eq_ignore_ascii_case(&def.pack_fonts),
@@ -2439,6 +2451,7 @@ fn settings_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, section:
             }
             "Show info balloons" => pref_row(ui, label, help, changed, check(&mut d.balloons), |_| {}),
             "Reopen last figures" => pref_row(ui, label, help, changed, check(&mut d.reopen_figures), |_| {}),
+            "Check for updates" => pref_row(ui, label, help, changed, check(&mut d.check_updates), |_| {}),
             "Save new figures packed (.figz)" => pref_row(ui, label, help, changed, check(&mut d.save_packed), |_| {}),
             "Autorefresh figure" => pref_row(ui, label, help, changed, check(&mut d.autorefresh), |_| {}),
             "Show page borders" => pref_row(ui, label, help, changed, check(&mut d.page_borders), |_| {}),
@@ -2900,6 +2913,7 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
         ("allownegcoords", was.negative_coords, now.negative_coords),
         ("showaxislines", was.axis_lines, now.axis_lines),
         ("reopen_figures", was.reopen_figures, now.reopen_figures),
+        ("check_updates", was.check_updates, now.check_updates),
         ("save_packed", was.save_packed, now.save_packed),
     ];
     for (name, a, b) in bools {

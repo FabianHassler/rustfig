@@ -63,6 +63,7 @@ pub mod tabs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod tex_gyre;
 pub mod theme;
+pub mod updates;
 pub mod vector_icons;
 pub mod web_autosave;
 #[cfg(target_arch = "wasm32")]
@@ -195,6 +196,8 @@ pub struct App {
     /// only keys two commands share.
     pub keys_filter: String,
     pub keys_only_conflicts: bool,
+    /// Settings' Check for updates: the check under way.
+    pub update_check: updates::Check,
     /// A classic menu to pop up on the next frame (xfig's Meta-F/E/V/H).
     pub open_menu: Option<&'static str>,
     /// The Unit/Scale settings window (right click on the units box).
@@ -343,6 +346,7 @@ impl App {
             key_capture: None,
             keys_filter: String::new(),
             keys_only_conflicts: false,
+            update_check: updates::Check::default(),
             open_menu: None,
             pending: None,
             system_open_queue: Vec::new(),
@@ -873,6 +877,7 @@ impl App {
         self.hint_shown = self.hint_override.take();
         self.hover_mode = self.hover_mode_next.take();
         context_help::frame(self, ctx);
+        updates::poll(self);
         menus::handle_shortcuts(self, ctx);
         egui::TopBottomPanel::top("menu_row").show(ctx, |ui| window::top_row(self, ui, &tokens));
         let status = egui::TopBottomPanel::bottom("status_line").show(ctx, |ui| window::status_line(self, ui, &tokens));

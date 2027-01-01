@@ -148,6 +148,8 @@ fn main() -> eframe::Result<()> {
             if file.is_none() && !background {
                 // Settings' Reopen last figures.
                 rustfig_ui_egui::tabs::reopen_last(&mut app);
+                // Settings' Check for updates (off by default).
+                rustfig_ui_egui::updates::start(&mut app);
             }
             if let Some(e) = startup_error {
                 app.error(e);
