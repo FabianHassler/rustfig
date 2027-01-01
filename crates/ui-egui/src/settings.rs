@@ -214,6 +214,17 @@ pub fn apply_ui(app: &mut App) {
     if let Some(s) = r.ui_scale {
         app.ui_scale = clamp_scale(s);
     }
+    let mut read = |names: &Option<Vec<String>>| match names.as_deref().map(crate::input::ModKeys::from_names) {
+        Some(Ok(k)) => Some(k),
+        Some(Err(e)) => {
+            app.error(format!("Mouse and trackpad: {e}"));
+            None
+        }
+        None => None,
+    };
+    let middle = read(&r.mouse_middle);
+    let right = read(&r.mouse_right);
+    app.click_map = crate::input::ClickPrefs { middle, right };
 }
 
 /// Write the current switches into the preferences (they persist).
@@ -240,6 +251,17 @@ pub fn collect_ui(app: &mut App) {
     if r.apply_immediately.unwrap_or(false) != app.apply_immediately {
         r.apply_immediately = Some(app.apply_immediately);
         changed = true;
+    }
+    // The click map, stored only while it differs from the system's default.
+    for (slot, keys) in [
+        (&mut r.mouse_middle, app.click_map.middle),
+        (&mut r.mouse_right, app.click_map.right),
+    ] {
+        let v = keys.map(crate::input::ModKeys::names);
+        if *slot != v {
+            *slot = v;
+            changed = true;
+        }
     }
     if r.xfig_keys != Some(app.xfig_keys) {
         r.xfig_keys = Some(app.xfig_keys);

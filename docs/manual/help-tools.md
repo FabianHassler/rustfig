@@ -16,7 +16,7 @@ Press `F1` while the pointer is over a mode button, over an attribute button in 
 
 Help > Mouse buttons... lists every mode with what its left, middle and right button do, taken from the mouse-function indicator itself (so it always agrees with it), and how to press the middle and right buttons without a three-button mouse:
 <!-- os: mac -->
-Option+click is the middle button and Cmd+click (or a two-finger click) the right one; on a touch screen a long press is the right button. See also [The mouse](mouse.md).
+Option+click is the middle button and Control+click or Cmd+click (or a two-finger click) the right one (Settings › Mouse and trackpad changes this); on a touch screen a long press is the right button. See also [The mouse](mouse.md).
 <!-- os: linux windows -->
 Alt+click or both buttons together is the middle button; on a touch screen a long press is the right button. See also [The mouse](mouse.md).
 <!-- os: end -->

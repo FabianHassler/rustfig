@@ -13,7 +13,7 @@ Modes are chosen in the mode panel on the left, you draw on the canvas, the attr
 The movie (about a minute and a half, captions switchable) starts with a tour of the window, then draws a block on an inclined plane with the mouse: the slope in Polyline mode (the right button closes it), the angle drawn in Dimension mode (it becomes the rotation angle), the block as a box rotated onto the slope, the forces as lines with arrows, LaTeX labels, a copy taken back with Undo, then Save and File › Export to PDF. A ring marks each click, and the pressed button lights up in the mouse-and-keys strip.
 
 <!-- os: mac -->
-On a trackpad, Option+click is the middle button and Cmd+click or a two-finger click the right one.
+On a trackpad, Option+click is the middle button and Control+click, Cmd+click or a two-finger click the right one.
 <!-- os: linux windows -->
 Without a middle button, Alt+click is the middle button.
 <!-- os: end -->

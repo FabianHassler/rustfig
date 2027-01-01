@@ -1796,25 +1796,26 @@ impl GlobalDraft {
 }
 
 /// The sections of the Settings window (V20, decided 2026-12-25), in its
-/// order on the left. Mouse and trackpad comes with the modifier + click
-/// check boxes (V20's next step).
+/// order on the left.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Section {
     General,
     NewFigures,
     Window,
     Drawing,
+    Mouse,
     Keys,
     LatexFonts,
     Files,
 }
 
 impl Section {
-    const ALL: [Section; 7] = [
+    const ALL: [Section; 8] = [
         Section::General,
         Section::NewFigures,
         Section::Window,
         Section::Drawing,
+        Section::Mouse,
         Section::Keys,
         Section::LatexFonts,
         Section::Files,
@@ -1826,6 +1827,7 @@ impl Section {
             Section::NewFigures => "New figures",
             Section::Window => "Window",
             Section::Drawing => "Drawing",
+            Section::Mouse => "Mouse and trackpad",
             Section::Keys => "Keys",
             Section::LatexFonts => "LaTeX and fonts",
             Section::Files => "Files",
@@ -1952,6 +1954,18 @@ const SETTING_ROWS: &[(Section, &str, &str, &str)] = &[
         "allownegcoords -allownegcoords coords",
     ),
     (
+        Section::Mouse,
+        "Middle button",
+        "The modifier whose + click acts as the middle button",
+        "mouse trackpad modifier alt option click middle emulate three buttons",
+    ),
+    (
+        Section::Mouse,
+        "Right button",
+        "The modifier whose + left click acts as the right button",
+        "mouse trackpad modifier control ctrl cmd command click right secondary",
+    ),
+    (
         Section::Keys,
         "xfig keyboard shortcuts in menus",
         "xfig's Meta keys (Alt, macOS Option) and Ctrl mode keys",
@@ -2074,6 +2088,15 @@ fn reset_look_row(app: &mut App, label: &str) {
         "UI scale" => {
             app.run("app.ui_scale", json!({ "percent": 100 }));
         }
+        "Middle button" | "Right button" => {
+            let def = crate::input::ClickMap::default();
+            let (key, keys) = if label == "Middle button" {
+                ("middle", def.middle)
+            } else {
+                ("right", def.right)
+            };
+            app.run("app.click_modifiers", json!({ key: keys.names() }));
+        }
         "xfig keyboard shortcuts in menus" if app.xfig_keys => {
             app.run("app.toggle_xfig_keys", json!({}));
         }
@@ -2140,6 +2163,8 @@ fn row_changed(app: &App, d: &GlobalDraft, def: &GlobalDraft, label: &str) -> bo
         "Freehand drawing resolution" => d.freehand != def.freehand,
         "Allow negative coordinates" => d.negative_coords != def.negative_coords,
         "xfig keyboard shortcuts in menus" => app.xfig_keys,
+        "Middle button" => app.click_map.middle.is_some(),
+        "Right button" => app.click_map.right.is_some(),
         "System fonts offered" => d.system_fonts != def.system_fonts,
         "Saved versions kept" => d.save_versions != def.save_versions,
         "Suggest packing past (kB)" => d.suggest_pack_kb != def.suggest_pack_kb,
@@ -2154,6 +2179,54 @@ fn row_changed(app: &App, d: &GlobalDraft, def: &GlobalDraft, label: &str) -> bo
 fn check_box<'a>(slot: &'a mut bool, label: &'static str) -> impl FnOnce(&mut egui::Ui) + 'a {
     move |ui: &mut egui::Ui| {
         ui.checkbox(slot, label);
+    }
+}
+
+/// The check boxes of one button's modifiers (Settings › Mouse and
+/// trackpad): the system's names, Cmd on macOS only; a modifier on for both
+/// buttons is marked (the middle button gets it).
+fn click_modifier_boxes(
+    ui: &mut egui::Ui,
+    keys: &mut crate::input::ModKeys,
+    conflicts: crate::input::ModKeys,
+    middle: bool,
+) {
+    let mac = crate::platform::is_mac();
+    let rows: [(&mut bool, bool, &str, bool); 3] = [
+        (&mut keys.alt, conflicts.alt, if mac { "Option" } else { "Alt" }, true),
+        (
+            &mut keys.ctrl,
+            conflicts.ctrl,
+            if mac { "Control" } else { "Ctrl" },
+            true,
+        ),
+        (&mut keys.cmd, conflicts.cmd, "Command", mac),
+    ];
+    let mut clash = false;
+    for (slot, conflict, name, shown) in rows {
+        if !shown {
+            continue;
+        }
+        let button = if middle { "Middle" } else { "Right" };
+        let r = ui.checkbox(slot, name);
+        r.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Checkbox,
+                true,
+                *slot,
+                format!("{button} button: {name}"),
+            )
+        });
+        clash |= conflict;
+    }
+    if clash {
+        let text = if middle {
+            "Also on for the right button: the middle one wins"
+        } else {
+            "Also on for the middle button, which wins"
+        };
+        ui.colored_label(ui.visuals().warn_fg_color, "\u{26a0}")
+            .on_hover_text(text);
     }
 }
 
@@ -2228,6 +2301,21 @@ fn settings_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, section:
                 );
                 if keys != app.xfig_keys {
                     app.run("app.toggle_xfig_keys", json!({}));
+                }
+                r
+            }
+            "Middle button" | "Right button" => {
+                let middle = *label == "Middle button";
+                let map = app.click_map.map();
+                let mut keys = if middle { map.middle } else { map.right };
+                let conflicts = map.conflicts();
+                let r = pref_row(ui, label, help, changed, text(label), |ui| {
+                    click_modifier_boxes(ui, &mut keys, conflicts, middle);
+                });
+                let now = if middle { map.middle } else { map.right };
+                if keys != now {
+                    let key = if middle { "middle" } else { "right" };
+                    app.run("app.click_modifiers", json!({ key: keys.names() }));
                 }
                 r
             }

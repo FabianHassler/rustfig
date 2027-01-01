@@ -173,8 +173,10 @@ pub struct App {
     pub(crate) preview_want: Option<Value>,
     pub(crate) preview_shown: Option<(Value, u64)>,
     pub hint_override: Option<(&'static str, &'static str, &'static str)>,
-    /// Alt + click as the middle button, Ctrl + click as the right one (macOS).
+    /// Modifier + click as the middle or the right button (the map is
+    /// Settings › Mouse and trackpad).
     pub ctrl_click: input::CtrlClick,
+    pub click_map: input::ClickPrefs,
     /// Linux, Windows: left + right together as the middle button.
     pub chord: input::Chord,
     /// Input queued by the control channel (`ui.pointer`, `ui.key`).
@@ -304,6 +306,7 @@ impl App {
             preview_shown: None,
             hint_override: None,
             ctrl_click: input::CtrlClick::default(),
+            click_map: input::ClickPrefs::default(),
             chord: input::Chord::default(),
             injector: inject::Injector::default(),
             widgets: inject::Registry::default(),
@@ -741,7 +744,7 @@ impl App {
     /// platform conventions (what `raw_input_hook` does for every frame).
     pub fn feed_input(&mut self, raw: &mut egui::RawInput) {
         self.injector.feed(raw);
-        self.ctrl_click.apply(raw, platform::is_mac());
+        self.ctrl_click.apply(raw, self.click_map.map());
         if !platform::is_mac() {
             self.chord.apply(raw);
         }

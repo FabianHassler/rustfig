@@ -279,6 +279,14 @@ pub struct RustFigPrefs {
     /// E9: UI scale, 1.0 = 100 % (0.75 to 2.0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui_scale: Option<f32>,
+    /// V20: the modifiers (`alt`, `ctrl`, `cmd`) whose + click is the middle
+    /// button; none: the system's default (Alt/Option).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mouse_middle: Option<Vec<String>>,
+    /// V20: the modifiers whose + left click is the right button; none: the
+    /// system's default (macOS Control and Cmd, elsewhere no modifier).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mouse_right: Option<Vec<String>>,
     /// Arrow Size panel (W10-31): absolute values or multiples of the line width,
     /// and the multiples (thickness, width, length).
     #[serde(skip_serializing_if = "Option::is_none")]

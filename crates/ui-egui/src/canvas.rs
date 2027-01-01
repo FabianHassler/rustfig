@@ -1269,13 +1269,12 @@ fn web_time_now() -> f64 {
     }
 }
 
-/// The tool button for a physical button: Alt (Option) + left is the middle
-/// button, and on macOS Cmd + left the right one, for trackpads and one- or
-/// two-button mice (`input::CtrlClick` turns them into those buttons first).
-pub fn tool_button(b: egui::PointerButton, m: egui::Modifiers) -> Option<Button> {
-    match b {
-        egui::PointerButton::Primary if m.alt => Some(Button::Middle),
-        egui::PointerButton::Primary if m.mac_cmd => Some(Button::Right),
+/// The tool button for a press: the modifiers of `map` (Settings › Mouse and
+/// trackpad) stand for the middle and the right button, for trackpads and
+/// one- or two-button mice (`input::CtrlClick` turns them into those buttons
+/// first, so this matters only for input that did not pass it).
+pub fn tool_button(b: egui::PointerButton, m: egui::Modifiers, map: crate::input::ClickMap) -> Option<Button> {
+    match map.button(b, &m).0 {
         egui::PointerButton::Primary => Some(Button::Left),
         egui::PointerButton::Secondary => Some(Button::Right),
         egui::PointerButton::Middle => Some(Button::Middle),
@@ -1284,21 +1283,9 @@ pub fn tool_button(b: egui::PointerButton, m: egui::Modifiers) -> Option<Button>
 }
 
 /// Whether the modifiers hold xfig's Ctrl key: the Control key itself on every
-/// system (on macOS too; the right button is a two-finger click there).
+/// system (on macOS too), unless Settings makes Control + click a button.
 pub fn ctrl_modifier(_os: crate::platform::Os, m: &egui::Modifiers) -> bool {
     m.ctrl
-}
-
-/// The button of a press with xfig's Ctrl key held: Alt+left is the middle
-/// button as ever, Ctrl itself no longer turns left into right.
-fn physical_button(b: egui::PointerButton, m: &egui::Modifiers) -> Option<Button> {
-    match b {
-        egui::PointerButton::Primary if m.alt => Some(Button::Middle),
-        egui::PointerButton::Primary => Some(Button::Left),
-        egui::PointerButton::Secondary => Some(Button::Right),
-        egui::PointerButton::Middle => Some(Button::Middle),
-        _ => None,
-    }
 }
 
 /// End the press the canvas is waiting on (if any) with its release at `pos`.
@@ -1505,11 +1492,7 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
         for (phys, m) in pressed.iter().filter(|_| over) {
             // xfig's Ctrl key (zoom box, shape factor), the Control key on every system.
             let ctrl = ctrl_modifier(os, m);
-            let Some(button) = (if ctrl {
-                physical_button(*phys, m)
-            } else {
-                tool_button(*phys, *m)
-            }) else {
+            let Some(button) = tool_button(*phys, *m, app.click_map.map()) else {
                 continue;
             };
             // A second button while one is held: the first ends first, so the

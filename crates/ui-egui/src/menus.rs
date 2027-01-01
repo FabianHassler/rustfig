@@ -272,6 +272,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{\"theme\": \"light\"|\"dark\"|\"system\"}  — color theme (a choice in Settings › General; persists; the paper stays white)",
     },
     UiCommand {
+        id: "app.click_modifiers",
+        label: "Mouse and trackpad",
+        shortcut: "",
+        params: "{\"middle\"?: [\"alt\"|\"ctrl\"|\"cmd\"], \"right\"?: [...], \"default\"?: bool}  — which modifier + click is the middle and the right button (a choice in Settings › Mouse and trackpad; persists; default: the system's)",
+    },
+    UiCommand {
         id: "app.ui_scale",
         label: "UI scale",
         shortcut: "",
@@ -638,6 +644,34 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         }
         "app.theme" => {
             set_theme(app, p.get("theme").and_then(Value::as_str).unwrap_or(""))?;
+        }
+        "app.click_modifiers" => {
+            let keys = |name: &str| -> Result<Option<crate::input::ModKeys>, String> {
+                match p.get(name) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::Array(a)) => {
+                        let names: Vec<&str> = a.iter().filter_map(Value::as_str).collect();
+                        if names.len() != a.len() {
+                            return Err(format!("{name}: a list of \"alt\", \"ctrl\", \"cmd\""));
+                        }
+                        crate::input::ModKeys::from_names(&names).map(Some)
+                    }
+                    Some(_) => Err(format!("{name}: a list of \"alt\", \"ctrl\", \"cmd\"")),
+                }
+            };
+            let (middle, right) = (keys("middle")?, keys("right")?);
+            let mut map = if p.get("default").and_then(Value::as_bool) == Some(true) {
+                crate::input::ClickMap::default()
+            } else {
+                app.click_map.map()
+            };
+            if let Some(k) = middle {
+                map.middle = k;
+            }
+            if let Some(k) = right {
+                map.right = k;
+            }
+            app.click_map.set(map);
         }
         "app.ui_scale" => {
             // Percent (75 to 200) or a factor (0.75 to 2.0).
@@ -1962,6 +1996,7 @@ mod tests {
         ("app.button_style", "retired from Settings (V20: the 3D style goes); scripts only"),
         ("app.theme", "a choice in Settings › General"),
         ("app.ui_scale", "a choice in Settings › General"),
+        ("app.click_modifiers", "check boxes in Settings › Mouse and trackpad"),
         ("print.", "the Print panel's buttons; Shift-Meta-P is print.quick"),
         ("app.export_now", "the Export panel's Export button and the E key"),
         ("app.cancel_export", "the Cancel button of the export progress window"),

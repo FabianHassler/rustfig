@@ -344,24 +344,31 @@ fn two_button_mapping() {
     use egui::{Modifiers, PointerButton};
     use rustfig_engine::Button;
     use rustfig_ui_egui::canvas::tool_button;
-    assert_eq!(tool_button(PointerButton::Primary, Modifiers::NONE), Some(Button::Left));
-    assert_eq!(
-        tool_button(PointerButton::Primary, Modifiers::ALT),
-        Some(Button::Middle)
-    );
-    assert_eq!(
-        tool_button(PointerButton::Primary, Modifiers::CTRL),
-        Some(Button::Left),
-        "Ctrl+click is not the right button (a two-finger click is)"
-    );
-    assert_eq!(
-        tool_button(PointerButton::Middle, Modifiers::NONE),
-        Some(Button::Middle)
-    );
-    assert_eq!(
-        tool_button(PointerButton::Secondary, Modifiers::NONE),
-        Some(Button::Right)
-    );
+    use rustfig_ui_egui::input::ClickMap;
+    for mac in [false, true] {
+        let map = ClickMap::platform(mac);
+        assert_eq!(
+            tool_button(PointerButton::Primary, Modifiers::NONE, map),
+            Some(Button::Left)
+        );
+        assert_eq!(
+            tool_button(PointerButton::Primary, Modifiers::ALT, map),
+            Some(Button::Middle)
+        );
+        assert_eq!(
+            tool_button(PointerButton::Primary, Modifiers::CTRL, map),
+            Some(if mac { Button::Right } else { Button::Left }),
+            "Control+click is the right button on macOS only"
+        );
+        assert_eq!(
+            tool_button(PointerButton::Middle, Modifiers::NONE, map),
+            Some(Button::Middle)
+        );
+        assert_eq!(
+            tool_button(PointerButton::Secondary, Modifiers::NONE, map),
+            Some(Button::Right)
+        );
+    }
 }
 
 fn with_depths() -> App {
@@ -3175,6 +3182,72 @@ fn settings_reset_section() {
     h.get_by_label("Reset section").click();
     h.run_steps(3);
     assert_eq!(h.state().theme, "system");
+}
+
+/// V20 step 2: Settings › Mouse and trackpad. A check box changes which
+/// modifier + click is which button at once and persists; a modifier on for
+/// both buttons gives the middle one; Reset section brings the system's
+/// defaults back.
+#[test]
+fn settings_mouse_modifiers() {
+    use rustfig_ui_egui::input::ClickMap;
+    let mut h = harness(app());
+    h.state_mut().run("app.global_settings", json!({}));
+    h.run_steps(3);
+    // The system the harness reports.
+    let alt = if rustfig_ui_egui::platform::is_mac() {
+        "Option"
+    } else {
+        "Alt"
+    };
+    settings_section(&mut h, "Mouse and trackpad");
+    assert_eq!(h.state().click_map.map(), ClickMap::default());
+    h.get_by_label(&format!("Right button: {alt}")).click();
+    h.run_steps(3);
+    let map = h.state().click_map.map();
+    assert!(map.right.alt && map.middle.alt && map.conflicts().alt);
+    assert_eq!(
+        h.state()
+            .engine
+            .prefs
+            .rustfig
+            .mouse_right
+            .as_deref()
+            .map(|v| v.contains(&"alt".to_string())),
+        Some(true),
+        "kept in the settings"
+    );
+    // Alt + left click: the middle button wins.
+    let mut raw = egui::RawInput {
+        events: vec![egui::Event::PointerButton {
+            pos: egui::pos2(1.0, 1.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::ALT,
+        }],
+        ..egui::RawInput::default()
+    };
+    h.state_mut().feed_input(&mut raw);
+    assert!(matches!(
+        raw.events.first(),
+        Some(egui::Event::PointerButton {
+            button: egui::PointerButton::Middle,
+            ..
+        })
+    ));
+    // The middle button without any modifier: Alt + click stays a left click.
+    h.get_by_label(&format!("Middle button: {alt}")).click();
+    h.get_by_label(&format!("Right button: {alt}")).click();
+    h.run_steps(3);
+    assert!(h.state().click_map.map().middle.is_empty());
+    h.get_by_label("Reset section").click();
+    h.run_steps(3);
+    assert_eq!(h.state().click_map.map(), ClickMap::default());
+    assert_eq!(h.state().engine.prefs.rustfig.mouse_middle, None);
+    assert!(h
+        .state_mut()
+        .try_run("app.click_modifiers", &json!({"middle": ["hyper"]}))
+        .is_err());
 }
 
 /// W10-32: the Zoom pop-up has Integer zoom, Cancel and Set; Return sets and closes.

@@ -2,7 +2,7 @@
 
 Edit > Settings (Ctrl+, on macOS ⌘ ,) holds RustFig's preferences. They are saved as you change them and loaded at every start (the window's last line shows where).
 
-The window has a **search** field at the top, the **sections** on the left (General, New figures, Window, Drawing, Keys, LaTeX and fonts, Files) and the section's rows on the right. Each row is one setting with a one-line explanation under it. **A change applies at once**: there is no Ok or Cancel. A typed value (a number or a command) applies when you leave its field. A row that is not at its default shows **Reset** at its right end, which puts the default back; **Reset section** does that for every row of the section shown. Your colors, recent files and saved styles are not touched by a reset.
+The window has a **search** field at the top, the **sections** on the left (General, New figures, Window, Drawing, Mouse and trackpad, Keys, LaTeX and fonts, Files) and the section's rows on the right. Each row is one setting with a one-line explanation under it. **A change applies at once**: there is no Ok or Cancel. A typed value (a number or a command) applies when you leave its field. A row that is not at its default shows **Reset** at its right end, which puts the default back; **Reset section** does that for every row of the section shown. Your colors, recent files and saved styles are not touched by a reset.
 
 **Search**: type part of a row's label, a word of its explanation, an xfig resource name (`shownums`) or a command-line option (`-notrack`), in any case. The rows that match are shown from every section, under the section's name. Clear the field, or click a section, to get the sections back.
 
@@ -34,6 +34,10 @@ The window has a **search** field at the top, the **sections** on the left (Gene
 
 - **Freehand drawing resolution**: the least distance, in Fig units (1/1200 inch), between two points of a freehand stroke (`freehand_resolution`, default 25).
 - **Allow negative coordinates**: when off, points are kept right of and below the origin and the view moves to the origin (`allownegcoords`).
+
+**Mouse and trackpad**
+
+- **Middle button** and **Right button**: which modifier + click stands for that button, one check box per modifier (Option/Alt, Control/Ctrl, and Command on macOS); none to all may be on. By default Option/Alt + click is the middle button and, on macOS, Control + click and Cmd + click the right one. A modifier on for both buttons is marked ⚠ and gives the middle button; a modifier that is no button keeps its meaning with a click (Ctrl is xfig's zoom box). See [The mouse](mouse.md).
 
 **Keys**
 

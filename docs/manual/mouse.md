@@ -16,7 +16,7 @@ Hold Shift and it shows the Shift meanings; Shift only constrains, for example â
 | Mouse | Left | Middle | Right |
 |---|---|---|---|
 | Three-button mouse | left button | middle button (wheel click) | right button |
-| Trackpad or one-button mouse | click | Option+click | Cmd+click or a two-finger click |
+| Trackpad or one-button mouse | click | Option+click | Control+click, Cmd+click or a two-finger click |
 
 <!-- os: linux windows -->
 | Mouse | Left | Middle | Right |
@@ -27,6 +27,8 @@ Hold Shift and it shows the Shift meanings; Shift only constrains, for example â
 
 The chord works like xfig on a two-button mouse: press both buttons within a moment of each other.
 <!-- os: end -->
+
+**Settings â€º Mouse and trackpad** chooses which modifier + click is the middle and which the right button: one check box per modifier and button (Option/Alt, Control/Ctrl, and Cmd on macOS), none to all on. A modifier on for both buttons is marked with âš  and gives the middle button. A modifier that is not a button keeps its meaning with a click: Ctrl+click is xfig's zoom box (on macOS once Control is no longer the right button).
 
 <!-- os: mac -->
 Option with the right button is the middle button too, as in xfig. Option and Cmd are only these substitutes: no mode gives a click with Option or Cmd a meaning of its own. The modifiers that change what a button does are Shift and Ctrl (the Control key).
