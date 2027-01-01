@@ -2684,6 +2684,20 @@ fn global_dialog(app: &mut App, ctx: &egui::Context) {
                                 }
                             }
                         }
+                        if ui
+                            .small_button("Export\u{2026}")
+                            .on_hover_text("The settings as a file, to take to another computer")
+                            .clicked()
+                        {
+                            app.run("app.settings_export", json!({}));
+                        }
+                        if ui
+                            .small_button("Import\u{2026}")
+                            .on_hover_text("Take the settings of an exported file; they replace these at once")
+                            .clicked()
+                        {
+                            app.run("app.settings_import", json!({}));
+                        }
                         let at = app.settings.location();
                         ui.add(
                             egui::Label::new(egui::RichText::new(format!("Saved in {at}")).small().weak()).truncate(),

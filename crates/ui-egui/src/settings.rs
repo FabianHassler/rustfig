@@ -163,6 +163,37 @@ impl Settings {
     }
 }
 
+/// Most bytes an imported settings file may have.
+pub const MAX_IMPORT_BYTES: usize = 4 << 20;
+
+/// The settings as a file to take to another computer (Settings › Export):
+/// everything but this run's values and the recent files (paths of this
+/// computer).
+pub fn export_text(app: &mut App) -> Result<String, String> {
+    collect_ui(app);
+    let mut p = app.settings.without_session(&app.engine.prefs);
+    p.rustfig.recent_files.clear();
+    p.to_toml()
+}
+
+/// Take the settings of an exported file (Settings › Import): they replace
+/// the current ones (the recent files stay) and apply at once. Returns the
+/// messages about entries left out.
+pub fn import_text(app: &mut App, text: &str) -> Result<Vec<String>, String> {
+    if text.len() > MAX_IMPORT_BYTES {
+        return Err("the settings file is too large".to_string());
+    }
+    let (mut p, mut notes) = Prefs::parse(text)?;
+    p.rustfig.recent_files = std::mem::take(&mut app.engine.prefs.rustfig.recent_files);
+    app.engine.prefs = p;
+    let prefs = app.engine.prefs.clone();
+    notes.extend(prefs.apply(&mut app.engine));
+    // Its own problems (an unknown key, say) go to the messages.
+    apply_ui(app);
+    app.engine.prefs_dirty = true;
+    Ok(notes)
+}
+
 /// The UI scale limits (E9): 75 % to 200 %; not finite means 100 %.
 pub fn clamp_scale(s: f32) -> f32 {
     if s.is_finite() {

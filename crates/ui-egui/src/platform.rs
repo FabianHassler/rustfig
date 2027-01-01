@@ -37,6 +37,18 @@ impl Os {
         Os::from_egui(ctx.os())
     }
 
+    /// The system as the last frame reported it (see [`is_mac`]), for code
+    /// without the context.
+    pub fn last_seen() -> Os {
+        if is_mac() {
+            Os::Mac
+        } else if cfg!(target_os = "windows") {
+            Os::Windows
+        } else {
+            Os::Linux
+        }
+    }
+
     pub fn from_egui(os: egui::os::OperatingSystem) -> Os {
         use egui::os::OperatingSystem as O;
         match os {

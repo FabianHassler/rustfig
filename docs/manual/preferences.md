@@ -4,6 +4,8 @@ Edit > Settings (Ctrl+, on macOS ⌘ ,) holds RustFig's preferences. They are sa
 
 The window has a **search** field at the top, the **sections** on the left (General, New figures, Window, Drawing, Mouse and trackpad, Keys, LaTeX and fonts, Files) and the section's rows on the right. Each row is one setting with a one-line explanation under it. **A change applies at once**: there is no Ok or Cancel. A typed value (a number or a command) applies when you leave its field. A row that is not at its default shows **Reset** at its right end, which puts the default back; **Reset section** does that for every row of the section shown. Your colors, recent files and saved styles are not touched by a reset.
 
+**Export…** at the bottom of the window writes the settings to a file (`rustfig-settings.toml`; the browser downloads it), to take them to another computer; the recent files stay behind. **Import…** takes the settings of such a file: they replace the current ones at once, and your recent files stay. A file that is not a settings file changes nothing.
+
 **Search**: type part of a row's label, a word of its explanation, an xfig resource name (`shownums`) or a command-line option (`-notrack`), in any case. The rows that match are shown from every section, under the section's name. Clear the field, or click a section, to get the sections back.
 
 **General**

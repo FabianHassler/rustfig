@@ -272,6 +272,24 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{\"theme\": \"light\"|\"dark\"|\"system\"}  — color theme (a choice in Settings › General; persists; the paper stays white)",
     },
     UiCommand {
+        id: "app.settings_export",
+        label: "Export settings",
+        shortcut: "",
+        params: "{\"path\"?: string}  — the settings as a file to take to another computer (without the recent files); asks where without path (Settings' Export…; the browser downloads it)",
+    },
+    UiCommand {
+        id: "app.settings_import",
+        label: "Import settings",
+        shortcut: "",
+        params: "{\"path\"?: string}  — take the settings of an exported file; they replace the current ones at once (the recent files stay); asks for the file without path (Settings' Import…)",
+    },
+    UiCommand {
+        id: "app.keys_print",
+        label: "Save key sheet for printing",
+        shortcut: "",
+        params: "{\"path\"?: string}  — every command with its key as a web page, to print from a browser (Help › Keys…' Save for printing; the browser downloads it)",
+    },
+    UiCommand {
         id: "app.zoom_box",
         label: "Zoom box",
         shortcut: "W",
@@ -662,6 +680,59 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         }
         "app.theme" => {
             set_theme(app, p.get("theme").and_then(Value::as_str).unwrap_or(""))?;
+        }
+        "app.settings_export" => {
+            let text = crate::settings::export_text(app)?;
+            let path = p.get("path").and_then(Value::as_str).map(str::to_string);
+            if path.is_none() && app.file_dialogs.is_web() {
+                app.file_dialogs.download("rustfig-settings.toml", text.into_bytes())?;
+                app.info("Settings exported (rustfig-settings.toml)");
+                return Ok(Value::Null);
+            }
+            let Some(path) = path.or_else(|| {
+                app.file_dialogs
+                    .save_file(dialogs::DirKind::Export, "rustfig-settings.toml", "Settings", &["toml"])
+            }) else {
+                return Ok(Value::Null);
+            };
+            write_text_file(&path, &text)?;
+            app.info(format!("Settings exported to {path}"));
+        }
+        "app.settings_import" => {
+            let path = p.get("path").and_then(Value::as_str).map(str::to_string);
+            if path.is_none() && app.file_dialogs.is_web() {
+                app.web_pick(crate::web_io::WebPurpose::Settings, "Settings", &["toml"]);
+                return Ok(Value::Null);
+            }
+            let Some(path) = path.or_else(|| {
+                app.file_dialogs
+                    .pick_file(dialogs::DirKind::Export, "Settings", &["toml"])
+            }) else {
+                return Ok(Value::Null);
+            };
+            let text = read_text_file(&path)?;
+            let r = crate::settings::import_text(app, &text);
+            let failed = r.as_ref().err().cloned();
+            settings_imported(app, &path, r);
+            if let Some(e) = failed {
+                return Err(e);
+            }
+        }
+        "app.keys_print" => {
+            let html = crate::keys_sheet::html(crate::platform::Os::last_seen(), app.xfig_keys);
+            let path = p.get("path").and_then(Value::as_str).map(str::to_string);
+            if path.is_none() && app.file_dialogs.is_web() {
+                app.file_dialogs.download("rustfig-keys.html", html.into_bytes())?;
+                return Ok(Value::Null);
+            }
+            let Some(path) = path.or_else(|| {
+                app.file_dialogs
+                    .save_file(dialogs::DirKind::Export, "rustfig-keys.html", "Web page", &["html"])
+            }) else {
+                return Ok(Value::Null);
+            };
+            write_text_file(&path, &html)?;
+            app.info(format!("Key sheet saved to {path}: open it in a browser to print it"));
         }
         "app.zoom_box" => {
             if app.engine.tool_busy() {
@@ -1696,6 +1767,55 @@ fn text_key(os: crate::platform::Os, key: egui::Key, m: egui::Modifiers) -> Opti
     }
 }
 
+/// Tell how an import of the settings file `name` went.
+pub(crate) fn settings_imported(app: &mut App, name: &str, r: Result<Vec<String>, String>) {
+    match r {
+        Ok(notes) => {
+            for n in notes {
+                app.warn(format!("{name}: {n}"));
+            }
+            app.info(format!("Settings imported from {name}"));
+        }
+        Err(e) => app.error(format!("{name}: {e}")),
+    }
+}
+
+/// Write a text file the user chose (desktop).
+fn write_text_file(path: &str, text: &str) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::fs::write(path, text).map_err(|e| format!("Couldn't write {path}: {e}"))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (path, text);
+        Err("the browser has no files to write".to_string())
+    }
+}
+
+/// Read a text file the user chose (desktop), at most the size a settings
+/// file may have.
+fn read_text_file(path: &str) -> Result<String, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::io::Read;
+        let f = std::fs::File::open(path).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+        let mut text = String::new();
+        let cap = u64::try_from(crate::settings::MAX_IMPORT_BYTES)
+            .unwrap_or(u64::MAX)
+            .saturating_add(1);
+        f.take(cap)
+            .read_to_string(&mut text)
+            .map_err(|e| format!("Couldn't read {path}: {e}"))?;
+        Ok(text)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = path;
+        Err("the browser has no files to read".to_string())
+    }
+}
+
 /// The key press Settings › Keys waits for becomes command `id`'s key; every
 /// key event of the frame is taken, so nothing else acts on it.
 fn capture_key(app: &mut App, ctx: &egui::Context, id: &'static str) {
@@ -2086,6 +2206,9 @@ mod tests {
         ("app.ui_scale", "a choice in Settings › General"),
         ("app.click_modifiers", "check boxes in Settings › Mouse and trackpad"),
         ("app.bind_key", "the key list in Settings › Keys"),
+        ("app.settings_export", "the Export… button in Settings"),
+        ("app.settings_import", "the Import… button in Settings"),
+        ("app.keys_print", "Save for printing in Help › Keys…"),
         ("app.key_preset", "the Preset row in Settings › Keys"),
         ("print.", "the Print panel's buttons; Shift-Meta-P is print.quick"),
         ("app.export_now", "the Export panel's Export button and the E key"),

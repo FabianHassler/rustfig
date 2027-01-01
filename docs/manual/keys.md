@@ -12,7 +12,7 @@ The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's wh
 
 ## Changing keys
 
-Every key can be changed in **Edit > Settings › Keys**. The list shows every command with its key. Click a key, then press the new one; Escape leaves it as it was. **×** takes a command's key away, **Reset** gives it its own key back. A key that two commands share is marked ⚠ with the other command; of the two, the one higher in the list runs. **Only shared keys** lists just those. **Preset** puts every key back: **RustFig** with xfig's keys off, **xfig-like** with them on. Changed keys are kept in the settings file and show in the menus, the tooltips, the mouse-and-keys strip and Help > Keys. The tables below list the keys RustFig starts with.
+Every key can be changed in **Edit > Settings › Keys**. The list shows every command with its key. Click a key, then press the new one; Escape leaves it as it was. **×** takes a command's key away, **Reset** gives it its own key back. A key that two commands share is marked ⚠ with the other command; of the two, the one higher in the list runs. **Only shared keys** lists just those. **Preset** puts every key back: **RustFig** with xfig's keys off, **xfig-like** with them on. Changed keys are kept in the settings file and show in the menus, the tooltips, the mouse-and-keys strip and Help > Keys. **Save for printing…** in Help > Keys writes every command with its key as a web page (`rustfig-keys.html`), in two columns, to print from a browser. The tables below list the keys RustFig starts with.
 <!-- os: mac -->
 On macOS a key with the Control key itself can't be given yet; use Cmd, Option or Shift.
 <!-- os: end -->

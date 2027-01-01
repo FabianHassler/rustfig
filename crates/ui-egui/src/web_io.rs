@@ -36,6 +36,8 @@ pub enum WebPurpose {
     PictureImport,
     /// The picture panel's Browse / Relink.
     PictureRelink,
+    /// Settings › Import.
+    Settings,
 }
 
 /// Where asynchronous picks arrive: the browser's file picker answers some
@@ -168,6 +170,13 @@ pub fn handle_pick(app: &mut App, purpose: WebPurpose, pick: &WebPick) {
                 app.web_relink_name = Some(name);
             }
         }
+        WebPurpose::Settings => match String::from_utf8(pick.bytes.clone()) {
+            Ok(text) => {
+                let r = crate::settings::import_text(app, &text);
+                crate::menus::settings_imported(app, &name, r);
+            }
+            Err(_) => app.error(format!("{name} is not a settings file (not text)")),
+        },
     }
 }
 

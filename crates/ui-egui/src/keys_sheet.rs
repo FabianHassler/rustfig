@@ -16,6 +16,8 @@ pub struct KeysSheet {
     pub filter: String,
     /// Leave out commands that have no key in either scheme.
     pub only_keys: bool,
+    /// Save for printing was clicked (run after the window).
+    print: bool,
 }
 
 impl Default for KeysSheet {
@@ -24,6 +26,7 @@ impl Default for KeysSheet {
             open: false,
             filter: String::new(),
             only_keys: true,
+            print: false,
         }
     }
 }
@@ -88,6 +91,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 let r = ui.text_edit_singleline(&mut st.filter);
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Key search"));
                 ui.checkbox(&mut st.only_keys, "Only commands with keys");
+                if ui
+                    .button("Save for printing\u{2026}")
+                    .on_hover_text("The key sheet as a web page, to print from a browser")
+                    .clicked()
+                {
+                    st.print = true;
+                }
             });
             ui.label(format!(
                 "Keys for {}. xfig's keys and the system's keys both work.",
@@ -131,11 +141,66 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         });
     st.open = open;
+    let print = std::mem::take(&mut st.print);
     app.keys_sheet = st;
+    if print {
+        app.run("app.keys_print", serde_json::json!({}));
+    }
+}
+
+/// `s` with HTML's special characters escaped.
+fn html_text(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The printable key sheet: every command with a key, grouped by menu, in
+/// two columns per page; a browser prints it (Help › Keys › Save for
+/// printing).
+pub fn html(os: Os, xfig_on: bool) -> String {
+    let mut out = String::from(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>RustFig keys</title>\n<style>\n\
+         body{font-family:system-ui,sans-serif;font-size:10pt;margin:1.5cm}\n\
+         h1{font-size:14pt;margin:0 0 .3em}p{margin:0 0 1em;color:#555}\n\
+         .cols{columns:2;column-gap:1.2cm}table{width:100%;border-collapse:collapse}\n\
+         td{padding:1px 4px;border-bottom:1px solid #ddd;vertical-align:top}td.k{white-space:nowrap;font-weight:600;text-align:right}\n\
+         tr{break-inside:avoid}@page{margin:1.2cm}\n</style></head><body>\n",
+    );
+    out.push_str(&format!(
+        "<h1>RustFig keys</h1>\n<p>{} &middot; xfig's keys {}. Keys you changed in Settings are shown as you have them.</p>\n<div class=\"cols\"><table>\n",
+        os_name(os),
+        if xfig_on { "on" } else { "off" }
+    ));
+    for r in rows(os) {
+        let keys: Vec<&str> = [r.standard.as_str(), r.xfig.as_str()]
+            .into_iter()
+            .filter(|k| !k.is_empty())
+            .collect();
+        if keys.is_empty() {
+            continue;
+        }
+        out.push_str(&format!(
+            "<tr><td>{}</td><td class=\"k\">{}</td></tr>\n",
+            html_text(&r.label),
+            html_text(&keys.join(" / "))
+        ));
+    }
+    out.push_str("</table></div>\n</body></html>\n");
+    out
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_printable_sheet_lists_the_keys_escaped() {
+        let h = super::html(super::Os::Linux, false);
+        assert!(h.starts_with("<!DOCTYPE html>") && h.contains("Undo") && h.contains("Ctrl+Z"));
+        assert!(!h.contains("<td><"), "labels are escaped");
+        assert_eq!(super::html_text("a<b&\"c\""), "a&lt;b&amp;&quot;c&quot;");
+    }
+
     use super::*;
 
     #[test]

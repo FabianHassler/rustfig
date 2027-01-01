@@ -3371,6 +3371,88 @@ fn view_zoom_box_without_control() {
     assert!(h.state().engine.doc().objects.is_empty(), "nothing was drawn");
 }
 
+/// V20 step 4: Settings' Export… writes the settings (without the recent
+/// files) and Import… takes them back at once; a file that is no settings
+/// file changes nothing. Help › Keys' Save for printing writes the sheet.
+#[test]
+fn settings_export_import_and_key_sheet() {
+    use rustfig_ui_egui::keymap;
+    let dir = std::env::temp_dir().join(format!("rustfig-settings-io-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("mine.toml").to_string_lossy().to_string();
+    let sheet = dir.join("keys.html").to_string_lossy().to_string();
+    let mut a = app();
+    a.file_dialogs = Box::new(ScriptedDialogs::new([
+        Some(file.clone()),
+        Some(file.clone()),
+        Some(sheet.clone()),
+    ]));
+    let mut h = harness(a);
+    {
+        let a = h.state_mut();
+        a.run("app.theme", json!({"theme": "dark"}));
+        a.run("app.bind_key", json!({"id": "edit.undo", "key": "Ctrl+Shift+U"}));
+        a.engine.prefs.rustfig.recent_files = vec!["/here/only.fig".into()];
+    }
+    h.state_mut().run("app.global_settings", json!({}));
+    h.run_steps(3);
+    h.get_by_label("Export\u{2026}").click();
+    h.run_steps(3);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("dark") && text.contains("edit.undo"), "{text}");
+    assert!(!text.contains("/here/only.fig"), "no recent files");
+    // Change both, then import: they come back, the recent files stay.
+    h.state_mut().run("app.theme", json!({"theme": "light"}));
+    h.state_mut().run("app.key_preset", json!({"preset": "rustfig"}));
+    h.get_by_label("Import\u{2026}").click();
+    h.run_steps(3);
+    assert_eq!(h.state().theme, "dark");
+    assert_eq!(keymap::shortcut("edit.undo"), "Ctrl+Shift+U");
+    assert_eq!(h.state().engine.prefs.rustfig.recent_files, ["/here/only.fig"]);
+    // Not a settings file: an error, nothing changes.
+    let bad = dir.join("bad.toml");
+    std::fs::write(&bad, "this is [not toml").unwrap();
+    assert!(h
+        .state_mut()
+        .try_run("app.settings_import", &json!({"path": bad.to_string_lossy()}))
+        .is_err());
+    assert_eq!(h.state().theme, "dark");
+    // The printable key sheet.
+    h.state_mut().dialogs.global_open = false;
+    h.state_mut().run("app.keys", json!({}));
+    h.run_steps(3);
+    h.get_by_label("Save for printing\u{2026}").click();
+    h.run_steps(3);
+    let html = std::fs::read_to_string(&sheet).unwrap();
+    assert!(html.contains("<title>RustFig keys</title>") && html.contains("Undo"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The browser: Export downloads the file, Import reads the file picked.
+#[test]
+fn settings_export_import_in_the_browser() {
+    let picks = ScriptedDialogs::web([]);
+    let mut a = app();
+    a.file_dialogs = Box::new(picks.clone());
+    let mut h = harness(a);
+    h.state_mut().run("app.theme", json!({"theme": "dark"}));
+    h.state_mut().run("app.settings_export", json!({}));
+    let d = picks.downloads();
+    let (name, bytes) = d.first().expect("a download");
+    assert_eq!(name, "rustfig-settings.toml");
+    h.state_mut().run("app.theme", json!({"theme": "light"}));
+    let text = String::from_utf8(bytes.clone()).unwrap();
+    rustfig_ui_egui::web_io::handle_pick(
+        h.state_mut(),
+        rustfig_ui_egui::web_io::WebPurpose::Settings,
+        &rustfig_ui_egui::web_io::WebPick {
+            name: "rustfig-settings.toml".into(),
+            bytes: text.into_bytes(),
+        },
+    );
+    assert_eq!(h.state().theme, "dark");
+}
+
 /// W10-32: the Zoom pop-up has Integer zoom, Cancel and Set; Return sets and closes.
 #[test]
 fn zoom_popup_integer_zoom_and_return() {
