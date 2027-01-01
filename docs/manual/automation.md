@@ -33,7 +33,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 - `text.insert_char`: inserts a character from the character map.
 - `text.spell_check`: runs the spell checker (also over MCP).
 - `edit.search_replace`: `find`, `replace`, `case_sensitive`, `whole_word`. `edit.search_step`: `direction` next or previous. `edit.show_object`: `id`.
-- `doc.set_latex_preamble`: sets the LaTeX preamble of the figure (the Whole Figure dialog). `view.set_latex_preamble` sets the preamble new figures start with (Global settings). `doc.reapply_latex_preamble` applies that one to the open figure (undoable).
+- `doc.set_latex_preamble`: sets the LaTeX preamble of the figure (the Whole Figure dialog). `view.set_latex_preamble` sets the preamble new figures start with (Settings › LaTeX and fonts). `doc.reapply_latex_preamble` applies that one to the open figure (undoable).
 - `picture.store`: adds a picture to the figure's memory in the web version, where there are no file paths.
 - `picture.resize`, `picture.rotate`, `picture.set_file`, `picture.info`, `picture.edit_image` and `picture.import_objects`: the actions of the picture's Edit panel (Reread, Relink, Import as objects and so on).
 
@@ -107,7 +107,7 @@ The sections below list the commands the other topics leave out, by area. Parame
 
 ## Settings and window
 
-- `prefs.set`: sets a row of Global settings; the View toggles are commands too. `prefs.reset` sets rows back to the defaults (optionally with `names`, a list of resource names). `app.theme` and `app.ui_scale` set the theme and the UI scale.
+- `prefs.set`: sets a preference (a row of Settings, or one of xfig's resources); the View toggles are commands too. `prefs.reset` sets rows back to the defaults (optionally with `names`, a list of resource names). `app.theme` and `app.ui_scale` set the theme and the UI scale.
 - `indicator.get` returns the current attributes. `preview.set` shows objects with changed attributes (`attrs` as `object.set_attributes`, or `indicator` as `indicator.set`, the way Update would leave them) without changing the figure or the undo history; `preview.clear` ends it.
 - `app.messages` and `app.copy_messages` (with `levels`, for example `["warning","error"]`): the message history.
 - `mode.favorite` and `mode.favorites`: the Favorites strip of mode buttons.

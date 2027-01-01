@@ -1,39 +1,58 @@
 # Preferences
 
-Edit > Global settings holds RustFig's preferences; they are saved when you change them and loaded at every start (the panel shows where).
+Edit > Settings (Ctrl+, on macOS ⌘ ,) holds RustFig's preferences. They are saved as you change them and loaded at every start (the window's last line shows where).
 
-The window has a **filter** field at the top and five tabs: **Window**, **Drawing**, **Files**, **Programs** and **Advanced**. **Ok** applies every row you changed; **Cancel** (or closing the window) throws the changes away, as in xfig. Switch on **Apply changes immediately** (off by default; kept in the preferences) to have each change take effect as you make it. Each row is kept in the preferences.
+The window has a **search** field at the top, the **sections** on the left (General, New figures, Window, Drawing, Keys, LaTeX and fonts, Files) and the section's rows on the right. Each row is one setting with a one-line explanation under it. **A change applies at once**: there is no Ok or Cancel. A typed value (a number or a command) applies when you leave its field. A row that is not at its default shows **Reset** at its right end, which puts the default back; **Reset section** does that for every row of the section shown. Your colors, recent files and saved styles are not touched by a reset.
 
-**Filter**: type part of a row's label, an xfig resource name (`shownums`) or a command-line option (`-notrack`), in any case. The tabs give way to the matching rows of every tab, grouped under the tab's name, so nothing is hidden by the tab you were on. Clear the field to get the tabs back.
+**Search**: type part of a row's label, a word of its explanation, an xfig resource name (`shownums`) or a command-line option (`-notrack`), in any case. The rows that match are shown from every section, under the section's name. Clear the field, or click a section, to get the sections back.
 
-**Advanced** lists all of xfig's resources (see below) as editable fields: a check box for yes/no resources, a field for numbers and texts (empty means xfig's default; a value that does not read as a number is shown in red and not applied), with the command-line option beside each. Only resources that change something in RustFig are listed; the others (for example `canvasbackground` or `grid_unit`) are still accepted on the command line and in `~/.Xdefaults`, and stay in your settings file, but are not shown.
+**General**
 
-**Defaults** (next to Cancel and Ok) sets every row of the window back to xfig's defaults (RustFig's own for its rows); like any other change, Ok applies it and Cancel discards it. Your colors, recent files and saved styles are not touched.
-
-The rows of xfig's panel are spread over the tabs: **Window** has the display switches (autorefresh, rulers, page borders, depth manager, balloons, line lengths, vertex numbers, crosshair, negative coordinates, axis lines) and RustFig's look; **Drawing** has the freehand resolution, the current-attributes button, LaTeX text and your colors; **Files** has the recent files and saved versions; **Programs** has the image editor and the spell checker. Each row:
-
+- **Theme**: System (follows the system's light or dark setting), Light or Dark. The drawing's paper stays white in every theme.
+- **UI scale**: 75 % to 200 % (a slider in steps of 5), for small or large screens.
+- **Recently used files**: 0 to 9 entries in File › Open recent (`max_recent_files`).
+- **Show info balloons** and the **balloon delay**: tooltips over buttons and fields, and how long the pointer rests before one shows.
 - **Autorefresh figure**: reload the figure when its file changes on disk (View > Autorefresh mode).
-- **Track mouse in rulers**: the markers in the rulers follow the pointer (resource `trackCursor`).
-- **Show page borders**, **Show depth manager**, **Show info balloons** and the **balloon delay**: the View menu's switches.
-- **Show line lengths**: the length triangle while drawing lines (View > Show line lengths).
-- **Show vertex numbers**: numbers the points of lines, polygons and splines on the canvas (in red, from 0) (View > Show vertex numbers, resource `shownums`).
-- **Allow negative coords**: when off, points are kept right of and below the origin and the view moves to the origin (`allownegcoords`).
-- **Draw axis lines**: pink lines through the origin (`showaxislines`).
-- **Freehand drawing resolution**: the least distance, in Fig units (1/1200 inch), between two points of a freehand stroke (`freehand_resolution`, default 25).
-- **Recently used files**: 0 to 9 entries at the end of the File menu (`max_recent_files`).
-- **Image editor**: the program Edit Image starts (`image_editor`); `%f` stands for the picture file, and without `%f` the file is added at the end. The default (`open` on macOS, `start` on Windows, `xdg-open` on Linux) uses the system's own program for the file type.
-- **Spell checker**: the command Spell check runs (`spellcheckcommand`). `%f` stands for a file with the drawing's texts; the spell checker prints the misspelled words, one per line. The default is `aspell list < %f` (xfig's was `spell %f`, a Unix program most systems no longer have); `hunspell -l %f` works the same way. If `aspell` is not installed, `hunspell -l %f` is tried; the Edit menu's Spell check uses it (see [Draw text](draw-text-pictures.md)).
 
-RustFig's own rows (Window tab, except as noted):
+**New figures**
+
+- **Units and page**: units (inches or metric), paper and orientation of new figures, kept for the next start; an empty, unchanged figure follows at once. "Set units…" and "Page setup…" change only the open figure (its file keeps them).
+- **Use current attributes as defaults** (**Use now**): the bar's values become the start values for new objects (`startfontsize`, `startlinewidth`, …).
+- **Your colors**: colors added here appear in every color menu of every figure.
+
+**Window**
+
+- **Attribute bar**: below the canvas (the default) or above it.
+- **Show page borders**, **Show depth manager**: the View menu's switches.
+- **Track mouse in rulers**: the markers in the rulers follow the pointer (`trackCursor`).
+- **Show line lengths**: the length triangle while drawing lines (View > Show line lengths).
+- **Show vertex numbers**: numbers the points of lines, polygons and splines on the canvas (in red, from 0) (`shownums`).
+- **Show crosshair**: lines through the pointer across the canvas.
+- **Draw axis lines**: pink lines through the origin (`showaxislines`).
+
+**Drawing**
+
+- **Freehand drawing resolution**: the least distance, in Fig units (1/1200 inch), between two points of a freehand stroke (`freehand_resolution`, default 25).
+- **Allow negative coordinates**: when off, points are kept right of and below the origin and the view moves to the origin (`allownegcoords`).
+
+**Keys**
 
 - **xfig keyboard shortcuts in menus**: off by default; xfig's Meta and Ctrl keys ([Keys](keys.md)).
-- **Button style**: flat (the default) or 3D (xfig's bevelled buttons).
-- **Theme**: System (follows the system's light or dark setting), Light or Dark. The drawing's paper stays white in every theme.
-- **UI scale**: 75 % to 200 % (a slider in steps of 5), for small or large screens. Both are kept for every start.
-- **New drawings: units and page**: units (inches or metric), paper and orientation of new drawings, kept for the next start; an empty, unchanged drawing follows at once. The buttons "Set units…" and "Page setup…" change only the open drawing (its file keeps them).
-- **xfig resources** (the Advanced tab; **Open as window…** there opens the table in a window of its own): every X resource and command-line option of xfig under its xfig name (for example `startfontsize`, `startlinewidth`), with its value, default and command-line option (only the ones RustFig uses). A value set here is kept for every start; xfig's command-line options override it for one run.
-- **Use current attributes as defaults**: the indicator panel's values become the start values for new drawings.
-- **Your colors**: colors added here appear in every color menu of every drawing.
+
+**LaTeX and fonts**
+
+- **LaTeX text**: the TeX program and the preamble new figures start with (see below).
+- **System fonts offered**: which installed fonts the font chooser offers, by what their license lets a PDF embed.
+
+**Files**
+
+- **Saved versions kept**, **Suggest packing past (kB)** and **Pack system fonts into packed figures**: see [Files](files.md).
+- **Image editor**: the program Edit Image starts (`image_editor`); `%f` stands for the picture file, and without `%f` the file is added at the end. The default (`open` on macOS, `start` on Windows, `xdg-open` on Linux) uses the system's own program for the file type.
+- **Spell checker**: the command Spell check runs (`spellcheckcommand`). `%f` stands for a file with the figure's texts; the spell checker prints the misspelled words, one per line. The default is `aspell list < %f`; if `aspell` is not installed, `hunspell -l %f` is tried.
+
+xfig's resources stay in the settings file under xfig's names (`startfontsize`, `export_margin`, …): a value set there, or by `prefs.set`, is kept for every start, and xfig's command-line options override it for one run. The window no longer lists them as a table.
+
+Two commands of the old window stay for scripts only: **Apply changes immediately** (`app.apply_immediately`; Settings always applies at once) and **Button style** (`app.button_style`, flat or xfig's 3D buttons; the 3D style is to go).
 
 The color theme follows the system's light or dark setting unless you choose Light or Dark above.
 
@@ -41,7 +60,7 @@ Document-specific settings (units, paper, orientation, comments) are saved in th
 
 ## LaTeX text
 
-Under **LaTeX text** in Edit > Global settings: **Typeset LaTeX text on the canvas** (View > Typeset LaTeX text), the **TeX program** (empty: `pdflatex`, then `lualatex`, from the `PATH`; the line below names the one in use; `lualatex` runs with `--safer`, so that a figure's Lua code cannot write files, and its font loader then refuses `fontspec`: for `fontspec` name `xelatex`) and the **Preamble** new figures start with (empty unless you set it; **Reapply to figure** gives it to the open figure). Each field is saved when you leave it. A figure typesets with its own preamble only, saved in its file and edited in Edit > Page setup. See [Text and pictures](draw-text-pictures.md).
+Under **LaTeX text** in Edit > Settings › LaTeX and fonts: **Typeset LaTeX text on the canvas** (View > Typeset LaTeX text), the **TeX program** (empty: `pdflatex`, then `lualatex`, from the `PATH`; the line below names the one in use; `lualatex` runs with `--safer`, so that a figure's Lua code cannot write files, and its font loader then refuses `fontspec`: for `fontspec` name `xelatex`) and the **Preamble** new figures start with (empty unless you set it; **Reapply to figure** gives it to the open figure). Each field is saved when you leave it. A figure typesets with its own preamble only, saved in its file and edited in Edit > Page setup. See [Text and pictures](draw-text-pictures.md).
 
 ## Command-line options
 

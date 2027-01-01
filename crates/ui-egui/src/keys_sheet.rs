@@ -94,11 +94,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 os_name(os)
             ));
             ui.weak(match (xfig_on, os) {
-                (false, _) => "xfig's keys are off (Edit > Global settings): only the system's keys work now.",
-                (true, Os::Mac) => "xfig's keys can be turned off in Edit > Global settings.",
+                (false, _) => "xfig's keys are off (Edit > Settings): only the system's keys work now.",
+                (true, Os::Mac) => "xfig's keys can be turned off in Edit > Settings.",
                 (true, _) => {
                     "Where both want the same Ctrl key, xfig's meaning wins while xfig's keys are on \
-                     (they can be turned off in Edit > Global settings)."
+                     (they can be turned off in Edit > Settings)."
                 }
             });
             ui.separator();

@@ -105,14 +105,15 @@ fn every_resource_in_the_settings_windows_is_applied() {
     let shown: Vec<_> = RESOURCES.iter().filter(|r| r.in_ui()).collect();
     assert!(shown.len() > 30);
     assert!(shown.iter().all(|r| r.status == Status::Applied));
-    // What Global settings lists on its Advanced tab is exactly those.
-    let listed: Vec<String> = rustfig_ui_egui::dialogs::global_settings_matches("")
-        .into_iter()
-        .filter(|(tab, _)| *tab == "Advanced")
-        .map(|(_, n)| n)
-        .collect();
-    assert_eq!(listed.len(), shown.len());
-    for n in ["axislines", "browser", "pdf_viewer", "max_image_colors", "grid_unit"] {
-        assert!(!listed.iter().any(|l| l == n), "{n} is shown");
-    }
+    // Settings (V20) has no resources table: its rows have plain names,
+    // each once, and the search still finds them by resource name.
+    let rows = rustfig_ui_egui::dialogs::global_settings_matches("");
+    let mut labels: Vec<&str> = rows.iter().map(|(_, l)| l.as_str()).collect();
+    labels.sort_unstable();
+    let n = labels.len();
+    labels.dedup();
+    assert_eq!(labels.len(), n, "a row twice");
+    assert!(rustfig_ui_egui::dialogs::global_settings_matches("shownums")
+        .iter()
+        .any(|(s, l)| *s == "Window" && l == "Show vertex numbers"));
 }

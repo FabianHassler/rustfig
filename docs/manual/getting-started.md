@@ -25,9 +25,9 @@ Without a middle button, Alt+click is the middle button.
 3. Pick **Move** (key `M`), click the box and click again where it should go. xfig has no selection: a mode acts on the object you click.
 4. Change how things look: set an attribute in the indicator panel, then use **Update** (key `U`) on an object, or pick **Edit object** (its mode button; Ctrl+E with xfig's keys) and click an object: the bar edits it live, the middle button opens its edit panel.
 <!-- os: mac -->
-5. Press Cmd+Z to undo (Option+U too, when "xfig keyboard shortcuts in menus" is on in Edit > Global settings). RustFig keeps many undo levels.
+5. Press Cmd+Z to undo (Option+U too, when "xfig keyboard shortcuts in menus" is on in Edit > Settings). RustFig keeps many undo levels.
 <!-- os: linux windows -->
-5. Press Ctrl+Z to undo (Alt+U is xfig's key; turn on "xfig keyboard shortcuts in menus" in Edit > Global settings to use it). RustFig keeps many undo levels.
+5. Press Ctrl+Z to undo (Alt+U is xfig's key; turn on "xfig keyboard shortcuts in menus" in Edit > Settings to use it). RustFig keeps many undo levels.
 <!-- os: end -->
 6. File > Save As writes a `.fig` file. File > Export writes PDF, SVG, PNG and other formats.
 

@@ -235,7 +235,7 @@ fn dialogs_open() {
         ("app.document_settings", "Page setup"),
         ("app.commands", "Commands"),
         ("app.about", "About RustFig"),
-        ("app.global_settings", "Global settings"),
+        ("app.global_settings", "Settings"),
         ("app.unit_panel", "Unit/Scale settings"),
     ] {
         h.state_mut().run(cmd, json!({}));
@@ -297,12 +297,13 @@ fn polyline_buttons() {
 fn global_settings_switch_the_xfig_shortcuts() {
     let mut h = harness(app());
     let before = h.state().xfig_keys;
-    // xfig's Edit › Global settings holds RustFig's preferences.
+    // Edit › Settings (V20), section Keys.
     h.get_by_label("Edit").click();
     h.run_steps(2);
-    h.get_by_label_contains("Global settings...").click();
+    h.get_by_label_contains("Settings...").click();
     h.run_steps(4);
-    h.get_by_label_contains("xfig keyboard shortcuts in menus").click();
+    settings_section(&mut h, "Keys");
+    h.get_by_label("xfig keyboard shortcuts in menus").click();
     h.run_steps(2);
     assert_eq!(h.state().xfig_keys, !before);
     // W16/W17: no mouse scheme, layout or icon switch is left, and the
@@ -700,9 +701,9 @@ fn xfig_keys_select_modes_and_run_menu_entries() {
 fn xfig_keys_without_a_system_key_work_with_xfig_keys_off() {
     let mut h = harness(app());
     assert!(!h.state().xfig_keys);
-    // Meta-G (Global settings) has no key of the system's: it works.
-    press_key(&mut h, egui::Key::G, egui::Modifiers::ALT);
-    assert!(h.state().dialogs.global_open, "Meta-G opens Global settings");
+    // Settings has the system's key (Ctrl/Cmd+,, V20).
+    press_key(&mut h, egui::Key::Comma, egui::Modifiers::COMMAND);
+    assert!(h.state().dialogs.global_open, "Ctrl+, opens Settings");
     h.state_mut().dialogs.global_open = false;
     h.run_steps(2);
     // Meta-U belongs to the system's Ctrl+Z here, and Alt with a letter is not the letter's mode.
@@ -1797,14 +1798,11 @@ fn button_style_switches_and_persists() {
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("button_style = \"3d\""), "{text}");
     assert!(app_with_settings(&path).button_3d);
-    // The Global settings window offers both.
+    // Settings (V20) no longer offers it: the 3D style goes.
     let mut h = harness(app());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    h.get_by_label("3D");
-    h.get_by_label("Flat").click();
-    h.run_steps(2);
-    assert!(!h.state().button_3d);
+    assert!(h.query_by_label("Flat").is_none());
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -3029,77 +3027,79 @@ fn unit_panel_cancel_set_and_user_defined() {
     assert!(h.state().engine.unit_scale.decimal_inches);
 }
 
-/// W10-23: Global settings applies with Ok and discards with Cancel; rows
-/// have effects and are kept in the preferences.
+/// Click section `name` of the Settings window (its button: a section's
+/// name may also be a heading elsewhere).
+fn settings_section(h: &mut Harness<'static, App>, name: &str) {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    h.query_all_by_label(name)
+        .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+        .unwrap_or_else(|| panic!("the {name} section"))
+        .click();
+    h.run_steps(3);
+}
+
+/// V20: a change in Settings applies at once and is kept in the
+/// preferences; a changed row has Reset, which puts its default back.
 #[test]
-fn global_settings_ok_and_cancel() {
+fn settings_apply_at_once_and_reset() {
     let mut h = harness(app());
     assert!(h.state().engine.track_mouse());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
+    settings_section(&mut h, "Window");
+    assert!(
+        h.query_by_label("Reset Track mouse in rulers").is_none(),
+        "at its default"
+    );
     h.get_by_label("Track mouse in rulers").click();
     h.get_by_label("Show vertex numbers").click();
-    h.run_steps(2);
-    // Nothing happens before Ok.
-    assert!(h.state().engine.track_mouse());
-    assert!(!h.state().engine.show_vertex_numbers());
-    h.get_by_label("Cancel").click();
-    h.run_steps(3);
-    assert!(h.state().engine.track_mouse() && !h.state().dialogs.global_open);
-    h.state_mut().run("app.global_settings", json!({}));
-    h.run_steps(3);
-    h.get_by_label("Track mouse in rulers").click();
-    h.get_by_label("Show vertex numbers").click();
-    h.get_by_label("Allow negative coords").click();
     h.get_by_label("Draw axis lines").click();
-    h.run_steps(2);
-    h.get_by_label("Ok").click();
     h.run_steps(3);
     let e = &h.state().engine;
-    assert!(!e.track_mouse() && e.show_vertex_numbers());
-    assert!(!e.allow_negative_coords() && !e.show_axis_lines());
+    assert!(!e.track_mouse() && e.show_vertex_numbers() && !e.show_axis_lines());
     assert_eq!(e.prefs.bool("trackCursor"), Some(false));
     assert_eq!(e.prefs.bool("shownums"), Some(true));
-    assert!(!h.state().dialogs.global_open);
+    h.get_by_label("Reset Track mouse in rulers").click();
+    h.run_steps(3);
+    assert!(h.state().engine.track_mouse());
+    assert!(h.state().engine.show_vertex_numbers(), "only that row");
+    settings_section(&mut h, "Drawing");
+    h.get_by_label("Allow negative coordinates").click();
+    h.run_steps(3);
+    assert!(!h.state().engine.allow_negative_coords());
+    // No Ok and no Cancel.
+    assert!(h.query_by_label("Ok").is_none() && h.query_by_label("Cancel").is_none());
 }
 
-/// W10-25: every xfig resource is in the Advanced tab; the filter finds
-/// rows by label, resource name and option, in every tab.
+/// V20: every row is in a named section and found by its label (any case),
+/// a word of its explanation, or the resource name it sets.
 #[test]
-fn global_settings_every_resource_is_reachable() {
+fn settings_rows_are_found_by_label_and_resource() {
     use rustfig_ui_egui::dialogs::global_settings_matches;
-    for r in rustfig_engine::prefs::RESOURCES {
-        let rows = global_settings_matches(r.name);
-        let listed = rows.iter().any(|(tab, label)| *tab == "Advanced" && label == r.name);
-        // Resources RustFig doesn't use are not shown (settings stay accepted).
-        assert_eq!(listed, r.in_ui(), "{}", r.name);
-        if r.in_ui() && !r.option.is_empty() {
-            let first = r.option.split(',').next().unwrap_or("").trim();
-            assert!(global_settings_matches(first)
-                .iter()
-                .any(|(t, l)| *t == "Advanced" && l == r.name));
-        }
-    }
-    // Every row of xfig's panel is in a named tab, found by label (any case).
     let all = global_settings_matches("");
-    for (tab, label) in [
+    for (section, label) in [
+        ("General", "Theme"),
+        ("General", "Recently used files"),
+        ("New figures", "Units and page"),
         ("Window", "Track mouse in rulers"),
         ("Window", "Show vertex numbers"),
         ("Drawing", "Freehand drawing resolution"),
-        ("Drawing", "System fonts offered"),
-        ("Files", "Recently used files"),
+        ("Keys", "xfig keyboard shortcuts in menus"),
+        ("LaTeX and fonts", "System fonts offered"),
         ("Files", "Pack system fonts into packed figures"),
-        ("Programs", "Spell checker"),
+        ("Files", "Spell checker"),
     ] {
-        assert!(all.iter().any(|(t, l)| *t == tab && l == label), "{label}");
+        assert!(all.iter().any(|(s, l)| *s == section && l == label), "{label}");
         assert!(global_settings_matches(&label.to_uppercase())
             .iter()
-            .any(|(t, l)| *t == tab && l == label));
+            .any(|(s, l)| *s == section && l == label));
     }
-    // A resource name finds the row that has it in a main tab, too.
     assert!(global_settings_matches("shownums")
         .iter()
-        .any(|(t, l)| *t == "Window" && l == "Show vertex numbers"));
+        .any(|(s, l)| *s == "Window" && l == "Show vertex numbers"));
+    assert!(global_settings_matches("tooltip")
+        .iter()
+        .any(|(_, l)| l == "Show info balloons"));
     assert!(global_settings_matches("zzzz-nothing").is_empty());
 }
 
@@ -3111,26 +3111,15 @@ fn latex_preamble_survives_a_tab_switch() {
     let mut h = harness(app());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    // "Drawing" is also the mode panel's heading: the tab is the button.
-    let drawing_tab = |h: &mut egui_kittest::Harness<'_, App>| {
-        use egui_kittest::kittest::{NodeT, Queryable};
-        h.query_all_by_label("Drawing")
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .expect("the Drawing tab")
-            .click();
-    };
-    drawing_tab(&mut h);
-    h.run_steps(2);
+    settings_section(&mut h, "LaTeX and fonts");
     h.get_by_label("LaTeX preamble").click();
     h.run_steps(2);
     h.get_by_label("LaTeX preamble").type_text("\\usepackage{siunitx}");
     h.run_steps(2);
-    h.get_by_label("Files").click();
-    h.run_steps(3);
+    settings_section(&mut h, "Files");
     let global = |h: &egui_kittest::Harness<'_, App>| h.state().engine.prefs.rustfig.latex_preamble.clone();
     assert_eq!(global(&h).as_deref(), Some("\\usepackage{siunitx}"));
-    drawing_tab(&mut h);
-    h.run_steps(3);
+    settings_section(&mut h, "LaTeX and fonts");
     assert_eq!(global(&h).as_deref(), Some("\\usepackage{siunitx}"));
     // Only new figures get it, or the open one by Reapply to figure.
     assert_eq!(h.state().engine.doc().latex_preamble, "");
@@ -3139,107 +3128,53 @@ fn latex_preamble_survives_a_tab_switch() {
     assert_eq!(h.state().engine.doc().latex_preamble, "\\usepackage{siunitx}");
 }
 
-/// W10-25: tabs show their own rows; the filter field shows matches from
-/// every tab.
+/// V20: a section shows its own rows; the search shows matches from every
+/// section, by label and by resource name.
 #[test]
-fn global_settings_tabs_and_filter() {
+fn settings_sections_and_search() {
     let mut h = harness(app());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    h.get_by_label("Track mouse in rulers");
+    assert!(h.query_all_by_label("UI scale").count() > 0);
     assert!(h.query_by_label("Image editor").is_none());
-    h.get_by_label("Programs").click();
-    h.run_steps(3);
+    settings_section(&mut h, "Files");
     assert!(h.query_all_by_label("Image editor").count() > 0);
-    assert!(h.query_by_label("Track mouse in rulers").is_none());
-    h.get_by_label("Advanced").click();
-    h.run_steps(3);
-    h.get_by_label("balloon_delay value");
-    // The filter looks in every tab: by label and by resource name.
-    h.get_by_label("Filter settings").click();
-    h.get_by_label("Filter settings").type_text("vertex");
+    assert!(h.query_by_label("UI scale").is_none());
+    h.get_by_label("Search settings").click();
+    h.get_by_label("Search settings").type_text("vertex");
     h.run_steps(3);
     h.get_by_label("Show vertex numbers");
     assert!(h.query_by_label("Track mouse in rulers").is_none());
-    h.get_by_label("Filter settings").click();
+    h.get_by_label("Search settings").click();
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    h.get_by_label("Filter settings").type_text("export_margin");
+    h.get_by_label("Search settings").type_text("trackCursor");
     h.run_steps(3);
-    h.get_by_label("export_margin value");
+    h.get_by_label("Track mouse in rulers");
 }
 
-/// "Defaults" puts every row back to xfig's default in the pending state:
-/// Cancel discards it, Ok applies it.
+/// V20: Reset section puts every row of the section back to its default at
+/// once; other sections keep theirs.
 #[test]
-fn global_settings_defaults() {
+fn settings_reset_section() {
     let mut h = harness(app());
     {
         let a = h.state_mut();
         a.run("prefs.set", json!({"resource": "trackCursor", "value": false}));
-        a.run("prefs.set", json!({"resource": "export_margin", "value": 7}));
         a.run("prefs.set", json!({"resource": "save_versions", "value": 2}));
         a.run("app.theme", json!({"theme": "dark"}));
     }
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    h.get_by_label("Defaults").click();
+    settings_section(&mut h, "Window");
+    h.get_by_label("Reset section").click();
     h.run_steps(3);
-    // Pending: nothing changed yet, Cancel keeps it so.
-    assert_eq!(h.state().engine.prefs.int("export_margin"), Some(7));
-    h.get_by_label("Cancel").click();
+    assert!(h.state().engine.track_mouse());
+    assert_eq!(h.state().engine.prefs.int("save_versions"), Some(2));
+    assert_eq!(h.state().theme, "dark");
+    settings_section(&mut h, "General");
+    h.get_by_label("Reset section").click();
     h.run_steps(3);
-    assert_eq!(h.state().engine.prefs.int("export_margin"), Some(7));
-    assert!(!h.state().engine.track_mouse());
-    h.state_mut().run("app.global_settings", json!({}));
-    h.run_steps(3);
-    h.get_by_label("Defaults").click();
-    h.run_steps(3);
-    h.get_by_label("Ok").click();
-    h.run_steps(3);
-    let e = &h.state().engine;
-    assert!(e.track_mouse());
-    assert_eq!(e.prefs.int("export_margin"), None);
-    assert_eq!(e.prefs.int("save_versions"), None);
     assert_eq!(h.state().theme, "system");
-}
-
-/// W10-25: an Advanced value is applied at Ok; "Apply changes immediately"
-/// applies at once and is kept in the preferences.
-#[test]
-fn global_settings_advanced_and_immediate() {
-    let mut h = harness(app());
-    h.state_mut().run("app.global_settings", json!({}));
-    h.run_steps(3);
-    h.get_by_label("Advanced").click();
-    h.run_steps(3);
-    h.get_by_label("export_margin value").click();
-    h.get_by_label("export_margin value").type_text("7");
-    h.run_steps(3);
-    assert_eq!(h.state().engine.prefs.int("export_margin"), None);
-    h.get_by_label("Cancel").click();
-    h.run_steps(3);
-    assert_eq!(h.state().engine.prefs.int("export_margin"), None);
-    // Ok applies.
-    h.state_mut().run("app.global_settings", json!({}));
-    h.run_steps(3);
-    h.get_by_label("Advanced").click();
-    h.run_steps(3);
-    h.get_by_label("export_margin value").click();
-    h.get_by_label("export_margin value").type_text("7");
-    h.get_by_label("Ok").click();
-    h.run_steps(3);
-    assert_eq!(h.state().engine.prefs.int("export_margin"), Some(7));
-    // Immediately: no Ok needed.
-    h.state_mut().run("app.global_settings", json!({}));
-    h.run_steps(3);
-    assert!(!h.state().apply_immediately);
-    h.get_by_label("Apply changes immediately").click();
-    h.run_steps(3);
-    assert!(h.state().apply_immediately);
-    h.get_by_label("Track mouse in rulers").click();
-    h.run_steps(3);
-    assert!(!h.state().engine.track_mouse());
-    assert_eq!(h.state().engine.prefs.rustfig.apply_immediately, Some(true));
 }
 
 /// W10-32: the Zoom pop-up has Integer zoom, Cancel and Set; Return sets and closes.
@@ -3429,14 +3364,14 @@ fn theme_and_scale_persist() {
     let a = app_with_settings(&path);
     assert_eq!(a.theme, "dark");
     assert!((a.ui_scale - 1.5).abs() < 1e-6);
-    // Global settings offers both.
+    // Settings › General offers both.
     let mut h = harness(app());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
     h.get_by_label("Light").click();
     h.run_steps(3);
     assert_eq!(h.state().theme, "light");
-    h.get_by_label("UI scale");
+    assert!(h.query_all_by_label("UI scale").count() > 0);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
@@ -3794,7 +3729,7 @@ fn dialogs_fit_a_small_window() {
         .build_state(|ctx, app: &mut App| app.ui(ctx), app());
     h.run_steps(3);
     for (cmd, title) in [
-        ("app.global_settings", "Global settings"),
+        ("app.global_settings", "Settings"),
         ("app.export", "Export"),
         ("app.document_settings", "Page setup"),
         ("app.unit_panel", "Unit/Scale settings"),
@@ -4707,16 +4642,11 @@ fn new_drawing_units_are_kept_as_preferences() {
     let mut h = harness(app());
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    h.get_by_label("Window").click();
-    h.run_steps(3);
+    settings_section(&mut h, "New figures");
     // Metric is the start value (owner 2026-12-31): choose inches.
     h.get_by_label("Inches").click();
     h.run_steps(3);
     h.get_by_label("Portrait").click();
-    h.run_steps(3);
-    // Nothing before Ok (the dialog's draft), as for every row.
-    assert_eq!(h.state().engine.prefs.bool("inches"), None);
-    h.get_by_label("Ok").click();
     h.run_steps(3);
     let e = &h.state().engine;
     assert_eq!(e.prefs.bool("inches"), Some(true));
@@ -4815,8 +4745,8 @@ fn color_favorites_unnamed_and_all() {
     assert_eq!(names(&h).len(), 3, "the current color, by its hex code");
 }
 
-/// Global settings > New drawings: units and page, chosen with the mouse
-/// and confirmed with Ok, are in the settings file and in the next start.
+/// Settings › New figures › Units and page, chosen with the mouse, are in
+/// the settings file and in the next start.
 #[test]
 fn new_drawing_page_survives_ok_and_a_restart() {
     let path = settings_file("new-drawing-page");
@@ -4824,18 +4754,14 @@ fn new_drawing_page_survives_ok_and_a_restart() {
         let mut h = harness(app_with_settings(&path));
         h.state_mut().run("app.global_settings", json!({}));
         h.run_steps(3);
-        h.get_by_label("Window").click();
-        h.run_steps(3);
+        settings_section(&mut h, "New figures");
         // Metric and A4 are the start values (owner 2026-12-31).
         h.get_by_label("Inches").click();
         h.run_steps(3);
         h.get_by_label("Paper of new drawings").click();
         h.run_steps(3);
         h.get_by_label("Letter").click();
-        h.run_steps(3);
-        h.get_by_label("Ok").click();
         h.run_steps(4);
-        assert!(!h.state().dialogs.global_open);
     }
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("paper_size = \"Letter\""), "{text}");
@@ -4855,18 +4781,13 @@ fn use_current_attributes_survives_ok() {
     h.state_mut().engine.indicator.font_size = 31.0;
     h.state_mut().run("app.global_settings", json!({}));
     h.run_steps(3);
-    {
-        use egui_kittest::kittest::{NodeT, Queryable};
-        h.query_all_by_label("Drawing")
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-            .expect("the Drawing tab")
-            .click();
-    }
-    h.run_steps(3);
-    h.get_by_label("Use current attributes as defaults").click();
+    settings_section(&mut h, "New figures");
+    h.get_by_label("Use now").click();
     h.run_steps(3);
     assert_eq!(h.state().engine.prefs.float("startfontsize"), Some(31.0));
-    h.get_by_label("Ok").click();
+    // Another change in the window does not put the old start values back.
+    settings_section(&mut h, "Window");
+    h.get_by_label("Show crosshair").click();
     h.run_steps(3);
     assert_eq!(h.state().engine.prefs.float("startfontsize"), Some(31.0));
 }

@@ -1,11 +1,11 @@
 # Keys
 
 <!-- os: mac -->
-RustFig has two sets of keys: the usual ones of macOS (with Cmd) and xfig's own (Meta is the Option key, Ctrl the Control key). The mode keys always work, and so do xfig's keys for commands that have no macOS key. xfig's other keys (Option+S for Save and so on) work when **xfig keyboard shortcuts in menus** is on in Edit > Global settings (off by default).
+RustFig has two sets of keys: the usual ones of macOS (with Cmd) and xfig's own (Meta is the Option key, Ctrl the Control key). The mode keys always work, and so do xfig's keys for commands that have no macOS key. xfig's other keys (Option+S for Save and so on) work when **xfig keyboard shortcuts in menus** is on in Edit > Settings (off by default).
 
 The menus show one key per entry: the macOS key (`⌘ Z` for Undo), or xfig's where the command has none, or xfig's for every entry when xfig's keys are on (Undo then shows `⌥ U`, and `⌘ Z` still undoes). Option and Cmd are written ⌥ and ⌘ (with Control ⌃ and Shift ⇧), with a thin space before the key, so `⌘ '` (Cmd and the apostrophe key), `⌘ -` and `⌘ =` stay readable. Option with a letter never picks that letter's mode.
 <!-- os: linux windows -->
-RustFig has two sets of keys: the usual ones of your system and xfig's own (Meta is the Alt key). The mode keys always work, and so do xfig's keys for commands that have no key of the system's and that take no key of the system's. xfig's other keys work when **xfig keyboard shortcuts in menus** is on in Edit > Global settings (off by default); where both sets want the same key (Ctrl+S, Ctrl+C and so on), xfig's meaning wins while they are on.
+RustFig has two sets of keys: the usual ones of your system and xfig's own (Meta is the Alt key). The mode keys always work, and so do xfig's keys for commands that have no key of the system's and that take no key of the system's. xfig's other keys work when **xfig keyboard shortcuts in menus** is on in Edit > Settings (off by default); where both sets want the same key (Ctrl+S, Ctrl+C and so on), xfig's meaning wins while they are on.
 
 The menus show one key per entry: the system's (`Ctrl+Z` for Undo), or xfig's where the command has none, or xfig's for every entry when xfig's keys are on (for example `Alt+U / Ctrl+Z`). Modifiers are written Ctrl, Alt and Shift, and the key as its symbol (`Ctrl+'` is Ctrl and the apostrophe key, `Ctrl+-`, `Ctrl+=`). Alt with a letter never picks that letter's mode.
 <!-- os: end -->
@@ -97,6 +97,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | ⌘ P | Print |
 | ⌘ K | Enter point |
 | ⌘ J | Go to mode |
+| ⌘ , | Settings |
 | \\ | Fold or unfold the side panel |
 | ⇧⌘ L | Redraw |
 | ⇧⌘ M | Character map |
@@ -114,6 +115,7 @@ Those whose Ctrl key the system does not use always work; the others work while 
 | Ctrl+P | Print |
 | Ctrl+K | Enter point |
 | Ctrl+J | Go to mode |
+| Ctrl+, | Settings |
 | \\ | Fold or unfold the side panel |
 | Ctrl+Shift+L | Redraw |
 | Ctrl+Shift+M | Character map |
@@ -128,7 +130,7 @@ Meta is the Option key (⌥), xfig's Ctrl the Control key (⌃).
 Meta is the Alt key.
 <!-- os: end -->
 
-Marked *always*: the command has no key of the system's, so xfig's key works whether xfig's keys are on or not. The others work while xfig's keys are on (Edit > Global settings).
+Marked *always*: the command has no key of the system's, so xfig's key works whether xfig's keys are on or not. The others work while xfig's keys are on (Edit > Settings › Keys).
 
 <!-- os: mac -->
 | Key | Action | Works |
@@ -152,7 +154,7 @@ Marked *always*: the command has no key of the system's, so xfig's key works whe
 | ⌥ B | Show page borders | with xfig's keys |
 | ⌥ L | Show line lengths | always |
 | ⌥ Y | Show info balloons | always |
-| ⌥ G | Global settings | always |
+| ⌥ G | Settings | with xfig's keys |
 | Shift+U | Set units | always |
 | Shift+Z, Z | Zoom in, zoom out | with xfig's keys |
 | ⌃ Z | Zoom to fit | with xfig's keys |
@@ -180,7 +182,7 @@ Marked *always*: the command has no key of the system's, so xfig's key works whe
 | Alt+B | Show page borders | with xfig's keys |
 | Alt+L | Show line lengths | always |
 | Alt+Y | Show info balloons | always |
-| Alt+G | Global settings | always |
+| Alt+G | Settings | with xfig's keys |
 | Shift+U | Set units | always |
 | Shift+Z, Z | Zoom in, zoom out | with xfig's keys |
 | Ctrl+Z | Zoom to fit | with xfig's keys (else Undo) |

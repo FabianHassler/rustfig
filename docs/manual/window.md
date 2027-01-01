@@ -49,7 +49,7 @@ Below it, the **Favorites** strip holds up to eight small mode buttons of your o
 
 ## Start screen
 
-Help › About RustFig shows a card with RustFig's name, version, copyright, license and xfig's copyrights, until you click or press a key. RustFig starts straight into the window; to see the card for three seconds at every start, as xfig shows its splash graphic, start with `-splash` or turn on the `splash` setting in Global settings (the first key or click fades it out and still does its job).
+Help › About RustFig shows a card with RustFig's name, version, copyright, license and xfig's copyrights, until you click or press a key. RustFig starts straight into the window; to see the card for three seconds at every start, as xfig shows its splash graphic, start with `-splash` or set `splash = true` in the settings file (`prefs.set`) (the first key or click fades it out and still does its job).
 
 ## Canvas
 
@@ -57,7 +57,7 @@ The drawing area with the page (page borders can be shown or hidden, View menu) 
 
 ## The bar (bottom, or on top)
 
-What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view (with no mode too, so they can be set first), then the mode's own fields, then line style, arrows, font and so on in a strip at the right end that slides when the window is narrow. Which fields show depends on the mode, as in xfig. Global settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
+What its values apply to (“New objects”, or the object being edited), then the attributes that new objects get and that the current mode needs: pen and fill color, line width and depth always in view (with no mode too, so they can be set first), then the mode's own fields, then line style, arrows, font and so on in a strip at the right end that slides when the window is narrow. Which fields show depends on the mode, as in xfig. Settings › Window › Attribute bar puts it on top. See [The bar](attributes.md).
 
 ## Side panel (right)
 
@@ -77,4 +77,4 @@ After opening a file the message reads `Current figure "name" (N objects)`.
 
 ## Dialogs
 
-A dialog taller than the window (Global settings on a small screen, for example) gets a vertical scroll bar: scroll with the mouse wheel or drag the bar to reach the rows and buttons below.
+A dialog taller than the window (Settings on a small screen, for example) gets a vertical scroll bar: scroll with the mouse wheel or drag the bar to reach the rows and buttons below.

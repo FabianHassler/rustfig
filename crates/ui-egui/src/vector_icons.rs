@@ -172,10 +172,10 @@ fn drawing(icon: VIcon) -> Vec<Object> {
             .map(|a| vec![Object::new(ObjectKind::Arc(a))])
             .unwrap_or_default(),
         VIcon::Traced(name) => crate::mode_icons::drawing(name).unwrap_or_default(),
-        VIcon::BarLine(k) => heavier(drawing(VIcon::Line(k)), 1.6, 1.0),
-        VIcon::BarArrow(k, st) => heavier(drawing(VIcon::Arrow(k, st)), 2.2, 1.2),
-        VIcon::BarArrowMode { backward, forward } => heavier(drawing(VIcon::ArrowMode { backward, forward }), 2.2, 1.4),
-        VIcon::BarArrowMid => heavier(drawing(VIcon::ArrowMid), 2.2, 1.4),
+        VIcon::BarLine(k) => heavier(drawing(VIcon::Line(k)), 1.3, 1.0),
+        VIcon::BarArrow(k, st) => heavier(drawing(VIcon::Arrow(k, st)), 1.6, 1.1),
+        VIcon::BarArrowMode { backward, forward } => heavier(drawing(VIcon::ArrowMode { backward, forward }), 1.6, 1.2),
+        VIcon::BarArrowMid => heavier(drawing(VIcon::ArrowMid), 1.6, 1.2),
         VIcon::Justify(j) => {
             // Lines of text of different lengths, aligned as `j` aligns them.
             let st = style(3);

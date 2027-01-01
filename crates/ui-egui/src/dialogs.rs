@@ -1711,8 +1711,8 @@ struct GlobalDraft {
     /// Defaults was pressed: Ok also puts RustFig's look rows (keyboard
     /// shortcuts, button style, theme, UI scale) back to their defaults.
     reset_look: bool,
-    /// The tab shown (without a filter) and the filter text.
-    tab: GlobalTab,
+    /// The section shown (without a search) and the search text.
+    section: Section,
     filter: String,
     /// The Advanced tab's texts by resource name (W10-25).
     adv: std::collections::BTreeMap<&'static str, String>,
@@ -1784,7 +1784,7 @@ impl GlobalDraft {
             image_editor: text("image_editor", rustfig_engine::prefs::SYSTEM_OPEN),
             spell: text("spellcheckcommand", "aspell list < %f"),
             reset_look: false,
-            tab: GlobalTab::Window,
+            section: Section::General,
             filter: String::new(),
             adv: rustfig_engine::prefs::RESOURCES
                 .iter()
@@ -1795,154 +1795,697 @@ impl GlobalDraft {
     }
 }
 
-/// The tabs of Global settings (W10-25). "Advanced" lists xfig's whole
-/// resources table.
+/// The sections of the Settings window (V20, decided 2026-12-25), in its
+/// order on the left. Mouse and trackpad comes with the modifier + click
+/// check boxes (V20's next step).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum GlobalTab {
+enum Section {
+    General,
+    NewFigures,
     Window,
     Drawing,
+    Keys,
+    LatexFonts,
     Files,
-    Programs,
-    Advanced,
 }
 
-impl GlobalTab {
-    const ALL: [GlobalTab; 5] = [
-        GlobalTab::Window,
-        GlobalTab::Drawing,
-        GlobalTab::Files,
-        GlobalTab::Programs,
-        GlobalTab::Advanced,
+impl Section {
+    const ALL: [Section; 7] = [
+        Section::General,
+        Section::NewFigures,
+        Section::Window,
+        Section::Drawing,
+        Section::Keys,
+        Section::LatexFonts,
+        Section::Files,
     ];
 
     fn name(self) -> &'static str {
         match self {
-            GlobalTab::Window => "Window",
-            GlobalTab::Drawing => "Drawing",
-            GlobalTab::Files => "Files",
-            GlobalTab::Programs => "Programs",
-            GlobalTab::Advanced => "Advanced",
+            Section::General => "General",
+            Section::NewFigures => "New figures",
+            Section::Window => "Window",
+            Section::Drawing => "Drawing",
+            Section::Keys => "Keys",
+            Section::LatexFonts => "LaTeX and fonts",
+            Section::Files => "Files",
         }
     }
 }
 
-/// Every row of the first four tabs: its tab, its label and the extra words
-/// the filter also looks at (xfig's resource names and options, synonyms).
-const GLOBAL_ROWS: &[(GlobalTab, &str, &str)] = &[
+/// Every row of the Settings window: its section, its label, its one-line
+/// explanation and the extra words the search also looks at (xfig's
+/// resource names and options, synonyms).
+const SETTING_ROWS: &[(Section, &str, &str, &str)] = &[
     (
-        GlobalTab::Window,
+        Section::General,
+        "Theme",
+        "Light, dark, or as the system is set",
+        "light dark system color",
+    ),
+    (
+        Section::General,
+        "UI scale",
+        "The size of the whole interface",
+        "zoom size scale",
+    ),
+    (
+        Section::General,
+        "Recently used files",
+        "How many figures File \u{203a} Open recent lists (0 to 9)",
+        "max_recent_files recent open",
+    ),
+    (
+        Section::General,
+        "Show info balloons",
+        "Tooltips over buttons and fields",
+        "showballoons -showballoons tooltips",
+    ),
+    (
+        Section::General,
+        "Balloon delay (ms)",
+        "How long the pointer rests before a tooltip shows",
+        "balloon_delay -balloon_delay",
+    ),
+    (
+        Section::General,
+        "Autorefresh figure",
+        "Reload the figure when its file changes on disk",
+        "autorefresh -autorefresh",
+    ),
+    (
+        Section::NewFigures,
+        "Units and page",
+        "The units, paper and orientation new figures start with",
+        "inches metric paper orientation units page new drawings",
+    ),
+    (
+        Section::NewFigures,
+        "Use current attributes as defaults",
+        "The bar's values become the values new objects start with",
+        "start startfontsize startlinewidth startfillstyle defaults attributes",
+    ),
+    (
+        Section::NewFigures,
+        "Your colors",
+        "Colors offered in every figure's color pop-up",
+        "colors user palette",
+    ),
+    (
+        Section::Window,
         "Attribute bar",
+        "Below the canvas or above it",
         "bar_position bottom top attributes indicator",
     ),
-    (GlobalTab::Window, "Autorefresh figure", "autorefresh -autorefresh"),
     (
-        GlobalTab::Window,
-        "Track mouse in rulers",
-        "trackCursor -track -notrack",
+        Section::Window,
+        "Show page borders",
+        "The paper's edge on the canvas",
+        "showpageborder -showpageborder",
     ),
-    (GlobalTab::Window, "Show page borders", "showpageborder -showpageborder"),
     (
-        GlobalTab::Window,
+        Section::Window,
         "Show depth manager",
+        "The Depths tab in the side panel",
         "showdepthmanager -showdepthmanager",
     ),
     (
-        GlobalTab::Window,
-        "Show info balloons",
-        "showballoons -showballoons tooltips",
-    ),
-    (GlobalTab::Window, "Delay (ms)", "balloon_delay -balloon_delay"),
-    (GlobalTab::Window, "Show line lengths", "showlengths -showlengths"),
-    (GlobalTab::Window, "Show vertex numbers", "shownums -shownums"),
-    (GlobalTab::Window, "Show crosshair", "crosshair -crosshair"),
-    (
-        GlobalTab::Window,
-        "Allow negative coords",
-        "allownegcoords -allownegcoords",
-    ),
-    (GlobalTab::Window, "Draw axis lines", "showaxislines -showaxislines"),
-    (GlobalTab::Window, "xfig keyboard shortcuts in menus", "keys meta ctrl"),
-    (GlobalTab::Window, "Button style", "3d flat bevel"),
-    (GlobalTab::Window, "Theme", "light dark system color"),
-    (GlobalTab::Window, "UI scale", "zoom size scale"),
-    (
-        GlobalTab::Window,
-        "New drawings: units and page",
-        "inches metric paper orientation",
+        Section::Window,
+        "Track mouse in rulers",
+        "Marks on the rulers follow the pointer",
+        "trackCursor -track -notrack",
     ),
     (
-        GlobalTab::Drawing,
+        Section::Window,
+        "Show line lengths",
+        "Lengths and angles while you draw",
+        "showlengths -showlengths",
+    ),
+    (
+        Section::Window,
+        "Show vertex numbers",
+        "Numbers at the points of lines and splines",
+        "shownums -shownums",
+    ),
+    (
+        Section::Window,
+        "Show crosshair",
+        "Lines through the pointer across the canvas",
+        "crosshair -crosshair",
+    ),
+    (
+        Section::Window,
+        "Draw axis lines",
+        "Lines through the figure's origin",
+        "showaxislines -showaxislines",
+    ),
+    (
+        Section::Drawing,
         "Freehand drawing resolution",
+        "How far apart the points a freehand stroke keeps are (Fig units)",
         "freehand_resolution -freehand_resolution",
     ),
     (
-        GlobalTab::Drawing,
-        "Use current attributes as defaults",
-        "start startfontsize startlinewidth startfillstyle",
+        Section::Drawing,
+        "Allow negative coordinates",
+        "Points left of and above the origin",
+        "allownegcoords -allownegcoords coords",
     ),
     (
-        GlobalTab::Drawing,
+        Section::Keys,
+        "xfig keyboard shortcuts in menus",
+        "xfig's Meta keys (Alt, macOS Option) and Ctrl mode keys",
+        "keys meta ctrl xfig shortcuts",
+    ),
+    (
+        Section::LatexFonts,
+        "LaTeX text",
+        "The TeX program and the preamble new figures start with",
+        "tex latex preamble typeset program",
+    ),
+    (
+        Section::LatexFonts,
         "System fonts offered",
+        "Which installed fonts the font chooser offers",
         "system_fonts installed local embed embedding fsType outlines",
     ),
-    (GlobalTab::Drawing, "LaTeX text", "tex latex preamble typeset program"),
-    (GlobalTab::Drawing, "Your colors", "colors user palette"),
-    (GlobalTab::Files, "Recently used files", "max_recent_files recent open"),
     (
-        GlobalTab::Files,
+        Section::Files,
         "Saved versions kept",
+        "Older versions of a file kept at each save (0: none)",
         "save_versions -save_versions backup",
     ),
     (
-        GlobalTab::Files,
+        Section::Files,
         "Suggest packing past (kB)",
+        "A larger plain .fig suggests saving it packed (.figz); 0: never",
         "suggest_pack_kb figz packed zip size",
     ),
     (
-        GlobalTab::Files,
+        Section::Files,
         "Pack system fonts into packed figures",
+        "So a packed figure looks the same without the fonts installed",
         "pack_fonts figz packed fonts embed",
     ),
-    (GlobalTab::Programs, "Image editor", "image_editor -image_editor"),
     (
-        GlobalTab::Programs,
+        Section::Files,
+        "Image editor",
+        "The program that edits pictures; %f stands for the file",
+        "image_editor -image_editor program",
+    ),
+    (
+        Section::Files,
         "Spell checker",
-        "spellcheckcommand -spellcheckcommand",
+        "The command that lists misspelled words; %f stands for the file",
+        "spellcheckcommand -spellcheckcommand program",
     ),
 ];
 
 /// Does a row with this label and these extra words match the (lower case,
-/// trimmed) filter? An empty filter matches every row.
+/// trimmed) search? An empty search matches every row.
 fn filter_matches(filter: &str, label: &str, keys: &str) -> bool {
     filter.is_empty() || label.to_lowercase().contains(filter) || keys.to_lowercase().contains(filter)
 }
 
-fn row_shown(filter: &str, label: &str) -> bool {
-    let keys = GLOBAL_ROWS.iter().find(|r| r.1 == label).map_or("", |r| r.2);
-    filter_matches(filter, label, keys)
-}
-
-fn resource_shown(filter: &str, r: &rustfig_engine::prefs::Resource) -> bool {
-    r.in_ui() && filter_matches(filter, r.name, r.option)
-}
-
-/// The rows Global settings shows for `filter` (case-insensitive; label,
-/// resource name or command-line option): tab name and row label, in the
-/// order of the window. An empty filter lists every row.
+/// The rows Settings shows for `filter` (case-insensitive; label, words of
+/// the explanation, resource name or command-line option): section name and
+/// row label, in the order of the window. An empty filter lists every row.
 pub fn global_settings_matches(filter: &str) -> Vec<(&'static str, String)> {
     let f = filter.trim().to_lowercase();
-    let mut out: Vec<(&'static str, String)> = GLOBAL_ROWS
+    SETTING_ROWS
         .iter()
-        .filter(|r| filter_matches(&f, r.1, r.2))
+        .filter(|r| filter_matches(&f, r.1, &format!("{} {}", r.2, r.3)))
         .map(|r| (r.0.name(), r.1.to_string()))
-        .collect();
-    out.extend(
-        rustfig_engine::prefs::RESOURCES
+        .collect()
+}
+
+/// The width of a row's label column.
+const SETTING_LABEL_W: f32 = 300.0;
+
+/// One row: the label (or a check box carrying it) with its explanation
+/// under it, the control, and Reset at the right end while the value is not
+/// the default. Returns whether Reset was clicked.
+fn pref_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    help: &str,
+    changed: bool,
+    left: impl FnOnce(&mut egui::Ui),
+    control: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let mut reset = false;
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(SETTING_LABEL_W);
+            left(ui);
+            ui.label(egui::RichText::new(help).small().weak());
+        });
+        control(ui);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if changed {
+                let r = ui
+                    .small_button("Reset")
+                    .on_hover_text(format!("{label} back to its default"));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Reset {label}")));
+                reset = r.clicked();
+            }
+        });
+    });
+    ui.add_space(4.0);
+    reset
+}
+
+/// The default of every row of the window (the look rows are not in the
+/// draft: their defaults are in [`reset_look`]).
+fn defaults_of(d: &GlobalDraft) -> GlobalDraft {
+    let mut x = d.clone();
+    x.reset_to_defaults();
+    x.reset_look = false;
+    x
+}
+
+/// RustFig's look back at its defaults: the system's keys (decided
+/// 2026-11-01), the system's theme, 100 %.
+fn reset_look_row(app: &mut App, label: &str) {
+    match label {
+        "Theme" => {
+            app.run("app.theme", json!({ "theme": "system" }));
+        }
+        "UI scale" => {
+            app.run("app.ui_scale", json!({ "percent": 100 }));
+        }
+        "xfig keyboard shortcuts in menus" if app.xfig_keys => {
+            app.run("app.toggle_xfig_keys", json!({}));
+        }
+        _ => {}
+    }
+}
+
+/// The new-figure rows' resources (Units and page).
+const NEW_FIGURE_RESOURCES: [&str; 3] = ["inches", "paper_size", "landscape"];
+
+/// Row `label` back to its default in the draft (or at once, for the look
+/// rows).
+fn reset_row(app: &mut App, d: &mut GlobalDraft, def: &GlobalDraft, label: &str) {
+    match label {
+        "Recently used files" => d.recent = def.recent,
+        "Show info balloons" => d.balloons = def.balloons,
+        "Balloon delay (ms)" => d.balloon_delay = def.balloon_delay,
+        "Autorefresh figure" => d.autorefresh = def.autorefresh,
+        "Units and page" => {
+            for n in NEW_FIGURE_RESOURCES {
+                d.adv.insert(n, def.adv.get(n).cloned().unwrap_or_default());
+            }
+        }
+        "Attribute bar" => d.bar_position = def.bar_position.clone(),
+        "Show page borders" => d.page_borders = def.page_borders,
+        "Show depth manager" => d.depth_manager = def.depth_manager,
+        "Track mouse in rulers" => d.track_mouse = def.track_mouse,
+        "Show line lengths" => d.lengths = def.lengths,
+        "Show vertex numbers" => d.vertex_numbers = def.vertex_numbers,
+        "Show crosshair" => d.crosshair = def.crosshair,
+        "Draw axis lines" => d.axis_lines = def.axis_lines,
+        "Freehand drawing resolution" => d.freehand = def.freehand,
+        "Allow negative coordinates" => d.negative_coords = def.negative_coords,
+        "System fonts offered" => d.system_fonts = def.system_fonts,
+        "Saved versions kept" => d.save_versions = def.save_versions,
+        "Suggest packing past (kB)" => d.suggest_pack_kb = def.suggest_pack_kb,
+        "Pack system fonts into packed figures" => d.pack_fonts = def.pack_fonts.clone(),
+        "Image editor" => d.image_editor = def.image_editor.clone(),
+        "Spell checker" => d.spell = def.spell.clone(),
+        other => reset_look_row(app, other),
+    }
+}
+
+/// Whether row `label` differs from its default.
+fn row_changed(app: &App, d: &GlobalDraft, def: &GlobalDraft, label: &str) -> bool {
+    match label {
+        "Theme" => app.theme != "system",
+        "UI scale" => (app.ui_scale - 1.0).abs() > 1e-3,
+        "Recently used files" => d.recent != def.recent,
+        "Show info balloons" => d.balloons != def.balloons,
+        "Balloon delay (ms)" => d.balloon_delay != def.balloon_delay,
+        "Autorefresh figure" => d.autorefresh != def.autorefresh,
+        "Units and page" => NEW_FIGURE_RESOURCES
             .iter()
-            .filter(|r| resource_shown(&f, r))
-            .map(|r| (GlobalTab::Advanced.name(), r.name.to_string())),
-    );
-    out
+            .any(|n| d.adv.get(n).map(|v| v.trim()).unwrap_or("") != def.adv.get(n).map(|v| v.trim()).unwrap_or("")),
+        "Attribute bar" => !d.bar_position.eq_ignore_ascii_case(&def.bar_position),
+        "Show page borders" => d.page_borders != def.page_borders,
+        "Show depth manager" => d.depth_manager != def.depth_manager,
+        "Track mouse in rulers" => d.track_mouse != def.track_mouse,
+        "Show line lengths" => d.lengths != def.lengths,
+        "Show vertex numbers" => d.vertex_numbers != def.vertex_numbers,
+        "Show crosshair" => d.crosshair != def.crosshair,
+        "Draw axis lines" => d.axis_lines != def.axis_lines,
+        "Freehand drawing resolution" => d.freehand != def.freehand,
+        "Allow negative coordinates" => d.negative_coords != def.negative_coords,
+        "xfig keyboard shortcuts in menus" => app.xfig_keys,
+        "System fonts offered" => d.system_fonts != def.system_fonts,
+        "Saved versions kept" => d.save_versions != def.save_versions,
+        "Suggest packing past (kB)" => d.suggest_pack_kb != def.suggest_pack_kb,
+        "Pack system fonts into packed figures" => !d.pack_fonts.eq_ignore_ascii_case(&def.pack_fonts),
+        "Image editor" => d.image_editor.trim() != def.image_editor.trim(),
+        "Spell checker" => d.spell.trim() != def.spell.trim(),
+        _ => false,
+    }
+}
+
+/// A row's check box carrying its label.
+fn check_box<'a>(slot: &'a mut bool, label: &'static str) -> impl FnOnce(&mut egui::Ui) + 'a {
+    move |ui: &mut egui::Ui| {
+        ui.checkbox(slot, label);
+    }
+}
+
+/// The rows of `section` that match `filter`.
+fn settings_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, section: Section, filter: &str) {
+    let def = defaults_of(d);
+    for (_, label, help, keys) in SETTING_ROWS.iter().filter(|r| r.0 == section) {
+        if !filter_matches(filter, label, &format!("{help} {keys}")) {
+            continue;
+        }
+        let changed = row_changed(app, d, &def, label);
+        let check = |slot| check_box(slot, label);
+        let text = |label: &'static str| {
+            move |ui: &mut egui::Ui| {
+                ui.label(label);
+            }
+        };
+        let reset = match *label {
+            "Theme" => pref_row(ui, label, help, changed, text(label), |ui| {
+                for (t, l) in [("system", "System"), ("light", "Light"), ("dark", "Dark")] {
+                    if ui.radio(app.theme == t, l).clicked() {
+                        app.run("app.theme", json!({ "theme": t }));
+                    }
+                }
+            }),
+            "UI scale" => pref_row(ui, label, help, changed, text(label), |ui| {
+                let mut pct = (app.ui_scale * 100.0).round();
+                let r = ui.add(egui::Slider::new(&mut pct, 75.0..=200.0).suffix(" %").step_by(5.0));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "UI scale"));
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    app.run("app.ui_scale", json!({ "percent": pct }));
+                }
+            }),
+            "Recently used files"
+            | "Balloon delay (ms)"
+            | "Freehand drawing resolution"
+            | "Saved versions kept"
+            | "Suggest packing past (kB)" => {
+                let (slot, range) = match *label {
+                    "Recently used files" => (&mut d.recent, 0..=9),
+                    "Balloon delay (ms)" => (&mut d.balloon_delay, 0..=100_000),
+                    "Freehand drawing resolution" => (&mut d.freehand, 1..=10_000),
+                    "Saved versions kept" => (&mut d.save_versions, 0..=50),
+                    _ => (&mut d.suggest_pack_kb, 0..=1_000_000),
+                };
+                pref_row(ui, label, help, changed, text(label), |ui| {
+                    ui.add(egui::DragValue::new(slot).range(range))
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, *label));
+                })
+            }
+            "Show info balloons" => pref_row(ui, label, help, changed, check(&mut d.balloons), |_| {}),
+            "Autorefresh figure" => pref_row(ui, label, help, changed, check(&mut d.autorefresh), |_| {}),
+            "Show page borders" => pref_row(ui, label, help, changed, check(&mut d.page_borders), |_| {}),
+            "Show depth manager" => pref_row(ui, label, help, changed, check(&mut d.depth_manager), |_| {}),
+            "Track mouse in rulers" => pref_row(ui, label, help, changed, check(&mut d.track_mouse), |_| {}),
+            "Show line lengths" => pref_row(ui, label, help, changed, check(&mut d.lengths), |_| {}),
+            "Show vertex numbers" => pref_row(ui, label, help, changed, check(&mut d.vertex_numbers), |_| {}),
+            "Show crosshair" => pref_row(ui, label, help, changed, check(&mut d.crosshair), |_| {}),
+            "Draw axis lines" => pref_row(ui, label, help, changed, check(&mut d.axis_lines), |_| {}),
+            "Allow negative coordinates" => pref_row(ui, label, help, changed, check(&mut d.negative_coords), |_| {}),
+            "xfig keyboard shortcuts in menus" => {
+                let mut keys = app.xfig_keys;
+                let r = pref_row(
+                    ui,
+                    label,
+                    help,
+                    changed,
+                    |ui| {
+                        ui.checkbox(&mut keys, *label);
+                    },
+                    |_| {},
+                );
+                if keys != app.xfig_keys {
+                    app.run("app.toggle_xfig_keys", json!({}));
+                }
+                r
+            }
+            "Attribute bar" => pref_row(ui, label, help, changed, text(label), |ui| {
+                for (v, l) in [("bottom", "Bottom"), ("top", "Top")] {
+                    let on = d.bar_position.eq_ignore_ascii_case(v)
+                        || (v == "bottom" && !d.bar_position.eq_ignore_ascii_case("top"));
+                    if ui.radio(on, l).clicked() {
+                        d.bar_position = v.to_string();
+                    }
+                }
+            }),
+            "Units and page" => {
+                let r = pref_row(ui, label, help, changed, text(label), |_| {});
+                ui.indent("new_figure_page", |ui| new_drawing_settings(app, ui, d));
+                ui.add_space(4.0);
+                r
+            }
+            "Use current attributes as defaults" => pref_row(ui, label, help, false, text(label), |ui| {
+                if ui
+                    .button("Use now")
+                    .on_hover_text("The bar's values become the start values (startfontsize, startlinewidth, …)")
+                    .clicked()
+                {
+                    app.run("prefs.use_current_attributes", json!({}));
+                }
+            }),
+            "Your colors" => {
+                let r = pref_row(ui, label, help, false, text(label), |_| {});
+                ui.indent("user_colors", |ui| user_colors_editor(app, ui));
+                ui.add_space(4.0);
+                r
+            }
+            "LaTeX text" => {
+                let r = pref_row(ui, label, help, false, text(label), |_| {});
+                ui.indent("latex_settings", |ui| latex_settings(app, ui));
+                ui.add_space(4.0);
+                r
+            }
+            "System fonts offered" => pref_row(ui, label, help, changed, text(label), |ui| {
+                const CHOICES: [&str; 3] = [
+                    "Fonts that can be embedded in part",
+                    "\u{2026} and fonts embedded only whole",
+                    "All fonts (some drawn as outlines in PDF)",
+                ];
+                let cur = usize::try_from(d.system_fonts)
+                    .ok()
+                    .and_then(|i| CHOICES.get(i))
+                    .copied()
+                    .unwrap_or(CHOICES[0]);
+                egui::ComboBox::from_id_salt("system_fonts")
+                    .selected_text(cur)
+                    .show_ui(ui, |ui| {
+                        for (i, c) in (0i64..).zip(CHOICES) {
+                            ui.selectable_value(&mut d.system_fonts, i, c);
+                        }
+                    })
+                    .response
+                    .on_hover_text(
+                        "A font's license may forbid a PDF to embed part of it (then the whole font is embedded) or any of it (then PDF draws its text as outlines, which can't be selected); the others are grayed out.",
+                    );
+            }),
+            "Pack system fonts into packed figures" => pref_row(ui, label, help, changed, text(label), |ui| {
+                const CHOICES: [(&str, &str); 3] = [("ask", "Ask"), ("always", "Always"), ("never", "Never")];
+                let cur = CHOICES
+                    .iter()
+                    .find(|(v, _)| d.pack_fonts.eq_ignore_ascii_case(v))
+                    .map_or("Ask", |(_, l)| l);
+                egui::ComboBox::from_id_salt("pack_fonts")
+                    .selected_text(cur)
+                    .show_ui(ui, |ui| {
+                        for (v, l) in CHOICES {
+                            if ui.selectable_label(d.pack_fonts.eq_ignore_ascii_case(v), l).clicked() {
+                                d.pack_fonts = v.to_string();
+                            }
+                        }
+                    });
+            }),
+            "Image editor" | "Spell checker" => {
+                let slot = if *label == "Image editor" {
+                    &mut d.image_editor
+                } else {
+                    &mut d.spell
+                };
+                pref_row(ui, label, help, changed, text(label), |ui| {
+                    ui.add(egui::TextEdit::singleline(slot).desired_width(220.0))
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, *label));
+                })
+            }
+            _ => false,
+        };
+        if reset {
+            reset_row(app, d, &def, label);
+        }
+    }
+}
+
+/// Edit › Settings (V20, decided 2026-12-25): a search field, the sections
+/// on the left, each setting one row with a one-line explanation and its own
+/// Reset; a change applies at once (a typed one when its field is left).
+fn global_dialog(app: &mut App, ctx: &egui::Context) {
+    let id = egui::Id::new("global_settings_draft");
+    if !app.dialogs.global_open {
+        flush_latex_drafts(app, ctx);
+        ctx.data_mut(|d| d.remove::<(GlobalDraft, GlobalDraft)>(id));
+        return;
+    }
+    // While a field has the keyboard the draft holds its text; otherwise
+    // the window shows the settings as they are (a menu may change them).
+    let typing = ctx.memory(|m| m.focused()).is_some();
+    let stored = ctx.data(|data| data.get_temp::<(GlobalDraft, GlobalDraft)>(id));
+    let (base, mut d) = match stored {
+        Some(pair) if typing => pair,
+        Some((_, old)) => {
+            let mut now = GlobalDraft::of(app);
+            now.section = old.section;
+            now.filter = old.filter;
+            (now.clone(), now)
+        }
+        None => {
+            let now = GlobalDraft::of(app);
+            (now.clone(), now)
+        }
+    };
+    let mut open = true;
+    let mut latex_hidden = false;
+    // The rows' height: what the screen leaves after the search, the
+    // footer and the title bar.
+    let body_h = (crate::dialog_max_height(ctx) - 110.0).clamp(100.0, 470.0);
+    // As wide as the rows want, narrower on a small screen.
+    let width = (ctx.content_rect().width() - 40.0).clamp(360.0, 760.0);
+    egui::Window::new("Settings")
+        .open(&mut open)
+        .resizable(false)
+        .collapsible(false)
+        .show(ctx, |ui| {
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut d.filter)
+                        .hint_text("Search settings")
+                        .desired_width(300.0),
+                )
+                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search settings"));
+                if !d.filter.is_empty() && ui.small_button("Clear").clicked() {
+                    d.filter.clear();
+                }
+            });
+            ui.separator();
+            let filter = d.filter.trim().to_lowercase();
+            let shows = |s: Section, r: &(Section, &str, &str, &str)| {
+                r.0 == s && filter_matches(&filter, r.1, &format!("{} {}", r.2, r.3))
+            };
+            let latex_shown = if filter.is_empty() {
+                d.section == Section::LatexFonts
+            } else {
+                SETTING_ROWS
+                    .iter()
+                    .any(|r| r.1 == "LaTeX text" && shows(Section::LatexFonts, r))
+            };
+            latex_hidden = !latex_shown;
+            ui.horizontal_top(|ui| {
+                // The sections; while searching, those with a match.
+                ui.vertical(|ui| {
+                    ui.set_width(140.0);
+                    for s in Section::ALL {
+                        let any = SETTING_ROWS.iter().any(|r| shows(s, r));
+                        let r = ui.add_enabled(
+                            any,
+                            egui::Button::selectable(filter.is_empty() && d.section == s, s.name()),
+                        );
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, any, s.name()));
+                        if r.clicked() {
+                            d.section = s;
+                            d.filter.clear();
+                        }
+                    }
+                });
+                // (A separator here would stretch to the screen's height.)
+                ui.add_space(12.0);
+                ui.vertical(|ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("global_scroll")
+                        .max_height(body_h)
+                        .min_scrolled_height(body_h)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            if filter.is_empty() {
+                                let s = d.section;
+                                ui.label(egui::RichText::new(s.name()).heading());
+                                ui.add_space(4.0);
+                                settings_rows(app, ui, &mut d, s, "");
+                            } else {
+                                let mut found = false;
+                                for s in Section::ALL {
+                                    if SETTING_ROWS.iter().any(|r| shows(s, r)) {
+                                        found = true;
+                                        ui.label(egui::RichText::new(s.name()).strong());
+                                        settings_rows(app, ui, &mut d, s, &filter);
+                                        ui.add_space(6.0);
+                                    }
+                                }
+                                if !found {
+                                    ui.label(egui::RichText::new("No setting matches the search.").weak());
+                                }
+                            }
+                        });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if filter.is_empty() {
+                            let s = d.section;
+                            if ui
+                                .small_button("Reset section")
+                                .on_hover_text(format!("Every row of {} back to its default", s.name()))
+                                .clicked()
+                            {
+                                let def = defaults_of(&d);
+                                for (_, label, _, _) in SETTING_ROWS.iter().filter(|r| r.0 == s) {
+                                    reset_row(app, &mut d, &def, label);
+                                }
+                            }
+                        }
+                        let at = app.settings.location();
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(format!("Saved in {at}")).small().weak()).truncate(),
+                        )
+                        .on_hover_text(at);
+                    });
+                });
+            });
+        });
+    if latex_hidden || !open {
+        flush_latex_drafts(app, ctx);
+    }
+    // A change applies at once; a typed one once its field is left.
+    let typing = ctx.memory(|m| m.focused()).is_some();
+    let mut values = d.clone();
+    values.section = base.section;
+    values.filter.clone_from(&base.filter);
+    let mut base = base;
+    if !typing && values != base {
+        apply_global(app, &base, &d);
+        let invalid = apply_advanced(app, &base, &d, true);
+        let kept = base.adv.clone();
+        base = d.clone();
+        for name in &invalid {
+            if let Some(v) = kept.get(name) {
+                base.adv.insert(name, v.clone());
+            }
+        }
+    }
+    if open {
+        ctx.data_mut(|data| data.insert_temp(id, (base, d)));
+    } else {
+        app.dialogs.global_open = false;
+        ctx.data_mut(|data| data.remove::<(GlobalDraft, GlobalDraft)>(id));
+    }
 }
 
 /// The text of resource `r` in the Advanced tab: its stored value, "" for an
@@ -2003,454 +2546,6 @@ fn apply_advanced(app: &mut App, was: &GlobalDraft, now: &GlobalDraft, report: b
         }
     }
     invalid
-}
-
-/// The rows of one tab that match `filter`.
-fn global_tab_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, tab: GlobalTab, filter: &str) {
-    let show = |label: &str| row_shown(filter, label);
-    match tab {
-        GlobalTab::Window => {
-            if show("Attribute bar") {
-                ui.horizontal(|ui| {
-                    ui.label("Attribute bar");
-                    for (v, l) in [("bottom", "Bottom"), ("top", "Top")] {
-                        let on = d.bar_position.eq_ignore_ascii_case(v)
-                            || (v == "bottom" && !d.bar_position.eq_ignore_ascii_case("top"));
-                        if ui
-                            .radio(on, l)
-                            .on_hover_text("Where the bar with the attributes sits: below the canvas or above it")
-                            .clicked()
-                        {
-                            d.bar_position = v.to_string();
-                        }
-                    }
-                });
-            }
-            for (label, slot) in [
-                ("Autorefresh figure", &mut d.autorefresh),
-                ("Track mouse in rulers", &mut d.track_mouse),
-                ("Show page borders", &mut d.page_borders),
-                ("Show depth manager", &mut d.depth_manager),
-                ("Show info balloons", &mut d.balloons),
-            ] {
-                if show(label) {
-                    ui.checkbox(slot, label);
-                }
-            }
-            if show("Delay (ms)") {
-                ui.horizontal(|ui| {
-                    ui.label("   Delay (ms):");
-                    ui.add(egui::DragValue::new(&mut d.balloon_delay).range(0..=100_000))
-                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, "Delay (ms)"));
-                });
-            }
-            for (label, slot) in [
-                ("Show line lengths", &mut d.lengths),
-                ("Show vertex numbers", &mut d.vertex_numbers),
-                ("Show crosshair", &mut d.crosshair),
-                ("Allow negative coords", &mut d.negative_coords),
-                ("Draw axis lines", &mut d.axis_lines),
-            ] {
-                if show(label) {
-                    ui.checkbox(slot, label);
-                }
-            }
-            if filter.is_empty() {
-                ui.separator();
-            }
-            if show("xfig keyboard shortcuts in menus") {
-                let mut keys = app.xfig_keys;
-                if ui.checkbox(&mut keys, "xfig keyboard shortcuts in menus").changed() {
-                    app.run("app.toggle_xfig_keys", json!({}));
-                }
-            }
-            if show("Button style") {
-                ui.horizontal(|ui| {
-                    ui.label("Button style:");
-                    for (style, label) in [("3d", "3D"), ("flat", "Flat")] {
-                        if ui.radio(app.button_3d == (style == "3d"), label).clicked() {
-                            app.run("app.button_style", json!({ "style": style }));
-                        }
-                    }
-                });
-            }
-            if show("Theme") {
-                ui.horizontal(|ui| {
-                    ui.label("Theme:");
-                    for (t, label) in [("system", "System"), ("light", "Light"), ("dark", "Dark")] {
-                        if ui.radio(app.theme == t, label).clicked() {
-                            app.run("app.theme", json!({ "theme": t }));
-                        }
-                    }
-                });
-            }
-            if show("UI scale") {
-                ui.horizontal(|ui| {
-                    ui.label("UI scale:");
-                    let mut pct = (app.ui_scale * 100.0).round();
-                    let r = ui.add(egui::Slider::new(&mut pct, 75.0..=200.0).suffix(" %").step_by(5.0));
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "UI scale"));
-                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
-                        app.run("app.ui_scale", json!({ "percent": pct }));
-                    }
-                });
-            }
-            if show("New drawings: units and page") {
-                new_drawing_settings(app, ui, d);
-            }
-        }
-        GlobalTab::Drawing => {
-            if show("Freehand drawing resolution") {
-                ui.horizontal(|ui| {
-                    ui.label("Freehand drawing resolution");
-                    ui.add(egui::DragValue::new(&mut d.freehand).range(1..=10_000))
-                        .widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, "Freehand drawing resolution")
-                        });
-                });
-            }
-            if show("Use current attributes as defaults")
-                && ui
-                    .button("Use current attributes as defaults")
-                    .on_hover_text(
-                        "The attribute panel's values become the start values (startfontsize, startlinewidth, …)",
-                    )
-                    .clicked()
-            {
-                app.run("prefs.use_current_attributes", json!({}));
-            }
-            if show("System fonts offered") {
-                ui.horizontal(|ui| {
-                    ui.label("System fonts offered");
-                    const CHOICES: [&str; 3] = [
-                        "Fonts that can be embedded in part",
-                        "\u{2026} and fonts embedded only whole",
-                        "All fonts (some drawn as outlines in PDF)",
-                    ];
-                    let cur = usize::try_from(d.system_fonts).ok().and_then(|i| CHOICES.get(i)).copied().unwrap_or(CHOICES[0]);
-                    egui::ComboBox::from_id_salt("system_fonts")
-                        .selected_text(cur)
-                        .show_ui(ui, |ui| {
-                            for (i, c) in (0i64..).zip(CHOICES) {
-                                ui.selectable_value(&mut d.system_fonts, i, c);
-                            }
-                        })
-                        .response
-                        .on_hover_text(
-                            "Which installed fonts the font chooser offers. A font's license may forbid a PDF to embed part of it (then the whole font is embedded) or any of it (then PDF draws its text as outlines, which can't be selected); the others are grayed out.",
-                        );
-                });
-            }
-            if show("LaTeX text") {
-                if filter.is_empty() {
-                    ui.separator();
-                }
-                latex_settings(app, ui);
-            }
-            if show("Your colors") {
-                if filter.is_empty() {
-                    ui.separator();
-                }
-                user_colors_editor(app, ui);
-            }
-        }
-        GlobalTab::Files => {
-            for (label, slot, range, hint) in [
-                ("Recently used files", &mut d.recent, 0..=9, ""),
-                (
-                    "Saved versions kept",
-                    &mut d.save_versions,
-                    0..=50,
-                    "Older versions of a file, kept in the recovery folder at each save (0: none)",
-                ),
-                (
-                    "Suggest packing past (kB)",
-                    &mut d.suggest_pack_kb,
-                    0..=1_000_000,
-                    "Saving a plain .fig larger than this many kB suggests Save As packed (.figz); 0: never",
-                ),
-            ] {
-                if show(label) {
-                    ui.horizontal(|ui| {
-                        ui.label(label);
-                        let r = ui.add(egui::DragValue::new(slot).range(range));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, label));
-                        if !hint.is_empty() {
-                            r.on_hover_text(hint);
-                        }
-                    });
-                }
-            }
-            if show("Pack system fonts into packed figures") {
-                ui.horizontal(|ui| {
-                    ui.label("Pack system fonts into packed figures");
-                    const CHOICES: [(&str, &str); 3] = [("ask", "Ask"), ("always", "Always"), ("never", "Never")];
-                    let cur = CHOICES
-                        .iter()
-                        .find(|(v, _)| d.pack_fonts.eq_ignore_ascii_case(v))
-                        .map_or("Ask", |(_, l)| l);
-                    egui::ComboBox::from_id_salt("pack_fonts")
-                        .selected_text(cur)
-                        .show_ui(ui, |ui| {
-                            for (v, l) in CHOICES {
-                                if ui.selectable_label(d.pack_fonts.eq_ignore_ascii_case(v), l).clicked() {
-                                    d.pack_fonts = v.to_string();
-                                }
-                            }
-                        })
-                        .response
-                        .on_hover_text(
-                            "Saving a packed figure (.figz) can take in the system fonts its texts use, where their license allows it, so the figure looks the same on computers without them. The 14 standard fonts and LaTeX fonts are never packed.",
-                        );
-                });
-            }
-        }
-        GlobalTab::Programs => {
-            egui::Grid::new("global_commands").num_columns(2).show(ui, |ui| {
-                for (label, text) in [("Image editor", &mut d.image_editor), ("Spell checker", &mut d.spell)] {
-                    if show(label) {
-                        ui.label(label);
-                        ui.add(egui::TextEdit::singleline(text).desired_width(280.0))
-                            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, label));
-                        ui.end_row();
-                    }
-                }
-            });
-            ui.label(
-                egui::RichText::new("%f in a command stands for the file.")
-                    .small()
-                    .weak(),
-            );
-        }
-        GlobalTab::Advanced => advanced_rows(app, ui, d, filter),
-    }
-}
-
-/// xfig's resources table: each resource RustFig uses, by kind, with its
-/// command-line option as a hint.
-fn advanced_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, filter: &str) {
-    use rustfig_engine::prefs::Kind;
-    let tk = crate::theme::Tokens::for_dark(ui.visuals().dark_mode);
-    if filter.is_empty() {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("xfig's resources under xfig's names. Empty means xfig's default.")
-                    .small()
-                    .weak(),
-            );
-            if ui
-                .small_button("Open as window…")
-                .on_hover_text("The same table in a window of its own; changes there apply at once")
-                .clicked()
-            {
-                app.dialogs.resources_open = true;
-            }
-        });
-    }
-    egui::Grid::new("global_advanced")
-        .striped(true)
-        .num_columns(3)
-        .show(ui, |ui| {
-            for r in rustfig_engine::prefs::RESOURCES {
-                if !resource_shown(filter, r) {
-                    continue;
-                }
-                ui.label(egui::RichText::new(r.name).monospace());
-                let text = d.adv.entry(r.name).or_default();
-                if r.kind == Kind::Bool {
-                    let mut on = text.as_str() == "true";
-                    let resp = ui.checkbox(&mut on, "");
-                    resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::Checkbox, true, format!("{} value", r.name))
-                    });
-                    if resp.changed() {
-                        *text = on.to_string();
-                    }
-                } else {
-                    let bad = resource_value(r, text).is_err();
-                    let mut edit = egui::TextEdit::singleline(text)
-                        .id_salt(("global_adv", r.name))
-                        .hint_text(r.default)
-                        .desired_width(150.0);
-                    if bad {
-                        edit = edit.text_color(tk.error);
-                    }
-                    ui.add(edit).widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, format!("{} value", r.name))
-                    });
-                }
-                ui.vertical(|ui| {
-                    if !r.option.is_empty() {
-                        ui.label(egui::RichText::new(r.option).small().weak());
-                    }
-                });
-                ui.end_row();
-            }
-        });
-}
-
-/// Edit > Global settings as xfig's panel (check boxes and entries, Cancel
-/// and Ok), in tabs with a filter field (W10-25), then RustFig's own
-/// settings. Ok applies the changes as in xfig; "Apply changes immediately"
-/// applies them as you make them.
-fn global_dialog(app: &mut App, ctx: &egui::Context) {
-    let id = egui::Id::new("global_settings_draft");
-    if !app.dialogs.global_open {
-        flush_latex_drafts(app, ctx);
-        ctx.data_mut(|d| d.remove::<(GlobalDraft, GlobalDraft)>(id));
-        return;
-    }
-    // (the values the window opened with, the window's draft): Ok applies
-    // only the rows changed in the window, so a setting changed meanwhile
-    // by another way (a button here that acts at once, a menu) is kept.
-    let (mut base, mut d): (GlobalDraft, GlobalDraft) = ctx
-        .data(|data| data.get_temp::<(GlobalDraft, GlobalDraft)>(id))
-        .unwrap_or_else(|| {
-            let now = GlobalDraft::of(app);
-            (now.clone(), now)
-        });
-    let mut open = true;
-    let (mut ok, mut cancel) = (false, false);
-    let mut latex_hidden = false;
-    let body_h = (dialog_body_height(ctx)).clamp(160.0, 440.0);
-    egui::Window::new("Global settings")
-        .open(&mut open)
-        .resizable(false)
-        .collapsible(false)
-        .show(ctx, |ui| {
-            ui.set_min_width(540.0);
-            ui.horizontal(|ui| {
-                ui.label("Filter:");
-                ui.add(
-                    egui::TextEdit::singleline(&mut d.filter)
-                        .hint_text("label, resource name or option")
-                        .desired_width(300.0),
-                )
-                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Filter settings"));
-                if !d.filter.is_empty() && ui.small_button("Clear").clicked() {
-                    d.filter.clear();
-                }
-            });
-            let filter = d.filter.trim().to_lowercase();
-            // The LaTeX fields are drawn on the Drawing tab, or when a filter matches them.
-            let latex_shown = if filter.is_empty() {
-                d.tab == GlobalTab::Drawing
-            } else {
-                filter_matches(&filter, "LaTeX text", "tex latex preamble typeset program")
-            };
-            if !latex_shown {
-                latex_hidden = true;
-            }
-            if filter.is_empty() {
-                ui.horizontal(|ui| {
-                    for tab in GlobalTab::ALL {
-                        let r = ui.selectable_label(d.tab == tab, tab.name());
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tab.name()));
-                        if r.clicked() {
-                            d.tab = tab;
-                        }
-                    }
-                });
-            }
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .id_salt("global_scroll")
-                .max_height(body_h)
-                .min_scrolled_height(body_h)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    if filter.is_empty() {
-                        let tab = d.tab;
-                        global_tab_rows(app, ui, &mut d, tab, "");
-                    } else {
-                        // A filter looks in every tab, matches grouped by tab.
-                        let mut found = false;
-                        for tab in GlobalTab::ALL {
-                            let any = if tab == GlobalTab::Advanced {
-                                rustfig_engine::prefs::RESOURCES
-                                    .iter()
-                                    .any(|r| resource_shown(&filter, r))
-                            } else {
-                                GLOBAL_ROWS
-                                    .iter()
-                                    .any(|r| r.0 == tab && filter_matches(&filter, r.1, r.2))
-                            };
-                            if any {
-                                found = true;
-                                ui.label(egui::RichText::new(tab.name()).strong());
-                                global_tab_rows(app, ui, &mut d, tab, &filter);
-                                ui.add_space(6.0);
-                            }
-                        }
-                        if !found {
-                            ui.label(egui::RichText::new("No setting matches the filter.").weak());
-                        }
-                    }
-                });
-            ui.separator();
-            let mut imm = app.apply_immediately;
-            if ui
-                .checkbox(&mut imm, "Apply changes immediately")
-                .on_hover_text("Off: changes take effect at Ok, as in xfig")
-                .changed()
-            {
-                app.run("app.apply_immediately", json!({ "on": imm }));
-            }
-            ui.label(
-                egui::RichText::new(format!("Saved in {}", app.settings.location()))
-                    .small()
-                    .weak(),
-            );
-            ui.horizontal(|ui| {
-                if ui
-                    .small_button("Defaults")
-                    .on_hover_text("Every row back to xfig's default; Ok applies, Cancel discards")
-                    .clicked()
-                {
-                    d.reset_to_defaults();
-                }
-                cancel = ui.button("Cancel").clicked();
-                ok = ui.button("Ok").clicked();
-            });
-        });
-    // The LaTeX fields apply when left (they are not part of Ok/Cancel): an
-    // edit whose field is not on screen any more takes effect now.
-    if latex_hidden || ok || cancel || !open {
-        flush_latex_drafts(app, ctx);
-    }
-    // Apply changes immediately: once the field is left, not with each
-    // keystroke (a value half typed was set, an invalid one reported every
-    // frame).
-    let typing = ctx.memory(|m| m.focused()).is_some();
-    let mut invalid = Vec::new();
-    if ok || (app.apply_immediately && open && !cancel && !typing) {
-        apply_global(app, &base, &d);
-        invalid = apply_advanced(app, &base, &d, ok);
-        d.reset_look = false;
-        // Applied: the draft is the state to compare with from now on; an
-        // invalid value stays a change, to be fixed.
-        let kept = base.adv.clone();
-        base = d.clone();
-        for name in &invalid {
-            if let Some(v) = kept.get(name) {
-                base.adv.insert(name, v.clone());
-            }
-        }
-    }
-    // Ok with an invalid Advanced value keeps the panel open (the value was
-    // dropped with it).
-    if (ok && invalid.is_empty()) || cancel || !open {
-        app.dialogs.global_open = false;
-        ctx.data_mut(|data| data.remove::<(GlobalDraft, GlobalDraft)>(id));
-    } else {
-        ctx.data_mut(|data| data.insert_temp(id, (base, d)));
-    }
-}
-
-/// The height the tab's content gets: what the screen allows minus the
-/// filter, tabs and buttons.
-fn dialog_body_height(ctx: &egui::Context) -> f32 {
-    crate::dialog_max_height(ctx) - 170.0
 }
 
 /// Ok in Global settings: every value that changed goes through its command.
