@@ -131,6 +131,10 @@ pub struct CanvasState {
     /// Pointer position in Fig units, if over the canvas.
     pub cursor: Option<Point>,
     last_sent: Option<Point>,
+    /// View › Zoom box: the next left press starts a zoom box, as with
+    /// Control held (the way on macOS, where Control + click is the right
+    /// button).
+    pub zoom_box_next: bool,
     /// The tool button of a press that started on the canvas.
     pressing: Option<(egui::PointerButton, Button)>,
     /// Panning with space+drag.
@@ -1495,6 +1499,7 @@ fn handle_input(app: &mut App, ui: &egui::Ui, resp: &egui::Response, rect: Rect)
             let Some(button) = tool_button(*phys, *m, app.click_map.map()) else {
                 continue;
             };
+            let ctrl = ctrl || (button == Button::Left && std::mem::take(&mut app.canvas.zoom_box_next));
             // A second button while one is held: the first ends first, so the
             // tool never waits for a release that is not coming.
             end_press(app, fp);

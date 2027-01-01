@@ -37,7 +37,7 @@ The window has a **search** field at the top, the **sections** on the left (Gene
 
 **Mouse and trackpad**
 
-- **Middle button** and **Right button**: which modifier + click stands for that button, one check box per modifier (Option/Alt, Control/Ctrl, and Command on macOS); none to all may be on. By default Option/Alt + click is the middle button and, on macOS, Control + click and Cmd + click the right one. A modifier on for both buttons is marked ⚠ and gives the middle button; a modifier that is no button keeps its meaning with a click (Ctrl is xfig's zoom box). See [The mouse](mouse.md).
+- **Middle button** and **Right button**: which modifier + click stands for that button, one check box per modifier (Option/Alt, Control/Ctrl, and Command on macOS); none to all may be on. By default Option/Alt + click is the middle button and, on macOS, Control + click and Cmd + click the right one. A modifier on for both buttons is marked ⚠ and gives the middle button; a modifier that is no button keeps its meaning with a click (Ctrl is xfig's zoom box; View > Zoom box, key W, needs no modifier). See [The mouse](mouse.md).
 
 **Keys**
 

@@ -3331,6 +3331,46 @@ fn settings_rebind_keys() {
         .is_err());
 }
 
+/// View › Zoom box (key W): the next left drag on the canvas zooms to the
+/// box, with no modifier (on macOS Control + click is the right button);
+/// Escape takes it back.
+#[test]
+fn view_zoom_box_without_control() {
+    let mut h = harness(app());
+    let left = |h: &mut Harness<'static, App>, at: egui::Pos2, pressed: bool| {
+        h.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+    };
+    h.key_press(egui::Key::W);
+    h.run_steps(2);
+    assert!(h.state().canvas.zoom_box_next);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!h.state().canvas.zoom_box_next, "Escape took it back");
+    h.state_mut().run("app.zoom_box", json!({}));
+    h.run_steps(2);
+    let (a, b) = (egui::pos2(600.0, 500.0), egui::pos2(700.0, 580.0));
+    h.hover_at(a);
+    h.run_steps(1);
+    left(&mut h, a, true);
+    for i in 1..=10 {
+        let t = i as f32 / 10.0;
+        h.event(egui::Event::PointerMoved(a + (b - a) * t));
+        h.run_steps(1);
+    }
+    left(&mut h, b, false);
+    h.run_steps(2);
+    let zoom = h.state().engine.view.zoom;
+    assert!(zoom > 2.0, "the box zoomed: {zoom}");
+    assert!(!h.state().canvas.zoom_box_next);
+    assert!(h.state().engine.doc().objects.is_empty(), "nothing was drawn");
+}
+
 /// W10-32: the Zoom pop-up has Integer zoom, Cancel and Set; Return sets and closes.
 #[test]
 fn zoom_popup_integer_zoom_and_return() {

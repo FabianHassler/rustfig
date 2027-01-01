@@ -327,7 +327,7 @@ pub fn mouse_strip(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
     let (shift, ctrl) = ui.input(|i| (i.modifiers.shift, crate::canvas::ctrl_modifier(os, &i.modifiers)));
     // Control + click made a button (Settings): no xfig Ctrl hints.
     let map = app.click_map.map();
-    let ctrl = ctrl && !map.middle.ctrl && !map.right.ctrl;
+    let ctrl = (ctrl && !map.middle.ctrl && !map.right.ctrl) || app.canvas.zoom_box_next;
     let mut h = app.engine.mouse_hints_for(shift, ctrl);
     let t = app.hover_mode.unwrap_or_else(|| app.engine.tool());
     if let Some((left, middle, right)) = app.hint_shown {

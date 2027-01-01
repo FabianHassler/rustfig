@@ -272,6 +272,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         params: "{\"theme\": \"light\"|\"dark\"|\"system\"}  — color theme (a choice in Settings › General; persists; the paper stays white)",
     },
     UiCommand {
+        id: "app.zoom_box",
+        label: "Zoom box",
+        shortcut: "W",
+        params: "{}  — the next left drag (or two left clicks) on the canvas draws a box the view zooms to, as a left drag with Ctrl (the Control key) held; Escape cancels",
+    },
+    UiCommand {
         id: "app.bind_key",
         label: "Change a key",
         shortcut: "",
@@ -657,6 +663,12 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
         "app.theme" => {
             set_theme(app, p.get("theme").and_then(Value::as_str).unwrap_or(""))?;
         }
+        "app.zoom_box" => {
+            if app.engine.tool_busy() {
+                return Err("a zoom box can't start while a tool is busy".into());
+            }
+            app.canvas.zoom_box_next = true;
+        }
         "app.bind_key" => {
             if p.get("reset_all").and_then(Value::as_bool) == Some(true) {
                 crate::keymap::reset_all();
@@ -843,6 +855,7 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                 H("Zoom"),
                 Cmd("Zoom In", "view.zoom_in"),
                 Cmd("Zoom Out", "view.zoom_out"),
+                Cmd("Zoom box", "app.zoom_box"),
                 Cmd("Zoom to Fit canvas", "view.zoom_fit"),
                 Cmd("Unzoom", "view.zoom_actual"),
                 Cmd("Pan to origin", "view.pan_origin"),
@@ -1735,6 +1748,11 @@ pub fn handle_shortcuts(app: &mut App, ctx: &egui::Context) {
         return;
     }
     if ctx.wants_keyboard_input() || dialogs::question_open(app) {
+        return;
+    }
+    // Escape takes back View › Zoom box before it does anything else.
+    if app.canvas.zoom_box_next && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        app.canvas.zoom_box_next = false;
         return;
     }
     dialogs::escape_closes_panels(app, ctx);
