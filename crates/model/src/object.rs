@@ -610,6 +610,20 @@ impl Object {
         self.extras.as_ref()?.name.as_deref()
     }
 
+    /// The object this one labels ([`crate::Extras::label_of`]).
+    pub fn label_of(&self) -> Option<ObjectId> {
+        self.extras.as_ref()?.label_of
+    }
+
+    /// Attach the object as a label of `to`, or detach it (`None`).
+    pub fn set_label_of(&mut self, to: Option<ObjectId>) {
+        if to.is_none() && self.extras.is_none() {
+            return;
+        }
+        self.extras_mut().label_of = to;
+        self.drop_empty_extras();
+    }
+
     /// Name the object (`None` or an empty name removes it).
     pub fn set_name(&mut self, name: Option<String>) {
         let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());

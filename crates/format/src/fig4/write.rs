@@ -358,13 +358,14 @@ fn annotation_node(doc: &Document, o: &Object) -> Option<N> {
 }
 
 /// The file ids (`id=`, from 1 in the figure's order) of the top-level
-/// objects a link refers to.
+/// objects a link or a label refers to.
 fn link_ids(doc: &Document) -> HashMap<ObjectId, u64> {
     let mut wanted = std::collections::HashSet::new();
     for o in &doc.objects {
         if let Some(Annotation::Link { from, to, .. }) = o.extras.as_ref().and_then(|x| x.annotation.as_ref()) {
             wanted.extend([from.object(), to.object()].into_iter().flatten());
         }
+        wanted.extend(o.label_of());
     }
     let mut ids = HashMap::new();
     if wanted.is_empty() {
@@ -414,6 +415,12 @@ fn object_node(doc: &Document, o: &Object, ids: &HashMap<ObjectId, u64>) -> N {
     let mut n = object_node_inner(doc, o, ids);
     if let Some(file_id) = ids.get(&o.id) {
         n.prop("id", file_id.to_string());
+    }
+    // A label: the object it labels (a link's `to` is its end instead).
+    if let Some(file_id) = o.label_of().filter(|t| *t != o.id).and_then(|t| ids.get(&t)) {
+        if n.name != "link" {
+            n.prop("to", file_id.to_string());
+        }
     }
     n
 }

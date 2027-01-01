@@ -5,8 +5,8 @@ use super::{num, num_or, opt_bool, opt_num, opt_str, points, string, CmdResult, 
 use crate::{import, Engine, EngineError};
 use rustfig_geom::{Point, Rect};
 use rustfig_model::{
-    Arc, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectKind, Picture, PolyKind,
-    Polyline, Spline, SplineKind, Style, Text,
+    Arc, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectId, ObjectKind, Picture,
+    PolyKind, Polyline, Spline, SplineKind, Style, Text,
 };
 use serde_json::{json, Value};
 use std::sync::Arc as Shared;
@@ -62,7 +62,7 @@ pub(super) fn commands() -> Vec<Command> {
         shape_cmd!(
             "shape.text",
             "Add text",
-            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the standard font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?}",
+            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the standard font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?, \"to\"?: a top-level object's id (the text labels it: it keeps its place beside the object when the object moves or changes, in the same undo step; deleting the object leaves a plain text; Text mode's middle button)}",
             text
         ),
         shape_cmd!(
@@ -704,6 +704,19 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
         None => e.indicator.text_anchor,
     };
     let boxed = text_box(e, p)?;
+    let to = match super::param(p, "to") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let id = v
+                .as_u64()
+                .map(ObjectId)
+                .ok_or_else(|| EngineError::bad_params("to must be an object id"))?;
+            if e.doc().get(id).is_none() {
+                return Err(EngineError::bad_params(format!("to: no top-level object {}", id.0)));
+            }
+            Some(id)
+        }
+    };
     // One text per line, as Return does in Text mode: separate objects (not
     // glued, unless boxed), each line one step (`text_step` of the line
     // height) below the one before, along the text's angle. An empty line
@@ -778,11 +791,13 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
             frame.radius = -1;
         }
         objects.insert(0, Object::new(ObjectKind::Polyline(frame)));
-        let c = Object::new(ObjectKind::Compound(rustfig_model::Compound { objects }));
+        let mut c = Object::new(ObjectKind::Compound(rustfig_model::Compound { objects }));
+        c.set_label_of(to);
         return added(e, c);
     }
     let mut ids = Vec::new();
-    for o in objects {
+    for mut o in objects {
+        o.set_label_of(to);
         ids.push(e.add_object(o));
     }
     e.set_selection(ids.clone());

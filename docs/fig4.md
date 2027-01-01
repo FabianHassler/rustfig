@@ -186,7 +186,7 @@ Annotation objects keep what defines them, so they stay editable and follow what
 
 RustFig 1.0 keeps a mark's, brace's or axes' definition with the object that draws it (decided 2026-12-30) and writes the node above as long as rebuilding it gives what is drawn; a drawing changed away from it (a stroke recolored inside the group, an unequal scale) is written as its circles, lines, arcs, texts and groups. The reader rebuilds the drawing: the axes' labels are LaTeX texts in the pen color. Save as Fig 3.2 always writes the drawing.
 
-Text labels attached to an object carry `to=id`. Array, Fill region and Derive create ordinary objects; nothing links them afterwards.
+Text labels attached to an object carry `to=id` (a boxed label's group carries it too); the label keeps its offset from the middle of the labeled object's box. A `to` naming no object of the figure is read as a plain object, with a warning. Array, Fill region and Derive create ordinary objects; nothing links them afterwards.
 
 ## 8. Styles
 

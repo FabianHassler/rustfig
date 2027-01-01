@@ -22,6 +22,7 @@ pub mod guard;
 mod history;
 pub mod import;
 mod indicator;
+mod labels;
 pub mod latex_preview;
 pub mod library;
 mod links;
@@ -597,6 +598,7 @@ impl Engine {
                 // Links follow their objects in the same undo step.
                 self.reroute_links(&doc);
                 self.fix_changed_text(&doc);
+                self.follow_labels(&doc);
                 let renamed = self.renamed.take();
                 // A new figure is unmodified (nothing to save); its undo
                 // step keeps the old one, with its name.

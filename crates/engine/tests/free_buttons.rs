@@ -465,12 +465,12 @@ fn circle_through_three_points() {
 fn text_middle_pastes_the_clipboard() {
     let mut e = engine();
     e.set_tool(ToolKind::Text);
-    assert_eq!(hints(&e)[1], "", "nothing to paste");
+    assert_eq!(hints(&e)[1], "label an object", "nothing to paste");
     e.execute("shape.text", &json!({"x": 0, "y": 0, "text": "hello"}))
         .unwrap();
     e.execute("edit.copy", &json!({})).unwrap();
     e.execute("edit.delete", &json!({})).unwrap();
-    assert_eq!(hints(&e)[1], "paste as text");
+    assert_eq!(hints(&e)[1], "label, or paste as text");
     let before = snapshot(&e);
     click(&mut e, 700.0, 900.0, Button::Middle);
     assert_eq!(e.doc().objects.len(), 1);

@@ -847,6 +847,8 @@ pub(crate) enum ToolState {
         /// The left button is down inside the text: moving extends the
         /// selection.
         drag: bool,
+        /// A new text that labels this object (the middle button, V16).
+        label_of: Option<ObjectId>,
     },
     /// Edit > Paste: the cut buffer follows the pointer (xfig's `paste`);
     /// `nw` is the top-left corner of the buffer's objects.
@@ -2294,12 +2296,30 @@ impl Engine {
                         self.request(UiRequest::PasteText);
                         return Ok(());
                     }
-                    // xfig: the middle button finishes the text (`d_text.c`).
+                    // The middle button finishes the text being typed
+                    // (xfig, `d_text.c`); otherwise, on an object, it starts
+                    // a label attached to it (V16).
                     Button::Middle => {
                         if typing {
                             return self.finish_text();
                         }
-                        // W14: paste the clipboard's text as a new text.
+                        let tol = self.pick_tol();
+                        if let Some(id) = self.pick(pos, tol) {
+                            self.tool_state = ToolState::Text {
+                                origin: self.snap(pos),
+                                text: String::new(),
+                                cursor: 0,
+                                editing: None,
+                                anchor: 0,
+                                preedit: String::new(),
+                                drag: false,
+                                label_of: Some(id),
+                            };
+                            self.set_status("Ready for the label's text (from keyboard)".to_string());
+                            return Ok(());
+                        }
+                        // W14: elsewhere, paste the clipboard's text as a new
+                        // text.
                         if self.clipboard_text().is_some() {
                             let p = self.snap(pos);
                             self.execute("edit.paste_text", &json!({"x": p.x, "y": p.y}))?;
@@ -2364,6 +2384,7 @@ impl Engine {
                             anchor: c,
                             preedit: String::new(),
                             drag: false,
+                            label_of: None,
                         };
                         // `d_text.c`: the message once the text is ready.
                         self.set_status("Ready for text input (from keyboard)".to_string());
@@ -2378,6 +2399,7 @@ impl Engine {
                     anchor: 0,
                     preedit: String::new(),
                     drag: false,
+                    label_of: None,
                 };
                 self.set_status("Ready for text input (from keyboard)".to_string());
                 Ok(())
@@ -2504,7 +2526,12 @@ impl Engine {
                 let origin = self.text_sub.line_origin.unwrap_or(*origin);
                 match k {
                     Key::Enter => {
-                        // Finish this line and start a new text object below it.
+                        // Finish this line and start a new text object below
+                        // it (a label's next line labels the same object).
+                        let label_of = match &self.tool_state {
+                            ToolState::Text { label_of, .. } => *label_of,
+                            _ => None,
+                        };
                         self.finish_text()?;
                         let step = if self.indicator.text_step.is_finite() {
                             self.indicator.text_step.clamp(0.0, 100.0)
@@ -2523,6 +2550,7 @@ impl Engine {
                             anchor: 0,
                             preedit: String::new(),
                             drag: false,
+                            label_of,
                         };
                         Ok(())
                     }
@@ -2636,7 +2664,11 @@ impl Engine {
     /// Commit the text being typed as an object (`commit_current_text`).
     fn commit_text(&mut self) -> Result<(), EngineError> {
         let ToolState::Text {
-            origin, text, editing, ..
+            origin,
+            text,
+            editing,
+            label_of,
+            ..
         } = std::mem::take(&mut self.tool_state)
         else {
             return Ok(());
@@ -2663,6 +2695,9 @@ impl Engine {
                     let mut p = json!({"x": origin.x, "y": origin.y, "text": text});
                     if let Some(size) = self.text_sub.size {
                         p["size"] = json!(size);
+                    }
+                    if let Some(to) = label_of.filter(|id| self.doc().get(*id).is_some()) {
+                        p["to"] = json!(to.0);
                     }
                     self.execute("shape.text", &p)?;
                 }
@@ -2717,6 +2752,10 @@ impl Engine {
         let origin = caret + rot.apply_vec(Point::new(0.0, shift));
         sub.size = Some((size * scale).clamp(1.0, 2000.0));
         sub.line_origin = Some(line_origin);
+        let label_of = match &self.tool_state {
+            ToolState::Text { label_of, .. } => *label_of,
+            _ => None,
+        };
         self.commit_text()?;
         self.text_sub = sub;
         self.tool_state = ToolState::Text {
@@ -2727,6 +2766,7 @@ impl Engine {
             anchor: 0,
             preedit: String::new(),
             drag: false,
+            label_of,
         };
         Ok(())
     }
@@ -4259,7 +4299,7 @@ impl Engine {
                     ToolKind::Picture => ("corner point", "from the center", "keep proportions"),
                     ToolKind::Plot => ("first corner", "", ""),
                     ToolKind::RegularPolygon => ("by one side", "center, corner", "center, edge middle"),
-                    ToolKind::Text => ("position cursor", "", ""),
+                    ToolKind::Text => ("position cursor", "label an object", ""),
                     ToolKind::Glue => ("tag/untag", "group tagged", "break group"),
                     ToolKind::OpenCompound => ("open compound", "open, keep visible", ""),
                     ToolKind::JoinSplit => ("join or split", "join with a segment", ""),
@@ -4306,7 +4346,7 @@ impl Engine {
                 // The functions on buttons xfig leaves free (W13, W14).
                 let (m, r) = match tool {
                     ToolKind::AddPoint => ("add at end", r),
-                    ToolKind::Text if self.clipboard_text().is_some() => ("paste as text", r),
+                    ToolKind::Text if self.clipboard_text().is_some() => ("label, or paste as text", r),
                     _ => (m, r),
                 };
                 h(l, m, r)

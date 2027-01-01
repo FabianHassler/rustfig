@@ -15,8 +15,8 @@ use rustfig_model::annotation::{
 };
 use rustfig_model::{
     parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
-    ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectKind, Picture, PolyKind, Polyline, RawNode, Rgb,
-    Spline, Style, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
+    ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Picture, PolyKind, Polyline, RawNode,
+    Rgb, Spline, Style, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
 };
 
 /// The minor version this reader knows.
@@ -787,7 +787,9 @@ impl Reader<'_> {
                         continue;
                     }
                     match self.object(c) {
-                        Ok(Some(o)) => {
+                        Ok(Some(mut o)) => {
+                            // Only a top-level object labels another.
+                            o.set_label_of(None);
                             self.count += 1;
                             if self.count > MAX_OBJECTS {
                                 return Err(format!("more than {MAX_OBJECTS} objects"));
@@ -805,6 +807,18 @@ impl Reader<'_> {
             _ => return Ok(None),
         };
         let mut o = Object::new(kind);
+        // A label (V16): the file id of the object it labels, resolved with
+        // the links' ends (a link's own `to` is its end, read above).
+        if n.name != "link" {
+            match p.num("to")? {
+                Some(v) if v.fract() == 0.0 && (1.0..=1e15).contains(&v) => {
+                    o.set_label_of(Some(ObjectId(v as u64)));
+                    is_link = true;
+                }
+                Some(_) => return Err("to is an object's id, a whole number from 1".into()),
+                None => {}
+            }
+        }
         let annotated = annotation.is_some();
         if annotated {
             o.extras_mut().annotation = annotation;
@@ -860,12 +874,22 @@ impl Reader<'_> {
             }
         }
         let mut lost = 0;
+        let mut lost_labels = 0;
         for at in std::mem::take(&mut self.links) {
             let Some(slot) = self.doc.objects.get_mut(at) else {
                 continue;
             };
             let o = std::sync::Arc::make_mut(slot);
             let own = o.id;
+            if let Some(file_id) = o.label_of() {
+                match by_file.get(&file_id.0) {
+                    Some(real) if *real != own => o.set_label_of(Some(*real)),
+                    _ => {
+                        o.set_label_of(None);
+                        lost_labels += 1;
+                    }
+                }
+            }
             let Some(x) = o.extras.as_mut() else { continue };
             let Some(Annotation::Link { from, to, .. }) = x.annotation.as_mut() else {
                 continue;
@@ -889,6 +913,11 @@ impl Reader<'_> {
         if lost > 0 {
             self.warnings.push(format!(
                 "{lost} link(s) point to an object the figure does not have: read as plain lines"
+            ));
+        }
+        if lost_labels > 0 {
+            self.warnings.push(format!(
+                "{lost_labels} label(s) point to an object the figure does not have: read as plain objects"
             ));
         }
     }

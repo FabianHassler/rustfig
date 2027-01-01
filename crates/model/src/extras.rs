@@ -41,11 +41,20 @@ pub struct Extras {
     /// brace or axes; Fig 4 writes the definition).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub annotation: Option<crate::annotation::Annotation>,
+    /// The top-level object this one labels (V16, Text's middle button;
+    /// Fig 4 `to=`): it keeps its place beside that object when the object
+    /// moves or changes, and turns into a plain object when it is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_of: Option<crate::ObjectId>,
 }
 
 impl Extras {
     pub fn is_empty(&self) -> bool {
-        self.name.is_none() && self.style.is_none() && self.unknown.is_empty() && self.annotation.is_none()
+        self.name.is_none()
+            && self.style.is_none()
+            && self.unknown.is_empty()
+            && self.annotation.is_none()
+            && self.label_of.is_none()
     }
 }
 
