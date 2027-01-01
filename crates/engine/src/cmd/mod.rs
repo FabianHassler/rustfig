@@ -17,6 +17,7 @@ mod doc;
 mod edit;
 mod export_panel;
 pub(crate) mod file;
+mod fill_region;
 mod fillet;
 pub(crate) mod find;
 mod indicator;
@@ -112,6 +113,7 @@ pub fn all() -> &'static [Command] {
         v.extend(tangent::commands());
         v.extend(offset::commands());
         v.extend(guide::commands());
+        v.extend(fill_region::commands());
         v.extend(sfactor::commands());
         v.extend(measure::commands());
         v.extend(annotate::commands());

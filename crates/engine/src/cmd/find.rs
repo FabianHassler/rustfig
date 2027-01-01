@@ -198,6 +198,7 @@ fn kind_name(o: &Object) -> &'static str {
         ObjectKind::Text(_) => "text",
         ObjectKind::Arc(_) => "arc",
         ObjectKind::Compound(_) => "compound",
+        ObjectKind::Path(_) => "path",
     }
 }
 

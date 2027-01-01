@@ -1360,6 +1360,11 @@ fn set_geometry(e: &mut Engine, p: &Value) -> CmdResult {
                 t.origin = *c;
             }
         }
+        ObjectKind::Path(_) => {
+            if points.is_some() {
+                return Err(bad("a path's points cannot be set here"));
+            }
+        }
         ObjectKind::Compound(_) => {
             // xfig's `get_new_compound_values`: translate to the new
             // top-left corner, then scale about it to the bottom-right one.

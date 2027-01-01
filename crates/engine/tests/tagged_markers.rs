@@ -129,8 +129,13 @@ fn every_picking_mode_shows_markers() {
     };
     for &t in ToolKind::ALL.iter() {
         // Bounding box mode picks no object: it shows the box's handles;
-        // Guide mode draws guides, no objects.
-        if t.is_drawing() || matches!(t, ToolKind::None | ToolKind::BoundingBox | ToolKind::Guide) {
+        // Guide mode draws guides and Fill region fills areas: no objects.
+        if t.is_drawing()
+            || matches!(
+                t,
+                ToolKind::None | ToolKind::BoundingBox | ToolKind::Guide | ToolKind::FillRegion
+            )
+        {
             continue;
         }
         let mut e = fresh();

@@ -65,7 +65,7 @@ pub(crate) fn curve_point(o: &Object, x: f64, y: f64, tol: f64) -> Option<CurveP
         ObjectKind::Arc(a) => close_to_arc(a, x, y, tol),
         ObjectKind::Polyline(l) => close_to_polyline(l, x, y, tol),
         ObjectKind::Spline(_) => close_to_spline(o, x, y, tol),
-        ObjectKind::Text(_) | ObjectKind::Compound(_) => None,
+        ObjectKind::Text(_) | ObjectKind::Compound(_) | ObjectKind::Path(_) => None,
     }
 }
 

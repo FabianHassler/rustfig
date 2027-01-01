@@ -93,6 +93,7 @@ impl ObjMask {
             ObjectKind::Ellipse(_) => self.has(Self::ELLIPSE),
             ObjectKind::Arc(_) => self.has(Self::ARC),
             ObjectKind::Compound(_) => self.has(Self::COMPOUND),
+            ObjectKind::Path(_) => self.has(Self::POLYLINE_POLYGON),
             ObjectKind::Text(t) => self.has(if t.is_hidden() {
                 Self::TEXT_HIDDEN
             } else {
@@ -165,6 +166,7 @@ pub fn object_markers(o: &Object, bbox: &Rect, out: &mut Vec<Point>) {
         ObjectKind::Arc(a) => out.extend(a.points),
         ObjectKind::Polyline(p) => out.extend(p.points.iter().copied()),
         ObjectKind::Spline(s) => out.extend(s.points.iter().copied()),
+        ObjectKind::Path(p) => out.extend(p.subpaths.iter().flat_map(|s| s.points.iter().copied())),
         ObjectKind::Text(t) => {
             out.push(t.origin);
             // The second marker sits one text height above the anchor (along

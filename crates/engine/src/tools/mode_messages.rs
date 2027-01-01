@@ -34,6 +34,7 @@ impl ToolKind {
             ToolKind::Derive => "DERIVE a tangent or normal from a curve   (n)",
             ToolKind::Plot => "PLOT a function or data   (y)",
             ToolKind::Axes => "AXES for diagrams: x/y, crossing, or 3D",
+            ToolKind::FillRegion => "FILL REGION: fill or hatch the area the lines around the click enclose",
             ToolKind::Guide => "GUIDE lines and circles to draw along: kept with the figure, never exported",
             ToolKind::Brace => "BRACE: a curly brace, a square or a round bracket over a span",
             ToolKind::Array => "ARRAY: copies in a grid, round a center or along a path",

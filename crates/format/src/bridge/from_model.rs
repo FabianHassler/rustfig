@@ -278,6 +278,12 @@ pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorT
     let c = Conv { ctx, colors, odd };
     let cm = comments(&rustfig_model::comments_for_file(o));
     match &o.kind {
+        // A path (V16): fig2dev gets its one-polygon outline.
+        ObjectKind::Path(p) => {
+            let mut q = o.clone();
+            q.kind = ObjectKind::Polyline(p.to_polygon());
+            object_at(&q, ctx, colors, odd)
+        }
         ObjectKind::Ellipse(e) => {
             let st = c.style(&e.style);
             FigObject::Ellipse(f::Ellipse {

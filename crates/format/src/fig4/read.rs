@@ -15,8 +15,8 @@ use rustfig_model::annotation::{
 };
 use rustfig_model::{
     parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
-    ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Picture, PolyKind, Polyline, RawNode,
-    Rgb, Spline, Style, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
+    ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Path, Picture, PolyKind, Polyline,
+    RawNode, Rgb, Spline, Style, Subpath, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
 };
 
 /// The minor version this reader knows.
@@ -649,6 +649,41 @@ impl Reader<'_> {
                 self.arrows(n, &mut l.forward_arrow, &mut l.backward_arrow)?;
                 ObjectKind::Polyline(l)
             }
+            "path" => {
+                let even_odd = match p.str("fill-rule")? {
+                    None | Some("even-odd") => true,
+                    Some("nonzero") => false,
+                    Some(o) => return Err(format!("fill-rule={o:?}: even-odd or nonzero")),
+                };
+                let mut subpaths = Vec::new();
+                let mut total = 0usize;
+                for c in n.children.iter().flatten().filter(|c| c.name == "sub") {
+                    let mut sp = Props::new(c);
+                    let pts = points(&sp)?;
+                    total += pts.len();
+                    if total > MAX_POINTS {
+                        return Err(format!("more than {MAX_POINTS} points"));
+                    }
+                    let closed = match sp.get("closed") {
+                        None => true,
+                        Some(Entry {
+                            value: Value::Bool(b), ..
+                        }) => *b,
+                        Some(_) => return Err("closed= takes #true or #false".into()),
+                    };
+                    if !pts.is_empty() {
+                        subpaths.push(Subpath { points: pts, closed });
+                    }
+                }
+                if subpaths.is_empty() {
+                    return Err("a path needs a sub with points".into());
+                }
+                ObjectKind::Path(Path {
+                    style: self.style(&mut p)?,
+                    subpaths,
+                    even_odd,
+                })
+            }
             "box" | "picture" => {
                 let [x1, y1, x2, y2] = fixed::<4>(&p)?;
                 let pts = vec![
@@ -844,6 +879,8 @@ impl Reader<'_> {
                 }
                 // An annotation's arrow and axes, read above.
                 "arrow" | "axis" if annotated => {}
+                // A path's pieces, read above.
+                "sub" if matches!(o.kind, ObjectKind::Path(_)) => {}
                 "arrow"
                     if matches!(
                         o.kind,
@@ -1236,6 +1273,7 @@ fn is_object_kind(name: &str) -> bool {
             | "mark"
             | "brace"
             | "axes"
+            | "path"
     )
 }
 

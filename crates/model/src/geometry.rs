@@ -52,6 +52,15 @@ pub fn flatten_object(o: &Object) -> Vec<FlatPath> {
             }
             vec![FlatPath { pts, closed: a.pie }]
         }
+        ObjectKind::Path(p) => p
+            .subpaths
+            .iter()
+            .filter(|s| !s.points.is_empty())
+            .map(|s| FlatPath {
+                pts: s.points.clone(),
+                closed: s.closed,
+            })
+            .collect(),
         ObjectKind::Text(_) | ObjectKind::Compound(_) => Vec::new(),
     }
 }

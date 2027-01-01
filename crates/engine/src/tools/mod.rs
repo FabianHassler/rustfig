@@ -22,6 +22,7 @@ mod brace;
 mod compound;
 mod connect;
 mod dimension;
+mod fill_region;
 mod guide;
 mod mark;
 pub(crate) mod markers;
@@ -104,6 +105,9 @@ pub enum ToolKind {
     Axes,
     /// Kept guides (V16 step 7b).
     Guide,
+    /// Fill the enclosed area clicked (V16 step 7b): filled (left) or
+    /// hatched (middle).
+    FillRegion,
     /// Links (V16, rule 4): from one object to another, following them;
     /// straight (left), elbow (middle) or curved (right).
     Connect,
@@ -175,7 +179,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 37] = [
+    pub const ALL: [ToolKind; 38] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -211,6 +215,7 @@ impl ToolKind {
         ToolKind::Plot,
         ToolKind::Axes,
         ToolKind::Guide,
+        ToolKind::FillRegion,
         ToolKind::Find,
         ToolKind::BoundingBox,
     ];
@@ -267,6 +272,7 @@ impl ToolKind {
             ToolKind::Brace => "tool.brace",
             ToolKind::Axes => "tool.axes",
             ToolKind::Guide => "tool.guide",
+            ToolKind::FillRegion => "tool.fill_region",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
             ToolKind::AreaMeasure => "tool.area_measure",
@@ -407,6 +413,7 @@ impl ToolKind {
             ToolKind::Brace => "Brace",
             ToolKind::Axes => "Axes",
             ToolKind::Guide => "Guide",
+            ToolKind::FillRegion => "Fill region",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
             ToolKind::AreaMeasure => "Measure area",
@@ -1509,6 +1516,7 @@ impl Engine {
             ToolKind::Brace => self.brace_event(ev),
             ToolKind::Axes => self.axes_event(ev),
             ToolKind::Guide => self.guide_event(ev),
+            ToolKind::FillRegion => self.fill_region_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
         }
@@ -4339,6 +4347,7 @@ impl Engine {
                     ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::Axes => ("x/y axes", "crossing axes", "3D axes"),
                     ToolKind::Guide => ("guide line", "guide circle", "horizontal/vertical"),
+                    ToolKind::FillRegion => ("fill region", "hatch region", ""),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
                     _ => ("", "", ""),

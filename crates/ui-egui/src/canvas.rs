@@ -550,6 +550,7 @@ pub fn describe_drawing(doc: &Document) -> String {
             ObjectKind::Spline(_) => "spline".to_string(),
             ObjectKind::Arc(_) => "arc".to_string(),
             ObjectKind::Compound(c) => format!("compound of {}", c.objects.len()),
+            ObjectKind::Path(p) => format!("path of {} pieces", p.subpaths.len()),
             ObjectKind::Text(t) => {
                 let line = t.text.lines().next().unwrap_or("");
                 let quoted: String = line.chars().take(MAX_QUOTED).collect();

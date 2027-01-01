@@ -399,6 +399,7 @@ tool_runs!(
     Connect,
     Brace,
     Guide,
+    FillRegion,
     Axes,
     Dimension,
     AngleMeasure,

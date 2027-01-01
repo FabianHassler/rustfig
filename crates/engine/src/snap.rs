@@ -273,6 +273,13 @@ pub fn snap(mode: ObjectSnap, o: &Object, click: Point, current: Option<Point>) 
 fn snap_exact(mode: ObjectSnap, o: &Object, click: Point, current: Option<Point>) -> SnapResult {
     let cur = || current.ok_or("No current point: start drawing first.");
     match &o.kind {
+        ObjectKind::Path(p) => match mode {
+            ObjectSnap::Endpoint | ObjectSnap::Nearest => {
+                nearest_of(p.subpaths.iter().flat_map(|s| s.points.iter().copied()), click).ok_or("No point found.")
+            }
+            ObjectSnap::Intersect => Err("Select two objects."),
+            _ => Err("Paths snap to their points only."),
+        },
         ObjectKind::Polyline(_) | ObjectKind::Text(_) => {
             let (pts, closed) = vertex_path(o).ok_or("No point found.")?;
             match mode {

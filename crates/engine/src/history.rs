@@ -228,6 +228,7 @@ fn object_bytes(o: &Object) -> usize {
         ObjectKind::Spline(s) => s.points.capacity() * pt + s.shapes.capacity() * 8,
         ObjectKind::Text(t) => t.text.capacity(),
         ObjectKind::Compound(c) => c.objects.iter().map(object_bytes).sum(),
+        ObjectKind::Path(p) => p.subpaths.iter().map(|s| s.points.capacity() * pt + 32).sum(),
         ObjectKind::Ellipse(_) | ObjectKind::Arc(_) => 0,
     }
 }

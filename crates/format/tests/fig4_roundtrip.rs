@@ -178,7 +178,11 @@ mod fuzz {
 
     fn sample() -> String {
         let bytes = std::fs::read(root().join("crates/format/tests/sample.fig")).unwrap();
-        write_fig4(&read_fig(&bytes).unwrap())
+        // With a label and a path (V16), which Fig 3.2 has not.
+        format!(
+            "{}box 0 0 1200 1200 id=1\ntext 100 100 \"L\" to=1\npath fill=red fill-rule=nonzero {{\n    sub 0 0 600 0 600 600\n    sub 100 100 200 100 200 200 closed=#false\n}}\n",
+            write_fig4(&read_fig(&bytes).unwrap())
+        )
     }
 
     /// Reading anything gives a figure or an error, never a panic; what it
@@ -245,6 +249,8 @@ mod fuzz {
             Just(" shape=\"1 0 -1\""), Just(" closed=#true"), Just(" radius=10"), Just(" end"), Just(" start"),
             Just(" font=\"Times-Bold\""), Just(" family=sans"), Just(" size=huge"), Just(" name=\"n\""),
             Just(" units=inches"), Just(" \"#ff0000\""), Just(" foo=1"), Just(" /-"), Just(";"),
+            Just("path"), Just("sub"), Just(" fill-rule=nonzero"), Just(" fill-rule=x"), Just(" closed=#false"),
+            Just(" to=1"), Just(" to=0.5"), Just(" id=1"),
         ], 0..80)) {
             let src = format!("#FIG 4.0\n{}", tokens.concat());
             survives(src.as_bytes());

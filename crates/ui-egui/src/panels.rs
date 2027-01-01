@@ -102,8 +102,8 @@ const GROUPS: [(&str, &[Slot]); 8] = [
             Slot::Tool(ToolKind::Convert, &xfig_icons::CONVERT),
             Slot::Tool(ToolKind::JoinSplit, &xfig_icons::JOIN_SPLIT),
             Slot::Tool(ToolKind::Trim, &xfig_icons::TRIM),
-            // Fill region (step 7) pairs with Derive.
             Slot::Tool(ToolKind::Derive, &xfig_icons::TANGENT),
+            Slot::Tool(ToolKind::FillRegion, &xfig_icons::FILL_REGION),
         ],
     ),
     (

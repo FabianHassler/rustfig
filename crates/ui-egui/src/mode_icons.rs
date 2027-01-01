@@ -452,6 +452,7 @@ pub const ORIGINAL: &[&Xbm] = &[
     &xi::CONNECT,
     &xi::ARRAY,
     &xi::GUIDE,
+    &xi::FILL_REGION,
 ];
 
 /// The traced bitmap called `name`.
@@ -771,6 +772,27 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
             .chevron((21.5, 12.5), (-1.0, 1.0), 3.8)
             .chevron((30.5, 3.5), (1.0, -1.0), 3.8)
             .done(),
+        // Fill region: a box with a round island, the area between them
+        // filled and the island left empty.
+        // (The island is a polygon: at one depth lines draw after
+        // ellipses, in their order.)
+        "fill_region" => {
+            let ring: Vec<(f64, f64)> = (0..32)
+                .map(|i| {
+                    let t = f64::from(i) / 32.0 * std::f64::consts::TAU;
+                    (17.5 + 6.5 * t.cos(), 15.5 + 6.5 * t.sin())
+                })
+                .collect();
+            let white = Style {
+                area_fill: 20,
+                fill_color: Color::WHITE,
+                ..pen(0)
+            };
+            let mut ic = Ic::bold(&xi::FILL_REGION);
+            ic.fill_rect(5.0, 4.0, 29.0, 27.0, false).rect(4.5, 3.5, 29.5, 27.5);
+            ic.poly(PolyKind::Polygon, white, &ring);
+            ic.polygon(&ring).done()
+        }
         // Array: the original and its dashed copies in a grid.
         // Guide: dashed help lines crossing, a dashed guide circle and a
         // solid stroke laid along one of them.

@@ -19,7 +19,7 @@ On macOS a key with the Control key itself can't be given yet; use Cmd, Option o
 
 ## Mode keys
 
-Every mode with a key. One rule (since 1.0): a plain letter for the modes used most, Shift and the same letter for its companion mode (C Circle, Shift+C Arc; L Polyline, Shift+L Regular polygon; P Plot, Shift+P Axes; R Rotate, Shift+R Scale), never Ctrl or Cmd, which belong to the commands. xfig's letters were partly different (Arc R, Rotate Shift+R, Trim W, Derive N); xfig's Control keys for modes still work as below. Mode keys always work, but do nothing while a menu is open or while you type text. Modes without a key: Library (the side panel's Library tab), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the middle button. X-spline, which has no button, is found by name in Go to mode (Ctrl+J).
+Every mode with a key. One rule (since 1.0): a plain letter for the modes used most, Shift and the same letter for its companion mode (C Circle, Shift+C Arc; L Polyline, Shift+L Regular polygon; P Plot, Shift+P Axes; R Rotate, Shift+R Scale), never Ctrl or Cmd, which belong to the commands. xfig's letters were partly different (Arc R, Rotate Shift+R, Trim W, Derive N); xfig's Control keys for modes still work as below. Mode keys always work, but do nothing while a menu is open or while you type text. Modes without a key: Library (the side panel's Library tab), Fill region (Go to mode), Find properties (Edit > Find Properties...) and Edit bounding box (View > Bounding box). An object is opened or closed with `V` and the middle button. X-spline, which has no button, is found by name in Go to mode (Ctrl+J).
 
 | Mode | Key |
 |---|---|

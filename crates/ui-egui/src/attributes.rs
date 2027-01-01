@@ -474,6 +474,9 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::BoundingBox => &[MIN2],
         // Guides have no attributes: only the point positioning.
         ToolKind::Guide => &[MIN2],
+        // Fill region: the fill (a pattern's lines in the pen color) and
+        // the depth, which the region takes only when nothing bounds it.
+        ToolKind::FillRegion => &[&[FillStyle, PenColor, FillColor]],
         // xfig's `I_CHOP` is `I_ARCTYPE`: chopped arcs become open or pie
         // pieces.
         // Trim (V16, with xfig's Chop): cut arcs open or pie as xfig's

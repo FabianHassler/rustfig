@@ -25,7 +25,7 @@ impl Engine {
             ObjectKind::Polyline(_) => Some(1),
             ObjectKind::Spline(_) => Some(2),
             ObjectKind::Arc(_) => Some(3),
-            ObjectKind::Text(_) | ObjectKind::Compound(_) => None,
+            ObjectKind::Text(_) | ObjectKind::Compound(_) | ObjectKind::Path(_) => None,
         };
         (0..4).find_map(|want| {
             self.doc()

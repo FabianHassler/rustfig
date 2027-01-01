@@ -238,8 +238,15 @@ fn object(out: &mut String, o: &Object, w: &Numbers) {
         }
         _ => {}
     }
+    if let ObjectKind::Path(p) = &o.kind {
+        // A path (V16, RustFig's own): Fig 3.2 gets its one-polygon outline.
+        let mut q = o.clone();
+        q.kind = ObjectKind::Polyline(p.to_polygon());
+        return object(out, &q, w);
+    }
     comments(out, &rustfig_model::comments_for_file(o));
     match &o.kind {
+        ObjectKind::Path(_) => {}
         ObjectKind::Ellipse(e) => {
             let _ = write!(out, "1 {}", e.kind.to_fig());
             style_common(out, &e.style, w);

@@ -45,6 +45,7 @@ pub const TOPICS: &[Topic] = &[
     topic!("join-split.md"),
     topic!("trim.md"),
     topic!("derive.md"),
+    topic!("fill-region.md"),
     topic!("measure.md"),
     topic!("mark.md"),
     topic!("brace.md"),

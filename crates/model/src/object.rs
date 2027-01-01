@@ -530,6 +530,143 @@ pub struct Compound {
     pub objects: Vec<Object>,
 }
 
+/// One piece of a [`Path`]: straight segments through `points` (the first
+/// point is not repeated at the end of a closed one).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Subpath {
+    pub points: Vec<Point>,
+    #[serde(default = "yes")]
+    pub closed: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// An area with holes (V16, Fill region; Fig 4 `path`): several subpaths
+/// filled together, by the even-odd rule (or nonzero winding). RustFig's
+/// own: Fig 3.2 and fig2dev get one polygon that reaches every subpath
+/// through a cut of no width ([`Path::outline`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Path {
+    pub style: Style,
+    pub subpaths: Vec<Subpath>,
+    /// The even-odd fill rule (Fig 4's default); false: nonzero winding.
+    #[serde(default = "yes")]
+    pub even_odd: bool,
+}
+
+impl Path {
+    /// The closed subpaths with at least three points: those that bound an
+    /// area.
+    pub fn areas(&self) -> impl Iterator<Item = &[Point]> {
+        self.subpaths
+            .iter()
+            .filter(|s| s.closed && s.points.len() >= 3)
+            .map(|s| s.points.as_slice())
+    }
+
+    /// Whether `p` lies in the filled area, by the path's fill rule.
+    pub fn contains(&self, p: Point) -> bool {
+        if self.even_odd {
+            self.areas().filter(|a| rustfig_geom::point_in_polygon(p, a)).count() % 2 == 1
+        } else {
+            self.areas().map(|a| winding(p, a)).sum::<i32>() != 0
+        }
+    }
+
+    /// The polygon of [`Path::outline`] with the path's attributes.
+    pub fn to_polygon(&self) -> Polyline {
+        Polyline::new(PolyKind::Polygon, self.style, self.outline())
+    }
+
+    /// One closed outline that covers the same area by either fill rule:
+    /// the largest subpath, each other area joined to it by a cut of no
+    /// width (there and back along the same segment), turned the opposite
+    /// way when it lies inside an odd number of the others (a hole). What
+    /// the formats without paths get (Fig 3.2, fig2dev's drivers).
+    pub fn outline(&self) -> Vec<Point> {
+        let areas: Vec<&[Point]> = self.areas().collect();
+        let Some(outer_i) = (0..areas.len()).max_by(|&i, &j| {
+            let size = |k: usize| areas.get(k).map_or(0.0, |a| polygon_area(a).abs());
+            size(i).total_cmp(&size(j))
+        }) else {
+            return Vec::new();
+        };
+        let Some(outer) = areas.get(outer_i) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Point> = oriented(outer, true);
+        for (i, a) in areas.iter().enumerate() {
+            if i == outer_i {
+                continue;
+            }
+            let Some(first) = a.first().copied() else { continue };
+            let depth = areas
+                .iter()
+                .enumerate()
+                .filter(|(j, b)| *j != i && rustfig_geom::point_in_polygon(first, b))
+                .count();
+            let ring = oriented(a, depth % 2 == 0);
+            // The nearest point of the outline so far to the ring's start.
+            let Some((k, _)) = out
+                .iter()
+                .enumerate()
+                .map(|(k, q)| (k, (q.x - first.x).powi(2) + (q.y - first.y).powi(2)))
+                .min_by(|x, y| x.1.total_cmp(&y.1))
+            else {
+                continue;
+            };
+            let Some(at) = out.get(k).copied() else { continue };
+            let mut piece = Vec::with_capacity(ring.len() + 2);
+            piece.extend(ring.iter().copied());
+            if let Some(r0) = ring.first() {
+                piece.push(*r0);
+            }
+            piece.push(at);
+            out.splice(k + 1..k + 1, piece);
+        }
+        out
+    }
+}
+
+/// Twice the signed area (positive: counter-clockwise with y up, clockwise
+/// on the page).
+fn polygon_area(pts: &[Point]) -> f64 {
+    edges(pts).map(|(a, b)| a.x * b.y - b.x * a.y).sum()
+}
+
+/// The edges of the closed polygon `pts`, the last back to the first.
+fn edges(pts: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
+    pts.iter().copied().zip(pts.iter().copied().cycle().skip(1))
+}
+
+/// The points turned so that the signed area is positive (`positive`) or
+/// negative.
+fn oriented(pts: &[Point], positive: bool) -> Vec<Point> {
+    let mut v = pts.to_vec();
+    if (polygon_area(pts) > 0.0) != positive {
+        v.reverse();
+    }
+    v
+}
+
+/// The winding number of the closed polygon `pts` around `p`.
+fn winding(p: Point, pts: &[Point]) -> i32 {
+    let mut w = 0;
+    for (a, b) in edges(pts) {
+        let side = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+        if a.y <= p.y {
+            if b.y > p.y && side > 0.0 {
+                w += 1;
+            }
+        } else if b.y <= p.y && side < 0.0 {
+            w -= 1;
+        }
+    }
+    w
+}
+
 /// The kinds of drawing objects.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -540,6 +677,7 @@ pub enum ObjectKind {
     Text(Text),
     Arc(Arc),
     Compound(Compound),
+    Path(Path),
 }
 
 /// A drawing object with its identity and attached comments.
@@ -652,7 +790,7 @@ impl Object {
             ObjectKind::Arc(_) => 0,
             ObjectKind::Compound(_) => 1,
             ObjectKind::Ellipse(_) => 2,
-            ObjectKind::Polyline(_) => 3,
+            ObjectKind::Polyline(_) | ObjectKind::Path(_) => 3,
             ObjectKind::Spline(_) => 4,
             ObjectKind::Text(_) => 5,
         }
@@ -675,6 +813,7 @@ impl Object {
             ObjectKind::Text(_) => "text",
             ObjectKind::Arc(_) => "arc",
             ObjectKind::Compound(_) => "compound",
+            ObjectKind::Path(_) => "path",
         }
     }
 
@@ -684,6 +823,7 @@ impl Object {
             ObjectKind::Polyline(p) => Some(&p.style),
             ObjectKind::Spline(s) => Some(&s.style),
             ObjectKind::Arc(a) => Some(&a.style),
+            ObjectKind::Path(p) => Some(&p.style),
             ObjectKind::Text(_) | ObjectKind::Compound(_) => None,
         }
     }
@@ -694,6 +834,7 @@ impl Object {
             ObjectKind::Polyline(p) => Some(&mut p.style),
             ObjectKind::Spline(s) => Some(&mut s.style),
             ObjectKind::Arc(a) => Some(&mut a.style),
+            ObjectKind::Path(p) => Some(&mut p.style),
             ObjectKind::Text(_) | ObjectKind::Compound(_) => None,
         }
     }
@@ -948,6 +1089,7 @@ impl Object {
                 }
             }
             ObjectKind::Spline(s) => s.points.iter_mut().for_each(f),
+            ObjectKind::Path(p) => p.subpaths.iter_mut().for_each(|s| s.points.iter_mut().for_each(f)),
             ObjectKind::Arc(a) => {
                 a.points.iter_mut().for_each(f);
                 a.center = t.apply(a.center);
@@ -1008,8 +1150,10 @@ impl Object {
                     rustfig_geom::dist_to_polyline(p, &pl.points, true)
                 }
             }
+            ObjectKind::Path(path) if path.style.is_filled() && path.contains(p) => 0.0,
             _ => {
-                let filled = self.style().map(|s| s.is_filled()).unwrap_or(false);
+                let filled =
+                    self.style().map(|s| s.is_filled()).unwrap_or(false) && !matches!(self.kind, ObjectKind::Path(_));
                 let mut best = f64::INFINITY;
                 for fp in crate::flatten_object(self) {
                     if filled && fp.closed && rustfig_geom::point_in_polygon(p, &fp.pts) {

@@ -438,6 +438,7 @@ fn object_node_inner(doc: &Document, o: &Object, ids: &HashMap<ObjectId, u64>) -
         ObjectKind::Arc(a) => arc(doc, a),
         ObjectKind::Ellipse(e) => ellipse(doc, e),
         ObjectKind::Text(t) => text(doc, t),
+        ObjectKind::Path(p) => path(doc, p),
         ObjectKind::Compound(c) => {
             let mut g = N::new("group");
             for m in &c.objects {
@@ -592,6 +593,25 @@ fn polyline(doc: &Document, p: &Polyline) -> N {
     };
     style_props(doc, &mut n, &p.style);
     arrows(&mut n, p.forward_arrow.as_ref(), p.backward_arrow.as_ref());
+    n
+}
+
+/// A path (V16): a `sub` child per subpath, closed unless it says
+/// `closed=#false`; the even-odd rule unless `fill-rule=nonzero`.
+fn path(doc: &Document, p: &rustfig_model::Path) -> N {
+    let mut n = N::new("path");
+    if !p.even_odd {
+        n.prop("fill-rule", "nonzero".into());
+    }
+    style_props(doc, &mut n, &p.style);
+    for sp in &p.subpaths {
+        let mut c = N::new("sub");
+        points(&mut c, &sp.points);
+        if !sp.closed {
+            c.prop("closed", "#false".into());
+        }
+        n.child(c);
+    }
     n
 }
 
