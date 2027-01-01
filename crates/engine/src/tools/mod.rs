@@ -828,6 +828,9 @@ pub(crate) enum ToolState {
         start: Point,
         cursor: Point,
     },
+    /// Fill region's right button: the first curve and where it was
+    /// clicked; the next right click chooses the second.
+    FillBetween { first: ObjectId, at: Point },
     /// Guide mode: the button that started, its first point, the pointer.
     Guide {
         button: Button,
@@ -4228,6 +4231,7 @@ impl Engine {
                     crate::cmd::axes::AxesKind::ThreeD => h("", "", next),
                 }
             }
+            ToolState::FillBetween { .. } => h("", "", "second curve"),
             ToolState::Guide { button, .. } => match button {
                 Button::Left => h("second point", "", ""),
                 Button::Middle => h("", "radius", ""),
@@ -4347,7 +4351,7 @@ impl Engine {
                     ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::Axes => ("x/y axes", "crossing axes", "3D axes"),
                     ToolKind::Guide => ("guide line", "guide circle", "horizontal/vertical"),
-                    ToolKind::FillRegion => ("fill region", "hatch region", ""),
+                    ToolKind::FillRegion => ("fill region", "hatch region", "between two curves"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
                     _ => ("", "", ""),
@@ -4373,6 +4377,8 @@ impl Engine {
             ToolState::Idle | ToolState::Join { .. } | ToolState::BoxDrag { .. } => {}
             ToolState::Brace { kind, pts, cursor } => self.brace_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Guide { button, start, cursor } => self.guide_overlay(*button, *start, *cursor, &mut ov),
+            // The first curve's click stays marked.
+            ToolState::FillBetween { at, .. } => ov.handles.push(*at),
             ToolState::Axes { kind, pts, cursor } => self.axes_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Connect { kind, from, cursor, .. } => self.connect_overlay(*kind, from, *cursor, &mut ov),
             ToolState::Array {

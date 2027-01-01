@@ -146,3 +146,64 @@ fn the_mode_fills_with_the_left_and_hatches_with_the_middle_button() {
     assert_eq!(e.doc().objects.len(), 3);
     assert!(e.status().contains("No enclosed area"), "{}", e.status());
 }
+
+#[test]
+fn between_two_curves_over_their_common_x_range() {
+    let mut e = Engine::new();
+    // A rising line from x 0 to 2400 and a flat one from x 600 to 3000.
+    let a = add(&mut e, "shape.polyline", json!({"points": [[0, 2400], [2400, 0]]}));
+    let b = add(
+        &mut e,
+        "shape.polyline",
+        json!({"points": [[3000, 2400], [600, 2400]], "depth": 30}),
+    );
+    let id = add(
+        &mut e,
+        "shape.fill_between",
+        json!({"first": a, "x1": 1200, "y1": 1200, "second": b, "x2": 1200, "y2": 2400}),
+    );
+    let o = e.doc().get(rustfig_engine::model::ObjectId(id)).unwrap();
+    let ObjectKind::Polyline(p) = &o.kind else { panic!() };
+    // The trapezoid from x 600 to 2400 between y = 2400 - x and y = 2400.
+    assert_eq!(area(&p.points), (2400.0f64.powi(2) - 600.0f64.powi(2)) / 2.0);
+    assert_eq!(p.style.depth, 51);
+    assert_eq!(p.style.thickness.units(), 0.0);
+    // No common range, or the same line twice: refused.
+    let c = add(&mut e, "shape.polyline", json!({"points": [[5000, 0], [6000, 0]]}));
+    for p in [
+        json!({"first": a, "x1": 1200, "y1": 1200, "second": c, "x2": 5500, "y2": 0}),
+        json!({"first": a, "x1": 1200, "y1": 1200, "second": a, "x2": 1200, "y2": 1200}),
+        json!({"first": a, "x1": 1200, "y1": 1200, "second": 999, "x2": 0, "y2": 0}),
+    ] {
+        assert!(e.execute("shape.fill_between", &p).is_err(), "{p}");
+    }
+}
+
+#[test]
+fn under_a_curve_down_to_a_frame_edge_with_the_right_button() {
+    let mut e = Engine::new();
+    rect(&mut e, 0, 0, 2400, 2400, 50);
+    add(
+        &mut e,
+        "shape.polyline",
+        json!({"points": [[0, 1200], [1200, 600], [2400, 1200]]}),
+    );
+    e.execute("tool.fill_region", &json!({})).unwrap();
+    let press = |e: &mut Engine, x: f64, y: f64| {
+        e.tool_event(ToolEvent::Press {
+            pos: Point::new(x, y),
+            button: Button::Right,
+            shift: false,
+        })
+        .unwrap();
+    };
+    press(&mut e, 600.0, 900.0);
+    assert_eq!(e.doc().objects.len(), 2);
+    // The frame's bottom edge.
+    press(&mut e, 1200.0, 2400.0);
+    assert_eq!(e.doc().objects.len(), 3);
+    let ObjectKind::Polyline(p) = &e.doc().objects.last().unwrap().kind else {
+        panic!()
+    };
+    assert_eq!(area(&p.points), 2400.0 * 1200.0 + 2400.0 * 600.0 / 2.0);
+}

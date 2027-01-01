@@ -6,6 +6,7 @@ No key yet (`Shift+U`, planned, is xfig's key for the unit panel). Click inside 
 
 - Left, “fill region”: fills the area with the indicator's fill (Fill Color and Fill Style; when the fill style is none, the full fill color).
 - Middle, “hatch region”: the same area with a pattern in the pen color: the indicator's pattern, or 45° lines when its fill style is none or a shade.
+- Right, “between two curves”: click one curve, then a second (the status line asks for it; the first click stays marked): the area between them is filled over the x range both cover, as the left button fills. Click a curve and then an axis line or a plot's frame for the area under the curve: of a closed object (a frame, a box) the edge nearest the click is used, and inside a group (a plot) the curve nearest the click. Curves that cross give both lobes. The result is a polygon one depth behind both.
 
 What counts: every visible line, polygon, box, circle, ellipse, arc, spline and picture frame, inside groups too; texts do not. Lines that cross are cut at the crossing, loose ends are ignored, and an end that stops short of another line by less than the pick distance (a few pixels on the screen) counts as touching it, so a small gap still closes the area. Curves are followed within a small fraction of a point.
 
