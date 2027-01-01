@@ -467,6 +467,7 @@ impl ToolKind {
             ToolKind::Plot => "P",
             ToolKind::Axes => "Shift+P",
             ToolKind::Guide => "Shift+G",
+            ToolKind::FillRegion => "Shift+F",
             ToolKind::Move => "M",
             ToolKind::Array => "Shift+M",
             ToolKind::RotateCcw => "R",

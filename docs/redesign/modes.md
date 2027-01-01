@@ -53,7 +53,7 @@ Goal (the owner): "a clear, clean, great drawing program". Habits change where a
 | Convert | V | line ↔ spline | open ↔ closed | next spline kind | 4 |
 | Arrow | ⇧A | add/remove at the end clicked | both ends | reverse | 4 |
 | Derive | O | parallel offset (bar's distance; both sides as a bar option) | tangent at the click | normal at the click | 4 |
-| Fill region | ⇧U | fill the area around the click | hatch it | fill between two curves (e.g. under a plot) | 4 |
+| Fill region | ⇧F | fill the area around the click | hatch it | fill between two curves (e.g. under a plot) | 4 |
 | Guide | H | guide line through two points | guide circle | horizontal or vertical guide through a point | 4 |
 
 36 modes; four slots stay empty until something earns them. Draft 3: Measure merged into Dimension (a bar switch "measure only" shows the value and creates nothing; running total, Esc resets), Tangent and normal into Derive (was Offset), Fillet into Trim's right (Chop became Trim's scope option), Mark added; Delete's right copies; Group tags (xfig's tag-and-finish) with + / − / ± and tag-alike. Keys: re-map by "Shift = sibling" pending (decided in principle). Press-drag in Polyline: one straight segment; in Smooth: freehand (A1 below).

@@ -2,7 +2,7 @@
 
 ## Fill region
 
-No key yet (`Shift+U`, planned, is xfig's key for the unit panel). Click inside an area that lines and curves close around, and RustFig fills it: the area between any visible objects, not just the inside of one. The new object has no pen and goes one depth behind the objects that bound it, so their lines stay on top.
+Key `Shift+F`. Click inside an area that lines and curves close around, and RustFig fills it: the area between any visible objects, not just the inside of one. The new object has no pen and goes one depth behind the objects that bound it, so their lines stay on top.
 
 - Left, “fill region”: fills the area with the indicator's fill (Fill Color and Fill Style; when the fill style is none, the full fill color).
 - Middle, “hatch region”: the same area with a pattern in the pen color: the indicator's pattern, or 45° lines when its fill style is none or a shade.
