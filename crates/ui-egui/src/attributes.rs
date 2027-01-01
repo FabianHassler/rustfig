@@ -36,6 +36,7 @@ pub enum Attr {
     MeasureOnly,
     AxesArrows,
     AxesNumbers,
+    OffsetBoth,
     ArrayRotate,
     ArrayGroup,
     TrimScope,
@@ -48,6 +49,7 @@ pub enum Attr {
     BraceTip,
     AxesAngle,
     AxesTicks,
+    OffsetDistance,
     ArrayAngle,
     JoinStyle,
     CapStyle,
@@ -68,7 +70,7 @@ impl Attr {
     /// One reading order in every mode (owner 2026-12-31, from a review):
     /// colors, width and depth; fill; line; arrows; text; shape;
     /// transform; axes; the mode's operation; the drawing aids.
-    pub const ORDER: [Attr; 46] = [
+    pub const ORDER: [Attr; 48] = [
         Attr::Zoom,
         Attr::PenColor,
         Attr::FillColor,
@@ -111,6 +113,8 @@ impl Attr {
         Attr::AxesArrows,
         Attr::AxesTicks,
         Attr::AxesNumbers,
+        Attr::OffsetDistance,
+        Attr::OffsetBoth,
         Attr::TrimScope,
         Attr::MeasureOnly,
         Attr::PointPosn,
@@ -141,6 +145,7 @@ impl Attr {
             Attr::MeasureOnly => ("Measure", "Only"),
             Attr::AxesArrows => ("Axes", "Arrows"),
             Attr::AxesNumbers => ("Axes", "Numbers"),
+            Attr::OffsetBoth => ("Both", "Sides"),
             Attr::ArrayRotate => ("Rotate", "Copies"),
             Attr::ArrayGroup => ("Glue", "Group"),
             Attr::TrimScope => ("Trim", "Scope"),
@@ -153,6 +158,7 @@ impl Attr {
             Attr::BraceTip => ("Brace", "Tip"),
             Attr::AxesAngle => ("Axes", "Angle"),
             Attr::AxesTicks => ("Axes", "Ticks"),
+            Attr::OffsetDistance => ("Offset", "Distance"),
             Attr::ArrayAngle => ("Total", "Angle"),
             Attr::JoinStyle => ("Join", "Style"),
             Attr::CapStyle => ("Cap", "Style"),
@@ -206,7 +212,7 @@ impl Attr {
             Attr::AngleGeom => "angle-geom.md",
             Attr::SmartLinks => "smart-links.md",
             Attr::LineStyle => "line-styles.md",
-            Attr::TangentLength => "derive.md",
+            Attr::TangentLength | Attr::OffsetDistance | Attr::OffsetBoth => "derive.md",
             Attr::TrimScope | Attr::FilletRadius => "trim.md",
             Attr::MarkSize => "mark.md",
             Attr::BraceTip => "brace.md",
@@ -255,6 +261,7 @@ impl Attr {
             | Attr::BraceTip
             | Attr::AxesAngle
             | Attr::AxesTicks
+            | Attr::OffsetDistance
             | Attr::ArrayAngle => 52.0,
             Attr::PenColor | Attr::FillColor => 68.0,
             Attr::Font => 116.0,
@@ -270,6 +277,7 @@ impl Attr {
             | Attr::MeasureOnly
             | Attr::AxesArrows
             | Attr::AxesNumbers
+            | Attr::OffsetBoth
             | Attr::ArrayRotate
             | Attr::ArrayGroup
             | Attr::TrimScope
@@ -308,6 +316,7 @@ impl Attr {
             Attr::MeasureOnly => "Measure",
             Attr::AxesArrows => "Arrows",
             Attr::AxesNumbers => "Numbers",
+            Attr::OffsetBoth => "Both",
             Attr::ArrayRotate => "Rotate",
             Attr::ArrayGroup => "Group",
             Attr::TrimScope => "Scope",
@@ -320,6 +329,7 @@ impl Attr {
             Attr::BraceTip => "Tip",
             Attr::AxesAngle => "3D angle",
             Attr::AxesTicks => "Ticks",
+            Attr::OffsetDistance => "Offset",
             Attr::ArrayAngle => "Sweep",
             Attr::JoinStyle => "Join",
             Attr::CapStyle => "Cap",
@@ -363,6 +373,7 @@ impl Attr {
                 | Attr::BraceTip
                 | Attr::AxesAngle
                 | Attr::AxesTicks
+                | Attr::OffsetDistance
                 | Attr::ArrayAngle
         )
     }
@@ -456,7 +467,7 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::RotateCcw | ToolKind::RotateCw => &[MIN2, &[RotnAngle, NumCopies, SmartLinks]],
         ToolKind::Arrow => &[&[LineWidth, ArrowType, ArrowSize]],
         // xfig's `I_TANGENT`: the line attributes, the arrows and the length.
-        ToolKind::Derive => &[MIN2, LINE1, ARROWS, &[TangentLength]],
+        ToolKind::Derive => &[MIN2, LINE1, ARROWS, &[TangentLength, OffsetDistance, OffsetBoth]],
         // `I_MIN2` only (`w_modepanel.c`).
         ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => &[MIN2, &[MeasureOnly]],
         // Bounding box mode: the box's sides snap (Point Posn).
@@ -530,6 +541,8 @@ fn mode_own(a: Attr) -> bool {
             | Attr::AxesArrows
             | Attr::AxesTicks
             | Attr::AxesNumbers
+            | Attr::OffsetDistance
+            | Attr::OffsetBoth
             | Attr::ArrayAngle
             | Attr::ArrayRotate
             | Attr::ArrayGroup
@@ -1325,6 +1338,8 @@ fn value_text_of(ind: &Indicator, app: &App, a: Attr) -> String {
         Attr::AxesTicks if ind.axes_ticks <= 0.0 => "off".into(),
         Attr::AxesTicks => format!("{:.2}", ind.axes_ticks),
         Attr::AxesNumbers => if ind.axes_numbers { "on" } else { "off" }.into(),
+        Attr::OffsetDistance => format!("{:.2}", ind.offset_distance),
+        Attr::OffsetBoth => if ind.offset_both { "on" } else { "off" }.into(),
         Attr::ArrayAngle => format!("{:.0}°", ind.array_angle),
         Attr::ArrayRotate => if ind.array_rotate { "on" } else { "off" }.into(),
         Attr::ArrayGroup => if ind.array_group { "on" } else { "off" }.into(),
@@ -1490,6 +1505,11 @@ fn step(app: &mut App, a: Attr, dir: i32) {
             set(app, json!({"axes_ticks": v.clamp(0.0, 10.0)}));
         }
         Attr::AxesNumbers => set(app, json!({"axes_numbers": !ind.axes_numbers})),
+        Attr::OffsetDistance => {
+            let v = ((ind.offset_distance + 0.05 * f64::from(dir)) * 100.0).round() / 100.0;
+            set(app, json!({"offset_distance": v.clamp(0.01, 100.0)}));
+        }
+        Attr::OffsetBoth => set(app, json!({"offset_both": !ind.offset_both})),
         Attr::ArrayAngle => {
             // 15 degree steps, skipping 0 (no turn).
             let mut v = (ind.array_angle + 15.0 * f64::from(dir)).clamp(-360.0, 360.0);
@@ -2548,6 +2568,13 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
                 }
             }
         }
+        Attr::OffsetBoth => {
+            for (on, text) in [(false, "off: on the side clicked"), (true, "on: a copy on each side")] {
+                if ui.selectable_label(ind.offset_both == on, text).clicked() {
+                    set(app, json!({ "offset_both": on }));
+                }
+            }
+        }
         Attr::AxesNumbers => {
             for (on, text) in [(true, "on: numbers at the ticks"), (false, "off: ticks only")] {
                 if ui.selectable_label(ind.axes_numbers == on, text).clicked() {
@@ -2924,6 +2951,7 @@ fn choice_panel(app: &mut App, ui: &mut Ui, tk: &Tokens, a: Attr) {
         | Attr::BraceTip
         | Attr::AxesAngle
         | Attr::AxesTicks
+        | Attr::OffsetDistance
         | Attr::ArrayAngle
         | Attr::TextStep => value_entry(app, ui, &ind, a),
         // Opens its own window instead of a pop-up (`dimline_panel`).
@@ -3070,6 +3098,10 @@ pub(crate) mod spec {
         .speed(0.005)
         .slider(0.01, 0.5)
         .chips(&[0.03, 0.05, 0.08, 0.1, 0.2]);
+    pub const OFFSET: NumSpec = NumSpec::new(0.01, 100.0)
+        .speed(0.01)
+        .slider(0.01, 2.0)
+        .chips(&[0.1, 0.25, 0.5, 1.0, 2.0]);
     pub const AXES_TICKS: NumSpec = NumSpec::new(0.0, 10.0)
         .speed(0.01)
         .slider(0.0, 2.0)
@@ -3383,6 +3415,7 @@ fn value_entry(app: &mut App, ui: &mut Ui, ind: &Indicator, a: Attr) {
         Attr::BraceTip => ("brace_tip", ind.brace_tip, spec::BRACE_TIP),
         Attr::AxesAngle => ("axes_angle", ind.axes_angle, spec::AXES_ANGLE),
         Attr::AxesTicks => ("axes_ticks", ind.axes_ticks, spec::AXES_TICKS),
+        Attr::OffsetDistance => ("offset_distance", ind.offset_distance, spec::OFFSET),
         Attr::ArrayAngle => ("array_angle", ind.array_angle, spec::ARRAY_ANGLE),
         _ => return,
     };

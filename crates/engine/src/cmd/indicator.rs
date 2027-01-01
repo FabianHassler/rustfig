@@ -185,6 +185,10 @@ fn set(e: &mut Engine, p: &Value) -> CmdResult {
         ind.axes_ticks = 0.0;
     }
     ind.axes_ticks = ind.axes_ticks.clamp(0.0, crate::cmd::axes::MAX_TICK_SPACING);
+    if !ind.offset_distance.is_finite() || ind.offset_distance <= 0.0 {
+        ind.offset_distance = 0.25;
+    }
+    ind.offset_distance = ind.offset_distance.min(crate::cmd::offset::MAX_DISTANCE);
     if !ind.array_angle.is_finite() || ind.array_angle.abs() < 1e-6 {
         ind.array_angle = 360.0;
     }

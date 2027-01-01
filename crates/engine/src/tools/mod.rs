@@ -4263,7 +4263,7 @@ impl Engine {
                     ToolKind::Convert => ("line ↔ spline", "open ↔ closed", "next spline kind"),
                     ToolKind::OpenClose => ("open/close", "", ""),
                     ToolKind::Arrow => ("this end", "both ends", "reverse"),
-                    ToolKind::Derive => ("offset (not yet)", "add tangent", "add normal"),
+                    ToolKind::Derive => ("add offset", "add tangent", "add normal"),
                     ToolKind::Dimension if self.indicator.measure_only => {
                         ("measure distance", "measure angle", "measure object")
                     }

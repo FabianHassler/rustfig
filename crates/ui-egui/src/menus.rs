@@ -2259,6 +2259,7 @@ mod tests {
             "object.tangent_line",
             "the Derive tool (middle button; right button for the normal)",
         ),
+        ("object.offset", "the Derive tool's left button"),
         (
             "object.measure_angle",
             "the Measure angle tool (three points, or a corner or arc)",

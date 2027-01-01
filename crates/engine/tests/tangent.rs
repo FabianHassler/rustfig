@@ -357,6 +357,94 @@ fn refused_kinds_and_singularities() {
     let _ = n;
 }
 
+/// Derive's left button, `object.offset` (V16 step 7b): the copy on the side
+/// of the point, at the bar's distance in the figure's units; both sides;
+/// an arc keeps its center and angles; one undo step; refused kinds.
+#[test]
+fn parallel_offset() {
+    let mut e = engine();
+    e.execute("doc.set_units", &json!({"units": "inches"})).unwrap();
+    e.execute("shape.polyline", &json!({"points": [[0, 0], [2400, 0], [2400, 2400]]}))
+        .unwrap();
+    let line = last_id(&e);
+    let r = e
+        .execute(
+            "object.offset",
+            &json!({"id": line.0, "x": 1200, "y": 300, "distance": 0.25}),
+        )
+        .unwrap();
+    let ids = r["ids"].as_array().unwrap();
+    assert_eq!(ids.len(), 1);
+    let p = points(&e, ObjectId(ids[0].as_u64().unwrap()));
+    assert_eq!(
+        p,
+        [
+            Point::new(0.0, 300.0),
+            Point::new(2100.0, 300.0),
+            Point::new(2100.0, 2400.0)
+        ]
+    );
+    e.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(e.doc().objects.len(), 1, "one undo step");
+    // Both sides from the bar.
+    e.indicator.offset_both = true;
+    e.indicator.offset_distance = 0.1;
+    let r = e
+        .execute("object.offset", &json!({"id": line.0, "x": 1200, "y": 50}))
+        .unwrap();
+    assert_eq!(r["ids"].as_array().unwrap().len(), 2);
+    e.indicator.offset_both = false;
+    // An arc: the same center, a larger radius.
+    e.execute(
+        "shape.arc",
+        &json!({"points": [[6000, 3000], [7000, 2000], [8000, 3000]]}),
+    )
+    .unwrap();
+    let arc = last_id(&e);
+    let r = e
+        .execute(
+            "object.offset",
+            &json!({"id": arc.0, "x": 7000, "y": 1000, "distance": 0.5}),
+        )
+        .unwrap();
+    let new = ObjectId(r["ids"][0].as_u64().unwrap());
+    let (ObjectKind::Arc(a), ObjectKind::Arc(b)) = (&e.doc().get(arc).unwrap().kind, &e.doc().get(new).unwrap().kind)
+    else {
+        panic!("arcs");
+    };
+    assert_eq!(a.center, b.center);
+    let rad = |x: &rustfig_engine::model::Arc| {
+        ((x.points[0].x - x.center.x).powi(2) + (x.points[0].y - x.center.y).powi(2)).sqrt()
+    };
+    assert!((rad(b) - rad(a) - 600.0).abs() < 1.0, "{} {}", rad(a), rad(b));
+    // Refused: an ellipse, a spline, a text, bad distances, an inward circle too small.
+    e.execute("shape.ellipse", &json!({"cx": 0, "cy": 6000, "rx": 1000, "ry": 500}))
+        .unwrap();
+    let el = last_id(&e);
+    assert!(e
+        .execute("object.offset", &json!({"id": el.0, "x": 0, "y": 4000}))
+        .is_err());
+    for d in [json!(0), json!(-1), json!(1000), json!("x")] {
+        assert!(
+            e.execute("object.offset", &json!({"id": line.0, "x": 0, "y": 0, "distance": d}))
+                .is_err(),
+            "{d}"
+        );
+    }
+    e.execute("shape.circle", &json!({"cx": 9000, "cy": 9000, "r": 100}))
+        .unwrap();
+    let c = last_id(&e);
+    assert!(e
+        .execute(
+            "object.offset",
+            &json!({"id": c.0, "x": 9000, "y": 9000, "distance": 1.0})
+        )
+        .is_err());
+    assert!(e
+        .execute("object.offset", &json!({"id": 99999, "x": 0, "y": 0}))
+        .is_err());
+}
+
 #[test]
 fn the_mode_buttons() {
     let mut e = engine();
@@ -367,10 +455,7 @@ fn the_mode_buttons() {
     e.execute("tool.derive", &json!({})).unwrap();
     assert_eq!(e.tool(), ToolKind::Derive);
     let h = e.mouse_hints();
-    assert_eq!(
-        (h.left, h.middle, h.right),
-        ("offset (not yet)", "add tangent", "add normal")
-    );
+    assert_eq!((h.left, h.middle, h.right), ("add offset", "add tangent", "add normal"));
     let press = |e: &mut Engine, x: f64, y: f64, button: Button| {
         e.tool_event(ToolEvent::Press {
             pos: Point::new(x, y),
@@ -380,10 +465,15 @@ fn the_mode_buttons() {
         .unwrap();
     };
     let n = e.doc().objects.len();
-    // Left: nothing until the offset comes (step 7).
-    press(&mut e, 3000.0, 2000.0, Button::Left);
-    assert_eq!(e.doc().objects.len(), n);
-    assert!(e.status().contains("not available yet"));
+    // Left: the parallel offset, outside the circle (the click is at its top, a little above).
+    press(&mut e, 3000.0, 1995.0, Button::Left);
+    assert_eq!(e.doc().objects.len(), n + 1, "{}", e.status());
+    assert_eq!(e.status(), "added parallel offset");
+    match &e.doc().objects.last().unwrap().kind {
+        ObjectKind::Ellipse(c) => assert!(c.radii.x > 1000.0, "outward: {:?}", c.radii),
+        k => panic!("{k:?}"),
+    }
+    e.execute("edit.undo", &json!({})).unwrap();
     // Middle: tangent.
     press(&mut e, 3000.0, 2000.0, Button::Middle);
     assert_eq!(e.doc().objects.len(), n + 1);

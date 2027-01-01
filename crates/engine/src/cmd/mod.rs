@@ -33,6 +33,7 @@ pub(crate) mod plot;
 mod prefs;
 mod preview;
 pub(crate) use preview::Preview;
+pub(crate) mod offset;
 mod print;
 mod region;
 mod sfactor;
@@ -108,6 +109,7 @@ pub fn all() -> &'static [Command] {
         v.extend(axes::commands());
         v.extend(link::commands());
         v.extend(tangent::commands());
+        v.extend(offset::commands());
         v.extend(sfactor::commands());
         v.extend(measure::commands());
         v.extend(annotate::commands());

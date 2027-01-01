@@ -377,6 +377,10 @@ pub struct Indicator {
     pub axes_ticks: f64,
     /// Axes mode numbers its ticks 1, 2, 3 ... (V16, start on).
     pub axes_numbers: bool,
+    /// Derive's Offset Distance, in inches or cm (V16 step 7b).
+    pub offset_distance: f64,
+    /// Derive's Both Sides: the offset on each side of the object.
+    pub offset_both: bool,
     /// Array mode's total angle round a center, in degrees counter-clockwise
     /// (V16: -360 to 360, start 360: evenly round).
     pub array_angle: f64,
@@ -463,6 +467,8 @@ impl Default for Indicator {
             axes_angle: 225.0,
             axes_ticks: 0.0,
             axes_numbers: true,
+            offset_distance: 0.25,
+            offset_both: false,
             array_angle: 360.0,
             array_rotate: true,
             array_group: true,
