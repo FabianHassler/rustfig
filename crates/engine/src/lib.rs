@@ -1387,7 +1387,7 @@ fn text_stale(o: &Object) -> bool {
         ObjectKind::Text(t) => {
             let mut fixed = t.clone();
             fix_text_metrics(&mut fixed);
-            fixed.length != t.length || fixed.height != t.height
+            fixed.length != t.length || fixed.height != t.height || fixed.wrapped_lines != t.wrapped_lines
         }
         ObjectKind::Compound(c) => c.objects.iter().any(text_stale),
         _ => false,
@@ -1473,21 +1473,17 @@ pub fn missing_local_fonts(doc: &Document) -> Vec<String> {
 /// The extent of `s` set as text `t` is: in its installed font (F7) when it
 /// has one that is present, else in its Fig font.
 pub fn measure_in_font(t: &Text, s: &str) -> rustfig_text::Metrics {
-    if let Some(m) = t
-        .local_font
-        .as_deref()
-        .and_then(|n| rustfig_text::measure_local(n, t.size, s))
-    {
-        return m;
-    }
-    let req = rustfig_text::FontRequest::for_fig(t.font, t.is_postscript());
-    rustfig_text::measure(&req, t.size, s)
+    rustfig_format::text_layout::measure(t, s)
 }
 
+/// Set a text's stored measure (a wrapped text's lines too).
 pub fn fix_text_metrics(t: &mut Text) {
-    let m = measure_in_font(t, &t.text);
-    t.length = m.width;
-    t.height = m.ascent;
+    rustfig_format::text_layout::fix_metrics(t);
+}
+
+/// The text as laid out: a wrapped text with a newline at each break.
+pub fn display_text(t: &Text) -> String {
+    rustfig_format::text_layout::display_text(t)
 }
 
 /// The comment line that keeps a name in Fig 3.2: `rustfig-name: NAME`

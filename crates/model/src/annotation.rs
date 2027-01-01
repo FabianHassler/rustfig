@@ -582,6 +582,8 @@ pub fn default_label(style: &Style) -> Text {
         origin: Point::new(0.0, 0.0),
         text: String::new(),
         local_font: None,
+        wrap: None,
+        wrapped_lines: 0,
     }
 }
 

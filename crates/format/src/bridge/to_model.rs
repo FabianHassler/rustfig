@@ -439,6 +439,8 @@ impl Conv<'_> {
             origin: pt(self.coord(f64::from(t.base_x)), self.coord(f64::from(t.base_y))),
             text: t.cstring.clone(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         }
     }
 }

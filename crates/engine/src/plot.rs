@@ -2404,6 +2404,8 @@ fn build_within(spec: &PlotSpec, rect: Rect, data: Option<&str>, look: &PlotLook
             origin,
             text: s.to_string(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         }))
     };
 

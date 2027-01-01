@@ -3513,6 +3513,7 @@ dependencies = [
  "rustfig-export",
  "rustfig-geom",
  "rustfig-model",
+ "rustfig-text",
  "serde",
  "serde_json",
  "zip",

@@ -1203,7 +1203,9 @@ fn draw_caret(
     let ObjectKind::Text(t) = &ot.object.kind else { return };
     let em = t.size * rustfig_geom::FIG_PER_POINT;
     let rot = Affine::rotate(t.angle);
-    let lines: Vec<&str> = t.text.split('\n').collect();
+    // A wrapped text's lines (its breaks are newlines in the same places).
+    let shown = rustfig_engine::display_text(t);
+    let lines: Vec<&str> = shown.split('\n').collect();
     // Top and bottom of the caret at character `idx` (screen points).
     let at = |idx: usize| -> (Pos2, Pos2) {
         let mut rest = idx;

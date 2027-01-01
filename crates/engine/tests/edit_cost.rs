@@ -30,6 +30,8 @@ fn large(n: usize) -> Document {
                 origin: Point::new(x, y),
                 text: format!("t{i}"),
                 local_font: None,
+                wrap: None,
+                wrapped_lines: 0,
             })
         } else {
             ObjectKind::Polyline(Polyline::new(

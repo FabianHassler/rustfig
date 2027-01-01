@@ -142,6 +142,8 @@ mod tests {
             origin: rustfig_geom::Point::new(0.0, 0.0),
             text: "x".into(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         };
         assert_eq!(t.text_font(), TextFont::Latex(0));
         t.set_text_font(TextFont::PostScript(16));

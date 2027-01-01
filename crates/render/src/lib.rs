@@ -486,6 +486,14 @@ fn object_prims(
     out: &mut Vec<Prim>,
 ) {
     match &o.kind {
+        // A wrapped text (V16): each of its lines, or its parbox.
+        ObjectKind::Text(t) if rustfig_format::text_layout::wrap_width(t).is_some() => {
+            for l in rustfig_format::text_layout::line_texts(t) {
+                let mut q = o.clone();
+                q.kind = ObjectKind::Text(l);
+                object_prims(doc, &q, opts, (ctx, colors), builder, out);
+            }
+        }
         ObjectKind::Text(t) => {
             let text = if opts.screen && t.is_hidden() {
                 "<<>>".to_string()
@@ -817,6 +825,8 @@ mod tests {
             origin: Point::new(100.0, 100.0),
             text: r"$\lambda/2$".into(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         }))));
         let text_of = |opts: &SceneOptions| {
             let sc = build_scene(&doc, opts);

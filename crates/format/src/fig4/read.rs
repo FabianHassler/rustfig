@@ -1187,6 +1187,8 @@ impl Reader<'_> {
             origin: Point::new(x, y),
             text: s.to_string(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         };
         if let Some(a) = p.str("align")? {
             t.justify = names::align_from(a).ok_or_else(|| format!("unknown align {a:?}"))?;
@@ -1241,6 +1243,13 @@ impl Reader<'_> {
         }
         if p.bool("hidden")? {
             t.flags |= text_flags::HIDDEN;
+        }
+        // Wrapped text (V16): the width.
+        if let Some(w) = p.length("wrap")? {
+            if !(w > 0.0 && w <= 1.0e7) {
+                return Err("wrap= is a length above 0".into());
+            }
+            t.wrap = Some(w);
         }
         if let Some(c) = p.str("pen")? {
             t.color = self.color(c)?;

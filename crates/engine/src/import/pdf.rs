@@ -208,6 +208,8 @@ impl LatexMark {
             origin: Point::new(self.origin.0.round(), self.origin.1.round()),
             text: self.text.clone(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         }
     }
 
@@ -747,6 +749,8 @@ impl Importer {
                 origin: Point::new(pc.origin.0.round(), pc.origin.1.round()),
                 text: pc.text,
                 local_font: None,
+                wrap: None,
+                wrapped_lines: 0,
             };
             self.pending = Some(PendingText {
                 text,

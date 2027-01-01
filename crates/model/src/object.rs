@@ -388,6 +388,16 @@ pub struct Text {
     /// ([`local_font_comment`]); xfig and fig2dev ignore that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_font: Option<String>,
+    /// Wrapped text (V16, Text mode's right button; Fig 4 `wrap=`): the
+    /// width in Fig units the lines break within, at spaces. A font text is
+    /// drawn and exported as its lines; a LaTeX text is set in a `\parbox`
+    /// of that width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<f64>,
+    /// How many lines a wrapped text has, as last measured (with `length`
+    /// and `height`); 0 or 1: one.
+    #[serde(skip)]
+    pub wrapped_lines: u32,
 }
 
 /// The prefix of the text comment that carries [`Text::local_font`].
@@ -474,7 +484,7 @@ impl Text {
             Justify::Right => -l,
         };
         let rot = Affine::rotate(if self.angle.is_finite() { self.angle } else { 0.0 });
-        let lines = self.text.lines().count().max(1) as f64;
+        let lines = self.text.lines().count().max(self.wrapped_lines as usize).max(1) as f64;
         let line_gap = self.size.max(0.0) * rustfig_geom::FIG_PER_POINT * 1.2;
         let descent = h * 0.25 + (lines - 1.0) * line_gap;
         [
@@ -1319,6 +1329,8 @@ mod tests {
             origin: Point::new(100.0, 100.0),
             text: "hi".into(),
             local_font: None,
+            wrap: None,
+            wrapped_lines: 0,
         }));
         o.transform(&Affine::scale(-1.0, 1.0), false);
         let ObjectKind::Text(t) = &o.kind else { panic!() };

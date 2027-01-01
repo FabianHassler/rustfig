@@ -11,6 +11,7 @@ mod fig_read;
 mod fig_write;
 pub mod figz;
 mod native;
+pub mod text_layout;
 
 pub use compress::{unpack, unpack_file, Compression, MAX_DECOMPRESSED_BYTES};
 pub use fig_read::{read_fig, read_fig_encoded, read_fig_messages, TextEncoding, MAX_NESTING, MAX_TEXT_BYTES};

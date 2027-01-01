@@ -374,6 +374,25 @@ pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorT
                 comments: cm,
             })
         }
+        // A wrapped text (V16): its lines (in a group), or its parbox.
+        ObjectKind::Text(t) if crate::text_layout::wrap_width(t).is_some() => {
+            let mut q = o.clone();
+            let mut lines = crate::text_layout::line_texts(t);
+            if lines.len() == 1 {
+                if let Some(l) = lines.pop() {
+                    q.kind = ObjectKind::Text(l);
+                }
+                object_at(&q, ctx, colors, odd)
+            } else {
+                q.kind = ObjectKind::Compound(rustfig_model::Compound {
+                    objects: lines
+                        .into_iter()
+                        .map(|l| rustfig_model::Object::new(ObjectKind::Text(l)))
+                        .collect(),
+                });
+                object_below(&q, ctx, colors, 0)
+            }
+        }
         ObjectKind::Text(t) => {
             let mut text = t.text.replace('\u{1}', "");
             if let Some(nul) = text.find('\0') {

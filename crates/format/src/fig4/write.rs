@@ -714,6 +714,9 @@ fn text(doc: &Document, t: &Text) -> N {
     if t.is_hidden() {
         n.prop("hidden", "#true".into());
     }
+    if let Some(w) = t.wrap.filter(|w| w.is_finite() && *w > 0.0) {
+        n.prop("wrap", num(w, 2));
+    }
     if !t.color.is_xfig_black() {
         n.prop("pen", color(doc, t.color));
     }

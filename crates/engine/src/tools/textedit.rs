@@ -247,7 +247,9 @@ pub(crate) fn caret_in_text(t: &Text, pos: Point, tol: f64, strict: bool) -> Opt
     if lh <= 0.0 || !lh.is_finite() {
         return None;
     }
-    let lines: Vec<&str> = t.text.split('\n').collect();
+    // A wrapped text's lines: the breaks are newlines in the same places.
+    let shown = crate::display_text(t);
+    let lines: Vec<&str> = shown.split('\n').collect();
     let n = lines.len();
     let top = -0.8 * em;
     let bottom = (n - 1) as f64 * lh + 0.2 * em;

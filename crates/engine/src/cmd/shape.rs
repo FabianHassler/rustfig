@@ -62,7 +62,7 @@ pub(super) fn commands() -> Vec<Command> {
         shape_cmd!(
             "shape.text",
             "Add text",
-            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the standard font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?, \"to\"?: a top-level object's id (the text labels it: it keeps its place beside the object when the object moves or changes, in the same undo step; deleting the object leaves a plain text; Text mode's middle button)}",
+            "{\"x\", \"y\", \"text\" (a \\n starts a new text one line below, as Return does in Text mode; {\"ids\"} lists them), \"size\"?: points (or \"font_size\"), \"font\"?: a name (Times-Roman, Helvetica Bold, LaTeX Sans Serif, Default, an installed font) or xfig's number, \"postscript\"?: bool (with a number), \"special\"?: bool (LaTeX text; unless postscript or font is given it leaves the standard font for the LaTeX default font), \"justify\"?: left|center|right, \"anchor\"?: top|middle|baseline (what (x, y) is on the text: its top, its vertical middle, or the baseline as in xfig; default the indicator's), \"box\"?: bool | {margin, fill_color, area_fill, pen_color, thickness} (a filled box one depth behind the text, glued with it into a compound {\"id\": compound}; margin in Fig units; default the indicator's Boxed flag), \"angle\"?: degrees, \"pen_color\"? (or \"color\"), \"depth\"?, \"wrap\"?: a width in Fig units (wrapped text: the lines break at spaces within it, a \\n starts a paragraph in the same text; LaTeX text goes into a \\parbox of the width; Text mode's right button), \"to\"?: a top-level object's id (the text labels it: it keeps its place beside the object when the object moves or changes, in the same undo step; deleting the object leaves a plain text; Text mode's middle button)}",
             text
         ),
         shape_cmd!(
@@ -654,6 +654,8 @@ pub(crate) fn make_text(e: &Engine, origin: Point, s: String) -> Text {
         origin,
         text: s,
         local_font: ind.local_font.clone(),
+        wrap: None,
+        wrapped_lines: 0,
     }
 }
 
@@ -703,6 +705,15 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
             .ok_or_else(|| EngineError::bad_params(format!("unknown anchor {n:?} (top, middle, baseline)")))?,
         None => e.indicator.text_anchor,
     };
+    // Wrapped text (V16): the width; its newlines start paragraphs inside
+    // the one text.
+    if let Some(w) = opt_num(p, "wrap")? {
+        if !(w > 0.0 && w <= 1.0e7) {
+            return Err(EngineError::bad_params("wrap is a width in Fig units above 0"));
+        }
+        t.wrap = Some(w);
+        crate::fix_text_metrics(&mut t);
+    }
     let boxed = text_box(e, p)?;
     let to = match super::param(p, "to") {
         None | Some(Value::Null) => None,
@@ -721,7 +732,11 @@ fn text(e: &mut Engine, p: &Value) -> CmdResult {
     // glued, unless boxed), each line one step (`text_step` of the line
     // height) below the one before, along the text's angle. An empty line
     // only leaves a gap.
-    let lines: Vec<String> = t.text.lines().map(str::to_string).collect();
+    let lines: Vec<String> = if t.wrap.is_some() {
+        vec![t.text.clone()]
+    } else {
+        t.text.lines().map(str::to_string).collect()
+    };
     if lines.len() > MAX_TEXT_LINES {
         return Err(EngineError::bad_params(format!(
             "a text of at most {MAX_TEXT_LINES} lines"

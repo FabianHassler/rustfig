@@ -244,6 +244,8 @@ pub fn create(
         origin: Point::ZERO,
         text: String::new(),
         local_font: None,
+        wrap: None,
+        wrapped_lines: 0,
     }));
     if s.fixed {
         label.comments = vec![FIXED.into()];
@@ -337,6 +339,8 @@ pub fn recompute(o: &mut Object, s: &DimlineSettings, fmt: &dyn Fn(f64) -> Strin
                     origin: Point::ZERO,
                     text: String::new(),
                     local_font: None,
+                    wrap: None,
+                    wrapped_lines: 0,
                 }));
                 t.comments = Vec::new();
                 c.objects.push(t);

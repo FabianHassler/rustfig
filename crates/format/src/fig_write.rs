@@ -238,6 +238,25 @@ fn object(out: &mut String, o: &Object, w: &Numbers) {
         }
         _ => {}
     }
+    if let ObjectKind::Text(t) = &o.kind {
+        if crate::text_layout::wrap_width(t).is_some() {
+            // A wrapped text (V16, RustFig's own): its lines in a group, or
+            // its parbox.
+            let mut q = o.clone();
+            let mut lines = crate::text_layout::line_texts(t);
+            q.kind = if lines.len() == 1 {
+                match lines.pop() {
+                    Some(l) => ObjectKind::Text(l),
+                    None => return,
+                }
+            } else {
+                ObjectKind::Compound(rustfig_model::Compound {
+                    objects: lines.into_iter().map(|l| Object::new(ObjectKind::Text(l))).collect(),
+                })
+            };
+            return object(out, &q, w);
+        }
+    }
     if let ObjectKind::Path(p) = &o.kind {
         // A path (V16, RustFig's own): Fig 3.2 gets its one-polygon outline.
         let mut q = o.clone();

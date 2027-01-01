@@ -859,7 +859,12 @@ pub(crate) enum ToolState {
         drag: bool,
         /// A new text that labels this object (the middle button, V16).
         label_of: Option<ObjectId>,
+        /// A new wrapped text's width (the right button, V16).
+        wrap: Option<f64>,
     },
+    /// Text mode's right button: dragging a wrapped text's width from
+    /// `start`.
+    TextWidth { start: Point, cursor: Point },
     /// Edit > Paste: the cut buffer follows the pointer (xfig's `paste`);
     /// `nw` is the top-left corner of the buffer's objects.
     Paste { cursor: Point, nw: Point },
@@ -2296,7 +2301,84 @@ impl Engine {
 
     // ---- text ----------------------------------------------------------
 
+    /// The two ends of a wrapped text's width dragged from `start` to
+    /// `cursor`, along the indicator's text angle.
+    fn text_width_ends(&self, start: Point, cursor: Point) -> (Point, Point) {
+        let a = self.indicator.text_angle.to_radians();
+        let dir = Point::new(a.cos(), -a.sin());
+        let along = (cursor - start).dot(dir);
+        let along = if along.is_finite() { along } else { 0.0 };
+        (start, start + dir * along)
+    }
+
+    /// Text mode's right button (V16, wrapped text): press, drag the width,
+    /// release (or click twice); then type.
+    fn text_width_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
+        let ToolState::TextWidth { start, .. } = self.tool_state.clone() else {
+            return Ok(());
+        };
+        let finish = |e: &mut Engine, pos: Point| {
+            let p = e.snap(pos);
+            let (a, b) = e.text_width_ends(start, p);
+            let w = a.dist(b);
+            if w.is_nan() || w <= e.pick_tol() {
+                return false;
+            }
+            let (left, right) = if (b - a).dot(Point::new(1.0, 0.0)) >= 0.0 || a.x == b.x {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            let origin = match e.indicator.justify {
+                Justify::Left => left,
+                Justify::Center => left.lerp(right, 0.5),
+                Justify::Right => right,
+            };
+            e.tool_state = ToolState::Text {
+                origin,
+                text: String::new(),
+                cursor: 0,
+                editing: None,
+                anchor: 0,
+                preedit: String::new(),
+                drag: false,
+                label_of: None,
+                wrap: Some(w),
+            };
+            e.set_status("Ready for the wrapped text (from keyboard)".to_string());
+            true
+        };
+        match ev {
+            ToolEvent::Move { pos } if pos.is_finite() => {
+                let p = self.snap(pos);
+                if let ToolState::TextWidth { cursor, .. } = &mut self.tool_state {
+                    *cursor = p;
+                }
+            }
+            ToolEvent::Release {
+                pos,
+                button: Button::Right,
+            } if pos.is_finite() => {
+                finish(self, pos);
+            }
+            ToolEvent::Press {
+                pos,
+                button: Button::Right,
+                ..
+            } if pos.is_finite() => {
+                finish(self, pos);
+            }
+            // Another button: no wrapped text.
+            ToolEvent::Press { .. } | ToolEvent::Key(Key::Escape) => self.tool_state = ToolState::Idle,
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn text_event(&mut self, ev: ToolEvent) -> Result<(), EngineError> {
+        if matches!(self.tool_state, ToolState::TextWidth { .. }) {
+            return self.text_width_event(ev);
+        }
         match ev {
             ToolEvent::Press { pos, button, shift } => {
                 let typing = matches!(self.tool_state, ToolState::Text { .. });
@@ -2325,6 +2407,7 @@ impl Engine {
                                 preedit: String::new(),
                                 drag: false,
                                 label_of: Some(id),
+                                wrap: None,
                             };
                             self.set_status("Ready for the label's text (from keyboard)".to_string());
                             return Ok(());
@@ -2338,9 +2421,15 @@ impl Engine {
                         return Ok(());
                     }
                     // xfig: the right button cancels it (an edited text keeps
-                    // its old string).
+                    // its old string); otherwise it drags a wrapped text's
+                    // width (V16).
                     Button::Right => {
-                        self.tool_state = ToolState::Idle;
+                        self.tool_state = if typing {
+                            ToolState::Idle
+                        } else {
+                            let p = self.snap(pos);
+                            ToolState::TextWidth { start: p, cursor: p }
+                        };
                         return Ok(());
                     }
                     Button::Left => {
@@ -2396,6 +2485,7 @@ impl Engine {
                             preedit: String::new(),
                             drag: false,
                             label_of: None,
+                            wrap: None,
                         };
                         // `d_text.c`: the message once the text is ready.
                         self.set_status("Ready for text input (from keyboard)".to_string());
@@ -2411,6 +2501,7 @@ impl Engine {
                     preedit: String::new(),
                     drag: false,
                     label_of: None,
+                    wrap: None,
                 };
                 self.set_status("Ready for text input (from keyboard)".to_string());
                 Ok(())
@@ -2537,6 +2628,18 @@ impl Engine {
                 let origin = self.text_sub.line_origin.unwrap_or(*origin);
                 match k {
                     Key::Enter => {
+                        // A wrapped text: a new paragraph in the same text.
+                        if let ToolState::Text {
+                            wrap: Some(_),
+                            text,
+                            cursor,
+                            anchor,
+                            ..
+                        } = &mut self.tool_state
+                        {
+                            textedit::Buf { text, cursor, anchor }.insert("\n");
+                            return Ok(());
+                        }
                         // Finish this line and start a new text object below
                         // it (a label's next line labels the same object).
                         let label_of = match &self.tool_state {
@@ -2562,6 +2665,7 @@ impl Engine {
                             preedit: String::new(),
                             drag: false,
                             label_of,
+                            wrap: None,
                         };
                         Ok(())
                     }
@@ -2580,12 +2684,17 @@ impl Engine {
     /// The text object being typed (new or edited), as drawn.
     fn typing_text(&self) -> Option<rustfig_model::Text> {
         let ToolState::Text {
-            origin, text, editing, ..
+            origin,
+            text,
+            editing,
+            wrap,
+            ..
         } = &self.tool_state
         else {
             return None;
         };
         let mut t = crate::cmd::shape::make_text(self, *origin, text.clone());
+        t.wrap = *wrap;
         if let Some(Object {
             kind: ObjectKind::Text(orig),
             ..
@@ -2679,6 +2788,7 @@ impl Engine {
             text,
             editing,
             label_of,
+            wrap,
             ..
         } = std::mem::take(&mut self.tool_state)
         else {
@@ -2706,6 +2816,9 @@ impl Engine {
                     let mut p = json!({"x": origin.x, "y": origin.y, "text": text});
                     if let Some(size) = self.text_sub.size {
                         p["size"] = json!(size);
+                    }
+                    if let Some(w) = wrap {
+                        p["wrap"] = json!(w);
                     }
                     if let Some(to) = label_of.filter(|id| self.doc().get(*id).is_some()) {
                         p["to"] = json!(to.0);
@@ -2778,6 +2891,7 @@ impl Engine {
             preedit: String::new(),
             drag: false,
             label_of,
+            wrap: None,
         };
         Ok(())
     }
@@ -4232,6 +4346,7 @@ impl Engine {
                 }
             }
             ToolState::FillBetween { .. } => h("", "", "second curve"),
+            ToolState::TextWidth { .. } => h("", "", "set the width"),
             ToolState::Guide { button, .. } => match button {
                 Button::Left => h("second point", "", ""),
                 Button::Middle => h("", "radius", ""),
@@ -4311,7 +4426,7 @@ impl Engine {
                     ToolKind::Picture => ("corner point", "from the center", "keep proportions"),
                     ToolKind::Plot => ("first corner", "", ""),
                     ToolKind::RegularPolygon => ("by one side", "center, corner", "center, edge middle"),
-                    ToolKind::Text => ("position cursor", "label an object", ""),
+                    ToolKind::Text => ("position cursor", "label an object", "wrapped text: width"),
                     ToolKind::Glue => ("tag/untag", "group tagged", "break group"),
                     ToolKind::OpenCompound => ("open compound", "open, keep visible", ""),
                     ToolKind::JoinSplit => ("join or split", "join with a segment", ""),
@@ -4379,6 +4494,26 @@ impl Engine {
             ToolState::Guide { button, start, cursor } => self.guide_overlay(*button, *start, *cursor, &mut ov),
             // The first curve's click stays marked.
             ToolState::FillBetween { at, .. } => ov.handles.push(*at),
+            // The width being dragged: a line with a stroke at each end.
+            ToolState::TextWidth { start, cursor } => {
+                let (a, b) = self.text_width_ends(*start, *cursor);
+                let d = b - a;
+                let n = if d.len() > 0.0 {
+                    Point::new(-d.y, d.x) * (60.0 / d.len())
+                } else {
+                    Point::new(0.0, 60.0)
+                };
+                let mut style = self.indicator.style();
+                style.thickness = rustfig_model::LineWidth::from_units(1.0);
+                for pts in [vec![a, b], vec![a - n, a + n], vec![b - n, b + n]] {
+                    ov.preview
+                        .push(Object::new(ObjectKind::Polyline(rustfig_model::Polyline::new(
+                            PolyKind::Polyline,
+                            style,
+                            pts,
+                        ))));
+                }
+            }
             ToolState::Axes { kind, pts, cursor } => self.axes_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Connect { kind, from, cursor, .. } => self.connect_overlay(*kind, from, *cursor, &mut ov),
             ToolState::Array {

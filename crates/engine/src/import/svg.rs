@@ -753,6 +753,8 @@ impl Importer {
                 origin: Point::new(x.round(), y.round()),
                 text,
                 local_font: None,
+                wrap: None,
+                wrapped_lines: 0,
             });
         }
         if t.dx().iter().chain(t.dy()).any(|d| *d != 0.0) {

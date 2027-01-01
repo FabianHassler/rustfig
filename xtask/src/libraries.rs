@@ -290,6 +290,8 @@ fn label(x: f64, y: f64, tex: &str) -> Object {
         origin: p(x, y),
         text: tex.to_string(),
         local_font: None,
+        wrap: None,
+        wrapped_lines: 0,
     }))
 }
 
