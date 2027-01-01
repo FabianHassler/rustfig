@@ -173,6 +173,8 @@ pub fn export_text(app: &mut App) -> Result<String, String> {
     collect_ui(app);
     let mut p = app.settings.without_session(&app.engine.prefs);
     p.rustfig.recent_files.clear();
+    p.rustfig.open_figures.clear();
+    p.rustfig.open_current = None;
     p.to_toml()
 }
 
@@ -185,6 +187,8 @@ pub fn import_text(app: &mut App, text: &str) -> Result<Vec<String>, String> {
     }
     let (mut p, mut notes) = Prefs::parse(text)?;
     p.rustfig.recent_files = std::mem::take(&mut app.engine.prefs.rustfig.recent_files);
+    p.rustfig.open_figures = std::mem::take(&mut app.engine.prefs.rustfig.open_figures);
+    p.rustfig.open_current = app.engine.prefs.rustfig.open_current;
     app.engine.prefs = p;
     let prefs = app.engine.prefs.clone();
     notes.extend(prefs.apply(&mut app.engine));
@@ -263,6 +267,17 @@ pub fn apply_ui(app: &mut App) {
 
 /// Write the current switches into the preferences (they persist).
 pub fn collect_ui(app: &mut App) {
+    // The figures to reopen at the next start (native: the browser has no paths).
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (files, current) = crate::tabs::open_files(app);
+        let r = &mut app.engine.prefs.rustfig;
+        if r.open_figures != files || r.open_current != current {
+            r.open_figures = files;
+            r.open_current = current;
+            app.engine.prefs_dirty = true;
+        }
+    }
     let (balloons, depths, border) = (app.show_balloons, app.show_depths, app.engine.show_page_border);
     let p = &mut app.engine.prefs;
     let r = &mut p.rustfig;

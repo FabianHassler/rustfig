@@ -3453,6 +3453,66 @@ fn settings_export_import_in_the_browser() {
     assert_eq!(h.state().theme, "dark");
 }
 
+/// V20 step 4b: Reopen last figures brings the saved figures of the last
+/// quit back as tabs (the current one current, a missing file left out);
+/// Save new figures packed makes Save As offer figure.figz; both rows are
+/// in Settings and kept.
+#[test]
+fn settings_reopen_and_save_packed() {
+    use rustfig_ui_egui::tabs;
+    let dir = std::env::temp_dir().join(format!("rustfig-reopen-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a_fig, b_fig) = (dir.join("a.fig"), dir.join("b.fig"));
+    let gone = dir.join("gone.fig").to_string_lossy().to_string();
+    let (a_s, b_s) = (a_fig.to_string_lossy().to_string(), b_fig.to_string_lossy().to_string());
+    {
+        let mut e = Engine::new();
+        e.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 600, "height": 300}))
+            .unwrap();
+        e.execute("file.save", &json!({"path": a_s})).unwrap();
+        e.execute("file.save", &json!({"path": b_s})).unwrap();
+    }
+    let mut a = app();
+    a.engine.prefs.rustfig.open_figures = vec![a_s.clone(), gone, b_s.clone()];
+    a.engine.prefs.rustfig.open_current = Some(2);
+    tabs::reopen_last(&mut a);
+    assert_eq!(tabs::count(&a), 2);
+    assert_eq!(a.engine.path(), Some(b_s.as_str()), "b.fig is current again");
+    let (files, current) = tabs::open_files(&a);
+    assert_eq!(files, [a_s.clone(), b_s.clone()]);
+    assert_eq!(current, Some(1));
+    // Off: nothing comes back.
+    let mut off = app();
+    off.engine
+        .prefs
+        .set("reopen_figures", rustfig_engine::prefs::TomlValue::Boolean(false))
+        .unwrap();
+    off.engine.prefs.rustfig.open_figures = vec![a_s.clone()];
+    tabs::reopen_last(&mut off);
+    assert!(off.engine.path().is_none());
+    // The rows.
+    let mut h = harness(app());
+    h.state_mut().run("app.global_settings", json!({}));
+    h.run_steps(3);
+    h.get_by_label("Reopen last figures").click();
+    h.run_steps(3);
+    assert_eq!(h.state().engine.prefs.bool("reopen_figures"), Some(false));
+    settings_section(&mut h, "Files");
+    h.get_by_label("Save new figures packed (.figz)").click();
+    h.run_steps(3);
+    assert_eq!(h.state().engine.prefs.bool("save_packed"), Some(true));
+    let mut w = app();
+    w.file_dialogs = Box::new(ScriptedDialogs::web([]));
+    w.engine
+        .prefs
+        .set("save_packed", rustfig_engine::prefs::TomlValue::Boolean(true))
+        .unwrap();
+    w.run("app.save_as", json!({}));
+    let s = w.dialogs.web_save_as.as_ref().expect("the browser's Save As");
+    assert!(s.name.ends_with(".figz") && s.packed, "{}", s.name);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// W10-32: the Zoom pop-up has Integer zoom, Cancel and Set; Return sets and closes.
 #[test]
 fn zoom_popup_integer_zoom_and_return() {

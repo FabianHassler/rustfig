@@ -9,8 +9,15 @@ use rustfig_engine::Engine;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Wait this long after the last change before writing a copy.
+/// Wait this long after the last change before writing a copy (the
+/// default of Settings' `recovery_delay`).
 pub const DEBOUNCE: Duration = Duration::from_secs(3);
+
+/// The wait Settings gives (`recovery_delay`, seconds; 0: no copies).
+fn delay(engine: &Engine) -> Option<Duration> {
+    let s = engine.prefs.int("recovery_delay").unwrap_or(3).clamp(0, 3600);
+    (s > 0).then(|| Duration::from_secs(s.unsigned_abs()))
+}
 
 /// How soon to look again when nothing is due.
 const IDLE: Duration = Duration::from_secs(30);
@@ -48,10 +55,18 @@ impl AutoSave {
             self.due = None;
             return Some(IDLE);
         }
+        let Some(wait) = delay(engine) else {
+            // No copies: the one on disk goes too.
+            if self.saved_rev.take().is_some() {
+                self.rec.clear();
+            }
+            self.due = None;
+            return Some(IDLE);
+        };
         let rev = engine.revision();
         if rev != self.seen_rev {
             self.seen_rev = rev;
-            self.due = Some(now + DEBOUNCE);
+            self.due = Some(now + wait);
         }
         match self.due {
             Some(due) if now >= due => {
@@ -118,6 +133,35 @@ mod tests {
         assert!(!copy.exists(), "gone once saved");
         a.finish();
         assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Settings' Recovery copy after: the wait follows it; 0 writes no copy
+    /// and takes away the one there.
+    #[test]
+    fn the_delay_follows_the_setting() {
+        let dir = std::env::temp_dir().join(format!("rustfig-autosave-delay-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut a = AutoSave::new(dir.clone());
+        let mut e = Engine::new();
+        e.prefs
+            .set("recovery_delay", rustfig_engine::prefs::TomlValue::Integer(10))
+            .unwrap();
+        let t0 = Instant::now();
+        e.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": 600, "height": 300}))
+            .unwrap();
+        a.tick(&e, t0);
+        let copy = dir.join(format!("{}.recovery", a.id()));
+        a.tick(&e, t0 + Duration::from_secs(5));
+        assert!(!copy.exists(), "not before 10 s");
+        a.tick(&e, t0 + Duration::from_secs(11));
+        assert!(copy.exists(), "after 10 s");
+        e.prefs
+            .set("recovery_delay", rustfig_engine::prefs::TomlValue::Integer(0))
+            .unwrap();
+        a.tick(&e, t0 + Duration::from_secs(12));
+        assert!(!copy.exists(), "0: no copy");
+        a.finish();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

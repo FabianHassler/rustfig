@@ -176,6 +176,9 @@ pub const RESOURCES: &[Resource] = &[
     r("shownums", Bool, "false", "-shownums, -dontshownums", Applied),
     r("showpageborder", Bool, "true", "-showpageborder, -dontshowpageborder", Applied),
     r("pack_fonts", Str, "ask", "", Applied),
+    r("recovery_delay", Int, "3", "", Applied),
+    r("reopen_figures", Bool, "true", "", Applied),
+    r("save_packed", Bool, "false", "", Applied),
     r("save_versions", Int, "5", "-save_versions", Applied),
     r("suggest_pack_kb", Int, "1000", "", Applied),
     r("system_fonts", Int, "0", "", Applied),
@@ -279,6 +282,12 @@ pub struct RustFigPrefs {
     /// E9: UI scale, 1.0 = 100 % (0.75 to 2.0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui_scale: Option<f32>,
+    /// V20: the saved figures open at the last quit (reopened as tabs with
+    /// `reopen_figures`), and which of them was current.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub open_figures: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_current: Option<usize>,
     /// V20: the keys the user changed, command id → key ("" = no key).
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keys: std::collections::BTreeMap<String, String>,

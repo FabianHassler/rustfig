@@ -12,6 +12,7 @@ The window has a **search** field at the top, the **sections** on the left (Gene
 
 - **Theme**: System (follows the system's light or dark setting), Light or Dark. The drawing's paper stays white in every theme.
 - **UI scale**: 75 % to 200 % (a slider in steps of 5), for small or large screens.
+- **Reopen last figures**: on by default; when RustFig starts without a figure to open, the saved figures that were open at the last quit come back as tabs, the current one current again. Untitled figures and files that are gone are left out (an unsaved figure is offered from its recovery copy instead).
 - **Recently used files**: 0 to 9 entries in File › Open recent (`max_recent_files`).
 - **Show info balloons** and the **balloon delay**: tooltips over buttons and fields, and how long the pointer rests before one shows.
 - **Autorefresh figure**: reload the figure when its file changes on disk (View > Autorefresh mode).
@@ -54,6 +55,8 @@ The window has a **search** field at the top, the **sections** on the left (Gene
 
 **Files**
 
+- **Save new figures packed (.figz)**: off by default; Save As offers `figure.figz` for a new figure instead of `figure.fig`.
+- **Recovery copy after (s)**: how many seconds after a change an unsaved figure is copied, so it can be recovered after a crash (default 3, up to 3600); 0 keeps no copies.
 - **Saved versions kept**, **Suggest packing past (kB)** and **Pack system fonts into packed figures**: see [Files](files.md).
 - **Image editor**: the program Edit Image starts (`image_editor`); `%f` stands for the picture file, and without `%f` the file is added at the end. The default (`open` on macOS, `start` on Windows, `xdg-open` on Linux) uses the system's own program for the file type.
 - **Spell checker**: the command Spell check runs (`spellcheckcommand`). `%f` stands for a file with the figure's texts; the spell checker prints the misspelled words, one per line. The default is `aspell list < %f`; if `aspell` is not installed, `hunspell -l %f` is tried.

@@ -1700,6 +1700,10 @@ struct GlobalDraft {
     recent: i64,
     save_versions: i64,
     suggest_pack_kb: i64,
+    /// V20: `reopen_figures`, `recovery_delay` (seconds, 0: none), `save_packed`.
+    reopen_figures: bool,
+    recovery_delay: i64,
+    save_packed: bool,
     /// `pack_fonts`: `ask`, `always` or `never` (V5).
     pack_fonts: String,
     /// `bar_position`: `bottom` or `top` (V15).
@@ -1741,6 +1745,9 @@ impl GlobalDraft {
         self.recent = num("max_recent_files");
         self.save_versions = num("save_versions");
         self.suggest_pack_kb = num("suggest_pack_kb");
+        self.reopen_figures = on("reopen_figures");
+        self.recovery_delay = num("recovery_delay");
+        self.save_packed = on("save_packed");
         self.pack_fonts = text("pack_fonts");
         self.bar_position = text("bar_position");
         self.system_fonts = num("system_fonts");
@@ -1778,6 +1785,9 @@ impl GlobalDraft {
             recent: i64::try_from(e.prefs.recent_max()).unwrap_or(9),
             save_versions: int("save_versions", 5),
             suggest_pack_kb: int("suggest_pack_kb", 1000),
+            reopen_figures: e.prefs.bool("reopen_figures").unwrap_or(true),
+            recovery_delay: int("recovery_delay", 3),
+            save_packed: e.prefs.bool("save_packed").unwrap_or(false),
             pack_fonts: text("pack_fonts", "ask"),
             bar_position: text("bar_position", "bottom"),
             system_fonts: int("system_fonts", 0),
@@ -1856,6 +1866,12 @@ const SETTING_ROWS: &[(Section, &str, &str, &str)] = &[
         "Recently used files",
         "How many figures File \u{203a} Open recent lists (0 to 9)",
         "max_recent_files recent open",
+    ),
+    (
+        Section::General,
+        "Reopen last figures",
+        "At start, the saved figures open at the last quit come back as tabs",
+        "reopen_figures restore session tabs start",
     ),
     (
         Section::General,
@@ -2000,6 +2016,18 @@ const SETTING_ROWS: &[(Section, &str, &str, &str)] = &[
         "Saved versions kept",
         "Older versions of a file kept at each save (0: none)",
         "save_versions -save_versions backup",
+    ),
+    (
+        Section::Files,
+        "Save new figures packed (.figz)",
+        "Save As offers figure.figz instead of figure.fig",
+        "save_packed figz packed zip default format",
+    ),
+    (
+        Section::Files,
+        "Recovery copy after (s)",
+        "Seconds after a change until an unsaved figure is copied for recovery after a crash; 0: no copies",
+        "recovery_delay autosave crash copy backup",
     ),
     (
         Section::Files,
@@ -2148,6 +2176,9 @@ fn reset_row(app: &mut App, d: &mut GlobalDraft, def: &GlobalDraft, label: &str)
         "System fonts offered" => d.system_fonts = def.system_fonts,
         "Saved versions kept" => d.save_versions = def.save_versions,
         "Suggest packing past (kB)" => d.suggest_pack_kb = def.suggest_pack_kb,
+        "Reopen last figures" => d.reopen_figures = def.reopen_figures,
+        "Recovery copy after (s)" => d.recovery_delay = def.recovery_delay,
+        "Save new figures packed (.figz)" => d.save_packed = def.save_packed,
         "Pack system fonts into packed figures" => d.pack_fonts = def.pack_fonts.clone(),
         "Image editor" => d.image_editor = def.image_editor.clone(),
         "Spell checker" => d.spell = def.spell.clone(),
@@ -2184,6 +2215,9 @@ fn row_changed(app: &App, d: &GlobalDraft, def: &GlobalDraft, label: &str) -> bo
         "System fonts offered" => d.system_fonts != def.system_fonts,
         "Saved versions kept" => d.save_versions != def.save_versions,
         "Suggest packing past (kB)" => d.suggest_pack_kb != def.suggest_pack_kb,
+        "Reopen last figures" => d.reopen_figures != def.reopen_figures,
+        "Recovery copy after (s)" => d.recovery_delay != def.recovery_delay,
+        "Save new figures packed (.figz)" => d.save_packed != def.save_packed,
         "Pack system fonts into packed figures" => !d.pack_fonts.eq_ignore_ascii_case(&def.pack_fonts),
         "Image editor" => d.image_editor.trim() != def.image_editor.trim(),
         "Spell checker" => d.spell.trim() != def.spell.trim(),
@@ -2388,8 +2422,10 @@ fn settings_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, section:
             | "Balloon delay (ms)"
             | "Freehand drawing resolution"
             | "Saved versions kept"
+            | "Recovery copy after (s)"
             | "Suggest packing past (kB)" => {
                 let (slot, range) = match *label {
+                    "Recovery copy after (s)" => (&mut d.recovery_delay, 0..=3600),
                     "Recently used files" => (&mut d.recent, 0..=9),
                     "Balloon delay (ms)" => (&mut d.balloon_delay, 0..=100_000),
                     "Freehand drawing resolution" => (&mut d.freehand, 1..=10_000),
@@ -2402,6 +2438,8 @@ fn settings_rows(app: &mut App, ui: &mut egui::Ui, d: &mut GlobalDraft, section:
                 })
             }
             "Show info balloons" => pref_row(ui, label, help, changed, check(&mut d.balloons), |_| {}),
+            "Reopen last figures" => pref_row(ui, label, help, changed, check(&mut d.reopen_figures), |_| {}),
+            "Save new figures packed (.figz)" => pref_row(ui, label, help, changed, check(&mut d.save_packed), |_| {}),
             "Autorefresh figure" => pref_row(ui, label, help, changed, check(&mut d.autorefresh), |_| {}),
             "Show page borders" => pref_row(ui, label, help, changed, check(&mut d.page_borders), |_| {}),
             "Show depth manager" => pref_row(ui, label, help, changed, check(&mut d.depth_manager), |_| {}),
@@ -2849,6 +2887,7 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
         ("max_recent_files", was.recent, now.recent),
         ("save_versions", was.save_versions, now.save_versions),
         ("suggest_pack_kb", was.suggest_pack_kb, now.suggest_pack_kb),
+        ("recovery_delay", was.recovery_delay, now.recovery_delay),
         ("system_fonts", was.system_fonts, now.system_fonts),
     ];
     for (name, a, b) in ints {
@@ -2860,6 +2899,8 @@ fn apply_global(app: &mut App, was: &GlobalDraft, now: &GlobalDraft) {
         ("trackCursor", was.track_mouse, now.track_mouse),
         ("allownegcoords", was.negative_coords, now.negative_coords),
         ("showaxislines", was.axis_lines, now.axis_lines),
+        ("reopen_figures", was.reopen_figures, now.reopen_figures),
+        ("save_packed", was.save_packed, now.save_packed),
     ];
     for (name, a, b) in bools {
         if a != b {

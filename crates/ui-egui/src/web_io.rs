@@ -227,11 +227,11 @@ pub fn browser_download(name: &str, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Save: the figure as a download named after the open file (`figure.fig`
-/// for a new one).
+/// Save: the figure as a download named after the open file (`figure.fig`,
+/// or `figure.figz` with Settings' `save_packed`, for a new one).
 pub fn save(app: &mut App) {
     let current = app.engine.path().map(base_name).filter(|n| !n.is_empty());
-    let name = current.unwrap_or_else(|| "figure.fig".to_string());
+    let name = current.unwrap_or_else(|| crate::menus::default_figure_name(app).to_string());
     save_as(app, &name);
 }
 

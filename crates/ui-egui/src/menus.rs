@@ -531,7 +531,7 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
                     .path()
                     .map(crate::web_io::base_name)
                     .filter(|n| !n.is_empty());
-                let name = current.unwrap_or_else(|| "figure.fig".to_string());
+                let name = current.unwrap_or_else(|| default_figure_name(app).to_string());
                 app.dialogs.web_save_as = Some(dialogs::WebSaveAs::new(&name));
             }
         },
@@ -566,7 +566,7 @@ pub fn run_ui(app: &mut App, id: &str, p: &Value) -> Result<Value, String> {
             if let Some(p) = path.or_else(|| {
                 app.file_dialogs.save_file(
                     dialogs::DirKind::Figure,
-                    "figure.fig",
+                    default_figure_name(app),
                     "Figures",
                     &["fig", "figz", "gz", "Z", "bz2", "xz"],
                 )
@@ -1764,6 +1764,16 @@ fn text_key(os: crate::platform::Os, key: egui::Key, m: egui::Modifiers) -> Opti
         egui::Key::Minus if m.ctrl && m.shift => nav(Key::Subscript, false, false),
         egui::Key::A if m.command => nav(Key::SelectAll, false, false),
         _ => None,
+    }
+}
+
+/// The name Save As offers a figure that has none: packed with Settings'
+/// `save_packed`.
+pub(crate) fn default_figure_name(app: &App) -> &'static str {
+    if app.engine.prefs.bool("save_packed") == Some(true) {
+        "figure.figz"
+    } else {
+        "figure.fig"
     }
 }
 

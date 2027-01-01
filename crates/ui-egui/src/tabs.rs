@@ -136,6 +136,43 @@ pub fn select(app: &mut App, i: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// Most figures reopened at start.
+pub const MAX_REOPEN: usize = 32;
+
+/// At start without a figure to open (Settings' `reopen_figures`, on by
+/// default): the saved figures open at the last quit come back as tabs,
+/// the one that was current current again. Files that are gone are left out.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn reopen_last(app: &mut App) {
+    if app.engine.prefs.bool("reopen_figures") == Some(false) || !app.engine.is_blank() || app.engine.path().is_some() {
+        return;
+    }
+    let files = app.engine.prefs.rustfig.open_figures.clone();
+    let current = app.engine.prefs.rustfig.open_current;
+    let mut opened = Vec::new();
+    for f in files.iter().take(MAX_REOPEN) {
+        if std::path::Path::new(f).is_file() {
+            app.run("app.open", serde_json::json!({ "path": f }));
+            if find_path(app, f).is_some() {
+                opened.push(f.clone());
+            }
+        }
+    }
+    let want = current.and_then(|i| files.get(i)).and_then(|f| find_path(app, f));
+    if let Some(i) = want {
+        let _ = select(app, i);
+    }
+}
+
+/// The saved figures open now and which of them is current, for the next
+/// start (see [`reopen_last`]).
+pub fn open_files(app: &App) -> (Vec<String>, Option<usize>) {
+    let infos = infos(app);
+    let saved: Vec<&TabInfo> = infos.iter().filter(|t| t.path.is_some()).collect();
+    let current = saved.iter().position(|t| t.active);
+    (saved.iter().filter_map(|t| t.path.clone()).collect(), current)
+}
+
 /// A new blank figure in a tab after the current one, made current.
 pub fn new_tab(app: &mut App) {
     let fig = app.engine.blank_figure();

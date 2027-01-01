@@ -145,6 +145,10 @@ fn main() -> eframe::Result<()> {
                 // Scripts and agents drive a background window: no start screen.
                 app.splash = None;
             }
+            if file.is_none() && !background {
+                // Settings' Reopen last figures.
+                rustfig_ui_egui::tabs::reopen_last(&mut app);
+            }
             if let Some(e) = startup_error {
                 app.error(e);
             }
