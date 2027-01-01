@@ -18,7 +18,7 @@ With [Smart links](smart-links.md) on, lines attached to a moved shape follow (a
 
 Key `D`.
 
-- Left, “delete”: click an object. On empty canvas the left button marks a region (two clicks or a drag), and everything completely inside is deleted.
+- Left, “delete”: click an object. A click on a kept guide (with no object under it) removes the guide ([Guide mode](guide.md)). Elsewhere on empty canvas the left button marks a region (two clicks or a drag), and everything completely inside is deleted.
 - Middle, “cut”: deletes the object and keeps it on the clipboard.
 - Right, “copy”: puts the object on the clipboard and leaves it in place (as a figure other RustFig windows can paste, and as a picture for other programs); Edit > Paste objects attaches it to the pointer.
 

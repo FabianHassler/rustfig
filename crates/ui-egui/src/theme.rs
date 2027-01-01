@@ -15,6 +15,8 @@ pub struct Tokens {
     pub outside_box: Color32,
     pub grid: Color32,
     pub guide: Color32,
+    /// The figure's kept guides (Guide mode, V16).
+    pub kept_guide: Color32,
     pub handle_fill: Color32,
     pub handle_stroke: Color32,
     /// An object picked for an operation still to finish (Trim's fillet).
@@ -98,6 +100,7 @@ impl Tokens {
                 outside_box: Color32::from_rgba_unmultiplied(58, 60, 66, 150),
                 grid: Color32::from_rgba_unmultiplied(80, 110, 160, 70),
                 guide: Color32::from_rgb(230, 80, 60),
+                kept_guide: Color32::from_rgb(40, 200, 220),
                 handle_fill: Color32::WHITE,
                 handle_stroke: Color32::from_rgb(30, 120, 230),
                 picked: Color32::from_rgb(235, 90, 40),
@@ -134,6 +137,7 @@ impl Tokens {
                 outside_box: Color32::from_rgba_unmultiplied(200, 203, 208, 160),
                 grid: Color32::from_rgba_unmultiplied(60, 90, 150, 60),
                 guide: Color32::from_rgb(220, 60, 40),
+                kept_guide: Color32::from_rgb(0, 150, 190),
                 handle_fill: Color32::WHITE,
                 handle_stroke: Color32::from_rgb(20, 100, 220),
                 picked: Color32::from_rgb(220, 70, 20),

@@ -398,6 +398,7 @@ tool_runs!(
     Mark,
     Connect,
     Brace,
+    Guide,
     Axes,
     Dimension,
     AngleMeasure,

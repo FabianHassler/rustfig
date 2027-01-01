@@ -451,6 +451,7 @@ pub const ORIGINAL: &[&Xbm] = &[
     &xi::AXES,
     &xi::CONNECT,
     &xi::ARRAY,
+    &xi::GUIDE,
 ];
 
 /// The traced bitmap called `name`.
@@ -771,6 +772,14 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
             .chevron((30.5, 3.5), (1.0, -1.0), 3.8)
             .done(),
         // Array: the original and its dashed copies in a grid.
+        // Guide: dashed help lines crossing, a dashed guide circle and a
+        // solid stroke laid along one of them.
+        "guide" => Ic::bold(&xi::GUIDE)
+            .dashed(&[(2.5, 11.5), (33.0, 11.5)])
+            .dashed(&[(12.5, 2.5), (12.5, 29.0)])
+            .ellipse(23.0, 21.0, 7.0, 7.0)
+            .line(&[(12.5, 11.5), (28.0, 11.5)])
+            .done(),
         "array" => {
             let mut ic = Ic::bold(&xi::ARRAY);
             for (row, y) in [4.5, 19.5].into_iter().enumerate() {

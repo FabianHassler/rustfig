@@ -28,6 +28,7 @@ connect	Connect	connect.svg
 libraries	Library mode	library.svg
 plot	Plot	plot.svg
 axes	Axes	axes.svg
+guide	Guide	guide.svg
 attribute-modes	Update attributes	update.svg
 attribute-modes	Edit object	edit.svg
 attribute-modes	Convert	convert.svg

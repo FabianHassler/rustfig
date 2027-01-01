@@ -5310,3 +5310,96 @@ fn depth_panel_renumbers_depths() {
     h.run_steps(2);
     assert_eq!(h.state().engine.depth_counts(), vec![(0, 1), (10, 1)]);
 }
+
+/// V16 step 7b: Guide mode's guides are drawn, View › Guides › Show hides
+/// them and › Clear removes them; the mode has its panel button.
+#[test]
+fn view_guides_show_and_clear() {
+    let mut h = harness(app());
+    h.state_mut().run("guide.add", json!({"kind": "horizontal", "y": 1200}));
+    h.state_mut()
+        .run("guide.add", json!({"kind": "circle", "cx": 2400, "cy": 2400, "r": 900}));
+    h.state_mut().run(
+        "guide.add",
+        json!({"kind": "line", "x1": 0, "y1": 0, "x2": 100, "y2": 40}),
+    );
+    h.run_steps(3);
+    assert_eq!(h.state().engine.doc().guides.len(), 3);
+    h.get_by_label("View").click();
+    h.run_steps(8);
+    h.get_by_label_contains("Guides").click();
+    h.run_steps(8);
+    h.get_by_label("✔ Show").click();
+    h.run_steps(3);
+    assert!(!h.state().engine.show_guides, "hidden");
+    h.get_by_label("View").click();
+    h.run_steps(8);
+    h.get_by_label_contains("Guides").click();
+    h.run_steps(8);
+    h.get_by_label("Clear").click();
+    h.run_steps(3);
+    assert!(h.state().engine.doc().guides.is_empty());
+    h.state_mut().run("tool.guide", json!({}));
+    h.run_steps(3);
+    assert_eq!(h.state().engine.tool(), rustfig_engine::ToolKind::Guide);
+}
+
+/// V16 step 7b: a left drag from a ruler into the canvas places a guide
+/// (horizontal from the top ruler, vertical from the side one) without
+/// panning; dropped back on the ruler it places none.
+#[test]
+fn guides_drag_out_of_the_rulers() {
+    use egui::PointerButton as B;
+    use egui::{vec2, Modifiers};
+    for horizontal in [true, false] {
+        let name = if horizontal { "Top ruler" } else { "Side ruler" };
+        let mut h = harness(app());
+        let pos = h.get_by_label(name).rect().center();
+        // Towards the canvas: down from the top ruler, left from the side
+        // ruler (it is on the right, as in xfig).
+        // The top ruler spans the canvas's width, the side ruler its height.
+        let canvas = egui::pos2(
+            h.get_by_label("Top ruler").rect().center().x,
+            h.get_by_label("Side ruler").rect().center().y,
+        );
+        let inward = if horizontal {
+            vec2(0.0, (canvas - pos).y.signum())
+        } else {
+            vec2((canvas - pos).x.signum(), 0.0)
+        };
+        let origin = h.state().engine.view.origin;
+        // Out into the canvas and back onto the ruler: no guide.
+        let out = pos + inward * 60.0;
+        h.hover_at(pos);
+        h.run_steps(1);
+        h.event(egui::Event::PointerButton {
+            pos,
+            button: B::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        });
+        h.run_steps(1);
+        for p in [pos + inward * 20.0, out, pos + inward * 1.0] {
+            h.event(egui::Event::PointerMoved(p));
+            h.run_steps(1);
+        }
+        h.event(egui::Event::PointerButton {
+            pos: pos + inward * 1.0,
+            button: B::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        });
+        h.run_steps(2);
+        assert!(h.state().engine.doc().guides.is_empty(), "{name}: dropped on the ruler");
+        drag_button(&mut h, pos, pos + inward * 150.0, B::Primary, Modifiers::NONE);
+        h.run_steps(2);
+        let guides = h.state().engine.doc().guides.clone();
+        assert_eq!(guides.len(), 1, "{name}: {guides:?}");
+        match (horizontal, guides[0]) {
+            (true, rustfig_model::Guide::Horizontal { .. }) | (false, rustfig_model::Guide::Vertical { .. }) => {}
+            (_, g) => panic!("{name}: {g:?}"),
+        }
+        assert_eq!(h.state().engine.view.origin, origin, "{name}: no pan");
+        assert!(h.state().engine.doc().objects.is_empty(), "{name}: nothing drawn");
+    }
+}

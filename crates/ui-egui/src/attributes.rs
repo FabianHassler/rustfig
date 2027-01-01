@@ -472,6 +472,8 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => &[MIN2, &[MeasureOnly]],
         // Bounding box mode: the box's sides snap (Point Posn).
         ToolKind::BoundingBox => &[MIN2],
+        // Guides have no attributes: only the point positioning.
+        ToolKind::Guide => &[MIN2],
         // xfig's `I_CHOP` is `I_ARCTYPE`: chopped arcs become open or pie
         // pieces.
         // Trim (V16, with xfig's Chop): cut arcs open or pie as xfig's

@@ -128,8 +128,9 @@ fn every_picking_mode_shows_markers() {
         e
     };
     for &t in ToolKind::ALL.iter() {
-        // Bounding box mode picks no object: it shows the box's handles.
-        if t.is_drawing() || matches!(t, ToolKind::None | ToolKind::BoundingBox) {
+        // Bounding box mode picks no object: it shows the box's handles;
+        // Guide mode draws guides, no objects.
+        if t.is_drawing() || matches!(t, ToolKind::None | ToolKind::BoundingBox | ToolKind::Guide) {
             continue;
         }
         let mut e = fresh();

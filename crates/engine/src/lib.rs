@@ -201,6 +201,8 @@ pub struct Engine {
     pub show_page_border: bool,
     /// Show Lengths: the dx / dy triangle of the segment being drawn.
     pub show_lengths: bool,
+    /// View › Guides › Show: the figure's guides are drawn (V16).
+    pub show_guides: bool,
     /// The `crosshair` resource: full-window lines through the pointer while
     /// drawing or editing.
     pub crosshair: bool,
@@ -276,6 +278,7 @@ impl Engine {
             gray_hidden_depths: true,
             show_page_border: true,
             show_lengths: false,
+            show_guides: true,
             crosshair: false,
             requests: Vec::new(),
             status: "READY. Select a mode or load a file".to_string(),

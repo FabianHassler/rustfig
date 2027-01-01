@@ -942,6 +942,10 @@ pub const XFIG_MENUS: &[(&str, &[XfigItem])] = {
                 Cmd("Show line lengths", "view.toggle_lengths"),
                 Cmd("Show vertex numbers", "view.toggle_vertex_numbers"),
                 Cmd("Show crosshair", "view.toggle_crosshair"),
+                XfigItem::Sub(
+                    "Guides",
+                    &[Cmd("Show", "view.toggle_guides"), Cmd("Clear", "guide.clear")],
+                ),
                 Cmd("Autorefresh mode", "app.toggle_autorefresh"),
             ],
         ),
@@ -1206,6 +1210,7 @@ fn checked(app: &App, id: &str) -> Option<bool> {
         "view.toggle_lengths" => Some(app.engine.show_lengths),
         "view.toggle_vertex_numbers" => Some(app.engine.show_vertex_numbers()),
         "view.toggle_crosshair" => Some(app.engine.crosshair),
+        "view.toggle_guides" => Some(app.engine.show_guides),
         "app.toggle_xfig_keys" => Some(app.xfig_keys),
         _ => None,
     }
@@ -2260,6 +2265,9 @@ mod tests {
             "the Derive tool (middle button; right button for the normal)",
         ),
         ("object.offset", "the Derive tool's left button"),
+        ("guide.add", "the Guide tool"),
+        ("guide.remove", "the Delete tool's click on a guide"),
+        ("guide.list", "scripting API"),
         (
             "object.measure_angle",
             "the Measure angle tool (three points, or a corner or arc)",

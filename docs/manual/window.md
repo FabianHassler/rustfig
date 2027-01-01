@@ -53,7 +53,7 @@ Help › About RustFig shows a card with RustFig's name, version, copyright, lic
 
 ## Canvas
 
-The drawing area with the page (page borders can be shown or hidden, View menu) and optional grid. Rulers at the top and left show the position; the scale follows the zoom. Scroll or use the rulers' arrows to pan; Z and Shift+Z zoom (see [Zoom and view](view.md)).
+The drawing area with the page (page borders can be shown or hidden, View menu) and optional grid. Rulers at the top and left show the position; the scale follows the zoom. Scroll or use the rulers' arrows to pan (a left drag along a ruler pans too); a left drag from a ruler out into the canvas places a guide where you let go ([Guide mode](guide.md)); Z and Shift+Z zoom (see [Zoom and view](view.md)).
 
 ## The bar (bottom, or on top)
 

@@ -180,6 +180,25 @@ fn figure_node(doc: &Document) -> N {
                 .arg(b.y2.to_string()),
         );
     }
+    if !doc.guides.is_empty() {
+        let mut gs = N::new("guides");
+        for g in &doc.guides {
+            let n = match *g {
+                rustfig_model::Guide::Line { x1, y1, x2, y2 } => N::new("line")
+                    .arg(num(x1, 2))
+                    .arg(num(y1, 2))
+                    .arg(num(x2, 2))
+                    .arg(num(y2, 2)),
+                rustfig_model::Guide::Circle { cx, cy, r } => {
+                    N::new("circle").arg(num(cx, 2)).arg(num(cy, 2)).arg(num(r, 2))
+                }
+                rustfig_model::Guide::Horizontal { y } => N::new("horizontal").arg(num(y, 2)),
+                rustfig_model::Guide::Vertical { x } => N::new("vertical").arg(num(x, 2)),
+            };
+            gs.child(n);
+        }
+        f.child(gs);
+    }
     if let Some(e) = &doc.export_on_save {
         let mut n = N::new("export-on-save").arg_str(&e.path);
         json_into(&mut n, &e.params);

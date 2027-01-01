@@ -454,6 +454,15 @@ pub const BRACE: Xbm = Xbm {
     bits: &[0; 128],
 };
 
+/// Guide: RustFig's own mode (V16), so no xfig bitmap; the icon is the
+/// vector drawing in `mode_icons` (original work). Blank here.
+pub const GUIDE: Xbm = Xbm {
+    name: "guide",
+    width: 36,
+    height: 32,
+    bits: &[0; 128],
+};
+
 /// Array: RustFig's own mode (V16), so no xfig bitmap; the icon is the
 /// vector drawing in `mode_icons` (original work). Blank here.
 pub const ARRAY: Xbm = Xbm {

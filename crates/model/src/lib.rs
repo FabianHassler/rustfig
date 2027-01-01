@@ -202,6 +202,50 @@ impl Document {
     }
 }
 
+/// The most guides one figure keeps (hostile files stay bounded).
+pub const MAX_GUIDES: usize = 10_000;
+
+/// A kept guide (Guide mode, V16; `docs/fig4.md` `guides`), in Fig units.
+/// Lines are endless through their two points.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Guide {
+    Line { x1: f64, y1: f64, x2: f64, y2: f64 },
+    Circle { cx: f64, cy: f64, r: f64 },
+    Horizontal { y: f64 },
+    Vertical { x: f64 },
+}
+
+impl Guide {
+    /// Whether every number is finite, a line's points differ and a
+    /// circle's radius is positive.
+    pub fn is_valid(&self) -> bool {
+        match *self {
+            Guide::Line { x1, y1, x2, y2 } => [x1, y1, x2, y2].iter().all(|v| v.is_finite()) && (x1 != x2 || y1 != y2),
+            Guide::Circle { cx, cy, r } => cx.is_finite() && cy.is_finite() && r.is_finite() && r > 0.0,
+            Guide::Horizontal { y } => y.is_finite(),
+            Guide::Vertical { x } => x.is_finite(),
+        }
+    }
+
+    /// The distance from `p` to the guide (a line is endless).
+    pub fn distance(&self, p: Point) -> f64 {
+        match *self {
+            Guide::Line { x1, y1, x2, y2 } => {
+                let (dx, dy) = (x2 - x1, y2 - y1);
+                let len = dx.hypot(dy);
+                if len < 1e-12 {
+                    return (p.x - x1).hypot(p.y - y1);
+                }
+                ((p.x - x1) * dy - (p.y - y1) * dx).abs() / len
+            }
+            Guide::Circle { cx, cy, r } => ((p.x - cx).hypot(p.y - cy) - r).abs(),
+            Guide::Horizontal { y } => (p.y - y).abs(),
+            Guide::Vertical { x } => (p.x - x).abs(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Document {
     pub settings: DocSettings,
@@ -224,6 +268,10 @@ pub struct Document {
     /// The figure's own colors, by name (objects refer to them).
     #[serde(default)]
     pub colors: Vec<FigureColor>,
+    /// Kept guides (Guide mode, V16): drawn on the canvas, saved in Fig 4
+    /// files (`guides`), never exported.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<Guide>,
     /// Top-level nodes of a Fig 4 file this version does not know, or
     /// objects it could not read (`docs/fig4.md` section 12): each with the
     /// index in `objects` it stood before, written back there unchanged.

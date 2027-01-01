@@ -398,6 +398,37 @@ impl Reader<'_> {
                         params: json_of(c),
                     });
                 }
+                "guides" => {
+                    for g in c.children.iter().flatten() {
+                        let gp = Props::new(g);
+                        let (gb, go) = (self.body, g.offset);
+                        let gbad = move |m: String| FormatError::at(kdl::line_of(gb, go) + 1, m);
+                        let guide = match g.name.as_ref() {
+                            "line" => {
+                                let [x1, y1, x2, y2] = fixed::<4>(&gp).map_err(gbad)?;
+                                rustfig_model::Guide::Line { x1, y1, x2, y2 }
+                            }
+                            "circle" => {
+                                let [cx, cy, r] = fixed::<3>(&gp).map_err(gbad)?;
+                                rustfig_model::Guide::Circle { cx, cy, r }
+                            }
+                            "horizontal" => {
+                                let [y] = fixed::<1>(&gp).map_err(gbad)?;
+                                rustfig_model::Guide::Horizontal { y }
+                            }
+                            "vertical" => {
+                                let [x] = fixed::<1>(&gp).map_err(gbad)?;
+                                rustfig_model::Guide::Vertical { x }
+                            }
+                            // A guide kind of a later version: left out
+                            // (guides are help lines, not the drawing).
+                            _ => continue,
+                        };
+                        if guide.is_valid() && self.doc.guides.len() < rustfig_model::MAX_GUIDES {
+                            self.doc.guides.push(guide);
+                        }
+                    }
+                }
                 "comment" => {
                     if let Some(Entry {
                         value: Value::Str(s), ..
@@ -406,7 +437,7 @@ impl Reader<'_> {
                         self.doc.comments.push(s.to_string());
                     }
                 }
-                // size, palette, document-size, styles, guides …: later
+                // size, palette, document-size, styles …: later
                 // tasks; kept as unknown so nothing is lost.
                 _ => self.doc.unknown_nodes.push((usize::MAX, raw(c))),
             }

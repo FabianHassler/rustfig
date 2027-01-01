@@ -22,6 +22,7 @@ mod brace;
 mod compound;
 mod connect;
 mod dimension;
+mod guide;
 mod mark;
 pub(crate) mod markers;
 mod measure;
@@ -101,6 +102,8 @@ pub enum ToolKind {
     /// Schematic axes (V16, rule 4): x/y from an origin (left), crossing
     /// in a box's middle (middle), 3D with an oblique x (right).
     Axes,
+    /// Kept guides (V16 step 7b).
+    Guide,
     /// Links (V16, rule 4): from one object to another, following them;
     /// straight (left), elbow (middle) or curved (right).
     Connect,
@@ -172,7 +175,7 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 36] = [
+    pub const ALL: [ToolKind; 37] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
@@ -207,6 +210,7 @@ impl ToolKind {
         ToolKind::Brace,
         ToolKind::Plot,
         ToolKind::Axes,
+        ToolKind::Guide,
         ToolKind::Find,
         ToolKind::BoundingBox,
     ];
@@ -262,6 +266,7 @@ impl ToolKind {
             ToolKind::Connect => "tool.connect",
             ToolKind::Brace => "tool.brace",
             ToolKind::Axes => "tool.axes",
+            ToolKind::Guide => "tool.guide",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
             ToolKind::AreaMeasure => "tool.area_measure",
@@ -401,6 +406,7 @@ impl ToolKind {
             ToolKind::Array => "Array",
             ToolKind::Brace => "Brace",
             ToolKind::Axes => "Axes",
+            ToolKind::Guide => "Guide",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
             ToolKind::AreaMeasure => "Measure area",
@@ -453,6 +459,7 @@ impl ToolKind {
             ToolKind::Brace => "[",
             ToolKind::Plot => "P",
             ToolKind::Axes => "Shift+P",
+            ToolKind::Guide => "Shift+G",
             ToolKind::Move => "M",
             ToolKind::Array => "Shift+M",
             ToolKind::RotateCcw => "R",
@@ -811,6 +818,12 @@ pub(crate) enum ToolState {
     Connect {
         kind: rustfig_model::annotation::LinkKind,
         from: rustfig_model::annotation::LinkEnd,
+        start: Point,
+        cursor: Point,
+    },
+    /// Guide mode: the button that started, its first point, the pointer.
+    Guide {
+        button: Button,
         start: Point,
         cursor: Point,
     },
@@ -1493,6 +1506,7 @@ impl Engine {
             ToolKind::Array => self.array_event(ev),
             ToolKind::Brace => self.brace_event(ev),
             ToolKind::Axes => self.axes_event(ev),
+            ToolKind::Guide => self.guide_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
         }
@@ -3673,6 +3687,12 @@ impl Engine {
             }
             let Some(id) = self.pick(pos, tol) else {
                 if button == Button::Left {
+                    // A kept guide under the click goes (V16 Guide mode).
+                    if let Some(i) = self.guide_at(pos, tol) {
+                        self.execute("guide.remove", &json!({ "index": i }))?;
+                        self.set_status("removed guide");
+                        return Ok(());
+                    }
                     return self.region_click(pos, Band::Delete, Button::Left);
                 }
                 return Ok(());
@@ -4160,6 +4180,11 @@ impl Engine {
                     crate::cmd::axes::AxesKind::ThreeD => h("", "", next),
                 }
             }
+            ToolState::Guide { button, .. } => match button {
+                Button::Left => h("second point", "", ""),
+                Button::Middle => h("", "radius", ""),
+                Button::Right => h("", "", "move: horizontal or vertical"),
+            },
             // The button that started the brace goes on with it.
             ToolState::Brace { kind, pts, .. } => {
                 let next = if pts.len() < 2 { "span end" } else { "set height" };
@@ -4273,6 +4298,7 @@ impl Engine {
                     ToolKind::Array => ("row or grid", "around a center", "along a path"),
                     ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::Axes => ("x/y axes", "crossing axes", "3D axes"),
+                    ToolKind::Guide => ("guide line", "guide circle", "horizontal/vertical"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
                     _ => ("", "", ""),
@@ -4297,6 +4323,7 @@ impl Engine {
             // The canvas draws the box being dragged (`shown_bounding_box`).
             ToolState::Idle | ToolState::Join { .. } | ToolState::BoxDrag { .. } => {}
             ToolState::Brace { kind, pts, cursor } => self.brace_overlay(*kind, pts, *cursor, &mut ov),
+            ToolState::Guide { button, start, cursor } => self.guide_overlay(*button, *start, *cursor, &mut ov),
             ToolState::Axes { kind, pts, cursor } => self.axes_overlay(*kind, pts, *cursor, &mut ov),
             ToolState::Connect { kind, from, cursor, .. } => self.connect_overlay(*kind, from, *cursor, &mut ov),
             ToolState::Array {

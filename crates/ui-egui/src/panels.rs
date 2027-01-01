@@ -67,8 +67,8 @@ const GROUPS: [(&str, &[Slot]); 8] = [
         &[
             Slot::Tool(ToolKind::Axes, &xfig_icons::AXES),
             Slot::Tool(ToolKind::Plot, &xfig_icons::PLOT),
-            // Guide (step 7) pairs with Picture.
             Slot::Tool(ToolKind::Picture, &xfig_icons::PICOBJ),
+            Slot::Tool(ToolKind::Guide, &xfig_icons::GUIDE),
         ],
     ),
     (

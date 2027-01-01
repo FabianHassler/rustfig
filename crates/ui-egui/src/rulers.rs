@@ -386,16 +386,31 @@ fn ruler(app: &mut App, ui: &mut Ui, tk: &Tokens, canvas: Rect, r: Rect, horizon
                     start: pos,
                     last: pos,
                     dragging: false,
+                    guide: false,
                 });
             }
             egui::Event::PointerButton {
+                pos,
                 button,
                 pressed: false,
                 modifiers,
-                ..
             } => {
                 if let Some(p) = press.filter(|p| p.button == button) {
                     press = None;
+                    if p.guide {
+                        // Released back on the ruler: no guide.
+                        if canvas.contains(pos) {
+                            let (kind, key, v) = if horizontal {
+                                ("horizontal", "y", view.origin.y + f64::from(pos.y - canvas.top()) / s)
+                            } else {
+                                ("vertical", "x", view.origin.x + f64::from(pos.x - canvas.left()) / s)
+                            };
+                            let snapped = app.engine.snap(rustfig_geom::Point::new(v, v));
+                            let v = if horizontal { snapped.y } else { snapped.x };
+                            app.run("guide.add", json!({ "kind": kind, key: v }));
+                        }
+                        continue;
+                    }
                     // Alt with the right button is the middle button (X11
                     // decides on the press); that and a drag do nothing more
                     // on release.
@@ -421,8 +436,17 @@ fn ruler(app: &mut App, ui: &mut Ui, tk: &Tokens, canvas: Rect, r: Rect, horizon
             egui::PointerButton::Primary => {
                 if !p.dragging && (pos - p.start).length() > DRAG_START {
                     p.dragging = true;
+                    // Across the ruler, towards the canvas (whichever side
+                    // it lies on): a guide.
+                    let d = pos - p.start;
+                    let inward = canvas.center() - r.center();
+                    p.guide = if horizontal {
+                        d.y * inward.y.signum() > d.x.abs()
+                    } else {
+                        d.x * inward.x.signum() > d.y.abs()
+                    };
                 }
-                p.dragging
+                p.dragging && !p.guide
             }
             _ => false,
         };
@@ -445,7 +469,22 @@ fn ruler(app: &mut App, ui: &mut Ui, tk: &Tokens, canvas: Rect, r: Rect, horizon
         Some(p) => d.insert_temp(key, p),
         None => d.remove::<Press>(key),
     });
-    if resp.hovered() || press.is_some() {
+    // The guide being dragged out: a line through the pointer.
+    if let (Some(_), Some(pos)) = (press.filter(|p| p.guide), latest) {
+        if canvas.contains(pos) {
+            let painter = ui
+                .ctx()
+                .layer_painter(egui::LayerId::new(egui::Order::Foreground, resp.id.with("guide")));
+            let painter = painter.with_clip_rect(canvas);
+            let stroke = Stroke::new(1.0_f32, tk.kept_guide);
+            if horizontal {
+                painter.line_segment([pos2(canvas.left(), pos.y), pos2(canvas.right(), pos.y)], stroke);
+            } else {
+                painter.line_segment([pos2(pos.x, canvas.top()), pos2(pos.x, canvas.bottom())], stroke);
+            }
+        }
+        app.hint_override = Some(("place guide (back on the ruler: none)", "", ""));
+    } else if resp.hovered() || press.is_some() {
         app.hint_override = Some(match (horizontal, shift) {
             (true, false) => ("Pan Left", "Drag", "Pan Right"),
             (true, true) => ("Pan Left x5", "Drag x5", "Pan Right x5"),
@@ -484,6 +523,10 @@ struct Press {
     last: egui::Pos2,
     /// The pointer has been dragged: release pans no step.
     dragging: bool,
+    /// A left drag away from the ruler into the canvas: it places a guide
+    /// (horizontal from the top ruler, vertical from the side one) where it
+    /// is released, instead of panning (Guide mode, V16).
+    guide: bool,
 }
 
 /// How far (points) the left button must move before it drags instead of

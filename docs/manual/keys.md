@@ -40,6 +40,7 @@ Every mode with a key. One rule (since 1.0): a plain letter for the modes used m
 | Brace | [ |
 | Plot | P |
 | Axes | Shift+P |
+| Guide | Shift+G |
 | Move | M |
 | Array | Shift+M |
 | Rotate | R |

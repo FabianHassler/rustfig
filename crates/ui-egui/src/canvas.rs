@@ -249,6 +249,7 @@ fn shown_doc(doc: &Document, hide: &[ObjectId]) -> Document {
         latex_preamble: String::new(),
         bounding_box: None,
         colors: doc.colors.clone(),
+        guides: Vec::new(),
         unknown_nodes: Vec::new(),
         packed_pictures: doc.packed_pictures.clone(),
         packed_fonts: doc.packed_fonts.clone(),
@@ -349,6 +350,7 @@ fn changed_region(
             latex_preamble: String::new(),
             bounding_box: None,
             colors: doc.colors.clone(),
+            guides: Vec::new(),
             unknown_nodes: Vec::new(),
             packed_pictures: doc.packed_pictures.clone(),
             packed_fonts: doc.packed_fonts.clone(),
@@ -903,6 +905,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                 latex_preamble: String::new(),
                 bounding_box: None,
                 colors: doc.colors.clone(),
+                guides: Vec::new(),
                 unknown_nodes: Vec::new(),
                 packed_pictures: doc.packed_pictures.clone(),
                 packed_fonts: doc.packed_fonts.clone(),
@@ -997,6 +1000,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
                 latex_preamble: String::new(),
                 bounding_box: None,
                 colors: doc.colors.clone(),
+                guides: Vec::new(),
                 unknown_nodes: Vec::new(),
                 packed_pictures: doc.packed_pictures.clone(),
                 packed_fonts: doc.packed_fonts.clone(),
@@ -1045,6 +1049,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, tk: &Tokens) {
         }
     }
     draw_bounding_box(app, &painter, rect, tk, &to_screen);
+    if app.engine.show_guides {
+        draw_kept_guides(&app.engine.doc().guides, &painter, view.visible(), tk, &to_screen);
+    }
     // Guides, selection, handles.
     let guide = Stroke::new(1.0_f32, tk.guide);
     for g in &overlay.guides {
@@ -1571,6 +1578,72 @@ pub(crate) fn cursor_icon(kind: rustfig_engine::CursorKind) -> egui::CursorIcon 
         K::Text => egui::CursorIcon::Text,
         K::Move => egui::CursorIcon::Move,
         K::Grabbing => egui::CursorIcon::Grabbing,
+    }
+}
+
+/// The figure's kept guides (Guide mode, V16): thin lines across the
+/// visible part of the canvas, endless; circles; at most a few thousand.
+fn draw_kept_guides(
+    guides: &[rustfig_model::Guide],
+    painter: &egui::Painter,
+    vis: rustfig_geom::Rect,
+    tk: &crate::theme::Tokens,
+    to_screen: &dyn Fn(Point) -> Pos2,
+) {
+    use rustfig_model::Guide;
+    let stroke = Stroke::new(1.0_f32, tk.kept_guide);
+    let (w, h) = (vis.max.x - vis.min.x, vis.max.y - vis.min.y);
+    let reach = w.hypot(h);
+    if !(reach.is_finite() && reach > 0.0) {
+        return;
+    }
+    let c = Point::new((vis.min.x + vis.max.x) / 2.0, (vis.min.y + vis.max.y) / 2.0);
+    for g in guides.iter().take(5000) {
+        match *g {
+            Guide::Line { x1, y1, x2, y2 } => {
+                let (dx, dy) = (x2 - x1, y2 - y1);
+                let len = dx.hypot(dy);
+                if len <= 0.0 {
+                    continue;
+                }
+                let (ux, uy) = (dx / len, dy / len);
+                // The point of the line nearest the view's center.
+                let t = (c.x - x1) * ux + (c.y - y1) * uy;
+                let f = Point::new(x1 + ux * t, y1 + uy * t);
+                if f.dist(c) > reach {
+                    continue;
+                }
+                let a = Point::new(f.x - ux * reach, f.y - uy * reach);
+                let b = Point::new(f.x + ux * reach, f.y + uy * reach);
+                painter.line_segment([to_screen(a), to_screen(b)], stroke);
+            }
+            Guide::Horizontal { y } if y >= vis.min.y && y <= vis.max.y => {
+                painter.line_segment(
+                    [to_screen(Point::new(vis.min.x, y)), to_screen(Point::new(vis.max.x, y))],
+                    stroke,
+                );
+            }
+            Guide::Vertical { x } if x >= vis.min.x && x <= vis.max.x => {
+                painter.line_segment(
+                    [to_screen(Point::new(x, vis.min.y)), to_screen(Point::new(x, vis.max.y))],
+                    stroke,
+                );
+            }
+            Guide::Circle { cx, cy, r } => {
+                let center = Point::new(cx, cy);
+                let d = center.dist(c);
+                // Not when it lies wholly outside the view or round it.
+                if d > r + reach || r > d + reach {
+                    continue;
+                }
+                let sc = to_screen(center);
+                let rs = (to_screen(Point::new(cx + r, cy)) - sc).length();
+                if rs.is_finite() && rs > 0.5 && rs < 1.0e6 {
+                    painter.circle_stroke(sc, rs, stroke);
+                }
+            }
+            _ => {}
+        }
     }
 }
 
