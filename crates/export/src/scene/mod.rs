@@ -1,7 +1,7 @@
 //! The display list RustFig's writers draw: a [`Scene`] is a flat,
 //! depth-sorted list of drawing primitives (paths with fills and strokes,
 //! texts, pictures) in Fig units. The EPS, PDF and SVG writers, the
-//! rasteriser behind the bitmap languages and RustFig's canvas all draw a
+//! rasterizer behind the bitmap languages and RustFig's canvas all draw a
 //! scene, so what RustFig shows is what fig2dev writes.
 //!
 //! [`build`] makes a scene from fig2dev's objects (as `read.c` returns

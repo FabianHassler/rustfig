@@ -39,7 +39,7 @@ pub struct Tokens {
     pub favorite: Color32,
     /// Figure comments in the file panel.
     pub comment_text: Color32,
-    /// Buttons are bevelled (the "3D" button style) rather than flat.
+    /// Buttons are beveled (the "3D" button style) rather than flat.
     pub bevel: bool,
     /// Button face: top and bottom of the soft shading, hovered, pressed.
     pub face_top: Color32,

@@ -199,7 +199,7 @@ pub fn ghostscript() -> Option<&'static Fig2dev> {
         .as_ref()
 }
 
-/// Rasterises an EPS (cropped to its bounding box) or a PDF page to PNG at
+/// Rasterizes an EPS (cropped to its bounding box) or a PDF page to PNG at
 /// `dpi` with ghostscript; text is always anti-aliased, graphics when
 /// `antialias` (ghostscript draws pattern tiles without it in any case, so
 /// comparisons of two PostScript files turn it off for both).

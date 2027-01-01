@@ -22,7 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 image.workspace = true
-# Rasterises the printed PDF for the Print panel's preview (B5).
+# Rasterizes the printed PDF for the Print panel's preview (B5).
 hayro.workspace = true
 # Joins the batch's PDFs into one print job (B5); both already come with hayro.
 hayro-write.workspace = true
@@ -35,5 +35,5 @@ epaint_default_fonts.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-# Rasterises fig2dev's SVG for the reference tests (tests only).
+# Rasterizes fig2dev's SVG for the reference tests (tests only).
 resvg = "0.48"

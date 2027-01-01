@@ -1,11 +1,11 @@
-//! X11 colour names, for options that take a colour (fig2dev's `-g`).
+//! X11 color names, for options that take a color (fig2dev's `-g`).
 //
 // Ported from fig2dev colors.c (`defaultXcolors`, `lookup_X_color`), whose
 // table is X11's rgb.txt (xfig licence, see LICENSE-xfig).
 
 use super::Rgb;
 
-/// X11's colour database, blanks stripped, in rgb.txt's order.
+/// X11's color database, blanks stripped, in rgb.txt's order.
 #[rustfmt::skip]
 const X_COLORS: &[(&str, u8, u8, u8)] = &[
     ("snow", 255, 250, 250),
@@ -668,7 +668,7 @@ const X_COLORS: &[(&str, u8, u8, u8)] = &[
     ("lightgreen", 144, 238, 144),
 ];
 
-/// The colour a name or hex value gives, as fig2dev reads it: `#rgb`,
+/// The color a name or hex value gives, as fig2dev reads it: `#rgb`,
 /// `#rrggbb`, `#rrrgggbbb`, `#rrrrggggbbbb`, or an X11 name (case and
 /// blanks ignored).
 pub fn x_color(name: &str) -> Option<Rgb> {
@@ -698,7 +698,7 @@ pub fn x_color(name: &str) -> Option<Rgb> {
         .map(|&(_, r, g, b)| Rgb::new(r, g, b))
 }
 
-/// Every X11 colour name, in rgb.txt's order.
+/// Every X11 color name, in rgb.txt's order.
 pub fn x_color_names() -> impl Iterator<Item = &'static str> {
     X_COLORS.iter().map(|(n, ..)| *n)
 }
@@ -720,7 +720,7 @@ mod tests {
         assert_eq!(x_color("#ff ff"), None);
         assert_eq!(x_color("#gggggg"), None);
         assert_eq!(x_color("#ééé"), None);
-        assert_eq!(x_color("nosuchcolour"), None);
+        assert_eq!(x_color("nosuchcolor"), None);
         assert_eq!(x_color_names().count(), 658);
     }
 }

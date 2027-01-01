@@ -1414,7 +1414,7 @@ fn held_picture_url(ctx: &mut Ctx, name: &str) -> Option<String> {
 
 // Moved from the scene's SVG writer (retired 2026-12-27).
 /// A PDF picture: the first page as SVG markup (vectors where it can),
-/// its box mapped onto the corners as the PDF writer and the rasteriser do
+/// its box mapped onto the corners as the PDF writer and the rasterizer do
 /// (`flipped` mirrors it along the box's diagonal).
 /// Its glyphs are `<use>`s of the paths of `glyphs`, which the file
 /// defines once ([`crate::util::pdfpic::GlyphDefs::svg_defs`]).

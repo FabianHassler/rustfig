@@ -46,7 +46,7 @@ fn path_points(scene: &Scene, cap: usize) -> usize {
     n
 }
 
-/// Rasterise `scene` into a new `w` x `h` pixmap, in horizontal bands on
+/// Rasterize `scene` into a new `w` x `h` pixmap, in horizontal bands on
 /// several threads when the scene is large (P6): each band is a pixmap of its
 /// own, drawn with the transform moved up by its first row and a few rows
 /// more on both sides ([`BAND_PAD`]), so the bands join as one render draws

@@ -79,7 +79,7 @@ const GS_FILL_ADJUST: f64 = 0.3;
 /// hard-edged output (fig2dev's `bitmaps.at` counts them).
 const HARD_EDGE_MIN_ALPHA: u8 = 6;
 
-/// Rasterisation parameters.
+/// Rasterization parameters.
 #[derive(Debug, Clone, Copy)]
 pub struct RasterOptions {
     /// Fig units → device pixels.

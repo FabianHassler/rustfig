@@ -12,7 +12,7 @@ use crate::Out;
 pub const DEFAULT_FONT_SIZE: f64 = 11.0;
 pub const NUM_STD_COLS: usize = 32;
 pub const MAX_USR_COLS: usize = 512;
-/// Synchronised with `arrow_shapes[]` in bound.c.
+/// Synchronized with `arrow_shapes[]` in bound.c.
 pub const NUMARROWS: usize = 30;
 pub const PROG: &str = "fig2dev";
 /// fig2dev's version, which some drivers write into their output.

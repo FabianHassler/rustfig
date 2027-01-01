@@ -90,7 +90,7 @@ The window-by-window comparison with the real xfig (what each window offers and 
 | Hover preview of choices in the Edit panel (fill, colors, line style, cap, join, arrow type) and in Find mode (W10-35): shown on the object, no undo entry | ✅ | — |
 | Font menus (`w_fontpanel.c`): Text Font pop-up and the edit panel's font menu | ✅ font chooser (E11): PostScript/LaTeX switch, every name in its own font, search, size field, sample preview, current font marked | — |
 | Theme and scale | ✅ Global settings: Theme System/Light/Dark, UI scale 75 to 200 %, kept in the preferences; the paper stays white (E9) | — |
-| 3D (bevelled) buttons, Global setting "Button style: 3D / Flat" | ✅ raised light/dark edges and soft shading, sunken when pressed or selected; mode, depth, snap, attribute and top-strip buttons; `app.button_style`, saved in the preferences (W11) | — |
+| 3D (beveled) buttons, Global setting "Button style: 3D / Flat" | ✅ raised light/dark edges and soft shading, sunken when pressed or selected; mode, depth, snap, attribute and top-strip buttons; `app.button_style`, saved in the preferences (W11) | — |
 | Mode panel never clipped | 🟡 since V15 the eight groups (34-pt buttons, today's 42 buttons) scroll at the default window size; the 36 modes of 1.0 need fewer rows (W11 fitted xfig's two panels) | V15–V17 |
 | Snap Mode box | ✅ a chooser (None and the Snap menu's modes), HOLD tag while held, Hold checked and Release enabled only when held (additions, W11) | — |
 | File-name box | ✅ click to type; Enter renames the file (`file.rename`), asks before replacing; unsaved figure: sets the name for Save (addition, W11) | — |

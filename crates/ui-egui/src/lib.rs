@@ -134,7 +134,7 @@ pub struct App {
     pub ui_scale: f32,
     /// W10-25: Global settings take effect as you change them, not at Ok (persisted).
     pub apply_immediately: bool,
-    /// Button style: bevelled "3D" buttons (default) or flat ones.
+    /// Button style: beveled "3D" buttons (default) or flat ones.
     pub button_3d: bool,
     /// xfig's mode menu popped up by Alt+wheel over the canvas: drawing
     /// (wheel up) or editing modes, at the pointer.

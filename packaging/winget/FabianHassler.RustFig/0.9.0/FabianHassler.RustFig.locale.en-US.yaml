@@ -6,7 +6,7 @@ Publisher: Fabian Hassler
 PublisherUrl: https://github.com/FabianHassler
 PackageName: RustFig
 PackageUrl: https://fabianhassler.github.io/rustfig/
-License: MIT OR Apache-2.0 (parts under the xfig licence)
+License: MIT OR Apache-2.0 (parts under the xfig license)
 LicenseUrl: https://github.com/FabianHassler/rustfig/blob/main/LICENSE-MIT
 ShortDescription: A modern xfig for Windows, without an X server, with fig2dev and LaTeX built in.
 Description: |-

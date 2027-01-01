@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! PDF pictures against the C fig2dev (`/opt/homebrew/Cellar/fig2dev/3.2.9a/bin/fig2dev`,
 //! or `FIG2DEV_REFERENCE`), with ghostscript and its `pdftops`: both
-//! programs' PDF and PNG are rasterised by ghostscript (the
+//! programs' PDF and PNG are rasterized by ghostscript (the
 //! PNGs are read directly) and compared pixel by pixel. Skipped when the
 //! reference program or ghostscript is missing.
 

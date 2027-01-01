@@ -21,7 +21,7 @@ Read when the task needs it:
 
 | Layer | Crate | Path | Role |
 |---|---|---|---|
-| base | `rustfig-base`, `rustfig-export` | `crates/base`, `crates/export` | fig2dev's crates (`figbase`, `fig2dev-rs-lib`), brought in with their history (V25; the [fig2dev repository](https://github.com/FabianHassler/fig2dev) stays for the 0.9 line): geometry, fonts, colors; reader, export drivers, scene, rasteriser |
+| base | `rustfig-base`, `rustfig-export` | `crates/base`, `crates/export` | fig2dev's crates (`figbase`, `fig2dev-rs-lib`), brought in with their history (V25; the [fig2dev repository](https://github.com/FabianHassler/fig2dev) stays for the 0.9 line): geometry, fonts, colors; reader, export drivers, scene, rasterizer |
 | L0 | `rustfig-geom` | `crates/geom` | geometry + hit testing |
 | L1 | `rustfig-model` | `crates/model` | document model, styles, colors, transforms, flattening |
 | L1 | `rustfig-text` | `crates/text` | Fig fonts, metrics, glyph outlines |

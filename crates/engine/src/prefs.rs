@@ -270,7 +270,7 @@ pub const MAX_LIB_HIDDEN: usize = 64;
 pub struct RustFigPrefs {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xfig_keys: Option<bool>,
-    /// "3d" (bevelled buttons, default) or "flat".
+    /// "3d" (beveled buttons, default) or "flat".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub button_style: Option<String>,
     /// E9: "system" (default), "light" or "dark".
@@ -315,7 +315,7 @@ pub struct RustFigPrefs {
     pub library_favorites: Vec<LibRef>,
     /// Favorite modes (command ids such as `tool.box`, the mode panel's Favorites strip), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(alias = "mode_favourites")] // the British spelling of earlier versions
+    #[serde(alias = "mode_favorites")] // the British spelling of earlier versions
     pub mode_favorites: Vec<String>,
     /// W10-30: library figures placed lately, newest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]

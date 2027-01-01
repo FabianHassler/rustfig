@@ -263,7 +263,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
         id: "app.button_style",
         label: "Button style",
         shortcut: "",
-        params: "{\"style\"?: \"3d\"|\"flat\"}  — bevelled or flat buttons; toggles when omitted",
+        params: "{\"style\"?: \"3d\"|\"flat\"}  — beveled or flat buttons; toggles when omitted",
     },
     UiCommand {
         id: "app.theme",
@@ -1109,7 +1109,7 @@ fn label_of(id: &str) -> (&'static str, &'static str) {
     ("?", "")
 }
 
-/// One of the classic top strip's menu buttons, bevelled in the 3D style
+/// One of the classic top strip's menu buttons, beveled in the 3D style
 /// (sunken while its menu is open).
 fn bar_button(
     app: &mut App,

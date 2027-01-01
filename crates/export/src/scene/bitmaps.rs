@@ -3,7 +3,7 @@
 //!
 //! fig2dev's `genbitmaps.c` wrote EPS, rendered it with ghostscript at
 //! 80 dpi times the magnification and piped the pixmap through netpbm. Here
-//! the scene is rasterised by [`super::raster`] (the size, border and
+//! the scene is rasterized by [`super::raster`] (the size, border and
 //! smoothing follow genbitmaps; see [`super::output`]) and encoded below
 //! with the `image` crate, composed over white as ghostscript's images are.
 //
