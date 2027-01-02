@@ -14,9 +14,10 @@ use rustfig_model::annotation::{
     default_label, Annotation, AxesKind, AxesTicks, BraceKind, LinkEnd, LinkKind, MarkKind, MIN_TICK_SPACING,
 };
 use rustfig_model::{
-    parse_color_in, text_flags, Arc, Arrow, Bezier, BezierNode, BoundingBox, Color, ColorId, Compound, Document,
-    Ellipse, EllipseKind, ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Path, Picture,
-    PolyKind, Polyline, RawNode, Rgb, Spline, Style, Subpath, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
+    parse_color_in, text_flags, Arc, Arrow, Bezier, BezierNode, BoundingBox, BoxFrame, Color, ColorId, Compound,
+    Document, Ellipse, EllipseKind, ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Path,
+    Picture, PolyKind, Polyline, RawNode, Rgb, Spline, Style, Subpath, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID,
+    MAX_DEPTH,
 };
 
 /// The minor version this reader knows.
@@ -742,6 +743,15 @@ impl Reader<'_> {
                         Some(r) => (PolyKind::ArcBox, (r.max(0.0) / 15.0).round().min(1e6) as i32, None),
                         None => (PolyKind::Box, -1, None),
                     }
+                };
+                // V16: a box turned about its center (pictures do not turn).
+                let angle = p.num("angle")?.unwrap_or(0.0);
+                let pts = match (n.name == "box", BoxFrame::of(&pts)) {
+                    (true, Some(mut f)) if angle.rem_euclid(360.0) != 0.0 => {
+                        f.angle = angle.to_radians();
+                        f.corners()
+                    }
+                    _ => pts,
                 };
                 let mut l = Polyline::new(kind, self.style(&mut p)?, pts);
                 l.radius = radius;

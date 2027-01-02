@@ -54,6 +54,8 @@ enum Target {
 
 fn target_of(o: &Object) -> Option<Target> {
     match &o.kind {
+        // A tilted box: along its outline, as a polygon.
+        ObjectKind::Polyline(p) if p.is_tilted_box() => outline(paths_of(o)),
         ObjectKind::Polyline(p) if p.kind.is_rect() => {
             let r = Rect::from_points(p.points.iter().copied());
             (!r.is_empty()).then_some(Target::Perimeter(r))

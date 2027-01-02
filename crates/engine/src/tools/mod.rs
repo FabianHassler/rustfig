@@ -1967,7 +1967,7 @@ impl Engine {
                 // picture that keeps its proportions.
                 let circle = matches!(
                     self.tool,
-                    ToolKind::CircleRadius | ToolKind::EllipseRadii | ToolKind::Box
+                    ToolKind::CircleRadius | ToolKind::EllipseRadii | ToolKind::Box | ToolKind::ArcBox
                 );
                 let picture = self.tool == ToolKind::Picture;
                 if button == Button::Right {
@@ -2269,7 +2269,7 @@ impl Engine {
                 let angle = (-d.y).atan2(d.x);
                 Some(make_ellipse(style, *a, rx, ry, angle, EllipseKind::EllipseRadii))
             }
-            ToolKind::Box => {
+            ToolKind::Box | ToolKind::ArcBox => {
                 let d = *b - *a;
                 let len = d.x.hypot(d.y);
                 if len < 1e-6 || !len.is_finite() {
@@ -2281,12 +2281,22 @@ impl Engine {
                     return None;
                 }
                 let off = Point::new(n.x * h, n.y * h);
-                // A Fig box cannot turn: the tilted box is a polygon.
-                Some(Object::new(ObjectKind::Polyline(Polyline::new(
-                    PolyKind::Polygon,
-                    style,
-                    vec![*a, *b, *b + off, *a + off],
-                ))))
+                // V16: a tilted box stays a box (Fig 3.2 gets a polygon).
+                let mut p = if self.tool == ToolKind::ArcBox {
+                    let mut p = Polyline::new(PolyKind::ArcBox, style, vec![*a, *b, *b + off, *a + off]);
+                    p.radius = self.indicator.box_radius;
+                    p
+                } else {
+                    Polyline::new(PolyKind::Box, style, vec![*a, *b, *b + off, *a + off])
+                };
+                // Along the axes after all: the corner order of a box drawn
+                // corner to corner.
+                if !p.is_tilted_box() {
+                    if let Some(f) = p.box_frame() {
+                        p.points = f.corners();
+                    }
+                }
+                Some(Object::new(ObjectKind::Polyline(p)))
             }
             _ => None,
         }
@@ -4328,8 +4338,8 @@ impl Engine {
                     match tool {
                         ToolKind::EllipseRadii if first => "axis end",
                         ToolKind::EllipseRadii => "other radius",
-                        ToolKind::Box if first => "edge end",
-                        ToolKind::Box => "height",
+                        ToolKind::Box | ToolKind::ArcBox if first => "edge end",
+                        ToolKind::Box | ToolKind::ArcBox => "height",
                         _ if first => "second point",
                         _ => "final point",
                     },
@@ -4441,7 +4451,7 @@ impl Engine {
                     ToolKind::CircleRadius => ("diameter", "center, radius", "through 3 points"),
                     ToolKind::EllipseRadii => ("corner to corner", "center, radii", "tilted"),
                     ToolKind::Box => ("corner to corner", "from the center", "tilted"),
-                    ToolKind::ArcBox => ("corner to corner", "from the center", ""),
+                    ToolKind::ArcBox => ("corner to corner", "from the center", "tilted"),
                     ToolKind::Picture => ("corner point", "from the center", "keep proportions"),
                     ToolKind::Plot => ("first corner", "", ""),
                     ToolKind::RegularPolygon => ("by one side", "center, corner", "center, edge middle"),
@@ -4742,7 +4752,7 @@ impl Engine {
                     // Smart links: a box corner dragged stretches the lines
                     // attached to its edges.
                     if let (Some(old), ObjectKind::Polyline(pl)) = (rect_of(o), &c.kind) {
-                        if !*insert && pl.kind.is_rect() {
+                        if !*insert && pl.kind.is_rect() && !pl.is_tilted_box() {
                             let new = Rect::from_points(pl.points.iter().copied());
                             let links = crate::links::collect(self, &[*id]);
                             for line in crate::links::preview_with(self, &links, &crate::links::rect_map(old, new)) {
@@ -4810,10 +4820,12 @@ impl Engine {
     }
 }
 
-/// The box of a box-like polyline (box, arc-box, picture).
+/// The box of a box-like polyline (box, arc-box, picture) along the axes.
 fn rect_of(o: &Object) -> Option<Rect> {
     match &o.kind {
-        ObjectKind::Polyline(pl) if pl.kind.is_rect() => Some(Rect::from_points(pl.points.iter().copied())),
+        ObjectKind::Polyline(pl) if pl.kind.is_rect() && !pl.is_tilted_box() => {
+            Some(Rect::from_points(pl.points.iter().copied()))
+        }
         _ => None,
     }
 }
@@ -4832,7 +4844,9 @@ fn preview_point(o: &mut Object, index: usize, insert: bool, p: Point) {
             s.shapes.insert(i, s.kind.default_shape());
         }
         ObjectKind::Polyline(pl) if pl.kind.is_rect() => {
-            if let Some(opp) = pl.points.get((index + 2) % 4).copied() {
+            if let Some(pts) = rustfig_model::box_with_corner(&pl.points, index, p) {
+                pl.points = pts;
+            } else if let Some(opp) = pl.points.get((index + 2) % 4).copied() {
                 pl.points = Rect::new(opp, p).corners().to_vec();
             }
         }

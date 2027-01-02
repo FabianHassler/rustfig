@@ -278,6 +278,13 @@ pub(super) fn object_at(o: &rustfig_model::Object, ctx: &Ctx, colors: &FigColorT
     let c = Conv { ctx, colors, odd };
     let cm = comments(&rustfig_model::comments_for_file(o));
     match &o.kind {
+        // A tilted box (V16): fig2dev's boxes cannot turn, so a polygon
+        // (a rounded box's corners flattened).
+        ObjectKind::Polyline(p) if p.is_tilted_box() => {
+            let mut q = o.clone();
+            q.kind = ObjectKind::Polyline(tilted_as_polygon(p));
+            object_at(&q, ctx, colors, odd)
+        }
         // A Bézier curve (V16): fig2dev gets it as a fine polyline.
         ObjectKind::Bezier(b) => {
             let mut q = o.clone();
@@ -609,4 +616,11 @@ pub(super) fn note_spline(ctx: &mut Ctx, s: &f::Spline) {
 /// What the reader notes for one text.
 pub(super) fn note_text(ctx: &mut Ctx, t: &f::Text) {
     note_color(ctx, t.color);
+}
+
+/// A tilted box as the polygon Fig 3.2 and fig2dev can hold (V16).
+pub(crate) fn tilted_as_polygon(p: &rustfig_model::Polyline) -> rustfig_model::Polyline {
+    let mut q = rustfig_model::Polyline::new(rustfig_model::PolyKind::Polygon, p.style, p.outline());
+    q.radius = -1;
+    q
 }

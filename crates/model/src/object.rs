@@ -4,7 +4,7 @@
 // order) (xfig license, see LICENSE-xfig).
 
 use crate::Color;
-use rustfig_geom::{arc_from_three_points, flatten_round_rect, Affine, Point, Rect};
+use rustfig_geom::{arc_from_three_points, Affine, Point, Rect};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc as Shared;
 
@@ -288,6 +288,140 @@ impl Polyline {
         let r = Rect::new(a, b);
         Polyline::new(PolyKind::Box, style, r.corners().to_vec())
     }
+
+    /// A box or rounded box's frame (V16, tilted boxes): see [`BoxFrame`].
+    /// `None` for other kinds and for four points that are no rectangle.
+    pub fn box_frame(&self) -> Option<BoxFrame> {
+        if !matches!(self.kind, PolyKind::Box | PolyKind::ArcBox) {
+            return None;
+        }
+        BoxFrame::of(&self.points)
+    }
+
+    /// A box or rounded box turned away from the axes (V16): Fig 3.2 and
+    /// fig2dev cannot hold it as a box.
+    pub fn is_tilted_box(&self) -> bool {
+        self.box_frame().is_some_and(|f| f.angle != 0.0)
+    }
+
+    /// The outline as drawn: a rounded box's corners rounded (turned with
+    /// the box), else the points.
+    pub fn outline(&self) -> Vec<Point> {
+        if self.kind != PolyKind::ArcBox {
+            return self.points.clone();
+        }
+        let radius = f64::from(self.radius.max(0)) * rustfig_geom::FIG_PER_STYLE_UNIT;
+        match self.box_frame() {
+            Some(f) if f.angle != 0.0 => {
+                let local = Rect::new(Point::new(-f.half_w, -f.half_h), Point::new(f.half_w, f.half_h));
+                rustfig_geom::flatten_round_rect(&local, radius)
+                    .into_iter()
+                    .map(|p| f.at(p.x, p.y))
+                    .collect()
+            }
+            _ => rustfig_geom::flatten_round_rect(&Rect::from_points(self.points.iter().copied()), radius),
+        }
+    }
+}
+
+/// Where a (possibly tilted) box lies (V16): its center, half sizes along
+/// its own axes, and the angle of its x axis, counter-clockwise on screen
+/// in radians, within (−45°, 45°]; 0 for a box along the axes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BoxFrame {
+    pub center: Point,
+    pub half_w: f64,
+    pub half_h: f64,
+    pub angle: f64,
+}
+
+impl BoxFrame {
+    /// Below this (radians) a box counts as along the axes.
+    const FLAT: f64 = 1e-7;
+
+    /// The frame of four corners in order round a rectangle.
+    pub fn of(pts: &[Point]) -> Option<BoxFrame> {
+        let [p0, p1, p2, p3] = pts else { return None };
+        let center = Point::new((p0.x + p2.x) / 2.0, (p0.y + p2.y) / 2.0);
+        let e = *p1 - *p0;
+        if !(e.x.is_finite() && e.y.is_finite()) {
+            return None;
+        }
+        // A rectangle: the diagonals share a middle and have one length.
+        let d = (p0.dist(*p2) - p1.dist(*p3)).abs();
+        let m = center.dist(Point::new((p1.x + p3.x) / 2.0, (p1.y + p3.y) / 2.0));
+        let size = p0.dist(*p2);
+        if size.is_nan() || size <= 0.0 || d > 1e-6 * size + 1e-6 || m > 1e-6 * size + 1e-6 {
+            return None;
+        }
+        let q = std::f64::consts::FRAC_PI_2;
+        let mut angle = if e.len() > 0.0 { (-e.y).atan2(e.x) } else { 0.0 };
+        // Reduce to (−45°, 45°]: the box is the same a quarter turn on.
+        angle -= q * (angle / q).round();
+        if angle <= -q / 2.0 {
+            angle += q;
+        }
+        if angle.abs() < Self::FLAT {
+            angle = 0.0;
+        }
+        let (ex, ey) = Self::axes(angle);
+        let half = |axis: Point| {
+            [p0, p1, p2, p3]
+                .iter()
+                .map(|p| (**p - center).dot(axis).abs())
+                .fold(0.0, f64::max)
+        };
+        Some(BoxFrame {
+            center,
+            half_w: half(ex),
+            half_h: half(ey),
+            angle,
+        })
+    }
+
+    /// The box's x axis and y axis (y pointing down the page when flat).
+    pub fn axes(angle: f64) -> (Point, Point) {
+        let (s, c) = angle.sin_cos();
+        (Point::new(c, -s), Point::new(s, c))
+    }
+
+    /// The point at (u, v) in the box's own coordinates about its center.
+    pub fn at(&self, u: f64, v: f64) -> Point {
+        let (ex, ey) = Self::axes(self.angle);
+        self.center + ex * u + ey * v
+    }
+
+    /// The four corners, in the order of a box drawn corner to corner.
+    pub fn corners(&self) -> Vec<Point> {
+        let (w, h) = (self.half_w, self.half_h);
+        vec![self.at(-w, -h), self.at(w, -h), self.at(w, h), self.at(-w, h)]
+    }
+}
+
+/// The corners of a box with corner `idx` moved to `pt` and the opposite
+/// one kept, the box keeping its angle (Points mode on a box). `None` if
+/// the points are no box.
+pub fn box_with_corner(pts: &[Point], idx: usize, pt: Point) -> Option<Vec<Point>> {
+    let f = BoxFrame::of(pts)?;
+    let opp = *pts.get((idx + 2) % 4)?;
+    if idx >= 4 {
+        return None;
+    }
+    if f.angle == 0.0 {
+        return Some(Rect::new(opp, pt).corners().to_vec());
+    }
+    let (ex, ey) = BoxFrame::axes(f.angle);
+    let d = pt - opp;
+    let (u, v) = (d.dot(ex), d.dot(ey));
+    let (a, b) = (opp + ex * u, opp + ey * v);
+    let mut out = pts.to_vec();
+    // The neighbors keep their sides: each goes to the nearer new corner.
+    let (n1, n3) = ((idx + 1) % 4, (idx + 3) % 4);
+    let near1 = pts.get(n1)?.dist(a) <= pts.get(n1)?.dist(b);
+    *out.get_mut(idx)? = pt;
+    *out.get_mut(n1)? = if near1 { a } else { b };
+    *out.get_mut(n3)? = if near1 { b } else { a };
+    Some(out)
 }
 
 /// Spline sub-types (the curve model of each point lives in `shapes`).
@@ -1182,25 +1316,22 @@ impl Object {
                 }
             }
             ObjectKind::Polyline(p) => {
-                if p.kind == PolyKind::ArcBox && !preserves_axes(t) {
-                    let r = Rect::from_points(p.points.iter().copied());
-                    p.points = flatten_round_rect(&r, p.radius.max(0) as f64 * rustfig_geom::FIG_PER_STYLE_UNIT);
+                // V16: a box turned by any angle (or mirrored, or scaled
+                // evenly) stays a box; stretched askew it becomes a polygon.
+                let keeps_box = is_similarity(t) || (preserves_axes(t) && !p.is_tilted_box());
+                if p.kind == PolyKind::ArcBox && !keeps_box {
+                    p.points = p.outline();
+                    p.kind = PolyKind::Polygon;
+                }
+                if p.kind == PolyKind::Box && !keeps_box {
                     p.kind = PolyKind::Polygon;
                 }
                 p.points.iter_mut().for_each(f);
-                if p.kind.is_rect() {
-                    if preserves_axes(t) {
-                        // xfig turns and mirrors the points in place (`flip_line`,
-                        // `rotate_line`): the first point stays the first (W22-23).
-                        if p.kind == PolyKind::Picture {
-                            if let Some(pic) = &mut p.picture {
-                                if t.is_mirroring() {
-                                    pic.flipped = !pic.flipped;
-                                }
-                            }
-                        }
-                    } else if p.kind == PolyKind::Box {
-                        p.kind = PolyKind::Polygon;
+                // xfig turns and mirrors the points in place (`flip_line`,
+                // `rotate_line`): the first point stays the first (W22-23).
+                if p.kind == PolyKind::Picture && preserves_axes(t) && t.is_mirroring() {
+                    if let Some(pic) = &mut p.picture {
+                        pic.flipped = !pic.flipped;
                     }
                 }
             }
@@ -1309,6 +1440,13 @@ pub(crate) fn similarity(t: &Affine) -> Option<(f64, f64, bool)> {
 }
 
 /// True for transforms that keep axis-aligned rectangles axis-aligned.
+/// Turns, mirrors and even scales: right angles stay right angles.
+fn is_similarity(t: &Affine) -> bool {
+    let (c1, c2) = (Point::new(t.a, t.c), Point::new(t.b, t.d));
+    let (l1, l2) = (c1.len(), c2.len());
+    l1 > 0.0 && (l1 - l2).abs() <= 1e-9 * l1 && c1.dot(c2).abs() <= 1e-9 * l1 * l2
+}
+
 fn preserves_axes(t: &Affine) -> bool {
     (t.b.abs() < 1e-9 && t.c.abs() < 1e-9) || (t.a.abs() < 1e-9 && t.d.abs() < 1e-9)
 }
@@ -1410,7 +1548,7 @@ mod tests {
     }
 
     #[test]
-    fn box_rotated_becomes_polygon() {
+    fn box_rotated_stays_a_box_stretched_askew_a_polygon() {
         let mut o = Object::new(ObjectKind::Polyline(Polyline::rect(
             Style::default(),
             Point::new(0.0, 0.0),
@@ -1419,7 +1557,12 @@ mod tests {
         o.transform(&Affine::rotate(std::f64::consts::FRAC_PI_2), false);
         let ObjectKind::Polyline(p) = &o.kind else { panic!() };
         assert_eq!(p.kind, PolyKind::Box);
+        // V16: a box turned by any angle stays a box.
         o.transform(&Affine::rotate(0.3), false);
+        let ObjectKind::Polyline(p) = &o.kind else { panic!() };
+        assert_eq!(p.kind, PolyKind::Box);
+        assert!(p.is_tilted_box());
+        o.transform(&Affine::scale(2.0, 1.0), false);
         let ObjectKind::Polyline(p) = &o.kind else { panic!() };
         assert_eq!(p.kind, PolyKind::Polygon);
     }

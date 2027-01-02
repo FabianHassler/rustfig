@@ -576,7 +576,22 @@ fn polyline(doc: &Document, p: &Polyline) -> N {
         }
         PolyKind::Box | PolyKind::ArcBox if corners => {
             let mut n = N::new("box");
-            points(&mut n, &[p.points[0], p.points[2]]);
+            match p.box_frame().filter(|f| f.angle != 0.0) {
+                // V16: a tilted box, as its corners before the turn about
+                // its center.
+                Some(f) => {
+                    let (c, w, h) = (f.center, f.half_w, f.half_h);
+                    points(
+                        &mut n,
+                        &[
+                            rustfig_geom::Point::new(c.x - w, c.y - h),
+                            rustfig_geom::Point::new(c.x + w, c.y + h),
+                        ],
+                    );
+                    n.prop("angle", num(f.angle.to_degrees(), 4));
+                }
+                None => points(&mut n, &[p.points[0], p.points[2]]),
+            }
             if p.kind == PolyKind::ArcBox {
                 // Fig 3.2 keeps the radius in 1/80 inch; Fig 4 in Fig units.
                 n.prop("radius", (p.radius.max(0).saturating_mul(15)).to_string());

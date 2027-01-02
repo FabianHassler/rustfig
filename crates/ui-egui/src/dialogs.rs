@@ -496,7 +496,7 @@ impl Dialogs {
                 "TEXT".to_string()
             }
             ObjectKind::Polyline(p) => {
-                if p.kind.is_rect() {
+                if p.kind.is_rect() && !p.is_tilted_box() {
                     if let (Some(a), Some(b)) = (p.points.first(), p.points.get(2)) {
                         st.geo = Geo::Corners([xy(a), xy(b)]);
                     }

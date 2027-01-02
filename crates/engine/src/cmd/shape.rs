@@ -34,7 +34,7 @@ pub(super) fn commands() -> Vec<Command> {
         shape_cmd!(
             "shape.rectangle",
             "Add rectangle",
-            "{\"x\", \"y\", \"width\", \"height\", \"radius\"?: 1/80 inch (rounded corners)} + style",
+            "{\"x\", \"y\", \"width\", \"height\", \"radius\"?: 1/80 inch (rounded corners), \"angle\"?: degrees, counter-clockwise (a tilted box, turned about its center; Fig 3.2 gets a polygon)} + style",
             rectangle
         ),
         shape_cmd!("shape.ellipse", "Add ellipse", "{\"cx\", \"cy\", \"rx\", \"ry\", \"angle\"?: degrees} + style", ellipse),
@@ -490,6 +490,17 @@ fn rectangle(e: &mut Engine, p: &Value) -> CmdResult {
     if let Some(r) = opt_num(p, "radius")? {
         pl.kind = PolyKind::ArcBox;
         pl.radius = (r.round() as i32).clamp(0, 100_000);
+    }
+    if let Some(a) = opt_num(p, "angle")? {
+        if !a.is_finite() {
+            return Err(EngineError::bad_params("angle must be a finite number of degrees"));
+        }
+        if let Some(mut f) = pl.box_frame() {
+            if a.rem_euclid(360.0) != 0.0 {
+                f.angle = a.to_radians();
+                pl.points = f.corners();
+            }
+        }
     }
     added(e, Object::new(ObjectKind::Polyline(pl)))
 }

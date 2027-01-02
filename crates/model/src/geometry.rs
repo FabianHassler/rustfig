@@ -1,10 +1,7 @@
 //! Flattening objects into polylines (for bounds, hit testing and rendering).
 
-use crate::{Object, ObjectKind, PolyKind};
-use rustfig_geom::{
-    arc_from_three_points, flatten_arc, flatten_ellipse, flatten_round_rect, flatten_xspline, Point, Rect,
-    FIG_PER_STYLE_UNIT,
-};
+use crate::{Object, ObjectKind};
+use rustfig_geom::{arc_from_three_points, flatten_arc, flatten_ellipse, flatten_xspline, Point};
 
 pub use rustfig_geom::FLATTEN_TOL;
 
@@ -23,13 +20,7 @@ pub fn flatten_object(o: &Object) -> Vec<FlatPath> {
             closed: true,
         }],
         ObjectKind::Polyline(p) => {
-            let pts = match p.kind {
-                PolyKind::ArcBox => {
-                    let r = Rect::from_points(p.points.iter().copied());
-                    flatten_round_rect(&r, p.radius.max(0) as f64 * FIG_PER_STYLE_UNIT)
-                }
-                _ => p.points.clone(),
-            };
+            let pts = p.outline();
             vec![FlatPath {
                 pts,
                 closed: p.kind.is_closed(),

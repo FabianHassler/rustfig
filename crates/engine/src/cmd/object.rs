@@ -1089,7 +1089,9 @@ fn point_move(e: &mut Engine, p: &Value) -> CmdResult {
     let mode = e.indicator.linkmode;
     let links = crate::links::collect(e, &[id]);
     let old_rect = match e.doc().get(id).map(|o| &o.kind) {
-        Some(ObjectKind::Polyline(pl)) if pl.kind.is_rect() => Some(Rect::from_points(pl.points.iter().copied())),
+        Some(ObjectKind::Polyline(pl)) if pl.kind.is_rect() && !pl.is_tilted_box() => {
+            Some(Rect::from_points(pl.points.iter().copied()))
+        }
         _ => None,
     };
     let r = point_move_object(e, id, idx, pt);
@@ -1112,6 +1114,15 @@ fn point_move_object(e: &mut Engine, id: ObjectId, idx: usize, pt: Point) -> Cmd
         ObjectKind::Polyline(pl) if pl.kind.is_rect() => {
             if idx >= 4 || pl.points.len() != 4 {
                 return Err(bad());
+            }
+            if pl.is_tilted_box() {
+                // V16: a tilted box keeps its angle.
+                let pts = rustfig_model::box_with_corner(&pl.points, idx, pt).ok_or_else(bad)?;
+                match rustfig_model::BoxFrame::of(&pts) {
+                    Some(f) if f.half_w >= 0.5 && f.half_h >= 0.5 => pl.points = pts,
+                    _ => return Err(EngineError::bad_params("box corners must not coincide")),
+                }
+                return Ok(json!({}));
             }
             let opposite = pl.points.get((idx + 2) % 4).copied().ok_or_else(bad)?;
             // Keep the vertex order so the moved corner stays at `idx`.
@@ -1240,6 +1251,15 @@ fn set_geometry(e: &mut Engine, p: &Value) -> CmdResult {
         .ok_or_else(|| EngineError::not_found("no such object"))?;
     let mut new = o.clone();
     match &mut new.kind {
+        // A tilted box (V16): its four corners, still a rectangle.
+        ObjectKind::Polyline(pl) if pl.is_tilted_box() => {
+            if let Some(pts) = &points {
+                match rustfig_model::BoxFrame::of(pts) {
+                    Some(f) if pts.len() == 4 && f.half_w >= 0.5 && f.half_h >= 0.5 => pl.points = pts.clone(),
+                    _ => return Err(bad("a tilted box needs its four corners, as a rectangle")),
+                }
+            }
+        }
         ObjectKind::Polyline(pl) if pl.kind.is_rect() => {
             if let Some(pts) = &points {
                 let (Some(a), Some(b)) = (pts.first(), pts.get(1)) else {

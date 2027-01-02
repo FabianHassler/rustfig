@@ -49,14 +49,15 @@ Key `B`. A rectangle.
 
 - Left, “corner to corner”: press at one corner, drag to the opposite corner. Shift (“square”) makes a square.
 - Middle, “from the center”: press at the center; the box grows around it. Shift+middle (“square at center”) makes a square.
-- Right, “tilted”: click the two ends of one edge (“edge end”), then a point at the box's height (“height”). A Fig box cannot be turned, so a tilted box is a polygon with four corners.
+- Right, “tilted”: click the two ends of one edge (“edge end”), then a point at the box's height (“height”). The result is still a box, turned: Points mode moves a corner with the box keeping its angle and the opposite corner in place, Rotate turns any box by any angle and it stays a box (so does a mirrored or evenly scaled one; stretched unevenly while tilted, it becomes a polygon). Fig 4 keeps it as `box` with `angle=`; Save as Fig 3.2, xfig and fig2dev's drivers get a polygon with its four corners, as a Fig box cannot turn.
 
 ## Rounded box
 
-Key `Shift+B`. A rectangle with rounded corners; the radius is the indicator's Box Curve value. Buttons as for Box, without a tilted form.
+Key `Shift+B`. A rectangle with rounded corners; the radius is the indicator's Box Curve value. Buttons as for Box.
 
 - Left, “corner to corner” (Shift: “square”).
 - Middle, “from the center” (Shift: “square at center”).
+- Right, “tilted”: as for Box, a rounded box turned. Save as Fig 3.2 and the exports get it as a polygon that follows its rounded corners.
 
 ## Regular polygon
 

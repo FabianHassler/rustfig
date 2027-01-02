@@ -257,6 +257,14 @@ fn object(out: &mut String, o: &Object, w: &Numbers) {
             return object(out, &q, w);
         }
     }
+    if let ObjectKind::Polyline(p) = &o.kind {
+        if p.is_tilted_box() {
+            // A tilted box (V16): Fig 3.2 boxes cannot turn.
+            let mut q = o.clone();
+            q.kind = ObjectKind::Polyline(crate::bridge::from_model::tilted_as_polygon(p));
+            return object(out, &q, w);
+        }
+    }
     if let ObjectKind::Bezier(b) = &o.kind {
         // A Bézier curve (V16, RustFig's own): Fig 3.2 gets a fine polyline.
         let mut q = o.clone();
