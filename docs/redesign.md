@@ -60,13 +60,13 @@ Settings: the bar's place and every key.
 | Group | Modes |
 |---|---|
 | Shapes | Circle, Ellipse, Arc, Regular polygon, Box, Rounded box |
-| Lines | Polyline, Smooth spline, Through-points spline, Connect (Bézier to come) |
+| Lines | Polyline, Smooth spline, Through-points spline, Bézier |
 | Annotate | Text, Dimension, Mark, Brace |
 | Insert | Axes, Plot, Picture, Guide |
 | Basics | Move, Edit, Delete, Update |
 | Transform | Rotate, Flip, Scale, Array |
 | Reshape | Points, Convert, Join/Split, Trim, Derive, Fill region |
-| Arrange | Align, Group, Arrow |
+| Arrange | Align, Group, Arrow, Connect (moved from Lines 2027-01-02, when Bézier came, so the panel keeps its height) |
 
 Reordered 2026-12-31 (the owner, after three reviews): the editing modes used most first, every group an even number where it can be, each group starting a row; no library button (the side panel's Library tab).
 

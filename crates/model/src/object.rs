@@ -540,6 +540,104 @@ pub struct Compound {
     pub objects: Vec<Object>,
 }
 
+/// A point of a [`Bezier`] curve: where the curve passes, and the handles
+/// that pull it on the way in and on the way out (a corner point has both
+/// on the point).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BezierNode {
+    pub at: Point,
+    pub handle_in: Point,
+    pub handle_out: Point,
+}
+
+impl BezierNode {
+    /// A corner point: no handles.
+    pub fn corner(at: Point) -> BezierNode {
+        BezierNode {
+            at,
+            handle_in: at,
+            handle_out: at,
+        }
+    }
+
+    /// A smooth point: the outgoing handle at `out`, the incoming one
+    /// opposite it.
+    pub fn smooth(at: Point, out: Point) -> BezierNode {
+        BezierNode {
+            at,
+            handle_in: at * 2.0 - out,
+            handle_out: out,
+        }
+    }
+
+    pub fn is_corner(&self) -> bool {
+        self.handle_in == self.at && self.handle_out == self.at
+    }
+}
+
+/// A Bézier curve (V16, Bézier mode; Fig 4 `bezier`): cubic pieces from
+/// each point to the next (closed: back to the first), pulled by the
+/// handles. RustFig's own: Fig 3.2 and fig2dev's drivers get it as a fine
+/// polyline ([`Bezier::to_polyline`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bezier {
+    pub style: Style,
+    pub nodes: Vec<BezierNode>,
+    #[serde(default)]
+    pub closed: bool,
+    #[serde(default)]
+    pub forward_arrow: Option<Arrow>,
+    #[serde(default)]
+    pub backward_arrow: Option<Arrow>,
+}
+
+impl Bezier {
+    /// The cubic pieces: start, two controls, end.
+    pub fn pieces(&self) -> Vec<[Point; 4]> {
+        let n = self.nodes.len();
+        let count = if self.closed && n > 1 { n } else { n.saturating_sub(1) };
+        (0..count)
+            .filter_map(|i| {
+                let a = self.nodes.get(i)?;
+                let b = self.nodes.get((i + 1) % n)?;
+                Some([a.at, a.handle_out, b.handle_in, b.at])
+            })
+            .collect()
+    }
+
+    /// The curve as points within `tol` (Fig units); closed ones do not
+    /// repeat the first point.
+    pub fn flatten(&self, tol: f64) -> Vec<Point> {
+        let Some(first) = self.nodes.first() else {
+            return Vec::new();
+        };
+        let mut out = vec![first.at];
+        for [p0, c1, c2, p3] in self.pieces() {
+            out.extend(rustfig_geom::flatten_cubic(p0, c1, c2, p3, tol));
+        }
+        if self.closed && out.len() > 1 && out.first() == out.last() {
+            out.pop();
+        }
+        out
+    }
+
+    /// The polyline (polygon when closed) that stands for it in Fig 3.2
+    /// and fig2dev's drivers, with its attributes and arrowheads.
+    pub fn to_polyline(&self) -> Polyline {
+        let kind = if self.closed {
+            PolyKind::Polygon
+        } else {
+            PolyKind::Polyline
+        };
+        let mut p = Polyline::new(kind, self.style, self.flatten(rustfig_geom::FLATTEN_TOL));
+        if !self.closed {
+            p.forward_arrow = self.forward_arrow;
+            p.backward_arrow = self.backward_arrow;
+        }
+        p
+    }
+}
+
 /// One piece of a [`Path`]: straight segments through `points` (the first
 /// point is not repeated at the end of a closed one).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -688,6 +786,7 @@ pub enum ObjectKind {
     Arc(Arc),
     Compound(Compound),
     Path(Path),
+    Bezier(Bezier),
 }
 
 /// A drawing object with its identity and attached comments.
@@ -801,6 +900,7 @@ impl Object {
             ObjectKind::Compound(_) => 1,
             ObjectKind::Ellipse(_) => 2,
             ObjectKind::Polyline(_) | ObjectKind::Path(_) => 3,
+            ObjectKind::Bezier(_) => 4,
             ObjectKind::Spline(_) => 4,
             ObjectKind::Text(_) => 5,
         }
@@ -824,6 +924,8 @@ impl Object {
             ObjectKind::Arc(_) => "arc",
             ObjectKind::Compound(_) => "compound",
             ObjectKind::Path(_) => "path",
+            ObjectKind::Bezier(b) if b.closed => "closed bezier",
+            ObjectKind::Bezier(_) => "bezier",
         }
     }
 
@@ -834,6 +936,7 @@ impl Object {
             ObjectKind::Spline(s) => Some(&s.style),
             ObjectKind::Arc(a) => Some(&a.style),
             ObjectKind::Path(p) => Some(&p.style),
+            ObjectKind::Bezier(b) => Some(&b.style),
             ObjectKind::Text(_) | ObjectKind::Compound(_) => None,
         }
     }
@@ -845,6 +948,7 @@ impl Object {
             ObjectKind::Spline(s) => Some(&mut s.style),
             ObjectKind::Arc(a) => Some(&mut a.style),
             ObjectKind::Path(p) => Some(&mut p.style),
+            ObjectKind::Bezier(b) => Some(&mut b.style),
             ObjectKind::Text(_) | ObjectKind::Compound(_) => None,
         }
     }
@@ -905,6 +1009,7 @@ impl Object {
             ObjectKind::Polyline(p) if p.kind == PolyKind::Polyline => Some((p.forward_arrow, p.backward_arrow)),
             ObjectKind::Spline(s) if !s.closed => Some((s.forward_arrow, s.backward_arrow)),
             ObjectKind::Arc(a) if !a.pie => Some((a.forward_arrow, a.backward_arrow)),
+            ObjectKind::Bezier(b) if !b.closed => Some((b.forward_arrow, b.backward_arrow)),
             _ => None,
         }
     }
@@ -916,6 +1021,7 @@ impl Object {
             }
             ObjectKind::Spline(s) if !s.closed => Some((&mut s.forward_arrow, &mut s.backward_arrow)),
             ObjectKind::Arc(a) if !a.pie => Some((&mut a.forward_arrow, &mut a.backward_arrow)),
+            ObjectKind::Bezier(b) if !b.closed => Some((&mut b.forward_arrow, &mut b.backward_arrow)),
             _ => None,
         }
     }
@@ -1100,6 +1206,11 @@ impl Object {
             }
             ObjectKind::Spline(s) => s.points.iter_mut().for_each(f),
             ObjectKind::Path(p) => p.subpaths.iter_mut().for_each(|s| s.points.iter_mut().for_each(f)),
+            ObjectKind::Bezier(b) => b.nodes.iter_mut().for_each(|n| {
+                f(&mut n.at);
+                f(&mut n.handle_in);
+                f(&mut n.handle_out);
+            }),
             ObjectKind::Arc(a) => {
                 a.points.iter_mut().for_each(f);
                 a.center = t.apply(a.center);

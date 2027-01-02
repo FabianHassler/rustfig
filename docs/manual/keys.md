@@ -31,6 +31,7 @@ Every mode with a key. One rule (since 1.0): a plain letter for the modes used m
 | Polyline | L |
 | Regular polygon | Shift+L |
 | Smooth spline | S |
+| Bézier | Shift+S |
 | Through-points spline | I |
 | Picture | Shift+I |
 | Text | T |

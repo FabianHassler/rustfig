@@ -12,8 +12,8 @@
 use crate::xfig_icons::{self as xi, Xbm};
 use rustfig_geom::Point;
 use rustfig_model::{
-    Arc, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, LineKind, Object, ObjectKind, PolyKind, Polyline, Spline,
-    SplineKind, Style,
+    Arc, Bezier, BezierNode, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, LineKind, Object, ObjectKind, PolyKind,
+    Polyline, Spline, SplineKind, Style,
 };
 
 /// Fig units per icon pixel.
@@ -453,6 +453,7 @@ pub const ORIGINAL: &[&Xbm] = &[
     &xi::ARRAY,
     &xi::GUIDE,
     &xi::FILL_REGION,
+    &xi::BEZIER,
 ];
 
 /// The traced bitmap called `name`.
@@ -772,6 +773,28 @@ fn redrawn(name: &str) -> Option<Vec<Object>> {
             .chevron((21.5, 12.5), (-1.0, 1.0), 3.8)
             .chevron((30.5, 3.5), (1.0, -1.0), 3.8)
             .done(),
+        // Bézier: an arch through a smooth point, its handle line with a
+        // square at each end.
+        "bezier" => {
+            let st = Ic::bold(&xi::BEZIER).st();
+            let mut ic = Ic::bold(&xi::BEZIER);
+            ic.push(ObjectKind::Bezier(Bezier {
+                style: st,
+                nodes: vec![
+                    BezierNode::corner(c(3.5, 28.5)),
+                    BezierNode::smooth(c(17.5, 10.5), c(27.5, 10.5)),
+                    BezierNode::corner(c(31.5, 28.5)),
+                ],
+                closed: false,
+                forward_arrow: None,
+                backward_arrow: None,
+            }));
+            ic.line(&[(7.5, 10.5), (27.5, 10.5)])
+                .handle(7.5, 10.5, 2.0)
+                .handle(27.5, 10.5, 2.0)
+                .dot(17.5, 10.5)
+                .done()
+        }
         // Fill region: a box with a round island, the area between them
         // filled and the island left empty.
         // (The island is a polygon: at one depth lines draw after

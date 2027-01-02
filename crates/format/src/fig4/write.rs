@@ -439,6 +439,7 @@ fn object_node_inner(doc: &Document, o: &Object, ids: &HashMap<ObjectId, u64>) -
         ObjectKind::Ellipse(e) => ellipse(doc, e),
         ObjectKind::Text(t) => text(doc, t),
         ObjectKind::Path(p) => path(doc, p),
+        ObjectKind::Bezier(b) => bezier(doc, b),
         ObjectKind::Compound(c) => {
             let mut g = N::new("group");
             for m in &c.objects {
@@ -593,6 +594,29 @@ fn polyline(doc: &Document, p: &Polyline) -> N {
     };
     style_props(doc, &mut n, &p.style);
     arrows(&mut n, p.forward_arrow.as_ref(), p.backward_arrow.as_ref());
+    n
+}
+
+/// A Bézier curve (V16): a `p` child per point, `x y` for a corner, else
+/// `x y in-x in-y out-x out-y`.
+fn bezier(doc: &Document, b: &rustfig_model::Bezier) -> N {
+    let mut n = N::new("bezier");
+    if b.closed {
+        n.prop("closed", "#true".into());
+    }
+    style_props(doc, &mut n, &b.style);
+    for node in &b.nodes {
+        let mut c = N::new("p");
+        if node.is_corner() {
+            points(&mut c, &[node.at]);
+        } else {
+            points(&mut c, &[node.at, node.handle_in, node.handle_out]);
+        }
+        n.child(c);
+    }
+    if !b.closed {
+        arrows(&mut n, b.forward_arrow.as_ref(), b.backward_arrow.as_ref());
+    }
     n
 }
 

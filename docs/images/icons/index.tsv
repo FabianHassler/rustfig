@@ -22,6 +22,7 @@ join-split	Join/split lines and splines	join-split.svg
 trim	Trim	trim.svg
 derive	Derive	tangent.svg
 fill-region	Fill region	fill-region.svg
+bezier	Bézier	bezier.svg
 measure	Dimension	lenmeas.svg
 mark	Mark	mark.svg
 brace	Brace	brace.svg

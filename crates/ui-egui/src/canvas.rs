@@ -551,6 +551,11 @@ pub fn describe_drawing(doc: &Document) -> String {
             ObjectKind::Arc(_) => "arc".to_string(),
             ObjectKind::Compound(c) => format!("compound of {}", c.objects.len()),
             ObjectKind::Path(p) => format!("path of {} pieces", p.subpaths.len()),
+            ObjectKind::Bezier(b) => format!(
+                "{} Bézier curve of {} points",
+                if b.closed { "closed" } else { "open" },
+                b.nodes.len()
+            ),
             ObjectKind::Text(t) => {
                 let line = t.text.lines().next().unwrap_or("");
                 let quoted: String = line.chars().take(MAX_QUOTED).collect();

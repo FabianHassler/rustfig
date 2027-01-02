@@ -14,6 +14,7 @@ RustFig is a Rust reimplementation of xfig, the classic vector drawing program f
 
 - [Shapes](draw-shapes.md): circles, ellipses, boxes, rounded boxes, regular polygons, arcs, polylines and polygons.
 - [Splines](draw-splines.md): approximated, interpolated and X-splines, open and closed.
+- [Bézier](bezier.md): curves with handles, corner and smooth points.
 - [Text and pictures](draw-text-pictures.md).
 
 ## Editing

@@ -400,6 +400,7 @@ tool_runs!(
     Brace,
     Guide,
     FillRegion,
+    Bezier,
     Axes,
     Dimension,
     AngleMeasure,

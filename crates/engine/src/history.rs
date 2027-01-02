@@ -229,6 +229,7 @@ fn object_bytes(o: &Object) -> usize {
         ObjectKind::Text(t) => t.text.capacity(),
         ObjectKind::Compound(c) => c.objects.iter().map(object_bytes).sum(),
         ObjectKind::Path(p) => p.subpaths.iter().map(|s| s.points.capacity() * pt + 32).sum(),
+        ObjectKind::Bezier(b) => b.nodes.capacity() * 3 * pt,
         ObjectKind::Ellipse(_) | ObjectKind::Arc(_) => 0,
     }
 }

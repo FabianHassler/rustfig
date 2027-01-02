@@ -44,12 +44,12 @@ const GROUPS: [(&str, &[Slot]); 8] = [
         "Lines",
         &[
             // Rule 2 (V16): the right button finishes each closed, so the
-            // polygon and closed spline modes are gone. Connect draws lines
-            // too (links).
+            // polygon and closed spline modes are gone. Bézier (V16) took
+            // Connect's place; Connect went to Arrange, beside Arrow.
             Slot::Tool(ToolKind::Polyline, &xfig_icons::LINE),
             Slot::Tool(ToolKind::SplineApprox, &xfig_icons::SPL),
             Slot::Tool(ToolKind::SplineInterp, &xfig_icons::INTSPL),
-            Slot::Tool(ToolKind::Connect, &xfig_icons::CONNECT),
+            Slot::Tool(ToolKind::Bezier, &xfig_icons::BEZIER),
         ],
     ),
     (
@@ -113,6 +113,7 @@ const GROUPS: [(&str, &[Slot]); 8] = [
             // Group tags, glues and breaks (V16).
             Slot::Tool(ToolKind::Glue, &xfig_icons::GLUE),
             Slot::Tool(ToolKind::Arrow, &xfig_icons::AUTOARROW),
+            Slot::Tool(ToolKind::Connect, &xfig_icons::CONNECT),
         ],
     ),
 ];

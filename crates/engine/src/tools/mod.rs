@@ -18,6 +18,7 @@ mod textedit;
 pub use cursor::CursorKind;
 mod array;
 pub(crate) mod axes;
+mod bezier;
 mod brace;
 mod compound;
 mod connect;
@@ -105,6 +106,9 @@ pub enum ToolKind {
     Axes,
     /// Kept guides (V16 step 7b).
     Guide,
+    /// Bézier curves (V16 step 7, rule 2): a click a corner, a drag a
+    /// smooth point with handles.
+    Bezier,
     /// Fill the enclosed area clicked (V16 step 7b): filled (left) or
     /// hatched (middle).
     FillRegion,
@@ -179,12 +183,13 @@ impl ToolKind {
     /// splines: the right button) are not modes of their own: `tool.copy` chooses Move, `tool.rotate_cw`
     /// Rotate with a negative angle, `tool.flip_horizontal` Flip about a
     /// vertical axis.
-    pub const ALL: [ToolKind; 38] = [
+    pub const ALL: [ToolKind; 39] = [
         ToolKind::CircleRadius,
         ToolKind::EllipseRadii,
         ToolKind::SplineApprox,
         ToolKind::SplineInterp,
         ToolKind::XSpline,
+        ToolKind::Bezier,
         ToolKind::Polyline,
         ToolKind::Box,
         ToolKind::ArcBox,
@@ -272,6 +277,7 @@ impl ToolKind {
             ToolKind::Brace => "tool.brace",
             ToolKind::Axes => "tool.axes",
             ToolKind::Guide => "tool.guide",
+            ToolKind::Bezier => "tool.bezier",
             ToolKind::FillRegion => "tool.fill_region",
             ToolKind::AngleMeasure => "tool.angle_measure",
             ToolKind::LengthMeasure => "tool.length_measure",
@@ -287,7 +293,7 @@ impl ToolKind {
     pub fn is_point_by_point(self) -> bool {
         matches!(
             self,
-            ToolKind::Polyline | ToolKind::SplineApprox | ToolKind::SplineInterp | ToolKind::XSpline
+            ToolKind::Polyline | ToolKind::SplineApprox | ToolKind::SplineInterp | ToolKind::XSpline | ToolKind::Bezier
         )
     }
 
@@ -413,6 +419,7 @@ impl ToolKind {
             ToolKind::Brace => "Brace",
             ToolKind::Axes => "Axes",
             ToolKind::Guide => "Guide",
+            ToolKind::Bezier => "Bézier",
             ToolKind::FillRegion => "Fill region",
             ToolKind::AngleMeasure => "Measure angle",
             ToolKind::LengthMeasure => "Measure length",
@@ -467,6 +474,7 @@ impl ToolKind {
             ToolKind::Plot => "P",
             ToolKind::Axes => "Shift+P",
             ToolKind::Guide => "Shift+G",
+            ToolKind::Bezier => "Shift+S",
             ToolKind::FillRegion => "Shift+F",
             ToolKind::Move => "M",
             ToolKind::Array => "Shift+M",
@@ -514,6 +522,7 @@ impl ToolKind {
                 | ToolKind::Connect
                 | ToolKind::Brace
                 | ToolKind::Axes
+                | ToolKind::Bezier
         )
     }
 
@@ -866,6 +875,13 @@ pub(crate) enum ToolState {
     /// Text mode's right button: dragging a wrapped text's width from
     /// `start`.
     TextWidth { start: Point, cursor: Point },
+    /// Bézier mode: the points so far; `drag` while the left button pulls
+    /// the last point's handle.
+    Bezier {
+        nodes: Vec<rustfig_model::BezierNode>,
+        drag: bool,
+        cursor: Point,
+    },
     /// Edit > Paste: the cut buffer follows the pointer (xfig's `paste`);
     /// `nw` is the top-left corner of the buffer's objects.
     Paste { cursor: Point, nw: Point },
@@ -1525,6 +1541,7 @@ impl Engine {
             ToolKind::Brace => self.brace_event(ev),
             ToolKind::Axes => self.axes_event(ev),
             ToolKind::Guide => self.guide_event(ev),
+            ToolKind::Bezier => self.bezier_event(ev),
             ToolKind::FillRegion => self.fill_region_event(ev),
             ToolKind::AngleMeasure | ToolKind::LengthMeasure | ToolKind::AreaMeasure => self.measure_event(ev),
             _ => self.click_event(ev),
@@ -4348,6 +4365,7 @@ impl Engine {
             }
             ToolState::FillBetween { .. } => h("", "", "second curve"),
             ToolState::TextWidth { .. } => h("", "", "set the width"),
+            ToolState::Bezier { .. } => h("next point; drag: smooth", "finish open", "finish closed"),
             ToolState::Guide { button, .. } => match button {
                 Button::Left => h("second point", "", ""),
                 Button::Middle => h("", "radius", ""),
@@ -4467,6 +4485,7 @@ impl Engine {
                     ToolKind::Brace => ("curly brace", "square bracket", "round bracket"),
                     ToolKind::Axes => ("x/y axes", "crossing axes", "3D axes"),
                     ToolKind::Guide => ("guide line", "guide circle", "horizontal/vertical"),
+                    ToolKind::Bezier => ("corner; drag: smooth point", "", ""),
                     ToolKind::FillRegion => ("fill region", "hatch region", "between two curves"),
                     ToolKind::AngleMeasure => ("first point", "select & save", "select object"),
                     ToolKind::LengthMeasure | ToolKind::AreaMeasure => ("select object", "select & add", "reset to 0"),
@@ -4495,6 +4514,7 @@ impl Engine {
             ToolState::Guide { button, start, cursor } => self.guide_overlay(*button, *start, *cursor, &mut ov),
             // The first curve's click stays marked.
             ToolState::FillBetween { at, .. } => ov.handles.push(*at),
+            ToolState::Bezier { .. } => self.bezier_overlay(&mut ov),
             // The width being dragged: a line with a stroke at each end.
             ToolState::TextWidth { start, cursor } => {
                 let (a, b) = self.text_width_ends(*start, *cursor);

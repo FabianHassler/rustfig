@@ -23,7 +23,7 @@ impl Engine {
         let rank = |k: &ObjectKind| match k {
             ObjectKind::Ellipse(_) => Some(0),
             ObjectKind::Polyline(_) => Some(1),
-            ObjectKind::Spline(_) => Some(2),
+            ObjectKind::Spline(_) | ObjectKind::Bezier(_) => Some(2),
             ObjectKind::Arc(_) => Some(3),
             ObjectKind::Text(_) | ObjectKind::Compound(_) | ObjectKind::Path(_) => None,
         };

@@ -64,7 +64,7 @@ pub(crate) fn curve_point(o: &Object, x: f64, y: f64, tol: f64) -> Option<CurveP
         ObjectKind::Ellipse(e) => close_to_ellipse(e, x, y, tol),
         ObjectKind::Arc(a) => close_to_arc(a, x, y, tol),
         ObjectKind::Polyline(l) => close_to_polyline(l, x, y, tol),
-        ObjectKind::Spline(_) => close_to_spline(o, x, y, tol),
+        ObjectKind::Spline(_) | ObjectKind::Bezier(_) => close_to_spline(o, x, y, tol),
         ObjectKind::Text(_) | ObjectKind::Compound(_) | ObjectKind::Path(_) => None,
     }
 }
@@ -283,7 +283,11 @@ fn xfig_spline_points(o: &Object) -> Option<Vec<Point>> {
 /// `close_to_spline`: the first side of the flattened curve within `d`
 /// (`close_to_float_vector`).
 fn close_to_spline(o: &Object, xp: f64, yp: f64, d: f64) -> Option<CurvePoint> {
-    let ObjectKind::Spline(s) = &o.kind else { return None };
+    let closed = match &o.kind {
+        ObjectKind::Spline(s) => s.closed,
+        ObjectKind::Bezier(b) => b.closed,
+        _ => return None,
+    };
     // xfig walks the points of its own spline computation at HIGH_PRECISION
     // (`compute_open_spline` / `compute_closed_spline`), whose steps are
     // fine enough for the tangent: use rustfig_export's port of it (W22-25).
@@ -291,7 +295,7 @@ fn close_to_spline(o: &Object, xp: f64, yp: f64, d: f64) -> Option<CurvePoint> {
         let flat = flatten_object(o);
         flat.first().map(|p| p.pts.clone()).unwrap_or_default()
     });
-    if s.closed && pts.len() > 2 && pts.first() != pts.last() {
+    if closed && pts.len() > 2 && pts.first() != pts.last() {
         if let Some(f) = pts.first().copied() {
             pts.push(f);
         }

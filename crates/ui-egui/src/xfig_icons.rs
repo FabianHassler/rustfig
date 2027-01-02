@@ -463,6 +463,15 @@ pub const GUIDE: Xbm = Xbm {
     bits: &[0; 128],
 };
 
+/// Bézier: RustFig's own mode (V16), so no xfig bitmap; the icon is the
+/// vector drawing in `mode_icons` (original work). Blank here.
+pub const BEZIER: Xbm = Xbm {
+    name: "bezier",
+    width: 36,
+    height: 32,
+    bits: &[0; 128],
+};
+
 /// Fill region: RustFig's own mode (V16), so no xfig bitmap; the icon is
 /// the vector drawing in `mode_icons` (original work). Blank here.
 pub const FILL_REGION: Xbm = Xbm {

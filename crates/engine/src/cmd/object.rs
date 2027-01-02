@@ -1365,6 +1365,20 @@ fn set_geometry(e: &mut Engine, p: &Value) -> CmdResult {
                 return Err(bad("a path's points cannot be set here"));
             }
         }
+        // A curve's points move with their handles.
+        ObjectKind::Bezier(b) => {
+            if let Some(pts) = &points {
+                if pts.len() != b.nodes.len() {
+                    return Err(bad("the number of points cannot change"));
+                }
+                for (n, p) in b.nodes.iter_mut().zip(pts) {
+                    let d = *p - n.at;
+                    n.at = *p;
+                    n.handle_in = n.handle_in + d;
+                    n.handle_out = n.handle_out + d;
+                }
+            }
+        }
         ObjectKind::Compound(_) => {
             // xfig's `get_new_compound_values`: translate to the new
             // top-left corner, then scale about it to the bottom-right one.

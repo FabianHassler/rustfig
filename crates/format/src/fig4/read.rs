@@ -14,9 +14,9 @@ use rustfig_model::annotation::{
     default_label, Annotation, AxesKind, AxesTicks, BraceKind, LinkEnd, LinkKind, MarkKind, MIN_TICK_SPACING,
 };
 use rustfig_model::{
-    parse_color_in, text_flags, Arc, Arrow, BoundingBox, Color, ColorId, Compound, Document, Ellipse, EllipseKind,
-    ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Path, Picture, PolyKind, Polyline,
-    RawNode, Rgb, Spline, Style, Subpath, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
+    parse_color_in, text_flags, Arc, Arrow, Bezier, BezierNode, BoundingBox, Color, ColorId, Compound, Document,
+    Ellipse, EllipseKind, ExportOnSave, Extras, FigureColor, LineWidth, Object, ObjectId, ObjectKind, Path, Picture,
+    PolyKind, Polyline, RawNode, Rgb, Spline, Style, Subpath, Text, TextFont, Units, FIRST_FIGURE_COLOR_ID, MAX_DEPTH,
 };
 
 /// The minor version this reader knows.
@@ -649,6 +649,39 @@ impl Reader<'_> {
                 self.arrows(n, &mut l.forward_arrow, &mut l.backward_arrow)?;
                 ObjectKind::Polyline(l)
             }
+            "bezier" => {
+                let mut nodes = Vec::new();
+                for c in n.children.iter().flatten().filter(|c| c.name == "p") {
+                    if nodes.len() >= MAX_POINTS {
+                        return Err(format!("more than {MAX_POINTS} points"));
+                    }
+                    let pts = points(&Props::new(c))?;
+                    nodes.push(match pts.as_slice() {
+                        [at] => BezierNode::corner(*at),
+                        [at, i, o] => BezierNode {
+                            at: *at,
+                            handle_in: *i,
+                            handle_out: *o,
+                        },
+                        _ => return Err("a bezier point is x y, or x y in-x in-y out-x out-y".into()),
+                    });
+                }
+                let closed = p.bool("closed")?;
+                if nodes.len() < if closed { 3 } else { 2 } {
+                    return Err("a bezier needs two points (closed: three)".into());
+                }
+                let mut b = Bezier {
+                    style: self.style(&mut p)?,
+                    nodes,
+                    closed,
+                    forward_arrow: None,
+                    backward_arrow: None,
+                };
+                if !closed {
+                    self.arrows(n, &mut b.forward_arrow, &mut b.backward_arrow)?;
+                }
+                ObjectKind::Bezier(b)
+            }
             "path" => {
                 let even_odd = match p.str("fill-rule")? {
                     None | Some("even-odd") => true,
@@ -879,12 +912,13 @@ impl Reader<'_> {
                 }
                 // An annotation's arrow and axes, read above.
                 "arrow" | "axis" if annotated => {}
-                // A path's pieces, read above.
+                // A path's pieces and a curve's points, read above.
                 "sub" if matches!(o.kind, ObjectKind::Path(_)) => {}
+                "p" if matches!(o.kind, ObjectKind::Bezier(_)) => {}
                 "arrow"
                     if matches!(
                         o.kind,
-                        ObjectKind::Polyline(_) | ObjectKind::Spline(_) | ObjectKind::Arc(_)
+                        ObjectKind::Polyline(_) | ObjectKind::Spline(_) | ObjectKind::Arc(_) | ObjectKind::Bezier(_)
                     ) => {}
                 _ if matches!(o.kind, ObjectKind::Compound(_)) && is_object_kind(&c.name) => {}
                 _ => unknown.push(raw(c)),
@@ -1283,6 +1317,7 @@ fn is_object_kind(name: &str) -> bool {
             | "brace"
             | "axes"
             | "path"
+            | "bezier"
     )
 }
 

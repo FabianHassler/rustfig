@@ -250,7 +250,7 @@ mod fuzz {
             Just(" font=\"Times-Bold\""), Just(" family=sans"), Just(" size=huge"), Just(" name=\"n\""),
             Just(" units=inches"), Just(" \"#ff0000\""), Just(" foo=1"), Just(" /-"), Just(";"),
             Just("path"), Just("sub"), Just(" fill-rule=nonzero"), Just(" fill-rule=x"), Just(" closed=#false"),
-            Just(" to=1"), Just(" to=0.5"), Just(" id=1"), Just(" wrap=1200"), Just(" wrap=-3"), Just(" wrap=#nan"),
+            Just(" to=1"), Just(" to=0.5"), Just(" id=1"), Just("bezier { p 0 0; p 1 1 0 0 2 2; }"), Just(" p 1 2 3"), Just(" wrap=1200"), Just(" wrap=-3"), Just(" wrap=#nan"),
         ], 0..80)) {
             let src = format!("#FIG 4.0\n{}", tokens.concat());
             survives(src.as_bytes());

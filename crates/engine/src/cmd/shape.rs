@@ -5,8 +5,8 @@ use super::{num, num_or, opt_bool, opt_num, opt_str, points, string, CmdResult, 
 use crate::{import, Engine, EngineError};
 use rustfig_geom::{Point, Rect};
 use rustfig_model::{
-    Arc, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectId, ObjectKind, Picture,
-    PolyKind, Polyline, Spline, SplineKind, Style, Text,
+    Arc, Bezier, BezierNode, CapStyle, Color, Ellipse, EllipseKind, JoinStyle, Justify, LineKind, Object, ObjectId,
+    ObjectKind, Picture, PolyKind, Polyline, Spline, SplineKind, Style, Text,
 };
 use serde_json::{json, Value};
 use std::sync::Arc as Shared;
@@ -46,6 +46,12 @@ pub(super) fn commands() -> Vec<Command> {
             "Add spline",
             "{\"points\": [[x,y],...], \"closed\"?: bool, \"kind\"?: approximated|interpolated|x, \"shapes\"?: [s]} + style",
             spline
+        ),
+        shape_cmd!(
+            "shape.bezier",
+            "Add Bézier curve",
+            "{\"points\": [[x, y] (a corner) or [x, y, in-x, in-y, out-x, out-y] (a point with handles), ...], \"closed\"?: bool}  — cubic pieces from point to point, pulled by the handles; Bézier mode (V16) + style, arrows (open)",
+            bezier
         ),
         shape_cmd!(
             "shape.arc",
@@ -560,6 +566,55 @@ fn polyline(e: &mut Engine, p: &Value) -> CmdResult {
     let mut pl = Polyline::new(PolyKind::Polyline, style_from(e, p)?, pts);
     (pl.forward_arrow, pl.backward_arrow) = arrows_from(e, p)?;
     added_line(e, p, Object::new(ObjectKind::Polyline(pl)))
+}
+
+fn bezier(e: &mut Engine, p: &Value) -> CmdResult {
+    let Some(Value::Array(a)) = p.get("points") else {
+        return Err(EngineError::bad_params("missing point list \"points\""));
+    };
+    if a.len() > super::MAX_PARAM_POINTS {
+        return Err(EngineError::bad_params("too many points"));
+    }
+    let bad = || EngineError::bad_params("a point is [x, y] or [x, y, in-x, in-y, out-x, out-y] of finite numbers");
+    let nodes = a
+        .iter()
+        .map(|v| {
+            let Value::Array(n) = v else { return Err(bad()) };
+            let xy = |i: usize| -> Result<Point, EngineError> {
+                let pair = json!([
+                    n.get(i).cloned().unwrap_or(Value::Null),
+                    n.get(i + 1).cloned().unwrap_or(Value::Null)
+                ]);
+                super::point_value(&pair).map_err(|_| bad())
+            };
+            match n.len() {
+                2 => Ok(BezierNode::corner(xy(0)?)),
+                6 => Ok(BezierNode {
+                    at: xy(0)?,
+                    handle_in: xy(2)?,
+                    handle_out: xy(4)?,
+                }),
+                _ => Err(bad()),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let closed = opt_bool(p, "closed")?.unwrap_or(false);
+    if nodes.len() < if closed { 3 } else { 2 } {
+        return Err(EngineError::bad_params(
+            "a Bézier curve needs two points (closed: three)",
+        ));
+    }
+    let mut b = Bezier {
+        style: style_from(e, p)?,
+        nodes,
+        closed,
+        forward_arrow: None,
+        backward_arrow: None,
+    };
+    if !closed {
+        (b.forward_arrow, b.backward_arrow) = arrows_from(e, p)?;
+    }
+    added(e, Object::new(ObjectKind::Bezier(b)))
 }
 
 fn polygon(e: &mut Engine, p: &Value) -> CmdResult {

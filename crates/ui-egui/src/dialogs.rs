@@ -592,6 +592,7 @@ impl Dialogs {
             }
             // A path's points are not edited here (Geo::None).
             ObjectKind::Path(p) => format!("PATH: {} subpaths", p.subpaths.len()),
+            ObjectKind::Bezier(b) => format!("BÉZIER: {} points", b.nodes.len()),
         };
         // xfig: arrows only on open splines/polylines/arcs, none on a
         // single-point line; closed approximated/interpolated splines and

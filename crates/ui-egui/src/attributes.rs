@@ -401,7 +401,9 @@ pub fn attributes_for(tool: ToolKind) -> Vec<Attr> {
         ToolKind::SplineApproxClosed | ToolKind::SplineInterpClosed | ToolKind::XSplineClosed | ToolKind::Polygon => {
             &[MIN2, GEOM, LINE1]
         }
-        ToolKind::SplineApprox | ToolKind::SplineInterp | ToolKind::XSpline => &[MIN2, GEOM, LINE1, ARROWS],
+        ToolKind::SplineApprox | ToolKind::SplineInterp | ToolKind::XSpline | ToolKind::Bezier => {
+            &[MIN2, GEOM, LINE1, ARROWS]
+        }
         ToolKind::Polyline => &[MIN2, GEOM, LINE1, ARROWS],
         // The dimension's line, its settings and Measure only (V16).
         ToolKind::Dimension => &[

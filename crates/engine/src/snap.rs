@@ -280,6 +280,12 @@ fn snap_exact(mode: ObjectSnap, o: &Object, click: Point, current: Option<Point>
             ObjectSnap::Intersect => Err("Select two objects."),
             _ => Err("Paths snap to their points only."),
         },
+        ObjectKind::Bezier(b) => match mode {
+            ObjectSnap::Endpoint => nearest_of(b.nodes.iter().map(|n| n.at), click).ok_or("No point found."),
+            ObjectSnap::Nearest => nearest_of(b.flatten(rustfig_geom::FLATTEN_TOL), click).ok_or("No point found."),
+            ObjectSnap::Intersect => Err("Select two objects."),
+            _ => Err("Bézier curves snap to their points and nearest point only."),
+        },
         ObjectKind::Polyline(_) | ObjectKind::Text(_) => {
             let (pts, closed) = vertex_path(o).ok_or("No point found.")?;
             match mode {

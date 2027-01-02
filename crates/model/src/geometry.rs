@@ -61,6 +61,10 @@ pub fn flatten_object(o: &Object) -> Vec<FlatPath> {
                 closed: s.closed,
             })
             .collect(),
+        ObjectKind::Bezier(b) => vec![FlatPath {
+            pts: b.flatten(FLATTEN_TOL),
+            closed: b.closed,
+        }],
         ObjectKind::Text(_) | ObjectKind::Compound(_) => Vec::new(),
     }
 }
